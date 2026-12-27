@@ -32,7 +32,17 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'POST /api/command':
          return json(command(await payload(req)));
       case 'GET /api/catalog':
-         return json(catalog(version.parse(q.get('version'))));
+         return json(
+            catalog(
+               version.parse(q.get('version')),
+               z
+                  .string()
+                  .max(32)
+                  .regex(/^[a-z0-9_]+$/)
+                  .optional()
+                  .parse(q.get('locale') ?? undefined)
+            )
+         );
       case 'POST /api/models': {
          const data = batch.parse(await payload(req));
          return json(data.states.map((state) => model(data.version, state)));

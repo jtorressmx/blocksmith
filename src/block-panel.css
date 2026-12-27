@@ -32,6 +32,10 @@
    font-size: 13px;
    overflow-wrap: anywhere;
 }
+.block-hit code {
+   display: block;
+   margin-top: 4px;
+}
 .block-hit .row {
    gap: 14px;
    margin-top: 6px;

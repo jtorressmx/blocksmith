@@ -25,6 +25,17 @@ function savedDisplay(): DisplayMode {
    }
 }
 
+/** Restore the preferred dictionary for block labels. No inputs.
+ * @returns Saved locale or Mexican Spanish when unavailable.
+ */
+function savedLocale() {
+   try {
+      return localStorage.getItem('block-language') || 'es_mx';
+   } catch {
+      return 'es_mx';
+   }
+}
+
 /** Keep project summaries in sync with MCP and restore navigation from the URL. No inputs.
  * @returns The library, full-page settings or one read-only workspace.
  */
@@ -33,6 +44,7 @@ export function App() {
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<Project[]>([]);
    const [display, setMode] = useState(savedDisplay);
+   const [locale, chooseLocale] = useState(savedLocale);
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
@@ -117,8 +129,22 @@ export function App() {
          notify('La visualización elegida solo se aplicará durante esta sesión.');
       }
    }
+   /** Apply the block language across projects and remember it locally.
+    * @param code Selected Minecraft language code.
+    * @returns Nothing. Storage failures leave the session preference active.
+    */
+   function setLocale(code: string) {
+      chooseLocale(code);
+      try {
+         localStorage.setItem('block-language', code);
+      } catch {
+         notify('El idioma elegido solo se aplicará durante esta sesión.');
+      }
+   }
    const app: Workspace = {
       config,
+      locale,
+      setLocale,
       display,
       setDisplay,
       show,

@@ -13,6 +13,18 @@ export type Entry = {
 
 const indexes = new WeakMap<Resources, Map<string, Entry>>();
 
+/** Resolve a block label, including banners that share their standing variant's translation.
+ * @param words Translations for the requested language.
+ * @param key Unqualified block ID.
+ * @returns Localized label or a readable ID for unknown blocks.
+ */
+function blockName(words: Record<string, unknown>, key: string) {
+   const title =
+      words['block.minecraft.' + key] ??
+      words['block.minecraft.' + key.replace(/_wall_banner$/, '_banner')];
+   return typeof title === 'string' ? title : key.replaceAll('_', ' ');
+}
+
 /**
  * Join actual game blockstate definitions with matching translated names and physical metadata.
  * @param assets Resources for a single installed release.
@@ -28,8 +40,7 @@ export function index(assets: Resources): Map<string, Entry> {
    for (const key of ids) {
       const definition = json(files.get('assets/minecraft/blockstates/' + key + '.json'));
       const { properties, defaults, transparent } = dictionary.get(key) ?? infer(key, definition);
-      const title = words['block.minecraft.' + key];
-      const name = typeof title === 'string' ? title : key.replaceAll('_', ' ');
+      const name = blockName(words, key);
       map.set(key, {
          definition,
          transparent,
@@ -43,8 +54,13 @@ export function index(assets: Resources): Map<string, Entry> {
 /**
  * List valid block ids, labels, states and defaults available to agents and the UI.
  * @param version Exact id of a local Java version.
+ * @param locale Optional UI language override, isolated from the shared registry.
  * @returns Catalog in stable id order.
  */
-export function catalog(version: string): BlockInfo[] {
-   return Array.from(index(resources(version)).values(), (entry) => entry.info);
+export function catalog(version: string, locale?: string): BlockInfo[] {
+   const assets = resources(version);
+   const entries = index(assets);
+   if (!locale) return Array.from(entries.values(), (entry) => entry.info);
+   const words = language(assets.client, assets.files, locale);
+   return Array.from(entries, ([key, entry]) => ({ ...entry.info, name: blockName(words, key) }));
 }

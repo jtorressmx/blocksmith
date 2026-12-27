@@ -1,6 +1,7 @@
 import { FolderOpen, Keyboard, Monitor, RefreshCw, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
+import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
@@ -10,7 +11,7 @@ import './settings.css';
 /** Set the appearance of thumbnails and the 3D viewer.
  * @param props Display controls.
  * @param props.app Active lighting mode and persistence action.
- * @returns A radio group that immediately applies the selected mode.
+ * @returns Display mode controls.
  */
 function DisplaySettings({ app }: { app: Workspace }) {
    return (
@@ -51,8 +52,8 @@ function DisplaySettings({ app }: { app: Workspace }) {
 
 /** Manage the Launcher directory and list the versions available to projects.
  * @param props Installation context.
- * @param props.app Current path, installed clients and refresh methods.
- * @returns A directory form and a read-only list of compatible clients.
+ * @param props.app Installation settings, language preference and refresh methods.
+ * @returns Directory form, block language selector and compatible clients.
  */
 function Installations({ app }: { app: Workspace }) {
    const [draft, setDraft] = useState<string>();
@@ -162,6 +163,7 @@ function Installations({ app }: { app: Workspace }) {
                </button>
             </div>
          </form>
+         <BlockLanguage app={app} />
          <div className="installed">
             <strong>Versiones instaladas</strong>
             {versions.length ? (

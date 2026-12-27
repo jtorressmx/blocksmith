@@ -95,10 +95,11 @@ export async function read(id: string): Promise<Build> {
 
 /** Read localized block metadata.
  * @param version Installed Java release.
+ * @param locale Minecraft dictionary code.
  * @returns Block state registry.
  */
-export async function catalog(version: string): Promise<BlockInfo[]> {
-   return (await request('catalog?version=' + encodeURIComponent(version))).json();
+export async function catalog(version: string, locale: string): Promise<BlockInfo[]> {
+   return (await request('catalog?' + new URLSearchParams({ version, locale }))).json();
 }
 
 /** Apply a local change.

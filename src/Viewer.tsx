@@ -2,12 +2,13 @@ import { ArrowLeft, Box, Boxes, LoaderCircle, PackageOpen, Undo2 } from 'lucide-
 import { useEffect, useState } from 'react';
 
 import type { Build, Project } from '../shared/types.ts';
-import { message, read } from './client.ts';
+import { BlockNames } from './blockNames.ts';
+import { catalog, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { Materials } from './Materials.tsx';
 import { Viewport } from './Viewport.tsx';
-import type { Workspace } from './workspace.ts';
+import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
 
 /** Open a version-bound snapshot in the read-only workspace.
@@ -21,10 +22,30 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [error, fail] = useState('');
    const [inventory, show] = useState(false);
    const [guide, follow] = useState(false);
+   const [titles, setTitles] = useState(new Map<string, string>());
    const available = app.config.versions.some((v) => v.id === project.version);
+   const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
+   const { notify } = app;
    useEffect(() => {
       let active = true;
-      if (available && project.count)
+      if (available && project.count) {
+         void catalog(project.version, locale)
+            .then((entries) => {
+               if (active) setTitles(new Map(entries.map((entry) => [entry.id, entry.name])));
+            })
+            .catch(() => {
+               if (!active) return;
+               setTitles(new Map());
+               notify('No se pudieron cargar los nombres de los bloques. Se mostrarán los IDs.');
+            });
+      }
+      return () => {
+         active = false;
+      };
+   }, [project.version, project.count, available, locale, notify]);
+   useEffect(() => {
+      let active = true;
+      if (available && project.count) {
          void read(project.id)
             .then((b) => {
                if (active) set(b);
@@ -32,6 +53,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             .catch((e) => {
                if (active) fail(message(e));
             });
+      }
       return () => {
          active = false;
       };
@@ -97,7 +119,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          ) : error ? (
             <div className="center error">{error}</div>
          ) : build ? (
-            <>
+            <BlockNames value={titles}>
                <Viewport
                   build={build}
                   display={app.display}
@@ -105,13 +127,13 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   openGuide={() => follow(true)}
                />
                {guide && <Guide build={build} />}
-            </>
+               {inventory && <Materials build={build} close={() => show(false)} />}
+            </BlockNames>
          ) : (
             <div className="center">
                <LoaderCircle className="spin" />
             </div>
          )}
-         {build && inventory && <Materials build={build} close={() => show(false)} />}
       </main>
    );
 }

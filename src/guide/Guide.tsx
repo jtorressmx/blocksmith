@@ -1,8 +1,8 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 
 import type { Build } from '../../shared/types.ts';
-import { catalog } from '../client.ts';
+import { BlockNames } from '../blockNames.ts';
 import { Swatch } from '../Swatch.tsx';
 import { number } from '../workspace.ts';
 import { progress, sections } from './levels.ts';
@@ -26,23 +26,10 @@ export function Guide({ build }: { build: Build }) {
       )
    );
    const [highlight, filter] = useState('');
-   const [titles, name] = useState(new Map<string, string>());
+   const titles = useContext(BlockNames);
    const [error, fail] = useState(false);
    const height = heights[index];
    const level = levels.get(height);
-   useEffect(() => {
-      let active = true;
-      void catalog(build.version)
-         .then((entries) => {
-            if (active) name(new Map(entries.map((b) => [b.id, b.name])));
-         })
-         .catch(() => {
-            if (active) name(new Map());
-         });
-      return () => {
-         active = false;
-      };
-   }, [build.version]);
    /** Move to the chosen occupied height and clear the previous filter.
     * @param next Index in the ascending height list.
     * @returns Nothing.
@@ -140,7 +127,7 @@ export function Guide({ build }: { build: Build }) {
                      <button
                         className="row"
                         key={id}
-                        title={'Resaltar ' + id}
+                        title={'Resaltar ' + (titles.has(id) ? titles.get(id) + ' · ' + id : id)}
                         aria-pressed={highlight === id}
                         onClick={() => filter(highlight === id ? '' : id)}
                      >

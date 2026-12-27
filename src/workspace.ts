@@ -8,11 +8,25 @@ export type Panel =
 export type Workspace = {
    config: Setup;
    display: DisplayMode;
+   locale: string;
+   setLocale: (code: string) => void;
    setDisplay: (next: DisplayMode) => void;
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;
 };
+
+/** Choose a supported block language without overwriting the saved preference.
+ * @param options Installed Minecraft dictionaries for the current scope.
+ * @param preferred Saved language code.
+ * @returns Preferred code, Spanish if available, or bundled English.
+ */
+export function blockLocale(options: Setup['languages'][string], preferred: string) {
+   return (
+      [preferred, 'es_mx', 'es_es'].find((code) => options.some((item) => item.code === code)) ??
+      'en_us'
+   );
+}
 
 /** Get a page for the active project.
  * @param id Library identifier.

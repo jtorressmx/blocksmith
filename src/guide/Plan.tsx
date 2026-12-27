@@ -1,7 +1,16 @@
 import { Layers, Minus, Navigation2, Plus, Scan } from 'lucide-react';
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+   useContext,
+   useEffect,
+   useEffectEvent,
+   useLayoutEffect,
+   useMemo,
+   useRef,
+   useState,
+} from 'react';
 
 import type { Build } from '../../shared/types.ts';
+import { BlockNames } from '../blockNames.ts';
 import { message } from '../client.ts';
 import { address } from './levels.ts';
 import { paint } from './paint.ts';
@@ -52,7 +61,10 @@ export function Plan({
    const view = useMemo(() => project(grid, frame, camera), [grid, frame, camera]);
    const cells = grid.levels.get(height)?.cells;
    const index = cells?.get(address(cursor.x, cursor.z));
-   const block = index === undefined ? 'Aire' : build.palette[index];
+   const titles = useContext(BlockNames);
+   const name = index === undefined ? undefined : titles.get(grid.names[index]);
+   const state = index === undefined ? 'Aire' : build.palette[index];
+   const block = name ? name + ' · ' + state : state;
    useEffect(() => {
       let active = true;
       import('./sprites.ts')
