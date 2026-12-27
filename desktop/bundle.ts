@@ -1,0 +1,30 @@
+import type { BuildOptions } from 'esbuild';
+
+/** Bundle the native host and stdio entry using the same runtime as the installer.
+ * @param root Absolute workspace root.
+ * @param outdir Destination for the two executable modules.
+ * @param port Loopback renderer port, present only during development.
+ * @returns Shared esbuild options for a release or watched build.
+ */
+export function bundle(root: string, outdir: string, port?: number): BuildOptions {
+   return {
+      absWorkingDir: root,
+      entryPoints: { 'app/server/main': 'desktop/main.ts', 'agent/mcp': 'server/mcp.ts' },
+      platform: 'node',
+      mainFields: ['module', 'main'],
+      format: 'esm',
+      target: 'node24',
+      bundle: true,
+      outdir,
+      outExtension: { '.js': '.mjs' },
+      external: ['electron'],
+      legalComments: 'eof',
+      define: {
+         'import.meta.env.DEV': JSON.stringify(port !== undefined),
+         'import.meta.env.VITE_PREVIEW_PORT': JSON.stringify(port ?? 0),
+      },
+      banner: {
+         js: "import {createRequire as makeRequire} from 'node:module'; const require=makeRequire(import.meta.url);",
+      },
+   };
+}

@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 
 import pkg from '../package.json' with { type: 'json' };
 import { appId, productName } from './brand.ts';
+import { bundle } from './bundle.ts';
 import { icon } from './icon.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -34,22 +35,7 @@ try {
    await mkdir(resources);
    await writeFile(join(app, 'package.json'), JSON.stringify(manifest));
    await writeFile(join(resources, 'icon.ico'), await icon(join(root, 'public/block.svg')));
-   await build({
-      absWorkingDir: root,
-      entryPoints: { 'app/server/main': 'desktop/main.ts', 'agent/mcp': 'server/mcp.ts' },
-      platform: 'node',
-      mainFields: ['module', 'main'],
-      format: 'esm',
-      target: 'node24',
-      bundle: true,
-      outdir: stage,
-      outExtension: { '.js': '.mjs' },
-      external: ['electron'],
-      legalComments: 'eof',
-      banner: {
-         js: "import {createRequire as makeRequire} from 'node:module'; const require=makeRequire(import.meta.url);",
-      },
-   });
+   await build(bundle(root, stage));
    await pack({
       projectDir: app,
       targets: Platform.WINDOWS.createTarget(target, Arch.x64),

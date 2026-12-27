@@ -4,10 +4,11 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 
 import type { BlockInfo } from '../../shared/types.ts';
+import { packaged } from '../runtime.ts';
 import { record } from './json.ts';
 
 const load = createRequire(import.meta.url);
-const registryRoot = process.versions.electron
+const registryRoot = packaged
    ? join(dirname(process.execPath), 'resources', 'registry')
    : 'minecraft-data/minecraft-data/data';
 const schema = z.array(
