@@ -1,0 +1,3 @@
+[mcp_servers.blocksmith]
+command = "node"
+args = ["--run", "mcp"]
