@@ -1,5 +1,7 @@
 import {
    ArrowLeft,
+   BookOpen,
+   Box,
    Boxes,
    Download,
    LoaderCircle,
@@ -11,6 +13,7 @@ import { useEffect, useState } from 'react';
 
 import type { Build, Project } from '../shared/types.ts';
 import { download, message, read } from './client.ts';
+import { Guide } from './guide/Guide.tsx';
 import { Materials } from './Materials.tsx';
 import { Viewport } from './Viewport.tsx';
 import { number, type Workspace } from './workspace.ts';
@@ -26,6 +29,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [build, set] = useState<Build>();
    const [error, fail] = useState('');
    const [inventory, show] = useState(false);
+   const [guide, follow] = useState(false);
    const available = app.config.versions.some((v) => v.id === project.version);
    useEffect(() => {
       let active = true;
@@ -77,6 +81,16 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             {connect}
             <button
                className="btn"
+               aria-label={guide ? 'Vista 3D' : 'Guía por capas'}
+               title={guide ? 'Vista 3D' : 'Guía por capas'}
+               disabled={!build}
+               onClick={() => follow(!guide)}
+            >
+               {guide ? <Box size={18} /> : <BookOpen size={18} />}
+               <span className="wide">{guide ? 'Vista 3D' : 'Guía por capas'}</span>
+            </button>
+            <button
+               className="btn"
                aria-label="Materiales"
                title="Materiales"
                disabled={!build}
@@ -117,6 +131,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
          ) : error ? (
             <div className="center error">{error}</div>
+         ) : build && guide ? (
+            <Guide build={build} />
          ) : build ? (
             <Viewport build={build} />
          ) : (
