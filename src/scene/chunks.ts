@@ -1,0 +1,114 @@
+import { Group, Mesh, MeshLambertMaterial } from 'three';
+
+import type { Atlas } from './atlas.ts';
+import { meshSurfaces } from './geometry.ts';
+import type { Shape } from './palette.ts';
+import type { Block, Region, Space } from './space.ts';
+import { type Surfaces, visibleSurfaces } from './visibility.ts';
+
+export class ChunkMesh extends Mesh {
+   readonly owners: Block[];
+   readonly positions: Float32Array;
+
+   /**
+    * Create one draw call for a chunk and retain its picking data.
+    * @param surfaces Visible surfaces of one material pass.
+    * @param material Shared material for this pass.
+    * @returns A mesh with two triangles per owner.
+    */
+   constructor(surfaces: Surfaces, material: MeshLambertMaterial) {
+      const { geometry, positions } = meshSurfaces(surfaces);
+      super(geometry, material);
+      this.positions = positions;
+      this.owners = surfaces.owners;
+      this.castShadow = !material.transparent;
+      this.receiveShadow = true;
+      this.matrixAutoUpdate = false;
+   }
+}
+
+/**
+ * Build static chunk meshes, replacing only regions crossed by a height cut.
+ * @param space Indexed project occupancy and bounds.
+ * @param palette Preprocessed shapes.
+ * @param atlas Shared texture atlas.
+ * @returns A scene group, layer control, preview vertex access and resource cleanup.
+ */
+export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas) {
+   const root = new Group();
+   const solid = new MeshLambertMaterial({
+      map: atlas.texture,
+      alphaTest: 0.45,
+      vertexColors: true,
+   });
+   const blend = new MeshLambertMaterial({
+      map: atlas.texture,
+      transparent: true,
+      depthWrite: false,
+      vertexColors: true,
+   });
+   const chunks = new Map<Region, ChunkMesh[]>();
+   let previous = -Infinity;
+
+   /**
+    * Free any existing geometry for a region.
+    * @param region Region to replace or remove.
+    * @returns Nothing.
+    */
+   function remove(region: Region) {
+      const meshes = chunks.get(region);
+      if (!meshes) return;
+      for (const mesh of meshes) {
+         root.remove(mesh);
+         mesh.geometry.dispose();
+      }
+      chunks.delete(region);
+   }
+
+   /**
+    * Update the clipping level without leaving holes in newly exposed surfaces.
+    * @param maxY Highest visible block coordinate, inclusive.
+    * @returns Nothing.
+    */
+   function layer(maxY: number) {
+      if (previous === maxY) return;
+      for (const region of space.regions) {
+         if (region.top < Math.min(previous, maxY) || region.bottom > Math.max(previous, maxY))
+            continue;
+         remove(region);
+         if (region.bottom > maxY) continue;
+         const surfaces = visibleSurfaces(region, space, palette, maxY);
+         const meshes: ChunkMesh[] = [];
+         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
+         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
+         if (meshes.length) {
+            root.add(...meshes);
+            chunks.set(region, meshes);
+         }
+      }
+      previous = maxY;
+   }
+
+   /**
+    * Collect the active vertex arrays. Takes no inputs.
+    * @returns World-space positions for preview framing.
+    */
+   function positions() {
+      const arrays: Float32Array[] = [];
+      for (const meshes of chunks.values()) for (const mesh of meshes) arrays.push(mesh.positions);
+      return arrays;
+   }
+
+   /**
+    * Release chunk buffers and materials. Takes no inputs.
+    * @returns Nothing.
+    */
+   function dispose() {
+      for (const region of chunks.keys()) remove(region);
+      solid.dispose();
+      blend.dispose();
+   }
+
+   layer(Infinity);
+   return { root, positions, layer, dispose };
+}
