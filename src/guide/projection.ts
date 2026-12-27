@@ -21,10 +21,10 @@ export function fit(grid: Grid): Camera {
  * @returns Pixel origin, cell size, clipped rectangle and half-open visible block ranges.
  */
 export function project(grid: Grid, frame: Frame, camera: Camera) {
-   const left = 8,
-      top = 8;
-   const width = Math.max(1, frame.width - left - 8);
-   const height = Math.max(1, frame.height - top - 8);
+   const left = 58,
+      top = 30;
+   const width = Math.max(1, frame.width - left - 46);
+   const height = Math.max(1, frame.height - top - 28);
    const base = Math.min(64, width / grid.width, height / grid.depth);
    const maxZoom = 160 / base;
    const zoom = Math.max(0.5, Math.min(camera.zoom, maxZoom));

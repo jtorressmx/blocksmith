@@ -153,7 +153,8 @@ export function Plan({
             <canvas
                ref={canvas}
                tabIndex={0}
-               aria-label="Plano de la capa. Selecciona un bloque con el puntero o las flechas."
+               aria-label={`Plano de la capa Y ${height}. X crece hacia la derecha y Z hacia abajo. Selecciona un bloque con el puntero o las flechas.`}
+               aria-description={`X ${cursor.x}, Y ${height}, Z ${cursor.z}. ${block}`}
                onClick={(e) => {
                   const box = e.currentTarget.getBoundingClientRect();
                   const point = hit(view, e.clientX - box.left, e.clientY - box.top);

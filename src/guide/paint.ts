@@ -1,3 +1,4 @@
+import { axes } from './axes.ts';
 import { address, type Level } from './levels.ts';
 import type { Cell, View } from './projection.ts';
 import type { sprites } from './sprites.ts';
@@ -96,4 +97,5 @@ export function paint(
       marker
    );
    ctx.restore();
+   axes(ctx, view, cursor, theme);
 }
