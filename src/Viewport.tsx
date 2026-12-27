@@ -3,12 +3,12 @@ import {
    Footprints,
    Keyboard,
    LoaderCircle,
+   LocateFixed,
    Maximize,
    Minimize,
    Minus,
    Orbit,
    Plus,
-   Scan,
    Send,
    X,
 } from 'lucide-react';
@@ -204,7 +204,7 @@ export function Viewport({
                            aria-label="Centrar modelo"
                            onClick={() => scene.reset()}
                         >
-                           <Scan size={19} />
+                           <LocateFixed size={19} />
                         </button>
                         {document.fullscreenEnabled && (
                            <button

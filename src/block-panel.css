@@ -25,11 +25,11 @@
 }
 .block-hit {
    grid-area: 2 / 1 / 3 / 3;
+   contain: inline-size;
    margin: 5px 9px 7px;
    padding-top: 10px;
    border-top: 1px solid var(--line);
    font-size: 13px;
-   max-width: min(210px, 29vw);
    overflow-wrap: anywhere;
 }
 .block-hit .row {
