@@ -4,6 +4,7 @@ import { unzipSync, type UnzipFileInfo } from 'fflate';
 
 const block = /^assets\/minecraft\/blockstates\/([a-z0-9_]+)\.json$/;
 const art = /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/block\/[\w/-]+\.png)$/;
+const excluded = new Set(['air', 'cave_air', 'void_air', 'item_frame', 'glow_item_frame']);
 
 /**
  * Read only relevant assets from the client, never extract files to disk.
@@ -36,13 +37,13 @@ export function unpack(file: string, full: boolean): Map<string, Uint8Array> {
 /**
  * Extract the available ids from the actual Java blockstate resources.
  * @param entries Map of uncompressed client assets.
- * @returns Unqualified block ids, excluding the three air variants.
+ * @returns Unqualified block ids, excluding air and entity-only frame models.
  */
 export function blockIds(entries: Map<string, Uint8Array>): string[] {
    const ids: string[] = [];
    for (const key of entries.keys()) {
       const id = block.exec(key)?.[1];
-      if (id && !['air', 'cave_air', 'void_air'].includes(id)) ids.push(id);
+      if (id && !excluded.has(id)) ids.push(id);
    }
    return ids.sort();
 }
