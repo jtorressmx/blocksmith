@@ -60,16 +60,19 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
  * @param props View context.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
+ * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
  * @returns A resizable 3D view with navigation help.
  */
 export function Viewport({
    build,
    display,
+   hidden,
    openGuide,
 }: {
    build: Build;
    display: DisplayMode;
+   hidden: boolean;
    openGuide: () => void;
 }) {
    const host = useRef<HTMLDivElement>(null);
@@ -138,8 +141,15 @@ export function Viewport({
       scene?.mode(next);
       select(next);
    }
+   /** Leave a fullscreen canvas before switching to the guide. No inputs.
+    * @returns Completion once the guide can be displayed.
+    */
+   async function guide() {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      openGuide();
+   }
    return (
-      <section className="viewport">
+      <section className="viewport" hidden={hidden}>
          <div ref={host} className="canvas" />
          {error ? (
             <div className="center overlay">
@@ -229,7 +239,7 @@ export function Viewport({
                            scene.layer(y);
                            slice(y);
                         }}
-                        openGuide={openGuide}
+                        openGuide={guide}
                      />
                   </>
                ) : (

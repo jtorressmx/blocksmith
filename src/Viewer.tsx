@@ -96,10 +96,16 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
          ) : error ? (
             <div className="center error">{error}</div>
-         ) : build && guide ? (
-            <Guide build={build} />
          ) : build ? (
-            <Viewport build={build} display={app.display} openGuide={() => follow(true)} />
+            <>
+               <Viewport
+                  build={build}
+                  display={app.display}
+                  hidden={guide}
+                  openGuide={() => follow(true)}
+               />
+               {guide && <Guide build={build} />}
+            </>
          ) : (
             <div className="center">
                <LoaderCircle className="spin" />

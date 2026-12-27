@@ -69,12 +69,13 @@ export async function mountScene(
    }
 
    /**
-    * Keep the drawing buffer proportional to the container while capping GPU load. Takes no inputs.
+    * Fit the drawing buffer to a visible container and skip work behind the guide. Takes no inputs.
     * @returns Nothing.
     */
    function resize() {
-      const width = Math.max(1, host.clientWidth);
-      const height = Math.max(1, host.clientHeight);
+      const width = host.clientWidth;
+      const height = host.clientHeight;
+      if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
       renderer.setDrawingBufferSize(width, height, ratio);
       camera.aspect = width / height;
