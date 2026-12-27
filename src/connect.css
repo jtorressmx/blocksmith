@@ -19,7 +19,6 @@
    overflow: auto;
 }
 .copy button,
-.agent-list > .row button,
 .agent-ready {
    font-size: 13px;
    color: var(--green);
@@ -39,12 +38,16 @@
    border-top: 1px solid var(--line);
    font-weight: 550;
 }
-.agent-list li:last-child {
-   border-bottom: 1px solid var(--line);
+.agent-logo {
+   flex: none;
+   object-fit: contain;
+}
+.agent-logo[data-agent='cursor'] {
+   filter: invert(1);
 }
 .agent-list .btn {
-   min-width: 98px;
-   height: 34px;
+   min-width: 84px;
+   height: 32px;
    padding-inline: 12px;
    font-size: 13px;
 }
@@ -64,17 +67,41 @@
 }
 .agent-manual {
    min-width: 0;
+   border-top: 1px solid var(--line);
+   padding-top: 14px;
 }
 .agent-manual summary {
    cursor: pointer;
    font-weight: 550;
+   justify-content: space-between;
+}
+.agent-manual summary::-webkit-details-marker {
+   display: none;
+}
+.agent-manual summary svg {
+   color: var(--muted);
+   transition: transform var(--motion);
+}
+.agent-manual[open] summary svg {
+   transform: rotate(180deg);
 }
 .agent-manual .stack {
    margin-top: 14px;
+   overflow-wrap: anywhere;
 }
 .agent-manual .segment button {
    flex: 1;
+   gap: 6px;
 }
-.agent-manual .stack {
-   overflow-wrap: anywhere;
+@media (max-width: 420px) {
+   #connect-title + button span {
+      display: none;
+   }
+   .agent-manual .segment {
+      flex-wrap: wrap;
+   }
+   .agent-manual .segment button {
+      min-width: max-content;
+      padding-inline: 5px;
+   }
 }

@@ -10,6 +10,7 @@
       "@fontsource-variable/inter": "^6.0.1",
       "@fontsource-variable/space-grotesk": "^6.0.1",
       "@fontsource/chakra-petch": "^6.0.1",
+      "@lobehub/icons-static-svg": "^1.107.0",
       "@modelcontextprotocol/sdk": "^1.32.3",
       "fflate": "^0.8.4",
       "jsonc-parser": "3.3.1",

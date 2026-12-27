@@ -1,10 +1,25 @@
-import { Check, Copy, PlugZap, RefreshCw } from 'lucide-react';
+import claude from '@lobehub/icons-static-svg/icons/claude-color.svg';
+import claudeCode from '@lobehub/icons-static-svg/icons/claudecode-color.svg';
+import codex from '@lobehub/icons-static-svg/icons/codex-color.svg';
+import cursor from '@lobehub/icons-static-svg/icons/cursor.svg';
+import gemini from '@lobehub/icons-static-svg/icons/geminicli-color.svg';
+import { Braces, Check, ChevronDown, Copy, PlugZap, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { type AgentId, type AgentStatus, codexEntry, mcpSettings } from '../shared/agents.ts';
+import vscode from './art/vscode.svg';
 import { agents, installAgent, message } from './client.ts';
 import type { Workspace } from './workspace.ts';
 import './connect.css';
+
+const logos: Record<AgentId, string> = {
+   codex,
+   vscode,
+   'claude-code': claudeCode,
+   claude,
+   cursor,
+   gemini,
+};
 
 /** Let the user copy a locally generated configuration.
  * @param props Copy content.
@@ -40,10 +55,36 @@ function CopyField({ label, text }: { label: string; text: string }) {
    );
 }
 
-/** Show user-level registration options and keep each client's result visible. No inputs.
- * @returns Desktop installation controls and recovery instructions.
+/** Manage desktop connectors and provide manual configuration for each format.
+ * @param props Integration context.
+ * @param props.app Local executable and server paths.
+ * @returns Installation controls and manual configuration in the settings page.
  */
-function AgentList() {
+export function Connect({ app }: { app: Workspace }) {
+   const [selection, select] = useState(0);
+   const { node, mcp, desktop } = app.config;
+   const settings = mcpSettings(node, mcp, desktop);
+   const formats = [
+      {
+         name: 'Codex',
+         logo: codex,
+         label: '~/.codex/config.toml',
+         text: codexEntry(node, mcp, desktop),
+      },
+      {
+         name: 'VS Code',
+         logo: vscode,
+         label: 'mcp.json',
+         text: JSON.stringify({ servers: { blocksmith: { type: 'stdio', ...settings } } }, null, 2),
+      },
+      {
+         name: 'JSON',
+         logo: null,
+         label: 'Configuración del cliente MCP',
+         text: JSON.stringify({ mcpServers: { blocksmith: settings } }, null, 2),
+      },
+   ];
+   const format = formats[selection];
    const [clients, setClients] = useState<AgentStatus[]>([]);
    const [pending, setPending] = useState<AgentId | 'scan' | null>('scan');
    const [error, setError] = useState('');
@@ -63,8 +104,8 @@ function AgentList() {
       }
    }
    useEffect(() => {
-      void refresh();
-   }, []);
+      if (desktop) void refresh();
+   }, [desktop]);
    /** Request a single installation and update the matching row.
     * @param client Client selected by the user.
     * @returns Completion when the registration status is displayed.
@@ -82,112 +123,104 @@ function AgentList() {
       }
    }
    return (
-      <section className="agent-list" aria-busy={pending !== null}>
-         <div className="row">
-            <strong className="grow">Agentes</strong>
-            <button type="button" onClick={refresh} disabled={pending !== null}>
-               <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
-               {pending === 'scan' ? 'Comprobando…' : 'Actualizar'}
-            </button>
-         </div>
-         <ul aria-live="polite">
-            {clients.map((client) => (
-               <li key={client.id} className="row">
-                  <div className="grow">
-                     {client.name}
-                     {client.state === 'conflict' ? (
-                        <small className="agent-conflict">
-                           {client.detail || 'Ya existe otra configuración de Blocksmith.'}
-                        </small>
-                     ) : client.state === 'error' ? (
-                        <small className="error">
-                           {client.detail || 'Revisa los ajustes del cliente y pulsa Actualizar.'}
-                        </small>
-                     ) : client.detail ? (
-                        <small className="muted">{client.detail}</small>
-                     ) : null}
-                  </div>
-                  {client.state === 'installed' && (
-                     <span className="agent-ready">
-                        <Check size={16} /> Configurado
-                     </span>
-                  )}
-                  {client.state === 'available' && (
-                     <button
-                        type="button"
-                        className="btn"
-                        aria-label={'Instalar MCP en ' + client.name}
-                        disabled={pending !== null}
-                        onClick={() => void install(client)}
-                     >
-                        {pending === client.id ? 'Instalando…' : 'Instalar'}
-                     </button>
-                  )}
-               </li>
-            ))}
-         </ul>
-         {error && (
-            <p role="alert" className="error">
-               {error}
-            </p>
-         )}
-         {clients.some((client) => client.state === 'installed') && (
-            <p className="muted" role="status">
-               Reinicia el agente y autoriza a Blocksmith si te lo pide.
-            </p>
-         )}
-      </section>
-   );
-}
-
-/** Generate a usable stdio client configuration for this installation.
- * @param props Integration context.
- * @param props.app Local executable and server paths.
- * @returns Installation controls and manual configuration in the settings page.
- */
-export function Connect({ app }: { app: Workspace }) {
-   const [selection, select] = useState(0);
-   const { node, mcp, desktop } = app.config;
-   const settings = mcpSettings(node, mcp, desktop);
-   const formats = [
-      {
-         name: 'Codex',
-         label: '~/.codex/config.toml',
-         text: codexEntry(node, mcp, desktop),
-      },
-      {
-         name: 'VS Code',
-         label: 'mcp.json',
-         text: JSON.stringify({ servers: { blocksmith: { type: 'stdio', ...settings } } }, null, 2),
-      },
-      {
-         name: 'JSON',
-         label: 'Configuración del cliente MCP',
-         text: JSON.stringify({ mcpServers: { blocksmith: settings } }, null, 2),
-      },
-   ];
-   const format = formats[selection];
-   return (
       <section className="settings-panel stack" aria-labelledby="connect-title">
-         <h2 id="connect-title" className="row">
-            <PlugZap size={21} />
-            Conectores MCP
-         </h2>
+         <div className="row settings-heading">
+            <h2 id="connect-title" className="row grow">
+               <PlugZap size={21} />
+               Conectores MCP
+            </h2>
+            {desktop && (
+               <button
+                  type="button"
+                  onClick={refresh}
+                  disabled={pending !== null}
+                  aria-label="Actualizar conectores MCP"
+                  title="Actualizar conectores MCP"
+               >
+                  <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
+                  <span>Actualizar</span>
+               </button>
+            )}
+         </div>
          <p className="muted">
-            Los agentes conectados podrán crear, modificar y exportar construcciones de toda tu
-            biblioteca local.
+            Los agentes conectados pueden crear, editar y exportar todos tus proyectos locales.
          </p>
-         {desktop && <AgentList />}
+         {desktop && (
+            <div className="agent-list" aria-busy={pending !== null}>
+               <ul aria-live="polite">
+                  {clients.map((client) => (
+                     <li key={client.id} className="row">
+                        <img
+                           className="agent-logo"
+                           data-agent={client.id}
+                           src={logos[client.id]}
+                           alt=""
+                           width={24}
+                           height={24}
+                        />
+                        <div className="grow">
+                           {client.name}
+                           {client.state === 'conflict' ? (
+                              <small className="agent-conflict">
+                                 {client.detail || 'Ya existe otra configuración de Blocksmith.'}
+                              </small>
+                           ) : client.state === 'error' ? (
+                              <small className="error">
+                                 {client.detail ||
+                                    'Revisa los ajustes del cliente y pulsa Actualizar.'}
+                              </small>
+                           ) : null}
+                        </div>
+                        {client.state === 'installed' && (
+                           <span className="agent-ready">
+                              <Check size={16} /> Configurado
+                           </span>
+                        )}
+                        {client.state === 'available' && (
+                           <button
+                              type="button"
+                              className="btn"
+                              aria-label={'Instalar MCP en ' + client.name}
+                              title={client.detail}
+                              aria-description={client.detail}
+                              disabled={pending !== null}
+                              onClick={() => void install(client)}
+                           >
+                              {pending === client.id ? 'Instalando…' : 'Instalar'}
+                           </button>
+                        )}
+                     </li>
+                  ))}
+               </ul>
+               {error && (
+                  <p role="alert" className="error">
+                     {error}
+                  </p>
+               )}
+               {clients.some((client) => client.state === 'installed') && (
+                  <p className="muted" role="status">
+                     Reinicia el agente y autoriza a Blocksmith si te lo pide.
+                  </p>
+               )}
+            </div>
+         )}
          <details className="agent-manual" open={!desktop}>
-            <summary>Configuración manual</summary>
+            <summary className="row">
+               Configuración manual <ChevronDown size={16} />
+            </summary>
             <div className="stack">
                <div className="segment">
-                  {formats.map(({ name }, index) => (
+                  {formats.map(({ name, logo }, index) => (
                      <button
                         key={name}
                         aria-pressed={selection === index}
                         onClick={() => select(index)}
                      >
+                        {logo ? (
+                           <img src={logo} alt="" width={16} height={16} />
+                        ) : (
+                           <Braces size={16} />
+                        )}
                         {name}
                      </button>
                   ))}
