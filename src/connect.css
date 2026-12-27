@@ -18,9 +18,59 @@
    max-height: 200px;
    overflow: auto;
 }
-.copy button {
+.copy button,
+.agent-list > .row button,
+.agent-ready {
    font-size: 13px;
    color: var(--green);
+}
+.agent-list {
+   display: grid;
+   gap: 10px;
+}
+.agent-list ul {
+   list-style: none;
+   padding: 0;
+   margin: 0;
+}
+.agent-list li {
+   min-height: 50px;
+   padding: 7px 0;
+   border-top: 1px solid var(--line);
+   font-weight: 550;
+}
+.agent-list li:last-child {
+   border-bottom: 1px solid var(--line);
+}
+.agent-list .btn {
+   min-width: 98px;
+   height: 34px;
+   padding-inline: 12px;
+   font-size: 13px;
+}
+.agent-list small {
+   display: block;
+   overflow-wrap: anywhere;
+   font-size: 13px;
+   font-weight: 400;
+}
+.agent-conflict {
+   color: var(--warning);
+}
+.agent-ready {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+}
+.agent-manual {
+   min-width: 0;
+}
+.agent-manual summary {
+   cursor: pointer;
+   font-weight: 550;
+}
+.agent-manual .stack {
+   margin-top: 14px;
 }
 .dialog-body .segment button {
    flex: 1;
