@@ -1,7 +1,8 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 
-import type { World } from './world.ts';
+import type { Action } from '../bindings.ts';
 import { walker } from './walk.ts';
+import type { World } from './world.ts';
 
 export type Mode = 'orbit' | 'walk' | 'fly';
 
@@ -15,7 +16,7 @@ export type Mode = 'orbit' | 'walk' | 'fly';
 export function motion(camera: PerspectiveCamera, world: World, states: string[]) {
    const walk = walker(camera.position, world.space, world.shapes, states);
    const direction = new Vector3();
-   const keys = new Set<string>();
+   const keys = new Set<Action>();
    let jump = false;
    let mode: Mode = 'orbit';
 
@@ -29,16 +30,16 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
    }
 
    /**
-    * Update a movement key and latch jump presses between frames.
-    * @param code Physical key code.
+    * Track logical movement actions and latch jump presses between frames.
+    * @param action Movement bound to the input in the current mode.
     * @param down Whether pressed.
     * @returns Nothing.
     */
-   function key(code: string, down: boolean) {
+   function key(action: Action, down: boolean) {
       if (down) {
-         if (mode === 'walk' && code === 'Space' && !keys.has(code)) jump = true;
-         keys.add(code);
-      } else keys.delete(code);
+         if (mode === 'walk' && action === 'jump' && !keys.has(action)) jump = true;
+         keys.add(action);
+      } else keys.delete(action);
    }
 
    /**
@@ -83,18 +84,18 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
     */
    function step(seconds: number) {
       if (mode === 'orbit') return false;
-      const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const flying = mode === 'fly';
-      const speed = flying ? 7 : shift ? 7.4 : 4.3;
+      const speed = flying ? 7 : keys.has('run') ? 7.4 : 4.3;
       direction.set(
-         Number(keys.has('KeyD')) - Number(keys.has('KeyA')),
+         Number(keys.has('right')) - Number(keys.has('left')),
          0,
-         Number(keys.has('KeyS')) - Number(keys.has('KeyW'))
+         Number(keys.has('back')) - Number(keys.has('forward'))
       );
       if (flying) {
          direction.applyQuaternion(camera.quaternion);
          direction.y +=
-            Number(keys.has('Space') || keys.has('KeyE')) - Number(shift || keys.has('KeyQ'));
+            Number(keys.has('up') || keys.has('upAlt')) -
+            Number(keys.has('down') || keys.has('downAlt'));
       } else direction.applyAxisAngle(camera.up, camera.rotation.y);
       direction.normalize().multiplyScalar(speed * seconds);
       let falling = false;

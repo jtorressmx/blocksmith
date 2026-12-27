@@ -2,21 +2,10 @@ import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import type { Point } from '../../shared/types.ts';
+import { actionFor, keyCode } from '../bindings.ts';
 import { frameOrbit } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
-
-const navigationKeys = new Set([
-   'KeyW',
-   'KeyA',
-   'KeyS',
-   'KeyD',
-   'Space',
-   'KeyE',
-   'KeyQ',
-   'ShiftLeft',
-   'ShiftRight',
-]);
 
 /**
  * Combine drag, touch and wheel orbiting with pointer-locked first-person navigation.
@@ -146,8 +135,8 @@ export function controls(
    }
 
    /**
-    * Consume movement shortcuts only while inspecting in first person.
-    * @param event Keyboard press or release.
+    * Resolve physical keys against the active mode and preserve unrelated shortcuts.
+    * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
    function keyboard(event: KeyboardEvent) {
@@ -156,15 +145,27 @@ export function controls(
          leave();
          return;
       }
-      if (!navigationKeys.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
+      const down = event.type === 'keydown';
+      const action = actionFor(active, event.code);
+      if (!action) return;
       if (
-         event.target instanceof HTMLElement &&
-         event.target !== canvas &&
-         event.target !== document.body
+         down &&
+         (event.altKey ||
+            event.metaKey ||
+            (event.ctrlKey && !actionFor(active, 'Control')) ||
+            (event.target instanceof HTMLElement &&
+               event.target !== canvas &&
+               event.target !== document.body))
+      )
+         return;
+      if (
+         !down &&
+         ((event.shiftKey && keyCode(event.code) === 'Shift') ||
+            (event.ctrlKey && keyCode(event.code) === 'Control'))
       )
          return;
       event.preventDefault();
-      travel.key(event.code, event.type === 'keydown');
+      travel.key(action, down);
       redraw();
    }
 
