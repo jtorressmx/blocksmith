@@ -57,25 +57,25 @@ export function KeyBindings() {
       persist(setBindings(next));
    }
 
-   /** Assign a single physical key while preserving Tab navigation and Escape cancellation.
+   /** Assign one key while preserving Tab navigation and Escape cancellation.
     * @param event Key press on the focused binding button.
     * @returns Nothing.
     */
    function assign(event: KeyboardEvent<HTMLButtonElement>) {
-      if (event.code === 'Space' && capturedSpace.current) {
+      const code = keyCode(event.code, event.key);
+      if (code === 'Space' && capturedSpace.current) {
          event.preventDefault();
          return;
       }
       if (!active || event.key === 'Tab') return;
       event.stopPropagation();
       event.preventDefault();
-      if (event.code === 'Space') capturedSpace.current = true;
+      if (code === 'Space') capturedSpace.current = true;
       if (event.repeat) return;
       if (event.key === 'Escape') {
          capture(null);
          return;
       }
-      const code = keyCode(event.code);
       if (
          !keyLabel(code) ||
          event.altKey ||
@@ -99,7 +99,7 @@ export function KeyBindings() {
     * @returns Nothing. Space still activates the button when it was not being edited.
     */
    function release(event: KeyboardEvent<HTMLButtonElement>) {
-      if (event.code !== 'Space' || !capturedSpace.current) return;
+      if (keyCode(event.code, event.key) !== 'Space' || !capturedSpace.current) return;
       event.preventDefault();
       capturedSpace.current = false;
    }

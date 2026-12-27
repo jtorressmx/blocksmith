@@ -135,18 +135,19 @@ export function controls(
    }
 
    /**
-    * Resolve physical keys against the active mode and preserve unrelated shortcuts.
+    * Resolve movement keys against the active mode and preserve unrelated shortcuts.
     * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
    function keyboard(event: KeyboardEvent) {
       if (active === 'orbit') return;
-      if (event.code === 'Escape') {
+      const code = keyCode(event.code, event.key);
+      if (code === 'Escape') {
          leave();
          return;
       }
       const down = event.type === 'keydown';
-      const action = actionFor(active, event.code);
+      const action = actionFor(active, code);
       if (!action) return;
       if (
          down &&
@@ -158,11 +159,7 @@ export function controls(
                event.target !== document.body))
       )
          return;
-      if (
-         !down &&
-         ((event.shiftKey && keyCode(event.code) === 'Shift') ||
-            (event.ctrlKey && keyCode(event.code) === 'Control'))
-      )
+      if (!down && ((event.shiftKey && code === 'Shift') || (event.ctrlKey && code === 'Control')))
          return;
       event.preventDefault();
       travel.key(action, down);

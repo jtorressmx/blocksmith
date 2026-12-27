@@ -32,13 +32,20 @@ const modes: Record<'walk' | 'fly', Action[]> = {
    fly: [...movement, ...flight],
 };
 
-/** Treat either side of a supported modifier as a single binding.
- * @param code Physical keyboard code.
+/** Normalize physical keys and handle input devices that omit the scan code.
+ * @param code Physical keyboard code when available.
+ * @param key Optional key value supplied by virtual or remote keyboards.
  * @returns Canonical code for matching and storage.
  */
-export function keyCode(code: string) {
+export function keyCode(code: string, key = '') {
    if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
    if (code === 'ControlLeft' || code === 'ControlRight') return 'Control';
+   if (!code || code === 'Unidentified') {
+      if (/^[a-z]$/i.test(key)) return 'Key' + key.toUpperCase();
+      if (/^[0-9]$/.test(key)) return 'Digit' + key;
+      if (key === ' ') return 'Space';
+      if (names.has(key) || key === 'Escape') return key;
+   }
    return code;
 }
 
