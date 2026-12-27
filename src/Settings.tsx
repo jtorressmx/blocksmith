@@ -1,8 +1,9 @@
-import { FolderOpen, Monitor, RefreshCw, RotateCcw } from 'lucide-react';
+import { FolderOpen, Keyboard, Monitor, RefreshCw, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
+import { KeyBindings } from './KeyBindings.tsx';
 import { number, type Workspace } from './workspace.ts';
 import './settings.css';
 
@@ -186,7 +187,7 @@ function Installations({ app }: { app: Workspace }) {
 /** Present application preferences as a full page.
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
- * @returns Display preferences, local installation settings and MCP connectors.
+ * @returns Display preferences, local installation settings, MCP connectors and movement keys.
  */
 export function Settings({ app }: { app: Workspace }) {
    return (
@@ -201,6 +202,13 @@ export function Settings({ app }: { app: Workspace }) {
                <Installations app={app} />
             </div>
             <Connect app={app} />
+            <section className="settings-panel stack binding-settings" aria-labelledby="keys-title">
+               <h2 id="keys-title" className="row">
+                  <Keyboard size={21} />
+                  Teclas de movimiento
+               </h2>
+               <KeyBindings />
+            </section>
          </div>
       </main>
    );

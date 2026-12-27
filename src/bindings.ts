@@ -1,7 +1,7 @@
 export const movement = ['forward', 'left', 'back', 'right'] as const;
 export const walking = ['jump', 'run'] as const;
 export const flight = ['up', 'upAlt', 'down', 'downAlt'] as const;
-const actions = [...movement, ...walking, ...flight];
+export const actions = [...movement, ...walking, ...flight] as const;
 export type Action = (typeof actions)[number];
 export type Bindings = Readonly<Record<Action, string>>;
 

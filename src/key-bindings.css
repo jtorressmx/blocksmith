@@ -1,0 +1,72 @@
+.binding-settings {
+   grid-column: 1 / -1;
+}
+.key-bindings {
+   container-type: inline-size;
+}
+.binding-hint {
+   flex-wrap: wrap;
+}
+.binding-hint p {
+   flex-basis: 22ch;
+}
+.binding-hint button {
+   min-height: 32px;
+   font-size: 13px;
+   color: var(--green);
+}
+.binding-groups {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 16px;
+}
+.binding-groups fieldset {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   align-content: start;
+   margin: 0;
+   padding: 0;
+   border: 0;
+   min-width: 0;
+   gap: 8px var(--gap);
+}
+.binding-groups legend {
+   padding: 0;
+   margin-bottom: 8px;
+   font-weight: 600;
+}
+.binding-groups .row {
+   gap: 8px;
+   font-size: 13px;
+   color: var(--muted);
+}
+.binding-groups .btn {
+   width: 88px;
+   height: 34px;
+   padding: 0 6px;
+   color: var(--ink);
+}
+.binding-groups .btn[aria-pressed='true'] {
+   background: var(--green);
+   color: var(--on-green);
+}
+.binding-groups fieldset:last-child {
+   grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 850px) {
+   .binding-groups {
+      grid-template-columns: 2fr 1fr 1.35fr;
+      gap: 32px;
+   }
+   .binding-groups fieldset:nth-child(2) {
+      grid-template-columns: minmax(0, 1fr);
+   }
+}
+@container (max-width: 380px) {
+   .binding-groups fieldset {
+      grid-template-columns: minmax(0, 1fr);
+   }
+   .binding-groups .btn {
+      width: 78px;
+   }
+}
