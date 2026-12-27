@@ -144,6 +144,7 @@ export function Plan({
          <div className="map-frame">
             <canvas
                ref={canvas}
+               style={{ width: 'min(100cqw,' + (100 * cols) / rows + 'cqh)' }}
                width={cols * 32}
                height={rows * 32}
                tabIndex={0}

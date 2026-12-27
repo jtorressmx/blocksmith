@@ -1,0 +1,151 @@
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+
+import type { Build } from '../../shared/types.ts';
+import { Swatch } from '../Blocks.tsx';
+import { catalog } from '../client.ts';
+import { number } from '../workspace.ts';
+import { progress, sections } from './levels.ts';
+import { Plan } from './Plan.tsx';
+import './guide.css';
+
+/** Follow occupied heights without modifying the source structure.
+ * @param props Guide context.
+ * @param props.build Nonempty project snapshot.
+ * @returns Interactive plans, material filters and local construction progress.
+ */
+export function Guide({ build }: { build: Build }) {
+   const grid = useMemo(() => sections(build), [build]);
+   const { levels, heights } = grid;
+   const key = 'guide:' + build.id;
+   const [done, set] = useState(() => progress(key, levels, build.revision));
+   const [index, choose] = useState(() =>
+      Math.max(
+         0,
+         heights.findIndex((y) => !done.has(y))
+      )
+   );
+   const [highlight, filter] = useState('');
+   const [titles, name] = useState(new Map<string, string>());
+   const [error, fail] = useState(false);
+   const height = heights[index];
+   const level = levels.get(height);
+   useEffect(() => {
+      let active = true;
+      void catalog(build.version)
+         .then((entries) => {
+            if (active) name(new Map(entries.map((b) => [b.id, b.name])));
+         })
+         .catch(() => {
+            if (active) name(new Map());
+         });
+      return () => {
+         active = false;
+      };
+   }, [build.version]);
+   /** Move to the chosen occupied height and clear the previous filter.
+    * @param next Index in the ascending height list.
+    * @returns Nothing.
+    */
+   function go(next: number) {
+      choose(next);
+      filter('');
+   }
+   /** Toggle the completion flag for the current Y position. No inputs.
+    * @returns Nothing.
+    */
+   function mark() {
+      const updated = new Set(done);
+      if (!updated.delete(height)) updated.add(height);
+      set(updated);
+      try {
+         localStorage.setItem(
+            key,
+            JSON.stringify({ revision: build.revision, heights: [...updated] })
+         );
+         fail(false);
+      } catch {
+         fail(true);
+      }
+   }
+   if (!level) return null;
+   return (
+      <section className="guide">
+         <Plan build={build} grid={grid} height={height} highlight={highlight} />
+         <aside>
+            <div className="steps stack">
+               <h2>Guía por capas</h2>
+               <div className="row">
+                  <span className="grow muted">
+                     {number(done.size)} de {number(heights.length)} completadas
+                  </span>
+                  <strong>{Math.round((done.size * 100) / heights.length)}%</strong>
+               </div>
+               <progress
+                  value={done.size}
+                  max={heights.length}
+                  aria-label="Progreso de construcción"
+               />
+               <div className="row level">
+                  <button
+                     className="btn"
+                     aria-label="Capa anterior"
+                     disabled={!index}
+                     onClick={() => go(index - 1)}
+                  >
+                     <ChevronLeft size={18} />
+                  </button>
+                  <strong className="grow">Capa Y {height}</strong>
+                  <button
+                     className="btn"
+                     aria-label="Capa siguiente"
+                     disabled={index === heights.length - 1}
+                     onClick={() => go(index + 1)}
+                  >
+                     <ChevronRight size={18} />
+                  </button>
+               </div>
+               <input
+                  type="range"
+                  aria-label="Capa de la guía"
+                  aria-valuetext={'Y ' + height}
+                  value={index}
+                  min={0}
+                  max={heights.length - 1}
+                  onChange={(e) => go(e.target.valueAsNumber)}
+               />
+               <button
+                  className={'btn ' + (done.has(height) ? '' : 'primary')}
+                  aria-pressed={done.has(height)}
+                  onClick={mark}
+               >
+                  <Check size={17} />
+                  {done.has(height) ? 'Capa completada' : 'Marcar como completada'}
+               </button>
+               {error && <p className="error">No se pudo guardar el progreso en este navegador.</p>}
+            </div>
+            <div className="supplies">
+               <div className="row">
+                  <h3 className="grow">Materiales</h3>
+                  <span className="muted">{number(level.cells.size)} bloques</span>
+               </div>
+               {[...level.counts]
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([id, qty]) => (
+                     <button
+                        className="row"
+                        key={id}
+                        title={'Resaltar ' + id}
+                        aria-pressed={highlight === id}
+                        onClick={() => filter(highlight === id ? '' : id)}
+                     >
+                        <Swatch version={build.version} id={id} />
+                        <span className="grow">{titles.get(id) ?? id}</span>
+                        <strong>{number(qty)}</strong>
+                     </button>
+                  ))}
+            </div>
+         </aside>
+      </section>
+   );
+}

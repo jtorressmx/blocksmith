@@ -39,14 +39,22 @@ export function sections(build: Build) {
 /** Restore only valid completion markers for the active snapshot.
  * @param key Versioned project storage key.
  * @param levels Existing heights.
+ * @param revision Current project revision.
  * @returns Checked heights, empty if preferences are unavailable.
  */
-export function progress(key: string, levels: Map<number, Level>) {
+export function progress(key: string, levels: Map<number, Level>, revision: number) {
    const active = new Set<number>();
    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-      if (Array.isArray(stored))
-         for (const height of stored)
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (
+         stored &&
+         typeof stored === 'object' &&
+         'revision' in stored &&
+         stored.revision === revision &&
+         'heights' in stored &&
+         Array.isArray(stored.heights)
+      )
+         for (const height of stored.heights)
             if (typeof height === 'number' && levels.has(height)) active.add(height);
    } catch {
       return active;
