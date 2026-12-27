@@ -1,0 +1,77 @@
+import type { Face, Model } from '../../shared/types.ts';
+import { corners, mapping, normals } from './faces.ts';
+import { resources, type Resources } from './resources.ts';
+import { shape, sides, type Element, type Shape } from './shapes.ts';
+import { parse, type State } from './state.ts';
+import { resolveKey } from './texture.ts';
+import { tint } from './tint.ts';
+import { position, spin, texel } from './transform.ts';
+import { variants, type Variant } from './variants.ts';
+
+/**
+ * Test for a complete unit cube before allowing it to hide adjacent faces.
+ * @param element Local element before blockstate rotation.
+ * @returns Whether the six unit boundaries coincide with this element's sides.
+ */
+function fillsCell(element: Element): boolean {
+   return (
+      !element.rotation?.angle &&
+      element.from.every((value) => value === 0) &&
+      element.to.every((value) => value === 16)
+   );
+}
+
+/**
+ * Append renderable element faces while preserving layered materials.
+ * @param result Mutable block mesh receiving the quads.
+ * @param assets Client archive used to resolve texture references.
+ * @param state Block and effective property values.
+ * @param part Chosen rotation and model application.
+ * @param source Flattened Java geometry and texture bindings.
+ * @returns Nothing.
+ */
+function append(
+   result: Model,
+   assets: Resources,
+   state: State,
+   part: Variant,
+   source: Shape
+): void {
+   for (const element of source.elements) {
+      const offset = result.faces.length;
+      for (const side of sides) {
+         const surface = element.faces[side];
+         if (!surface) continue;
+         const key = resolveKey(assets, source.textures, surface.texture);
+         if (!key) continue;
+         const points = corners(side, element.from, element.to);
+         const face: Face = {
+            vertices: points.map((point) => position(point, element, part)),
+            uv: mapping(surface, side, points).map((coord) => texel(coord, side, part)),
+            texture: key,
+         };
+         if (surface.cullface) face.cull = spin(normals[surface.cullface], part);
+         if (surface.tintindex !== undefined && surface.tintindex >= 0) face.tint = tint(state);
+         result.faces.push(face);
+      }
+      if (!state.entry.transparent && result.faces.length - offset === 6 && fillsCell(element))
+         result.opaque = true;
+   }
+}
+
+/**
+ * Turn one validated palette state into a viewer-ready local mesh.
+ * @param version Exact installed release.
+ * @param input Vanilla block id and optional property overrides.
+ * @returns Renderable quads, empty for invisible blocks, and conservative occlusion metadata.
+ */
+export function model(version: string, input: string): Model {
+   const assets = resources(version);
+   const state = parse(assets, input);
+   const result: Model = { faces: [], opaque: false };
+   for (const part of variants(state)) {
+      const source = shape(assets, part.model);
+      append(result, assets, state, part, source);
+   }
+   return result;
+}
