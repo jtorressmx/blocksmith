@@ -1,0 +1,180 @@
+import { useState } from 'react';
+
+import { command, message, upload } from './client.ts';
+import { Dialog } from './Controls.tsx';
+import { type Panel, projectLink, type Workspace } from './workspace.ts';
+
+const labels = {
+   create: ['Nuevo proyecto', 'Crear proyecto'],
+   import: ['Importar .litematic', 'Importar'],
+   rename: ['Renombrar proyecto', 'Guardar'],
+   remove: ['Eliminar proyecto', 'Eliminar'],
+   undo: ['Deshacer cambios', 'Deshacer'],
+};
+
+/** Handle project creation, file selection and confirmed changes.
+ * @param props Dialog context.
+ * @param props.app Active workspace.
+ * @param props.panel Operation and target.
+ * @returns An action-specific form.
+ */
+export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) {
+   const [name, setName] = useState('project' in panel && panel.project ? panel.project.name : '');
+   const [version, select] = useState(app.version);
+   const [template, choose] = useState('');
+   const [file, setFile] = useState<File>();
+   const [error, fail] = useState('');
+   const [busy, save] = useState(false);
+   const { kind } = panel;
+   if (kind === 'mcp' || kind === 'settings') return null;
+   const [title, action] = labels[kind];
+   const creating = kind === 'create' || kind === 'import';
+   /** Execute the selected command and refresh the library. No inputs.
+    * @returns Completion after the dialog closes or validation fails.
+    */
+   async function submit() {
+      fail('');
+      save(true);
+      try {
+         let created;
+         switch (panel.kind) {
+            case 'import':
+               if (!file) throw new Error('Selecciona un archivo .litematic.');
+               created = await upload(name.trim(), version, file);
+               break;
+            case 'create':
+               created = await command({ action: 'create', name: name.trim(), version, template });
+               break;
+            case 'rename':
+               await command({ action: 'rename', id: panel.project.id, name: name.trim() });
+               break;
+            case 'remove':
+               await command({ action: 'remove', id: panel.project.id });
+               break;
+            case 'undo':
+               await command({
+                  action: 'undo',
+                  id: panel.project.id,
+                  revision: panel.project.revision,
+               });
+               break;
+         }
+         await app.refresh();
+         app.show(null);
+         if (created) location.hash = projectLink(created.id);
+      } catch (e) {
+         fail(message(e));
+      } finally {
+         save(false);
+      }
+   }
+   return (
+      <Dialog title={title} close={() => app.show(null)}>
+         <form
+            className="stack"
+            onSubmit={(e) => {
+               e.preventDefault();
+               void submit();
+            }}
+         >
+            {kind === 'import' && (
+               <>
+                  <label>
+                     Archivo de Litematica
+                     <input
+                        type="file"
+                        accept=".litematic"
+                        required
+                        onChange={(e) => {
+                           const f = e.target.files?.[0];
+                           setFile(f);
+                           if (f) setName(f.name.replace(/\.litematic$/i, '').slice(0, 80));
+                        }}
+                     />
+                  </label>
+                  <p className="muted">
+                     Hasta 16 MB. Elige la versión exacta del archivo. Solo se admiten bloques sin
+                     entidades, datos adicionales ni actualizaciones pendientes.
+                  </p>
+               </>
+            )}
+            {(creating || kind === 'rename') && (
+               <label>
+                  Nombre del proyecto
+                  <input
+                     required
+                     placeholder="Ej. Refugio de montaña"
+                     maxLength={80}
+                     value={name}
+                     onChange={(e) => setName(e.target.value)}
+                  />
+               </label>
+            )}
+            {creating && (
+               <label>
+                  Versión de Minecraft Java
+                  <select
+                     value={version}
+                     onChange={(e) => {
+                        select(e.target.value);
+                        choose('');
+                     }}
+                  >
+                     {app.config.versions.map((v) => (
+                        <option key={v.id} value={v.id}>
+                           Java {v.id}
+                        </option>
+                     ))}
+                  </select>
+               </label>
+            )}
+            {kind === 'create' && (
+               <>
+                  <label>
+                     Plantilla
+                     <select value={template} onChange={(e) => choose(e.target.value)}>
+                        <option value="">Proyecto vacío</option>
+                        {app.config.templates[version]?.map((t) => (
+                           <option key={t}>{t}</option>
+                        ))}
+                     </select>
+                  </label>
+                  {!template && (
+                     <p className="muted">
+                        Puedes darle el proyecto vacío a tu agente MCP para que construya en él.
+                     </p>
+                  )}
+               </>
+            )}
+            {panel.kind === 'remove' && (
+               <p>
+                  Se eliminarán <strong>{panel.project.name}</strong> y su historial. Esta acción es
+                  permanente.
+               </p>
+            )}
+            {panel.kind === 'undo' && (
+               <p>
+                  Se descartará la última edición de bloques de{' '}
+                  <strong>{panel.project.name}</strong>.
+               </p>
+            )}
+            {error && (
+               <div role="alert" className="error">
+                  {error}
+               </div>
+            )}
+            <div className="actions">
+               <button type="button" className="btn" onClick={() => app.show(null)}>
+                  Cancelar
+               </button>
+               <button
+                  className={'btn ' + (kind === 'remove' ? 'danger' : 'primary')}
+                  disabled={busy}
+               >
+                  {action}
+               </button>
+            </div>
+         </form>
+      </Dialog>
+   );
+}
