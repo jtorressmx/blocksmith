@@ -1,12 +1,10 @@
 import { existsSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 
 import { z } from 'zod';
 
-import { api } from './api.ts';
-import { UserError } from './core/index.ts';
-import { json, local } from './http.ts';
-import { serve } from './static.ts';
+import { handle, isolation } from './handler.ts';
+import { local } from './http.ts';
 
 const port = z.coerce
    .number()
@@ -22,28 +20,63 @@ const vite = dev
    ? await (await import('vite')).createServer({ server: { middlewareMode: true } })
    : null;
 
-const server = createServer(async (req, res) => {
-   res.setHeader('X-Content-Type-Options', 'nosniff');
-   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-   res.setHeader('X-Frame-Options', 'DENY');
-   if (!local(req, port)) {
-      res.writeHead(403).end();
-      return;
+/** Convert a loopback HTTP request without buffering its upload or allowing host substitution.
+ * @param req Untrusted HTTP request whose Host must match the configured port.
+ * @returns The absolute request, or undefined for an unsupported host, target or method.
+ */
+function adapt(req: IncomingMessage): Request | undefined {
+   const { host } = req.headers;
+   if (host !== '127.0.0.1:' + port && host !== 'localhost:' + port) return;
+   if (!req.url?.startsWith('/') || (req.method !== 'GET' && req.method !== 'POST')) return;
+   const headers = new Headers();
+   for (const key of ['content-type', 'origin', 'sec-fetch-site']) {
+      const value = req.headers[key];
+      if (typeof value === 'string') headers.set(key, value);
    }
-   try {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-      if (vite) return vite.middlewares(req, res);
-      res.setHeader(
-         'Content-Security-Policy',
-         "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+   const init: RequestInit & { duplex: 'half' } = { method: req.method, headers, duplex: 'half' };
+   if (req.method === 'POST') {
+      const chunks = req.iterator({ destroyOnReturn: false });
+      init.body = new ReadableStream<Uint8Array>(
+         {
+            /** Read only when the handler needs another chunk.
+             * @param controller Destination for incoming bytes.
+             * @returns Completion once the next chunk or end marker is available.
+             */
+            async pull(controller) {
+               const chunk = await chunks.next();
+               if (chunk.done) controller.close();
+               else if (Buffer.isBuffer(chunk.value)) controller.enqueue(chunk.value);
+               else controller.error(new TypeError('Expected HTTP body bytes.'));
+            },
+            /** Release the iterator after a bounded read is rejected. No inputs.
+             * @returns Completion without closing the response socket.
+             */
+            async cancel() {
+               await chunks.return?.();
+               req.resume();
+            },
+         },
+         { highWaterMark: 0 }
       );
-      await serve(res, url.pathname);
-   } catch (error) {
-      if (error instanceof UserError) json(res, { error: error.message }, 400);
-      else if (error instanceof z.ZodError)
-         json(res, { error: 'Comprueba los datos de la solicitud.' }, 400);
-      else json(res, { error: 'No se pudo completar la operación local.' }, 500);
+   }
+   return new Request('http://' + host + req.url, init);
+}
+
+const server = createServer(async (req, res) => {
+   for (const [key, value] of Object.entries(isolation)) res.setHeader(key, value);
+   try {
+      const request = adapt(req);
+      if (!request) return res.writeHead(403).end();
+      if (vite) {
+         const url = new URL(request.url);
+         if (!local(request, url)) return res.writeHead(403).end();
+         if (!url.pathname.startsWith('/api/')) return vite.middlewares(req, res);
+      }
+      const response = await handle(request);
+      const data = await response.bytes();
+      res.writeHead(response.status, Object.fromEntries(response.headers)).end(data);
+   } catch {
+      res.writeHead(500).end();
    }
 });
 server.listen(port, '127.0.0.1', () =>

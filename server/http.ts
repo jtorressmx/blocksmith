@@ -1,19 +1,20 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
-
 import { UserError } from './core/limits.ts';
 
-/** Restrict the workspace to the loopback host and same-origin requests.
- * @param req HTTP request.
- * @param port Bound local port.
- * @returns True when host, origin and request metadata match.
+/** Restrict the workspace to local adapters and same-origin requests.
+ * @param req Desktop protocol or browser request.
+ * @param url Absolute URL resolved by the local adapter.
+ * @returns True when scheme, host, origin and request metadata match.
  */
-export function local(req: IncomingMessage, port: number) {
-   const { host, origin, 'sec-fetch-site': site } = req.headers;
+export function local(req: Request, url: URL) {
+   const desktop = url.protocol === 'app:' && url.host === 'blocksmith';
+   const loopback = url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname);
+   const origin = req.headers.get('origin');
+   const site = req.headers.get('sec-fetch-site');
    return (
-      (host === '127.0.0.1:' + port || host === 'localhost:' + port) &&
-      (!origin || origin === 'http://' + host) &&
+      (desktop || loopback) &&
+      (!origin || origin === url.protocol + '//' + url.host) &&
       (!site || site === 'none' || site === 'same-origin') &&
-      (req.method === 'GET' || (req.method === 'POST' && Boolean(origin)))
+      (req.method === 'GET' || (req.method === 'POST' && (desktop || Boolean(origin))))
    );
 }
 
@@ -22,23 +23,24 @@ export function local(req: IncomingMessage, port: number) {
  * @param limit Maximum bytes allowed.
  * @returns Collected binary body.
  */
-export async function bytes(req: IncomingMessage, limit: number) {
-   const parts: Buffer[] = [];
+export async function bytes(req: Request, limit: number) {
+   const parts: Uint8Array[] = [];
    let size = 0;
-   for await (const part of req.iterator({ destroyOnReturn: false })) {
-      if (!Buffer.isBuffer(part) || (size += part.length) > limit)
+   if (!req.body) return Buffer.alloc(0);
+   for await (const part of req.body) {
+      if ((size += part.byteLength) > limit)
          throw new UserError('El archivo o la solicitud supera el límite permitido.');
       parts.push(part);
    }
-   return Buffer.concat(parts);
+   return Buffer.concat(parts, size);
 }
 
 /** Parse a bounded JSON input.
  * @param req Request containing JSON.
  * @returns Decoded input awaiting schema validation.
  */
-export async function payload(req: IncomingMessage): Promise<unknown> {
-   if (!req.headers['content-type']?.startsWith('application/json'))
+export async function payload(req: Request): Promise<unknown> {
+   if (req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
       throw new UserError('Se esperaba una solicitud JSON.');
    const body = await bytes(req, 512 * 1024);
    try {
@@ -49,15 +51,13 @@ export async function payload(req: IncomingMessage): Promise<unknown> {
 }
 
 /** Serialize a response.
- * @param res Open response.
  * @param value JSON result.
  * @param status HTTP status.
- * @returns Nothing.
+ * @returns A non-cacheable JSON response, using null for empty results.
  */
-export function json(res: ServerResponse, value: unknown, status = 200) {
-   res.writeHead(status, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
+export function json(value: unknown, status = 200) {
+   return Response.json(value ?? null, {
+      status,
+      headers: { 'Cache-Control': 'no-store' },
    });
-   res.end(JSON.stringify(value ?? null));
 }

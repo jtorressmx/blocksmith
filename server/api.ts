@@ -1,5 +1,3 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
-
 import { z } from 'zod';
 
 import { command } from './commands.ts';
@@ -15,33 +13,29 @@ const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) 
 
 /** Dispatch same-origin library and rendering requests.
  * @param req Local browser request.
- * @param res HTTP response.
  * @param url Parsed path and query.
- * @returns Completion after sending JSON or bytes.
+ * @returns A JSON response or binary asset.
  */
-export async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
+export async function api(req: Request, url: URL): Promise<Response> {
    const { pathname, searchParams: q } = url;
-   if (pathname === '/api/litematic') return exchange(req, res, q);
+   if (pathname === '/api/litematic') return exchange(req, q);
    switch (req.method + ' ' + pathname) {
       case 'GET /api/setup': {
          const setup = configuration();
          starters(setup);
-         return json(res, setup);
+         return json(setup);
       }
       case 'GET /api/projects':
-         return json(res, list());
+         return json(list());
       case 'GET /api/build':
-         return json(res, read(z.uuid().parse(q.get('id'))));
+         return json(read(z.uuid().parse(q.get('id'))));
       case 'POST /api/command':
-         return json(res, command(await payload(req)));
+         return json(command(await payload(req)));
       case 'GET /api/catalog':
-         return json(res, catalog(version.parse(q.get('version'))));
+         return json(catalog(version.parse(q.get('version'))));
       case 'POST /api/models': {
          const data = batch.parse(await payload(req));
-         return json(
-            res,
-            data.states.map((state) => model(data.version, state))
-         );
+         return json(data.states.map((state) => model(data.version, state)));
       }
       case 'GET /api/texture': {
          const release = version.parse(q.get('version'));
@@ -49,14 +43,11 @@ export async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
          const key = state ? model(release, state).faces[0]?.texture : q.get('key');
          if (!key) throw new UserError('Este bloque no tiene una textura visible.');
          const png = texture(release, key);
-         res.writeHead(200, {
-            'Content-Type': 'image/png',
-            'Cache-Control': 'private,max-age=3600',
+         return new Response(new Uint8Array(png), {
+            headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private,max-age=3600' },
          });
-         res.end(png);
-         return;
       }
       default:
-         json(res, { error: 'La ruta no existe.' }, 404);
+         return json({ error: 'La ruta no existe.' }, 404);
    }
 }

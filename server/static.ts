@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import type { ServerResponse } from 'node:http';
 import { extname, resolve } from 'node:path';
 
 const formats = new Map([
@@ -12,26 +11,28 @@ const formats = new Map([
    ['.webp', 'image/webp'],
 ]);
 /** Serve only public entry points and compiled web assets.
- * @param res Outgoing response.
  * @param path URL path without query.
- * @returns Completion after sending the file or a missing-page message.
+ * @returns A typed asset response or a missing-page message.
  */
-export async function serve(res: ServerResponse, path: string) {
+export async function serve(path: string) {
    const key = path === '/' ? 'index.html' : path.slice(1);
    const type = formats.get(extname(key));
    if (!type || !/^(?:assets\/)?[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(key)) {
-      res.writeHead(404).end();
-      return;
+      return new Response(null, { status: 404 });
    }
    try {
       const file = await readFile(resolve(import.meta.dirname, '../dist', key));
-      res.writeHead(200, {
-         'Content-Type': type,
-         'Cache-Control': key.startsWith('assets/')
-            ? 'public,max-age=31536000,immutable'
-            : 'no-cache',
-      }).end(file);
+      return new Response(file, {
+         headers: {
+            'Content-Type': type,
+            'Cache-Control': key.startsWith('assets/')
+               ? 'public,max-age=31536000,immutable'
+               : 'no-cache',
+         },
+      });
    } catch {
-      res.writeHead(404).end('Archivo no disponible. Ejecuta npm run build.');
+      return new Response('Archivo no disponible. Vuelve a instalar o compilar Blocksmith.', {
+         status: 404,
+      });
    }
 }
