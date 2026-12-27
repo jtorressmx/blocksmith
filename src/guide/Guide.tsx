@@ -51,12 +51,15 @@ export function Guide({ build }: { build: Build }) {
       choose(next);
       filter('');
    }
-   /** Toggle the completion flag for the current Y position. No inputs.
-    * @returns Nothing.
+   /** Mark the current layer and advance once, or reopen it without moving. No inputs.
+    * @returns Nothing. Progress remains in memory if local storage fails.
     */
    function mark() {
       const updated = new Set(done);
-      if (!updated.delete(height)) updated.add(height);
+      if (!updated.delete(height)) {
+         updated.add(height);
+         if (index + 1 < heights.length) go(index + 1);
+      }
       set(updated);
       try {
          localStorage.setItem(
@@ -95,7 +98,9 @@ export function Guide({ build }: { build: Build }) {
                   >
                      <ChevronLeft size={18} />
                   </button>
-                  <strong className="grow">Capa Y {height}</strong>
+                  <strong className="grow" aria-live="polite">
+                     Capa Y {height}
+                  </strong>
                   <button
                      className="btn"
                      aria-label="Capa siguiente"
