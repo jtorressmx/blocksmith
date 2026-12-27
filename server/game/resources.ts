@@ -1,5 +1,7 @@
+import { UserError } from '../core/limits.ts';
 import { blockIds, unpack } from './archive.ts';
 import { clients, type Client } from './installations.ts';
+import { pathRevision } from './path.ts';
 
 export type Resources = {
    files: Map<string, Uint8Array>;
@@ -10,6 +12,7 @@ export type Resources = {
 const active = new Map<string, Resources>();
 let scanned: Client[] = [];
 let validUntil = 0;
+let cachedRevision = -1;
 
 /**
  * Get one archive for a batch of operations, evicting old archives by recency.
@@ -17,13 +20,14 @@ let validUntil = 0;
  * @returns Immutable-by-convention resource set for the installed version.
  */
 export function resources(version: string): Resources {
-   if (performance.now() >= validUntil) {
+   if (cachedRevision !== pathRevision || performance.now() >= validUntil) {
       scanned = clients();
+      cachedRevision = pathRevision;
       validUntil = performance.now() + 500;
    }
    const client = scanned.find((entry) => entry.installation.id === version);
    if (!client)
-      throw new Error('Instala esta versión desde Minecraft Launcher y vuelve a intentarlo.');
+      throw new UserError('Instala esta versión desde Minecraft Launcher y vuelve a intentarlo.');
    const existing = active.get(version);
    active.delete(version);
    if (existing?.client === client) {
@@ -38,6 +42,6 @@ export function resources(version: string): Resources {
       active.set(version, result);
       return result;
    } catch {
-      throw new Error('No se pudo leer el cliente instalado. Vuelve a instalar esta versión.');
+      throw new UserError('No se pudo leer el cliente instalado. Vuelve a instalar esta versión.');
    }
 }
