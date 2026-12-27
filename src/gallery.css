@@ -179,6 +179,10 @@
 }
 .menu {
    position: absolute;
+   width: max-content;
+   min-width: 188px;
+   max-height: min(232px, 48vh);
+   overflow-y: auto;
    bottom: 100%;
    right: 0;
    z-index: 3;
@@ -188,6 +192,10 @@
    box-shadow: var(--shadow);
    padding: 5px;
    display: grid;
+}
+.menu.below {
+   top: 100%;
+   bottom: auto;
 }
 .menu button {
    justify-content: start;

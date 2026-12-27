@@ -13,6 +13,7 @@ import type { Workspace } from './workspace.ts';
  */
 export function ProjectActions({ app, project }: { app: Workspace; project: Project }) {
    const [open, toggle] = useState(false);
+   const [below, placeBelow] = useState(false);
    const menu = useRef<HTMLDivElement>(null);
    useEffect(() => {
       if (!open) return;
@@ -52,12 +53,17 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
             className="icon"
             aria-label={'Acciones de ' + project.name}
             aria-expanded={open}
-            onClick={() => toggle(!open)}
+            onClick={(event) => {
+               placeBelow(
+                  event.currentTarget.getBoundingClientRect().top < Math.min(238, innerHeight * 0.5)
+               );
+               toggle(!open);
+            }}
          >
             <Ellipsis size={21} />
          </button>
          {open && (
-            <div className="menu" onClick={() => toggle(false)}>
+            <div className={below ? 'menu below' : 'menu'} onClick={() => toggle(false)}>
                <button onClick={() => app.show({ kind: 'rename', project })}>
                   <Pencil size={16} />
                   Renombrar
