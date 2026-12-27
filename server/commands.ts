@@ -1,9 +1,14 @@
 import { z } from 'zod';
 
+import { setBlockLanguage } from './core/database.ts';
 import { create, duplicate, remove, rename, undo } from './core/index.ts';
 import { plan } from './design/index.ts';
 import { setGamePath } from './game/index.ts';
 
+export const locale = z
+   .string()
+   .max(32)
+   .regex(/^[a-z0-9_]+$/);
 const id = z.uuid(),
    name = z.string().min(1).max(80);
 const schema = z.discriminatedUnion('action', [
@@ -18,6 +23,7 @@ const schema = z.discriminatedUnion('action', [
    z.object({ action: z.literal('remove'), id }),
    z.object({ action: z.literal('undo'), id, revision: z.int().positive() }),
    z.object({ action: z.literal('settings'), path: z.string().max(4096) }),
+   z.object({ action: z.literal('language'), locale }),
 ]);
 
 /** Apply a single validated operation.
@@ -39,5 +45,7 @@ export function command(data: unknown) {
          return undo(op.id, op.revision);
       case 'settings':
          return setGamePath(op.path);
+      case 'language':
+         return setBlockLanguage(op.locale);
    }
 }

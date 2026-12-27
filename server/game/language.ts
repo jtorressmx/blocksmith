@@ -65,7 +65,7 @@ export function languages() {
 /** Resolve a local dictionary with bundled English for untranslated keys.
  * @param client Installed version and profile paths.
  * @param files Game assets including bundled English.
- * @param locale Optional language code. Defaults to Mexican then European Spanish.
+ * @param locale Preferred code, falling back to Mexican then European Spanish if absent.
  * @returns Translation keys mapped to local language strings.
  */
 export function language(
@@ -75,7 +75,7 @@ export function language(
 ): Record<string, unknown> {
    const english = json(files.get('assets/minecraft/lang/en_us.json'));
    if (locale === 'en_us') return english;
-   const codes = locale ? [locale] : ['es_mx', 'es_es'];
+   const codes = [...new Set([locale ?? 'es_mx', 'es_mx', 'es_es'])];
    const available = paths(client, codes);
    for (const code of codes) {
       const file = available.get(code);

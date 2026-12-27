@@ -3,6 +3,7 @@ import type { Setup } from '../shared/api.ts';
 import type { BlockInfo, Build, Project } from '../shared/types.ts';
 
 type Command =
+   | { action: 'language'; locale: string }
    | { action: 'create'; version: string; name: string; template: string }
    | { action: 'rename'; id: string; name: string }
    | { action: 'remove' | 'duplicate'; id: string }

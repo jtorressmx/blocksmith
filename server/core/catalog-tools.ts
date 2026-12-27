@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { catalog, installations } from '../game/index.ts';
+import { blockLanguage } from './database.ts';
 import { offset, query, reply, version } from './protocol.ts';
 
 /**
@@ -14,7 +15,7 @@ function key(value: string): string {
 }
 
 /**
- * Register tools that resolve installed clients and valid block properties.
+ * Register installed client discovery and localized searches prioritizing exact IDs and names.
  * @param server Local MCP host. Handlers receive optional filters or a version id.
  * @returns Nothing.
  */
@@ -39,13 +40,14 @@ export function registerCatalog(server: McpServer): void {
       ({ version, query = '', offset = 0 }) =>
          reply(() => {
             const needle = key(query);
-            const matches = catalog(version).filter(
+            const matches = catalog(version, blockLanguage() ?? undefined).filter(
                (block) => key(block.id).includes(needle) || key(block.name).includes(needle)
             );
-            const exact = matches.findIndex(
+            matches.sort((a, b) => Number(key(b.name) === needle) - Number(key(a.name) === needle));
+            const exactId = matches.findIndex(
                (block) => block.id === 'minecraft:' + query.trim() || block.id === query.trim()
             );
-            if (exact > 0) matches.unshift(...matches.splice(exact, 1));
+            if (exactId > 0) matches.unshift(...matches.splice(exactId, 1));
             return { version, total: matches.length, blocks: matches.slice(offset, offset + 25) };
          })
    );

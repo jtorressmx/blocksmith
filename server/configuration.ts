@@ -1,5 +1,6 @@
 import pkg from '../package.json' with { type: 'json' };
 import type { Setup } from '../shared/api.ts';
+import { blockLanguage } from './core/database.ts';
 import { templates } from './design/index.ts';
 import { gamePath, installations, languages } from './game/index.ts';
 import { runtime } from './runtime.ts';
@@ -13,6 +14,7 @@ export function configuration(): Setup {
    for (const { id } of versions) available[id] = templates(id);
    return {
       versions,
+      locale: blockLanguage(),
       languages: languages(),
       templates: available,
       path: gamePath(),

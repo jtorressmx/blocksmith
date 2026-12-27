@@ -19,6 +19,10 @@ function connect(): DatabaseSync {
    });
    connection.exec(`
       PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS preferences (
+         key TEXT PRIMARY KEY,
+         value TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS projects (
          id TEXT PRIMARY KEY,
          name TEXT NOT NULL,
@@ -42,6 +46,28 @@ function connect(): DatabaseSync {
 }
 
 export const database = connect();
+
+/** Read the latest block language across desktop, browser and MCP processes. No inputs.
+ * @returns Saved Minecraft locale, or null before the first selection.
+ */
+export function blockLanguage(): string | null {
+   const value = database
+      .prepare("SELECT value FROM preferences WHERE key = 'block-language'")
+      .get()?.value;
+   return typeof value === 'string' ? value : null;
+}
+
+/** Publish a language selection to every process sharing this profile.
+ * @param locale Validated Minecraft dictionary code.
+ * @returns Nothing.
+ */
+export function setBlockLanguage(locale: string): void {
+   database
+      .prepare(
+         "INSERT INTO preferences (key, value) VALUES ('block-language', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+      )
+      .run(locale);
+}
 
 /**
  * Commit a synchronous write as a single unit across UI and MCP processes.

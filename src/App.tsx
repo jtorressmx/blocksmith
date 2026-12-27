@@ -5,7 +5,7 @@ import type { Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
 import './theme.css';
 import './controls.css';
-import { message, projects, setup } from './client.ts';
+import { command, message, projects, setup } from './client.ts';
 import { Gallery } from './Gallery.tsx';
 import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
@@ -25,14 +25,15 @@ function savedDisplay(): DisplayMode {
    }
 }
 
-/** Restore the preferred dictionary for block labels. No inputs.
- * @returns Saved locale or Mexican Spanish when unavailable.
+/** Recover the previous browser-only selection for a new shared profile. No inputs.
+ * @returns A valid legacy locale or null when the default should apply.
  */
-function savedLocale() {
+function legacyLocale() {
    try {
-      return localStorage.getItem('block-language') || 'es_mx';
+      const code = localStorage.getItem('block-language');
+      return code && /^[a-z0-9_]{1,32}$/.test(code) ? code : null;
    } catch {
-      return 'es_mx';
+      return null;
    }
 }
 
@@ -44,25 +45,50 @@ export function App() {
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<Project[]>([]);
    const [display, setMode] = useState(savedDisplay);
-   const [locale, chooseLocale] = useState(savedLocale);
+   const languageWrites = useRef(Promise.resolve());
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
    const current = useRef(0);
-   const refresh = useCallback(async (settings = false) => {
-      const sequence = ++current.current;
-      const info = settings ? await setup() : undefined;
-      const next = await projects();
-      if (info) configure(info);
-      if (sequence !== current.current) return;
-      set((prev) =>
-         prev.length === next.length &&
-         next.every((p, i) => p.id === prev[i].id && p.revision === prev[i].revision)
-            ? prev
-            : next
-      );
-      fail('');
+   /** Save selections in order so rapid changes cannot restore an earlier language.
+    * @param code Minecraft locale selected or recovered from browser storage.
+    * @returns Nothing. Failed saves are reported without blocking the viewer.
+    */
+   const saveLanguage = useCallback((code: string) => {
+      languageWrites.current = languageWrites.current.then(async () => {
+         try {
+            await command({ action: 'language', locale: code });
+         } catch {
+            notify('No se pudo guardar el idioma para el MCP. Solo se aplicará en esta sesión.');
+         }
+      });
    }, []);
+   /** Reload the library and optionally restore shared preferences.
+    * @param settings Whether to fetch the installation and language settings.
+    * @returns Completion after the latest project list has been applied.
+    */
+   const refresh = useCallback(
+      async (settings = false) => {
+         const sequence = ++current.current;
+         if (settings) await languageWrites.current;
+         const info = settings ? await setup() : undefined;
+         const next = await projects();
+         if (info && !info.locale) {
+            info.locale = legacyLocale();
+            if (info.locale) saveLanguage(info.locale);
+         }
+         if (info) configure(info);
+         if (sequence !== current.current) return;
+         set((prev) =>
+            prev.length === next.length &&
+            next.every((p, i) => p.id === prev[i].id && p.revision === prev[i].revision)
+               ? prev
+               : next
+         );
+         fail('');
+      },
+      [saveLanguage]
+   );
    useEffect(() => {
       /** Restore the current URL after browser navigation. No inputs.
        * @returns Nothing.
@@ -129,21 +155,17 @@ export function App() {
          notify('La visualización elegida solo se aplicará durante esta sesión.');
       }
    }
-   /** Apply the block language across projects and remember it locally.
+   /** Apply the block language across projects and publish it for MCP searches.
     * @param code Selected Minecraft language code.
     * @returns Nothing. Storage failures leave the session preference active.
     */
    function setLocale(code: string) {
-      chooseLocale(code);
-      try {
-         localStorage.setItem('block-language', code);
-      } catch {
-         notify('El idioma elegido solo se aplicará durante esta sesión.');
-      }
+      configure((previous) => previous && { ...previous, locale: code });
+      saveLanguage(code);
    }
    const app: Workspace = {
       config,
-      locale,
+      locale: config.locale ?? 'es_mx',
       setLocale,
       display,
       setDisplay,
