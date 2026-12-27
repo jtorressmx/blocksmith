@@ -18,7 +18,7 @@ export function registerEdits(server: McpServer): void {
          description:
             'Apply 1–2048 ordered operations atomically. Example operations [{"from":[0,0,0],"to":[8,0,8],"state":"oak_planks"},{"from":[4,1,4],"state":"lantern"}]. Up to 1,000,000 cells visited per batch and 250,000 occupied blocks per project. Writes count repeated changes. Use returned project.revision on the next call.',
          annotations: modification,
-         inputSchema: {
+         inputSchema: z.strictObject({
             id,
             revision,
             operations,
@@ -26,7 +26,7 @@ export function registerEdits(server: McpServer): void {
                .boolean()
                .optional()
                .describe('Validate and preview counts and dimensions without saving.'),
-         },
+         }),
       },
       ({ id, revision, operations, dryRun = false }) =>
          reply(() => edit(id, revision, operations, dryRun))
