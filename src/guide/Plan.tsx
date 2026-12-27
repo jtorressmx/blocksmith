@@ -1,24 +1,12 @@
 import { Layers, Minus, Navigation2, Plus, Scan } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Build } from '../../shared/types.ts';
 import { message } from '../client.ts';
-import { address, type sections } from './levels.ts';
+import { address } from './levels.ts';
+import { paint } from './paint.ts';
+import { type Cell, fit, type Grid, hit, project } from './projection.ts';
 import type { sprites } from './sprites.ts';
-
-type Grid = ReturnType<typeof sections>;
-type Cursor = { x: number; z: number };
-
-/** Fit a pannable rectangular window around an active coordinate.
- * @param axis First domain coordinate.
- * @param length Span of the project along one axis.
- * @param span Maximum cells per view.
- * @param focus Current selection on this axis.
- * @returns First visible coordinate, clamped to the domain.
- */
-function start(axis: number, length: number, span: number, focus: number) {
-   return Math.max(axis, Math.min(axis + length - span, focus - Math.floor(span / 2)));
-}
 
 /** Draw an indexed north-up plan, clipping work to the visible cells.
  * @param props Plan context.
@@ -42,16 +30,13 @@ export function Plan({
    const canvas = useRef<HTMLCanvasElement>(null);
    const [images, load] = useState<Awaited<ReturnType<typeof sprites>>>();
    const [error, fail] = useState('');
-   const [span, scale] = useState(36);
-   const [cursor, select] = useState<Cursor>(() => {
+   const [frame, resize] = useState({ width: 0, height: 0 });
+   const [camera, pan] = useState(() => fit(grid));
+   const [cursor, select] = useState<Cell>(() => {
       const [x, , z] = build.blocks.find((block) => block[1] === height) ?? build.blocks[0];
       return { x, z };
    });
-   const [center, pan] = useState<Cursor>(cursor);
-   const cols = Math.min(grid.width, span),
-      rows = Math.min(grid.depth, span);
-   const x0 = start(grid.left, grid.width, cols, center.x);
-   const z0 = start(grid.top, grid.depth, rows, center.z);
+   const view = useMemo(() => project(grid, frame, camera), [grid, frame, camera]);
    const cells = grid.levels.get(height)?.cells;
    const index = cells?.get(address(cursor.x, cursor.z));
    const block = index === undefined ? 'Aire' : build.palette[index];
@@ -69,55 +54,58 @@ export function Plan({
          active = false;
       };
    }, [build]);
-   useEffect(() => {
-      const ctx = canvas.current?.getContext('2d');
-      if (!ctx || !cells) return;
-      ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, cols * 32, rows * 32);
-      for (let z = 0; z < rows; z++)
-         for (let x = 0; x < cols; x++) {
-            const at = cells.get(address(x0 + x, z0 + z));
-            ctx.fillStyle = (x + z) % 2 ? '#23282d' : '#282e33';
-            ctx.fillRect(x * 32, z * 32, 31, 31);
-            if (at === undefined) continue;
-            ctx.globalAlpha = highlight && grid.names[at] !== highlight ? 0.17 : 1;
-            const tile = images?.[at];
-            if (tile) ctx.drawImage(tile, x * 32, z * 32, 31, 31);
-            else {
-               ctx.fillStyle = '#839690';
-               ctx.fillRect(x * 32 + 6, z * 32 + 6, 19, 19);
-            }
-            ctx.globalAlpha = 1;
-         }
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 3;
-      ctx.strokeRect((cursor.x - x0) * 32 + 1.5, (cursor.z - z0) * 32 + 1.5, 29, 29);
-   }, [cells, cols, rows, x0, z0, cursor, grid, images, highlight]);
-   /** Reveal a valid coordinate while retaining the view until its edge.
+   useLayoutEffect(() => {
+      const node = canvas.current;
+      if (!node) return;
+      const observer = new ResizeObserver(() =>
+         resize({ width: node.clientWidth, height: node.clientHeight })
+      );
+      observer.observe(node);
+      return () => observer.disconnect();
+   }, []);
+   useLayoutEffect(() => {
+      const node = canvas.current;
+      if (!node || !cells || !frame.width || !frame.height) return;
+      const id = requestAnimationFrame(() =>
+         paint(node, view, cells, grid.names, images, highlight, cursor)
+      );
+      return () => cancelAnimationFrame(id);
+   }, [cells, frame, view, grid, images, highlight, cursor]);
+
+   /** Keep keyboard selection within the build and reveal new cells at the edge.
     * @param x Requested world column.
     * @param z Requested world row.
     * @returns Nothing.
     */
    function move(x: number, z: number) {
       const point = {
-         x: Math.max(grid.left, Math.min(grid.left + grid.width - 1, Math.round(x))),
-         z: Math.max(grid.top, Math.min(grid.top + grid.depth - 1, Math.round(z))),
+         x: Math.max(grid.left, Math.min(grid.left + grid.width - 1, x)),
+         z: Math.max(grid.top, Math.min(grid.top + grid.depth - 1, z)),
       };
       select(point);
-      if (point.x < x0 || point.x >= x0 + cols || point.z < z0 || point.z >= z0 + rows) pan(point);
+      const dx = point.x + 0.5 - camera.x;
+      const dz = point.z + 0.5 - camera.z;
+      const edgeX = Math.max(0, view.width / view.unit / 2 - 0.5);
+      const edgeZ = Math.max(0, view.height / view.unit / 2 - 0.5);
+      if (Math.abs(dx) > edgeX || Math.abs(dz) > edgeZ) {
+         pan({
+            x: point.x + 0.5 - Math.max(-edgeX, Math.min(edgeX, dx)),
+            z: point.z + 0.5 - Math.max(-edgeZ, Math.min(edgeZ, dz)),
+            zoom: view.zoom,
+         });
+      }
    }
-   /** Change the visible extent around the selected cell.
-    * @param size New maximum number of rows or columns.
+   /** Scale the plan in small steps around the current view center.
+    * @param factor Multiplicative change to zoom.
     * @returns Nothing.
     */
-   function zoom(size: number) {
-      scale(size);
-      pan(cursor);
+   function zoom(factor: number) {
+      pan({ ...camera, zoom: Math.max(0.5, Math.min(view.maxZoom, view.zoom * factor)) });
    }
    return (
       <div className="plan">
          <div className="map-tools row">
-            <span className="map-north row" aria-label="Norte hacia arriba">
+            <span className="map-north row" title="Norte hacia arriba">
                <Navigation2 size={17} />
                Norte
             </span>
@@ -131,49 +119,54 @@ export function Plan({
             >
                {error || block}
             </code>
-            <button
-               className="icon"
-               title="Alejar plano"
-               aria-label="Alejar plano"
-               disabled={span >= 72}
-               onClick={() => zoom(span * 2)}
-            >
-               <Minus size={17} />
-            </button>
-            <button
-               className="icon"
-               title="Restablecer escala"
-               aria-label="Restablecer escala"
-               onClick={() => zoom(36)}
-            >
-               <Scan size={17} />
-            </button>
-            <button
-               className="icon"
-               title="Acercar plano"
-               aria-label="Acercar plano"
-               disabled={span <= 9}
-               onClick={() => zoom(span / 2)}
-            >
-               <Plus size={17} />
-            </button>
+            <div className="map-zoom row" role="group" aria-label="Escala del plano">
+               <button
+                  className="icon"
+                  title="Alejar plano"
+                  aria-label="Alejar plano"
+                  disabled={view.zoom <= 0.5}
+                  onClick={() => zoom(0.8)}
+               >
+                  <Minus size={17} />
+               </button>
+               <span>{Math.round(view.zoom * 100)}%</span>
+               <button
+                  className="icon"
+                  title="Acercar plano"
+                  aria-label="Acercar plano"
+                  disabled={view.zoom >= view.maxZoom}
+                  onClick={() => zoom(1.25)}
+               >
+                  <Plus size={17} />
+               </button>
+               <button
+                  className="icon"
+                  title="Ajustar al plano completo"
+                  aria-label="Ajustar al plano completo"
+                  onClick={() => pan(fit(grid))}
+               >
+                  <Scan size={17} />
+               </button>
+            </div>
          </div>
          <div className="map-frame">
             <canvas
                ref={canvas}
-               style={{ width: 'min(100cqw,' + (100 * cols) / rows + 'cqh)' }}
-               width={cols * 32}
-               height={rows * 32}
                tabIndex={0}
                aria-label="Plano de la capa. Selecciona un bloque con el puntero o las flechas."
                onClick={(e) => {
                   const box = e.currentTarget.getBoundingClientRect();
-                  move(
-                     x0 + Math.floor((cols * (e.clientX - box.left)) / box.width),
-                     z0 + Math.floor((rows * (e.clientY - box.top)) / box.height)
-                  );
+                  const point = hit(view, e.clientX - box.left, e.clientY - box.top);
+                  if (point) select(point);
                }}
                onKeyDown={(e) => {
+                  if (e.ctrlKey || e.altKey || e.metaKey) return;
+                  if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0') {
+                     e.preventDefault();
+                     if (e.key === '0') pan(fit(grid));
+                     else zoom(e.key === '-' ? 0.8 : 1.25);
+                     return;
+                  }
                   if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
                   e.preventDefault();
                   move(
