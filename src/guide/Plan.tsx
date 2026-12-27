@@ -1,12 +1,23 @@
 import { Layers, Minus, Navigation2, Plus, Scan } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Build } from '../../shared/types.ts';
 import { message } from '../client.ts';
 import { address } from './levels.ts';
 import { paint } from './paint.ts';
-import { type Cell, fit, type Grid, hit, project } from './projection.ts';
+import {
+   type Camera,
+   type Cell,
+   fit,
+   focus,
+   type Grid,
+   hit,
+   magnify,
+   project,
+} from './projection.ts';
 import type { sprites } from './sprites.ts';
+
+type Drag = { id: number; x: number; y: number; start: Camera; moved: boolean };
 
 /** Draw an indexed north-up plan, clipping work to the visible cells.
  * @param props Plan context.
@@ -28,6 +39,8 @@ export function Plan({
    highlight: string;
 }) {
    const canvas = useRef<HTMLCanvasElement>(null);
+   const drag = useRef<Drag | null>(null);
+   const pending = useRef<number | null>(null);
    const [images, load] = useState<Awaited<ReturnType<typeof sprites>>>();
    const [error, fail] = useState('');
    const [frame, resize] = useState({ width: 0, height: 0 });
@@ -61,16 +74,46 @@ export function Plan({
          resize({ width: node.clientWidth, height: node.clientHeight })
       );
       observer.observe(node);
-      return () => observer.disconnect();
+      return () => {
+         observer.disconnect();
+         if (pending.current !== null) cancelAnimationFrame(pending.current);
+         pending.current = null;
+      };
    }, []);
-   useLayoutEffect(() => {
+   /** Paint the latest input at most once per screen refresh. No inputs.
+    * @returns Nothing.
+    */
+   const draw = useEffectEvent(() => {
+      pending.current = null;
       const node = canvas.current;
       if (!node || !cells || !frame.width || !frame.height) return;
-      const id = requestAnimationFrame(() =>
-         paint(node, view, cells, grid.names, images, highlight, cursor)
-      );
-      return () => cancelAnimationFrame(id);
+      paint(node, view, cells, grid.names, images, highlight, cursor);
+   });
+   useLayoutEffect(() => {
+      pending.current ??= requestAnimationFrame(draw);
    }, [cells, frame, view, grid, images, highlight, cursor]);
+   useEffect(() => {
+      const node = canvas.current;
+      if (!node) return;
+      /** Normalize wheel units and anchor the zoom at the block under the pointer.
+       * @param event Wheel input over the plan.
+       * @returns Nothing.
+       */
+      const wheel = (event: WheelEvent) => {
+         if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+         event.preventDefault();
+         if (drag.current) return;
+         const box = node.getBoundingClientRect();
+         const x = event.clientX - box.left,
+            y = event.clientY - box.top;
+         const pixels =
+            event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? frame.height : 1);
+         const factor = Math.exp(-Math.max(-200, Math.min(200, pixels)) / 500);
+         pan((current) => magnify(grid, frame, current, factor, x, y));
+      };
+      node.addEventListener('wheel', wheel, { passive: false });
+      return () => node.removeEventListener('wheel', wheel);
+   }, [grid, frame]);
 
    /** Keep keyboard selection within the build and reveal new cells at the edge.
     * @param x Requested world column.
@@ -100,7 +143,7 @@ export function Plan({
     * @returns Nothing.
     */
    function zoom(factor: number) {
-      pan({ ...camera, zoom: Math.max(0.5, Math.min(view.maxZoom, view.zoom * factor)) });
+      pan((current) => magnify(grid, frame, current, factor));
    }
    return (
       <div className="plan">
@@ -153,9 +196,43 @@ export function Plan({
             <canvas
                ref={canvas}
                tabIndex={0}
-               aria-label={`Plano de la capa Y ${height}. X crece hacia la derecha y Z hacia abajo. Selecciona un bloque con el puntero o las flechas.`}
+               aria-label={`Plano de la capa Y ${height}. X crece hacia la derecha y Z hacia abajo. Selecciona con clic o flechas, arrastra para desplazar y usa la rueda para cambiar la escala.`}
                aria-description={`X ${cursor.x}, Y ${height}, Z ${cursor.z}. ${block}`}
-               onClick={(e) => {
+               onPointerDown={(e) => {
+                  if (!e.isPrimary || e.button !== 0 || drag.current) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  drag.current = {
+                     id: e.pointerId,
+                     x: e.clientX,
+                     y: e.clientY,
+                     start: camera,
+                     moved: false,
+                  };
+               }}
+               onPointerMove={(e) => {
+                  const action = drag.current;
+                  if (!action || action.id !== e.pointerId) return;
+                  const dx = e.clientX - action.x,
+                     dy = e.clientY - action.y;
+                  if (!action.moved && Math.hypot(dx, dy) < 4) return;
+                  action.moved = true;
+                  pan(
+                     focus(
+                        grid,
+                        action.start.x - dx / view.unit,
+                        action.start.z - dy / view.unit,
+                        view.zoom
+                     )
+                  );
+               }}
+               onLostPointerCapture={(e) => {
+                  if (drag.current?.id === e.pointerId) drag.current = null;
+               }}
+               onPointerUp={(e) => {
+                  const action = drag.current;
+                  if (!action || action.id !== e.pointerId) return;
+                  drag.current = null;
+                  if (action.moved) return;
                   const box = e.currentTarget.getBoundingClientRect();
                   const point = hit(view, e.clientX - box.left, e.clientY - box.top);
                   if (point) select(point);

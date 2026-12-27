@@ -14,6 +14,46 @@ export function fit(grid: Grid): Camera {
    return { x: grid.left + grid.width / 2, z: grid.top + grid.depth / 2, zoom: 1 };
 }
 
+/** Keep the camera center inside the boundary cells while panning.
+ * @param grid World bounds of the project.
+ * @param x Proposed center in block units along X.
+ * @param z Proposed center in block units along Z.
+ * @param zoom Magnification relative to fit.
+ * @returns A bounded camera position with the requested zoom.
+ */
+export function focus(grid: Grid, x: number, z: number, zoom: number): Camera {
+   return {
+      x: Math.max(grid.left + 0.5, Math.min(grid.left + grid.width - 0.5, x)),
+      z: Math.max(grid.top + 0.5, Math.min(grid.top + grid.depth - 0.5, z)),
+      zoom,
+   };
+}
+
+/** Zoom relative to the viewport center or a pointer anchor.
+ * @param grid World bounds of the project.
+ * @param frame Available CSS pixels.
+ * @param camera Current world center and zoom.
+ * @param factor Positive multiplicative change in scale.
+ * @param x Optional local pointer X in CSS pixels.
+ * @param y Optional local pointer Y in CSS pixels.
+ * @returns A camera preserving the anchored world coordinate within the build bounds.
+ */
+export function magnify(
+   grid: Grid,
+   frame: Frame,
+   camera: Camera,
+   factor: number,
+   x?: number,
+   y?: number
+): Camera {
+   const view = project(grid, frame, camera);
+   const zoom = Math.max(0.5, Math.min(view.maxZoom, view.zoom * factor));
+   const delta = (1 - view.zoom / zoom) / view.unit;
+   const dx = x === undefined ? 0 : x - view.left - view.width / 2;
+   const dz = y === undefined ? 0 : y - view.top - view.height / 2;
+   return focus(grid, camera.x + dx * delta, camera.z + dz * delta, zoom);
+}
+
 /** Project block boundaries onto a north-up canvas and clamp to occupied extents.
  * @param grid Indexed build with signed coordinates.
  * @param frame Available CSS pixels.
