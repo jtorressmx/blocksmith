@@ -1,0 +1,42 @@
+.export-trigger {
+   anchor-name: --export-trigger;
+}
+.export-panel {
+   position: fixed;
+   position-anchor: --export-trigger;
+   inset: calc(var(--caption-height) + 70px) 12px auto auto;
+   top: calc(anchor(bottom) + 12px);
+   right: max(8px, anchor(right));
+   margin: 0;
+   width: min(354px, 100vw - 24px);
+   max-height: calc(var(--workspace-height) - 128px);
+   overflow: auto;
+   overflow-wrap: anywhere;
+   padding: 18px 20px 20px;
+   background: var(--panel);
+   border: 1px solid var(--line);
+   border-radius: var(--radius);
+   color: var(--ink);
+   box-shadow: var(--shadow);
+}
+.export-panel:popover-open {
+   animation: appear 220ms ease-out;
+}
+.export-panel > .row {
+   justify-content: space-between;
+   margin: -6px -8px 0 0;
+}
+.export-panel h2 {
+   font-size: 20px;
+}
+.export-panel form {
+   margin-top: 18px;
+}
+.export-panel form small {
+   margin-top: -10px;
+   font-size: 12px;
+}
+.export-panel .primary {
+   min-height: 42px;
+   border-radius: var(--small);
+}
