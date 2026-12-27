@@ -44,12 +44,15 @@ export class Grid {
     * @param y Height.
     * @param z Southward position.
     * @param state Canonical state, empty for removal.
+    * @param expected Optional exact state to match, empty for air.
     * @returns Whether this instruction changed the cell.
     */
-   place(x: number, y: number, z: number, state: string): boolean {
+   place(x: number, y: number, z: number, state: string, expected?: string): boolean {
       const key = position(x, y, z);
+      const current = this.cells.get(key)?.[3] ?? '';
+      if (expected !== undefined && expected !== current) return false;
       if (!state) return this.cells.delete(key);
-      if (this.cells.get(key)?.[3] === state) return false;
+      if (current === state) return false;
       this.cells.set(key, [x, y, z, state]);
       if (this.cells.size > MAX_BLOCKS)
          throw new UserError('Cada proyecto admite hasta 250 000 bloques.');
