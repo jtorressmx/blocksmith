@@ -1,8 +1,9 @@
 .binding-settings {
    grid-column: 1 / -1;
 }
-.key-bindings {
+.key-bindings.stack {
    container-type: inline-size;
+   gap: 12px;
 }
 .binding-hint {
    flex-wrap: wrap;
@@ -18,7 +19,7 @@
 .binding-groups {
    display: grid;
    grid-template-columns: minmax(0, 1fr);
-   gap: 16px;
+   gap: 8px;
 }
 .binding-groups fieldset {
    display: grid;
@@ -29,11 +30,6 @@
    border: 0;
    min-width: 0;
    gap: 8px var(--gap);
-}
-.binding-groups legend {
-   padding: 0;
-   margin-bottom: 8px;
-   font-weight: 600;
 }
 .binding-groups .row {
    gap: 8px;
@@ -62,17 +58,33 @@
 .binding-groups fieldset:not(:first-child) {
    grid-template-columns: minmax(0, 1fr);
 }
-@container (min-width: 850px) {
-   .binding-groups {
-      grid-template-columns: 2fr 1.4fr;
-      gap: 32px;
+@container (min-width: 610px) {
+   .binding-groups fieldset:not(:first-child) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+@container (min-width: 830px) {
+   .binding-groups fieldset {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+   }
+   .binding-groups fieldset:not(:first-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
    }
 }
 @container (max-width: 380px) {
-   .binding-groups fieldset {
-      grid-template-columns: minmax(0, 1fr);
+   .binding-hint button span {
+      display: none;
    }
-   .binding-groups .btn {
-      width: 78px;
+   .binding-hint button {
+      width: 32px;
+   }
+   .binding-groups fieldset:first-child .row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+      text-align: center;
+   }
+   .binding-groups fieldset:first-child .btn {
+      width: 100%;
    }
 }

@@ -214,11 +214,14 @@ export function Settings({ app }: { app: Workspace }) {
             </div>
             <Connect app={app} />
             <section className="settings-panel stack binding-settings" aria-labelledby="keys-title">
-               <h2 id="keys-title" className="row">
-                  <Keyboard size={21} />
-                  Teclas de movimiento
-               </h2>
-               <KeyBindings />
+               <KeyBindings
+                  heading={
+                     <h2 id="keys-title" className="row grow">
+                        <Keyboard size={21} />
+                        Teclas de movimiento
+                     </h2>
+                  }
+               />
             </section>
          </div>
       </main>

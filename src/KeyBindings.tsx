@@ -1,5 +1,5 @@
 import { RotateCcw } from 'lucide-react';
-import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
 
 import {
    type Action,
@@ -25,10 +25,12 @@ const labels: Record<Action, string> = {
    run: 'Correr',
 };
 
-/** Edit primary movement keys and identify shared assignments in both panels. No inputs.
+/** Edit primary movement keys and identify shared assignments in both panels.
+ * @param props Layout options for the editor.
+ * @param props.heading Optional settings heading displayed beside the reset action.
  * @returns Accessible key capture controls with conflict feedback and reset.
  */
-export function KeyBindings() {
+export function KeyBindings({ heading }: { heading?: ReactNode }) {
    const keys = useBindings();
    const hint = useId();
    const warning = useId();
@@ -131,7 +133,7 @@ export function KeyBindings() {
             aria-invalid={editing && !!error}
             data-conflict={blocked ? 'blocked' : duplicate ? 'shared' : undefined}
             aria-pressed={editing}
-            title={labels[action]}
+            title={'Cambiar tecla de ' + labels[action]}
             onClick={() => capture(editing ? null : action)}
             onBlur={() => {
                capturedSpace.current = false;
@@ -161,37 +163,42 @@ export function KeyBindings() {
    return (
       <div className="key-bindings stack">
          <div className="binding-hint row">
-            <p className={error ? 'error grow' : 'muted grow'} id={hint} role="status">
-               {error ||
-                  (active
-                     ? 'Pulsa una tecla para «' + labels[active] + '» o Esc para cancelar.'
-                     : 'Selecciona una acción y pulsa la nueva tecla.')}
-            </p>
-            <button type="button" disabled={!changed} onClick={() => apply(defaults)}>
-               <RotateCcw size={16} /> Restablecer
+            {heading ?? <p className="muted grow">Selecciona una acción y pulsa la nueva tecla.</p>}
+            <button
+               type="button"
+               aria-label="Restablecer teclas de movimiento"
+               title="Restablecer teclas de movimiento"
+               disabled={!changed}
+               onClick={() => apply(defaults)}
+            >
+               <RotateCcw size={16} /> <span>Restablecer</span>
             </button>
          </div>
+         <div className="binding-groups">
+            <fieldset aria-label="Movimiento">
+               {row('forward')}
+               {row('back')}
+               {row('left')}
+               {row('right')}
+            </fieldset>
+            <fieldset aria-label="Caminar y volar">
+               {row('jump')}
+               {row('crouch')}
+               {row('run')}
+            </fieldset>
+         </div>
+         <p className={error ? 'error' : 'muted'} id={hint} role="status" hidden={!active}>
+            {error ||
+               (active
+                  ? 'Pulsa una tecla para «' + labels[active] + '» o Esc para cancelar.'
+                  : 'Selecciona una acción y pulsa la nueva tecla.')}
+         </p>
          {shared.length > 0 && (
             <p id={warning} role="status" className="binding-warning">
                {keyLabel(keys.jump)} también activa «{labels[shared[0]]}»{' '}
                {shared[0] === 'run' ? 'al caminar' : 'al caminar y al volar'}.
             </p>
          )}
-         <div className="binding-groups">
-            <fieldset>
-               <legend>Movimiento</legend>
-               {row('forward')}
-               {row('back')}
-               {row('left')}
-               {row('right')}
-            </fieldset>
-            <fieldset>
-               <legend>Caminar y volar</legend>
-               {row('jump')}
-               {row('crouch')}
-               {row('run')}
-            </fieldset>
-         </div>
          {!saved && (
             <p role="alert" className="error">
                Las teclas solo se conservarán durante esta sesión.
