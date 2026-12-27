@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { UserError } from '../core/limits.ts';
+import { dataDir } from '../storage.ts';
 
-const directory = fileURLToPath(new URL('../../.data/', import.meta.url));
-const setting = join(directory, 'minecraft.path');
+const setting = dataDir === ':memory:' ? undefined : join(dataDir, 'minecraft.path');
+let sessionPath: string | undefined;
 export let pathRevision = 0;
 
 /**
@@ -15,8 +15,10 @@ export let pathRevision = 0;
  * @returns Absolute path, whether or not the launcher has installed a client.
  */
 export function gamePath(): string {
+   if (sessionPath) return sessionPath;
    try {
-      if (statSync(setting, { throwIfNoEntry: false })) return readFileSync(setting, 'utf8');
+      if (setting && statSync(setting, { throwIfNoEntry: false }))
+         return readFileSync(setting, 'utf8');
    } catch {
       throw new UserError('No se pudo leer la carpeta configurada para Minecraft Java.');
    }
@@ -36,7 +38,8 @@ export function gamePath(): string {
  */
 function persist(path: string): void {
    if (!path.trim()) {
-      rmSync(setting, { force: true });
+      if (setting) rmSync(setting, { force: true });
+      else sessionPath = undefined;
       return;
    }
    const root = resolve(path.trim());
@@ -46,8 +49,12 @@ function persist(path: string): void {
    if (!statSync(join(root, 'versions'), { throwIfNoEntry: false })?.isDirectory()) {
       throw new UserError('Elige la carpeta de Minecraft Java que contiene la carpeta versions.');
    }
-   mkdirSync(directory, { recursive: true });
-   const pending = join(directory, randomUUID());
+   if (!setting) {
+      sessionPath = root;
+      return;
+   }
+   mkdirSync(dataDir, { recursive: true });
+   const pending = join(dataDir, randomUUID());
    try {
       writeFileSync(pending, root, { flag: 'wx' });
       renameSync(pending, setting);

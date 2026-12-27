@@ -2,9 +2,9 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const dataDir = resolve(
-   process.env.MB_DATA_DIR || resolve(import.meta.dirname, '../../.data')
-);
+import { dataDir } from '../storage.ts';
+
+export { dataDir };
 
 /**
  * Open shared local storage, honoring the isolated in-memory test target.
@@ -12,7 +12,7 @@ export const dataDir = resolve(
  * @returns A database with foreign keys and a bounded wait for concurrent writers.
  */
 function connect(): DatabaseSync {
-   const memory = process.env.MB_DATA_DIR === ':memory:';
+   const memory = dataDir === ':memory:';
    if (!memory) mkdirSync(dataDir, { recursive: true });
    const connection = new DatabaseSync(memory ? ':memory:' : resolve(dataDir, 'projects.sqlite'), {
       timeout: 5000,

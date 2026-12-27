@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { dataDir } from './database.ts';
-import { litematic } from './index.ts';
+import { litematic, UserError } from './index.ts';
 import { addition, id, reply } from './protocol.ts';
 
 /**
@@ -24,6 +24,8 @@ export function registerExport(server: McpServer): void {
       },
       ({ id }) =>
          reply(() => {
+            if (dataDir === ':memory:')
+               throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
             const bytes = litematic(id);
             const directory = join(dataDir, 'exports');
             const path = join(directory, id + '-' + randomUUID() + '.litematic');
