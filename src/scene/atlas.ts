@@ -53,7 +53,7 @@ async function drawTile(
  * Pack unique local textures into a shared nearest-filtered, mipmapped atlas.
  * @param version Java installation identifier.
  * @param models Resolved palette entries.
- * @returns The GPU texture, tile locations and normalized tile width.
+ * @returns The GPU texture, source texels, tile locations and normalized tile width.
  */
 export async function loadAtlas(version: string, models: Model[]) {
    const keys = new Set<string>();
@@ -96,7 +96,7 @@ export async function loadAtlas(version: string, models: Model[]) {
    texture.colorSpace = SRGBColorSpace;
    texture.magFilter = NearestFilter;
    texture.minFilter = NearestMipmapLinearFilter;
-   return { texture, tiles, scale: pixels / atlas.width };
+   return { texture, rgba, tiles, scale: pixels / atlas.width };
 }
 
 export type Atlas = Awaited<ReturnType<typeof loadAtlas>>;

@@ -90,8 +90,13 @@ export function inspection(
       if (orbit && !inside) return;
       ray.setFromCamera(orbit ? pointer : center, camera);
       ray.far = orbit ? camera.far : 12;
-      const hit = ray.intersectObject(world.chunks.root, true)[0];
-      if (hit?.object instanceof ChunkMesh && hit.faceIndex != null) {
+      const { texture, rgba } = world.atlas;
+      const { width, height } = texture.image;
+      for (const hit of ray.intersectObject(world.chunks.root, true)) {
+         if (!(hit.object instanceof ChunkMesh) || hit.faceIndex == null || !hit.uv) continue;
+         const column = Math.floor(hit.uv.x * width);
+         const row = Math.floor(hit.uv.y * height);
+         if (!rgba[(row * width + column) * 4 + 3]) continue;
          return hit.object.owners[Math.floor(hit.faceIndex / 2)];
       }
    }

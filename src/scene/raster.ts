@@ -22,8 +22,8 @@ export function rasterPreview(
    canvas.height = height;
    const context = canvas.getContext('2d');
    const atlas = world.atlas.texture.image;
-   const source = atlas.getContext('2d')?.getImageData(0, 0, atlas.width, atlas.height).data;
-   if (!context || !source) throw new Error('La vista previa necesita un lienzo compatible.');
+   const source = world.atlas.rgba;
+   if (!context) throw new Error('La vista previa necesita un lienzo compatible.');
    const image = context.createImageData(width, height);
    const depth = new Float32Array(width * height).fill(Infinity);
    const a = new Vector3();
