@@ -25,11 +25,11 @@ export function resolveKey(
    reference: unknown
 ): string | undefined {
    for (let depth = 0; depth < 32 && typeof reference === 'string'; depth++) {
-      if (!reference.startsWith('#')) {
+      if (!reference.startsWith('#') && !Object.hasOwn(variables, reference)) {
          const key = reference.replace(/^(?:minecraft:)?block\//, '');
          return pixels(assets, key) && key;
       }
-      reference = variables[reference.slice(1)];
+      reference = variables[reference.replace(/^#/, '')];
    }
 }
 
