@@ -44,6 +44,14 @@ export async function setup(): Promise<Setup> {
    return (await request('setup')).json();
 }
 
+/** Pick the game installation through the desktop folder dialog. No inputs.
+ * @returns Absolute path or null if dismissed.
+ */
+export async function selectFolder(): Promise<string | null> {
+   const result: unknown = await (await request('select-folder', { method: 'POST' })).json();
+   return typeof result === 'string' ? result : null;
+}
+
 /** List project metadata. No inputs.
  * @returns Most recently updated projects first.
  */

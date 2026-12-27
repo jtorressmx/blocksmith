@@ -54,6 +54,9 @@
    font-size: 13px;
    color: var(--green);
 }
+.location {
+   margin-top: 7px;
+}
 .dialog-body code {
    user-select: all;
 }

@@ -1,7 +1,7 @@
-import { Check, RefreshCw } from 'lucide-react';
+import { Check, FolderOpen, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
-import { command, message } from './client.ts';
+import { command, message, selectFolder } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import { number, type Workspace } from './workspace.ts';
 
@@ -14,6 +14,20 @@ export function Settings({ app }: { app: Workspace }) {
    const [path, setPath] = useState(app.config.path);
    const [error, setError] = useState('');
    const [saving, save] = useState(false);
+   /** Set the proposed path without committing until the user saves. No inputs.
+    * @returns Completion after the native dialog closes.
+    */
+   async function browse() {
+      try {
+         const chosen = await selectFolder();
+         if (chosen) {
+            setPath(chosen);
+            setError('');
+         }
+      } catch {
+         setError('No se pudo abrir el selector. Escribe la ruta de la carpeta del juego.');
+      }
+   }
    /** Reinspect client JARs and refresh project compatibility.
     * @param next New launcher directory or empty for the default.
     * @param dismiss Whether to close after success.
@@ -42,10 +56,28 @@ export function Settings({ app }: { app: Workspace }) {
                void update(path, true);
             }}
          >
-            <label>
-               Carpeta de Minecraft Java
-               <input value={path} onChange={(e) => setPath(e.target.value)} />
-            </label>
+            <div>
+               <label htmlFor="game-root">Carpeta de Minecraft Java</label>
+               <div className="row location">
+                  <input
+                     className="grow"
+                     id="game-root"
+                     value={path}
+                     onChange={(e) => setPath(e.target.value)}
+                  />
+                  {app.config.desktop && (
+                     <button
+                        type="button"
+                        className="btn"
+                        onClick={browse}
+                        title="Elegir carpeta"
+                        aria-label="Elegir carpeta"
+                     >
+                        <FolderOpen size={18} />
+                     </button>
+                  )}
+               </div>
+            </div>
             <div className="row settings-links">
                <button type="button" disabled={saving} onClick={() => void update('', true)}>
                   Restaurar ruta
