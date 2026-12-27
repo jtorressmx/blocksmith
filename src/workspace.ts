@@ -2,14 +2,10 @@ import type { Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
 
 export type Panel =
-   | { kind: 'create' | 'import' | 'settings' }
-   | { kind: 'rename' | 'remove' | 'undo'; project: Project }
-   | { kind: 'mcp'; project?: Project };
+   { kind: 'create' | 'import' } | { kind: 'rename' | 'remove' | 'undo'; project: Project };
 
 export type Workspace = {
    config: Setup;
-   version: string;
-   choose: (version: string) => void;
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;

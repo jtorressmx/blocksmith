@@ -1,4 +1,4 @@
-import { Copy, Download, Ellipsis, Pencil, PlugZap, Trash2 } from 'lucide-react';
+import { Copy, Download, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
@@ -55,7 +55,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
             aria-expanded={open}
             onClick={(event) => {
                placeBelow(
-                  event.currentTarget.getBoundingClientRect().top < Math.min(238, innerHeight * 0.5)
+                  event.currentTarget.getBoundingClientRect().top < Math.min(184, innerHeight * 0.5)
                );
                toggle(!open);
             }}
@@ -71,10 +71,6 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
                <button onClick={() => void duplicate().catch((e) => app.notify(message(e)))}>
                   <Copy size={16} />
                   Duplicar
-               </button>
-               <button onClick={() => app.show({ kind: 'mcp', project })}>
-                  <PlugZap size={16} />
-                  Usar con MCP
                </button>
                <button
                   disabled={!project.count}

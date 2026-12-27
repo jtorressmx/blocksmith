@@ -6,7 +6,6 @@ import type { Project } from '../shared/types.ts';
 import './theme.css';
 import './controls.css';
 import { message, projects, setup } from './client.ts';
-import { Connect } from './Connect.tsx';
 import { Gallery } from './Gallery.tsx';
 import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
@@ -21,7 +20,6 @@ export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<Project[]>([]);
-   const [preference, select] = useState(() => localStorage.getItem('version'));
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
@@ -94,18 +92,11 @@ export function App() {
             )}
          </div>
       );
-   const version =
-      config.versions.find((v) => v.id === preference)?.id ?? config.versions[0]?.id ?? '';
    const app: Workspace = {
       config,
-      version,
       show,
       refresh,
       notify,
-      choose: (v) => {
-         select(v);
-         localStorage.setItem('version', v);
-      },
    };
    const id = page.startsWith('proyecto/') ? page.slice(9) : '';
    const project = items.find((p) => p.id === id);
@@ -124,17 +115,15 @@ export function App() {
             )
          ) : (
             <>
-               <Header page={page} app={app} />
-               <Gallery key={page} favorites={page === 'favoritos'} items={items} app={app} />
+               <Header page={page === 'ajustes' || page === 'favoritos' ? page : ''} />
+               {page === 'ajustes' ? (
+                  <Settings app={app} />
+               ) : (
+                  <Gallery key={page} favorites={page === 'favoritos'} items={items} app={app} />
+               )}
             </>
          )}
-         {panel?.kind === 'settings' ? (
-            <Settings app={app} />
-         ) : panel?.kind === 'mcp' ? (
-            <Connect app={app} project={panel.project} />
-         ) : panel ? (
-            <ProjectDialog app={app} panel={panel} />
-         ) : null}
+         {panel && <ProjectDialog app={app} panel={panel} />}
          {(toast || error) && (
             <div className="toast row" role="status">
                {error || toast}

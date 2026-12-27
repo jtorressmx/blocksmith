@@ -72,44 +72,9 @@
 .agent-manual .stack {
    margin-top: 14px;
 }
-.dialog-body .segment button {
+.agent-manual .segment button {
    flex: 1;
 }
-.installed {
-   display: grid;
-   gap: 9px;
-}
-.installed button {
-   padding: 12px 14px;
-   border-radius: var(--small);
-   background: var(--surface);
-   text-align: left;
-}
-.installed button[aria-pressed='true'] {
-   color: var(--green);
-}
-.installed small {
-   display: block;
-   color: var(--muted);
-   font-weight: 400;
-}
-.installed button span {
-   flex: 1;
-   min-width: 0;
-   white-space: normal;
-   overflow-wrap: anywhere;
-}
-.settings-links {
-   justify-content: space-between;
-   font-size: 13px;
-   color: var(--green);
-}
-.location {
-   margin-top: 7px;
-}
-.dialog-body code {
-   user-select: all;
-}
-.dialog-body .stack {
+.agent-manual .stack {
    overflow-wrap: anywhere;
 }

@@ -1,19 +1,23 @@
-import { Check, FolderOpen, RefreshCw } from 'lucide-react';
+import { FolderOpen, RefreshCw, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
 import { command, message, selectFolder } from './client.ts';
-import { Dialog } from './Controls.tsx';
+import { Connect } from './Connect.tsx';
 import { number, type Workspace } from './workspace.ts';
+import './settings.css';
 
-/** Configure the Launcher root and preferred release.
- * @param props Settings context.
- * @param props.app Current path, versions and refresh methods.
- * @returns Local installation preferences.
+/** Manage the Launcher directory and list the versions available to projects.
+ * @param props Installation context.
+ * @param props.app Current path, installed clients and refresh methods.
+ * @returns A directory form and a read-only list of compatible clients.
  */
-export function Settings({ app }: { app: Workspace }) {
-   const [path, setPath] = useState(app.config.path);
+function Installations({ app }: { app: Workspace }) {
+   const [draft, setDraft] = useState<string>();
    const [error, setError] = useState('');
    const [saving, save] = useState(false);
+   const { desktop, path, versions } = app.config;
+   const changed = draft !== undefined && draft !== path;
+
    /** Set the proposed path without committing until the user saves. No inputs.
     * @returns Completion after the native dialog closes.
     */
@@ -21,109 +25,140 @@ export function Settings({ app }: { app: Workspace }) {
       try {
          const chosen = await selectFolder();
          if (chosen) {
-            setPath(chosen);
+            setDraft(chosen);
             setError('');
          }
       } catch {
          setError('No se pudo abrir el selector. Escribe la ruta de la carpeta del juego.');
       }
    }
-   /** Reinspect client JARs and refresh project compatibility.
-    * @param next New launcher directory or empty for the default.
-    * @param dismiss Whether to close after success.
-    * @returns Completion after the new setting has taken effect.
+
+   /** Apply the directory and rescan clients without leaving settings.
+    * @param next New launcher directory or an empty string for the default.
+    * @returns Completion after refreshing the installation list or showing the error.
     */
-   async function update(next: string, dismiss: boolean) {
+   async function update(next: string) {
       save(true);
       setError('');
       try {
-         if (next !== app.config.path) await command({ action: 'settings', path: next });
+         if (next !== path) await command({ action: 'settings', path: next });
          await app.refresh(true);
-         if (dismiss) app.show(null);
-         else if (!next) app.notify('Ruta predeterminada restaurada.');
+         setDraft(undefined);
+         app.notify(
+            !next
+               ? 'Ruta predeterminada restaurada.'
+               : next === path
+                 ? 'Búsqueda completada.'
+                 : 'Carpeta guardada.'
+         );
       } catch (e) {
          setError(message(e));
       } finally {
          save(false);
       }
    }
+
    return (
-      <Dialog title="Configuración" close={() => app.show(null)}>
+      <section className="settings-panel stack" aria-labelledby="java-title">
+         <h2 id="java-title" className="row">
+            <FolderOpen size={21} />
+            Minecraft Java
+         </h2>
          <form
             className="stack"
+            aria-busy={saving}
             onSubmit={(e) => {
                e.preventDefault();
-               void update(path, true);
+               void update((draft ?? path).trim());
             }}
          >
             <div>
-               <label htmlFor="game-root">Carpeta de Minecraft Java</label>
+               <label htmlFor="game-root">Carpeta del juego</label>
                <div className="row location">
                   <input
                      className="grow"
                      id="game-root"
-                     value={path}
-                     onChange={(e) => setPath(e.target.value)}
+                     value={draft ?? path}
+                     disabled={saving}
+                     required
+                     onChange={(e) => {
+                        setDraft(e.target.value);
+                        setError('');
+                     }}
                   />
-                  {app.config.desktop && (
+                  {desktop && (
                      <button
                         type="button"
                         className="btn"
                         onClick={browse}
                         title="Elegir carpeta"
                         aria-label="Elegir carpeta"
+                        disabled={saving}
                      >
                         <FolderOpen size={18} />
                      </button>
                   )}
                </div>
             </div>
+            {error && (
+               <p role="alert" className="error">
+                  {error}
+               </p>
+            )}
             <div className="row settings-links">
-               <button type="button" disabled={saving} onClick={() => void update('', true)}>
+               <button type="button" disabled={saving} onClick={() => void update('')}>
+                  <RotateCcw size={16} />
                   Restaurar ruta
                </button>
-               <button disabled={saving} type="button" onClick={() => void update(path, false)}>
-                  <RefreshCw size={16} />
-                  Volver a buscar
-               </button>
-            </div>
-            <div className="installed">
-               <strong>Versión predeterminada</strong>
-               {app.config.versions.map((v) => (
-                  <button
-                     type="button"
-                     key={v.id}
-                     aria-pressed={app.version === v.id}
-                     onClick={() => app.choose(v.id)}
-                  >
-                     <span>
-                        Java {v.id}
-                        <small>
-                           {number(v.count)} bloques · {v.source}
-                        </small>
-                     </span>
-                     {app.version === v.id && <Check size={18} />}
-                  </button>
-               ))}
-               <p className="muted">
-                  {app.config.versions.length
-                     ? 'Para usar otra versión, '
-                     : 'No se encontró ninguna versión. Para instalar una, '}
-                  iníciala desde Minecraft Launcher y vuelve a buscar.
-               </p>
-            </div>
-            {error && (
-               <div role="alert" className="error">
-                  {error}
-               </div>
-            )}
-            <div className="actions row">
-               <small className="muted grow">Blocksmith v{app.config.release}</small>
-               <button className="btn primary" disabled={saving}>
-                  Guardar
+               <button
+                  className={changed ? 'btn primary' : 'btn'}
+                  disabled={saving || !(draft ?? path).trim()}
+               >
+                  {(!changed || saving) && <RefreshCw size={16} className={saving ? 'spin' : ''} />}
+                  {saving ? 'Buscando…' : changed ? 'Guardar ruta' : 'Volver a buscar'}
                </button>
             </div>
          </form>
-      </Dialog>
+         <div className="installed">
+            <strong>Versiones instaladas</strong>
+            {versions.length ? (
+               <ul>
+                  {versions.map((v) => (
+                     <li key={v.id} className="row">
+                        <span className="grow">Java {v.id}</span>
+                        <span className="muted">{number(v.count)} bloques</span>
+                     </li>
+                  ))}
+               </ul>
+            ) : (
+               <p className="muted">
+                  No se encontró ninguna versión compatible. Si solo tienes Bedrock para PC, abre
+                  Java Edition desde Minecraft Launcher con la misma cuenta y vuelve a buscar.
+               </p>
+            )}
+         </div>
+      </section>
+   );
+}
+
+/** Present application preferences as a full page.
+ * @param props Settings context.
+ * @param props.app Shared configuration and actions.
+ * @returns Local installation settings and MCP connectors.
+ */
+export function Settings({ app }: { app: Workspace }) {
+   return (
+      <main className="wrap settings-page">
+         <div className="row">
+            <h1 className="grow">Ajustes</h1>
+            <span className="muted">Blocksmith v{app.config.release}</span>
+         </div>
+         <div className="settings-grid">
+            <div className="stack">
+               <Installations app={app} />
+            </div>
+            <Connect app={app} />
+         </div>
+      </main>
    );
 }

@@ -18,6 +18,13 @@
 .viewer a {
    display: grid;
    place-items: center;
+   text-decoration: none;
+}
+.viewer a.btn:not(.primary) {
+   color: var(--ink);
+}
+.viewer code {
+   user-select: all;
 }
 .viewport {
    position: relative;

@@ -31,6 +31,7 @@
 .banner .btn {
    height: 44px;
    padding-inline: 19px;
+   text-decoration: none;
 }
 .banner .import {
    background: #1b2025da;

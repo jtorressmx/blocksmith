@@ -1,4 +1,4 @@
-import { FileUp, Plus } from 'lucide-react';
+import { FileUp, Plus, Settings } from 'lucide-react';
 
 import type { Workspace } from './workspace.ts';
 import './banner.css';
@@ -13,21 +13,23 @@ export function Banner({ app, favorites }: { app: Workspace; favorites: boolean 
    return (
       <section className="banner">
          <h1>{favorites ? 'Favoritos' : 'Mis construcciones'}</h1>
-         <div className="row">
-            <button
-               className="btn primary"
-               onClick={() => app.show({ kind: app.version ? 'create' : 'settings' })}
-            >
-               <Plus size={20} />
-               {app.version ? 'Nuevo proyecto' : 'Configurar Java'}
-            </button>
-            {app.version && (
+         {app.config.versions.length ? (
+            <div className="row">
+               <button className="btn primary" onClick={() => app.show({ kind: 'create' })}>
+                  <Plus size={20} />
+                  Nuevo proyecto
+               </button>
                <button className="btn import" onClick={() => app.show({ kind: 'import' })}>
                   <FileUp size={18} />
                   Importar
                </button>
-            )}
-         </div>
+            </div>
+         ) : (
+            <a className="btn primary row" href="#ajustes">
+               <Settings size={20} />
+               Configurar Java
+            </a>
+         )}
       </section>
    );
 }

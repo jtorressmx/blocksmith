@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Info } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 
 import { command, message, upload } from './client.ts';
 import { Dialog } from './Controls.tsx';
@@ -12,6 +13,42 @@ const labels = {
    undo: ['Deshacer cambios', 'Deshacer'],
 };
 
+/** Explain how to make additional Java versions available. No inputs.
+ * @returns A focusable help button and a dismissible tooltip.
+ */
+function VersionHelp() {
+   const id = useId();
+   const tip = useRef<HTMLSpanElement>(null);
+   return (
+      <span
+         className="version-help"
+         onPointerLeave={(event) => {
+            if (!event.currentTarget.matches(':focus-within')) tip.current?.hidePopover();
+         }}
+      >
+         <button
+            type="button"
+            className="icon"
+            aria-label="Cómo usar otra versión"
+            aria-describedby={id}
+            popoverTarget={id}
+            popoverTargetAction="show"
+            onFocus={() => tip.current?.showPopover()}
+            onBlur={() => tip.current?.hidePopover()}
+            onPointerEnter={(event) => {
+               if (event.pointerType === 'mouse') tip.current?.showPopover();
+            }}
+         >
+            <Info size={16} />
+         </button>
+         <span ref={tip} id={id} role="tooltip" popover="auto">
+            Para usar otra versión de Minecraft Java, instálala e iníciala al menos una vez desde
+            Minecraft Launcher.
+         </span>
+      </span>
+   );
+}
+
 /** Handle project creation, file selection and confirmed changes.
  * @param props Dialog context.
  * @param props.app Active workspace.
@@ -19,14 +56,14 @@ const labels = {
  * @returns An action-specific form.
  */
 export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) {
-   const [name, setName] = useState('project' in panel && panel.project ? panel.project.name : '');
-   const [version, select] = useState(app.version);
+   const versionId = useId();
+   const [name, setName] = useState('project' in panel ? panel.project.name : '');
+   const [version, select] = useState(app.config.versions[0]?.id ?? '');
    const [template, choose] = useState('');
    const [file, setFile] = useState<File>();
    const [error, fail] = useState('');
    const [busy, save] = useState(false);
    const { kind } = panel;
-   if (kind === 'mcp' || kind === 'settings') return null;
    const [title, action] = labels[kind];
    const creating = kind === 'create' || kind === 'import';
    /** Execute the selected command and refresh the library. No inputs.
@@ -111,9 +148,14 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                </label>
             )}
             {creating && (
-               <label>
-                  Versión de Minecraft Java
+               <div className="version-field">
+                  <div className="row">
+                     <label htmlFor={versionId}>Versión de Minecraft Java</label>
+                     <VersionHelp />
+                  </div>
                   <select
+                     id={versionId}
+                     required
                      value={version}
                      onChange={(e) => {
                         select(e.target.value);
@@ -126,7 +168,7 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                         </option>
                      ))}
                   </select>
-               </label>
+               </div>
             )}
             {kind === 'create' && (
                <>
@@ -169,7 +211,7 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                </button>
                <button
                   className={'btn ' + (kind === 'remove' ? 'danger' : 'primary')}
-                  disabled={busy}
+                  disabled={busy || (creating && !version)}
                >
                   {action}
                </button>

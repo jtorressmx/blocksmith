@@ -6,7 +6,6 @@ import {
    Download,
    LoaderCircle,
    PackageOpen,
-   PlugZap,
    Undo2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -45,17 +44,6 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          active = false;
       };
    }, [project.id, project.count, available]);
-   const connect = (
-      <button
-         className="btn"
-         title="Conectar MCP"
-         aria-label="Conectar MCP"
-         onClick={() => app.show({ kind: 'mcp', project })}
-      >
-         <PlugZap size={18} />
-         <span className="wide">MCP</span>
-      </button>
-   );
    return (
       <main className="viewer">
          <header className="row">
@@ -78,7 +66,6 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             >
                <Undo2 size={19} />
             </button>
-            {connect}
             <button
                className="btn"
                aria-label={guide ? 'Vista 3D' : 'Guía por capas'}
@@ -114,20 +101,22 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             <div className="center">
                <h2>Falta Minecraft Java {project.version}</h2>
                <p>Inicia esa versión desde el Launcher y vuelve a buscar las instalaciones.</p>
-               <button className="btn primary" onClick={() => app.show({ kind: 'settings' })}>
+               <a className="btn primary" href="#ajustes">
                   Configurar Java
-               </button>
+               </a>
             </div>
          ) : !project.count ? (
             <div className="center">
                <PackageOpen size={44} />
                <h2>Proyecto vacío</h2>
                <p>
-                  Conecta tu agente y copia la instrucción de ejemplo para empezar a construir. La
-                  vista se actualizará con sus cambios.
+                  Comparte el identificador del proyecto con tu agente MCP. Verás la construcción
+                  aquí cuando añada los primeros bloques.
                </p>
                <code>{project.id}</code>
-               {connect}
+               <a className="btn" href="#ajustes">
+                  Ir a ajustes
+               </a>
             </div>
          ) : error ? (
             <div className="center error">{error}</div>

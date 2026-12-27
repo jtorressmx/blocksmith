@@ -1,20 +1,18 @@
-import { Check, Copy, RefreshCw } from 'lucide-react';
+import { Check, Copy, PlugZap, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { type AgentId, type AgentStatus, codexEntry, mcpSettings } from '../shared/agents.ts';
-import type { Project } from '../shared/types.ts';
 import { agents, installAgent, message } from './client.ts';
-import { Dialog } from './Controls.tsx';
 import type { Workspace } from './workspace.ts';
 import './connect.css';
 
-/** Let the user copy a locally generated configuration or instruction.
+/** Let the user copy a locally generated configuration.
  * @param props Copy content.
  * @param props.label Name of the text.
  * @param props.text Complete clipboard value.
  * @returns Selectable text with a copy action.
  */
-export function CopyField({ label, text }: { label: string; text: string }) {
+function CopyField({ label, text }: { label: string; text: string }) {
    const [status, set] = useState('');
    /** Write the selected string. No inputs.
     * @returns Completion after updating the status.
@@ -86,7 +84,7 @@ function AgentList() {
    return (
       <section className="agent-list" aria-busy={pending !== null}>
          <div className="row">
-            <strong className="grow">Instalar en tu perfil</strong>
+            <strong className="grow">Agentes</strong>
             <button type="button" onClick={refresh} disabled={pending !== null}>
                <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
                {pending === 'scan' ? 'Comprobando…' : 'Actualizar'}
@@ -117,7 +115,7 @@ function AgentList() {
                   {client.state === 'available' && (
                      <button
                         type="button"
-                        className="btn primary"
+                        className="btn"
                         aria-label={'Instalar MCP en ' + client.name}
                         disabled={pending !== null}
                         onClick={() => void install(client)}
@@ -145,10 +143,9 @@ function AgentList() {
 /** Generate a usable stdio client configuration for this installation.
  * @param props Integration context.
  * @param props.app Local executable and server paths.
- * @param props.project Optional target to identify in the brief.
- * @returns Agent setup and a project-specific prompt.
+ * @returns Installation controls and manual configuration in the settings page.
  */
-export function Connect({ app, project }: { app: Workspace; project?: Project }) {
+export function Connect({ app }: { app: Workspace }) {
    const [selection, select] = useState(0);
    const { node, mcp, desktop } = app.config;
    const settings = mcpSettings(node, mcp, desktop);
@@ -170,17 +167,15 @@ export function Connect({ app, project }: { app: Workspace; project?: Project })
       },
    ];
    const format = formats[selection];
-   const target = project
-      ? 'Inspecciona el proyecto ' +
-        project.id +
-        ' de Java ' +
-        project.version +
-        ' y trabaja en él.'
-      : 'Crea un proyecto con una versión Java instalada.';
    return (
-      <Dialog title="Conectar MCP" close={() => app.show(null)}>
+      <section className="settings-panel stack" aria-labelledby="connect-title">
+         <h2 id="connect-title" className="row">
+            <PlugZap size={21} />
+            Conectores MCP
+         </h2>
          <p className="muted">
-            El agente podrá crear, modificar y exportar construcciones de toda tu biblioteca local.
+            Los agentes conectados podrán crear, modificar y exportar construcciones de toda tu
+            biblioteca local.
          </p>
          {desktop && <AgentList />}
          <details className="agent-manual" open={!desktop}>
@@ -205,14 +200,6 @@ export function Connect({ app, project }: { app: Workspace; project?: Project })
                </p>
             </div>
          </details>
-         <CopyField
-            label="Ejemplo para tu agente"
-            text={
-               'Usa el MCP blocksmith. ' +
-               target +
-               ' Construye una casa de madera de 9 × 11 con ventanas y una entrada transitable. Exporta el .litematic.'
-            }
-         />
-      </Dialog>
+      </section>
    );
 }

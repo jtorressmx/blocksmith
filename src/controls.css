@@ -36,15 +36,42 @@ dialog::backdrop {
 .dialog-body form {
    gap: 20px;
 }
-label {
+label,
+.version-field {
    display: grid;
    gap: 7px;
+}
+label {
    font-weight: 550;
 }
 label input,
 label select {
    font-weight: 400;
    width: 100%;
+}
+.version-field .row {
+   gap: 4px;
+   anchor-name: --version-heading;
+}
+.version-help {
+   display: flex;
+}
+.version-help .icon {
+   width: 26px;
+   height: 26px;
+}
+.version-help [role='tooltip'] {
+   position-anchor: --version-heading;
+   position-try-fallbacks: flip-block;
+   inset: auto auto anchor(top) anchor(left);
+   margin: 0;
+   width: min(36ch, anchor-size(width));
+   padding: 10px 13px;
+   background: var(--surface);
+   color: var(--ink);
+   border: 1px solid var(--line);
+   border-radius: var(--small);
+   box-shadow: var(--shadow);
 }
 .actions {
    display: flex;

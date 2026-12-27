@@ -99,10 +99,10 @@ export function Gallery({
                </div>
             </div>
          </div>
-         {!app.version && (
+         {!app.config.versions.length && (
             <div className="notice">
-               Inicia una versión desde Minecraft Launcher o selecciona la carpeta del juego en
-               Configuración.
+               Inicia Minecraft Java desde Minecraft Launcher o selecciona la carpeta del juego en
+               Ajustes.
             </div>
          )}
          {!filtered.length ? (

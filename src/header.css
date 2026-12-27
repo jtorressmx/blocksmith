@@ -42,61 +42,24 @@
    height: 3px;
    background: var(--green);
 }
-.tools {
+.top nav a:last-child {
    margin-left: auto;
-   gap: 14px;
 }
-.tools .mcp {
-   height: 38px;
-   border-color: #3a3e42;
-   background: none;
-   padding: 0 14px;
-}
-.tools .mcp:hover {
-   background: var(--surface);
-}
-.tools .icon {
-   margin-right: -9px;
-}
-.version {
-   font-size: 13px;
-   color: #d3d8db;
-   margin-right: 9px;
-   gap: 8px;
-}
-.version i {
-   width: 8px;
-   height: 8px;
-   border-radius: 100%;
-   background: var(--warning);
-}
-.version i.online {
-   background: var(--green);
-   box-shadow: 0 0 0 4px #93db6610;
-}
-.version svg {
-   color: var(--subtle);
-}
-@media (max-width: 1020px) {
-   .version {
-      display: none;
-   }
-   .tools {
-      gap: 8px;
-   }
-}
-@media (max-width: 840px) {
+@media (max-width: 680px) {
    .top > .wrap {
       height: auto;
-      display: grid;
-      grid-template-columns: 1fr auto;
+      flex-direction: column;
       gap: 0;
    }
    .top nav {
-      grid-column: 1/-1;
-      grid-row: 2;
+      width: 100%;
+      flex: none;
       height: 48px;
-      justify-content: space-around;
+      justify-content: space-between;
+      gap: 8px;
+   }
+   .top nav a:last-child {
+      margin-left: 0;
    }
    .brand {
       height: 62px;
@@ -109,16 +72,9 @@
       font-size: 13px;
       gap: 6px;
    }
-   .tools .mcp {
-      padding: 0 10px;
-      height: 35px;
-   }
 }
-@media (max-width: 410px) {
-   .top nav {
-      gap: 8px;
-   }
-   .tools .mcp span {
+@media (max-width: 350px) {
+   .top nav svg {
       display: none;
    }
 }
