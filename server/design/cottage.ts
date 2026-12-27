@@ -1,0 +1,55 @@
+import { Draft } from './draft.ts';
+import { meadow, pine } from './garden.ts';
+
+/** Build a walkable half-timbered lodge with a loft. No inputs.
+ * @returns The completed palette and block positions.
+ */
+export function cottage() {
+   const d = new Draft();
+   meadow(d, 12, 10);
+   pine(d, -9, 1, 13);
+   pine(d, -8, 6, 8);
+   pine(d, 9, -5, 11);
+   d.box([-5, 1, -5], [5, 1, 5], 'cobblestone');
+   d.box([-5, 2, -5], [5, 6, 5], 'stripped_birch_log');
+   d.box([-4, 2, -4], [4, 6, 4], '');
+   for (const s of [-1, 1]) {
+      for (const p of [-5, 0, 5]) d.box([s * 5, 2, p], [s * 5, 6, p], 'dark_oak_log');
+      for (const p of [-5, -2, 2, 5]) d.box([p, 2, s * 5], [p, 7, s * 5], 'dark_oak_log');
+      for (const y of [2, 6]) {
+         d.box([-5, y, s * 5], [5, y, s * 5], 'spruce_log[axis=x]');
+         d.box([s * 5, y, -5], [s * 5, y, 5], 'spruce_log[axis=z]');
+      }
+      for (let i = 0; i < 5; i++)
+         d.box([-4 + i, 7 + i, s * 5], [4 - i, 7 + i, s * 5], 'oak_planks');
+      for (const p of [-3, 3]) {
+         d.box([s * 5, 3, p - 1], [s * 5, 4, p + 1], 'light_blue_stained_glass');
+         d.box([s * 6, 2, p - 1], [s * 6, 2, p + 1], 'spruce_slab[type=top]');
+         d.box([p - 1, 3, s * 5], [p, 4, s * 5], 'light_blue_stained_glass');
+      }
+      for (let i = 0; i < 7; i++) {
+         const x = s * (7 - i),
+            y = 5 + i;
+         d.box([x, y, -7], [x, y, 7], 'spruce_stairs[facing=' + (s > 0 ? 'west' : 'east') + ']');
+         d.box([x, y - 1, -6], [x, y - 1, 6], 'spruce_planks');
+         for (const end of [-7, 7]) d.put(x, y - 1, end, 'dark_oak_log[axis=z]');
+      }
+      d.box([s * 4, 2, 6], [s * 4, 2, 6], 'spruce_planks');
+      d.put(s * 4, 3, 6, 'oak_leaves[persistent=true]');
+      d.box([s * 2, 2, 7], [s * 2, 5, 7], 'spruce_fence');
+      d.put(s * 3, 5, 6, 'lantern[hanging=true]');
+      d.box([s, 7, 5], [s, 9, 5], 'dark_oak_log');
+   }
+   d.box([0, 12, -7], [0, 12, 7], 'dark_oak_log[axis=z]');
+   d.box([0, 8, 5], [0, 9, 5], 'yellow_stained_glass');
+   d.box([-2, 1, 6], [2, 1, 7], 'spruce_planks');
+   d.box([-1, 1, 8], [1, 1, 8], 'spruce_stairs[facing=north]');
+   d.box([-3, 6, 6], [3, 6, 8], 'dark_oak_slab');
+   d.box([-1, 2, 5], [1, 4, 5], '');
+   d.box([3, 2, -4], [4, 12, -3], 'bricks');
+   d.box([3, 13, -4], [4, 13, -3], 'brick_slab');
+   d.box([-4, 6, -4], [4, 6, 2], 'spruce_planks');
+   d.box([-4, 2, -4], [-3, 2, -2], 'bookshelf');
+   d.box([-3, 2, -1], [-2, 2, 1], 'red_carpet');
+   return d.finish();
+}
