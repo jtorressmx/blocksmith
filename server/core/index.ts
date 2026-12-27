@@ -1,0 +1,66 @@
+import type { Project } from '../../shared/types.ts';
+import { installations } from '../game/index.ts';
+import { insert } from './create.ts';
+import type { Blueprint } from './geometry.ts';
+import { Grid } from './grid.ts';
+import { parseSchematic } from './import.ts';
+import { UserError } from './limits.ts';
+import { read } from './queries.ts';
+import { schematic } from './schematic.ts';
+
+export { undo } from './history.ts';
+export { duplicate, remove, rename } from './library.ts';
+export { UserError } from './limits.ts';
+export { list, read } from './queries.ts';
+
+/**
+ * Require the selected Java client before creating or exchanging projects.
+ * @param version Base release from the launcher.
+ * @returns The exact world version for Litematica.
+ */
+export function dataVersion(version: string): number {
+   const found = installations().find((entry) => entry.id === version);
+   if (!found)
+      throw new UserError(
+         'Instala la versión seleccionada desde Minecraft Launcher y vuelve a intentarlo.'
+      );
+   return found.dataVersion;
+}
+
+/**
+ * Create a project with optional initial block placements.
+ * @param name Project display name.
+ * @param version Installed Java release.
+ * @param seed Optional initial palette and sparse coordinates.
+ * @returns The new project summary.
+ */
+export function create(
+   name: string,
+   version: string,
+   seed: Blueprint = { palette: [], blocks: [] }
+): Project {
+   dataVersion(version);
+   return insert(name, version, new Grid(seed, version).compact());
+}
+
+/**
+ * Import a compatible file as a separate project without modifying its source.
+ * @param name Display name selected by the user.
+ * @param version Installed release matching the schematic's world version.
+ * @param bytes Gzipped Litematica file.
+ * @returns The persisted summary.
+ */
+export function importLitematic(name: string, version: string, bytes: Buffer): Project {
+   const seed = parseSchematic(bytes, dataVersion(version));
+   return create(name, version, seed);
+}
+
+/**
+ * Export the latest stored geometry for the project's installed client.
+ * @param id Project identifier.
+ * @returns A .litematic download.
+ */
+export function litematic(id: string): Buffer {
+   const build = read(id);
+   return schematic(build, dataVersion(build.version));
+}
