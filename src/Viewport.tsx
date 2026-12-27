@@ -1,8 +1,7 @@
 import {
+   BookOpen,
    CircleHelp,
    Footprints,
-   Grid3x3,
-   Layers,
    LoaderCircle,
    Maximize,
    Minimize,
@@ -19,6 +18,7 @@ import type { Build } from '../shared/types.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { Dialog } from './Controls.tsx';
+import { LayerTools } from './LayerTools.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
@@ -29,9 +29,18 @@ type Mode = 'orbit' | 'walk' | 'fly';
  * @param props View context.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
+ * @param props.openGuide Show the layer guide without arguments.
  * @returns A resizable 3D view with navigation help.
  */
-export function Viewport({ build, display }: { build: Build; display: DisplayMode }) {
+export function Viewport({
+   build,
+   display,
+   openGuide,
+}: {
+   build: Build;
+   display: DisplayMode;
+   openGuide: () => void;
+}) {
    const host = useRef<HTMLDivElement>(null);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
@@ -102,7 +111,13 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
       <section className="viewport">
          <div ref={host} className="canvas" />
          {error ? (
-            <div className="center overlay">{error}</div>
+            <div className="center overlay">
+               <p className="error">{error}</p>
+               <button className="btn" onClick={openGuide}>
+                  <BookOpen size={18} />
+                  Guía por capas
+               </button>
+            </div>
          ) : !scene ? (
             <div className="center overlay">
                <LoaderCircle className="spin" />
@@ -170,33 +185,21 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
                            <CircleHelp size={19} />
                         </button>
                      </div>
-                     <div className="layers float row" role="group" aria-label="Cuadrícula y capas">
-                        <button
-                           title="Cuadrícula"
-                           aria-label="Cuadrícula"
-                           aria-pressed={grid}
-                           onClick={() => {
-                              scene.grid(!grid);
-                              toggle(!grid);
-                           }}
-                        >
-                           <Grid3x3 size={18} />
-                        </button>
-                        <Layers size={18} />
-                        <span>Capa Y {layer}</span>
-                        <input
-                           aria-label="Capa superior visible"
-                           type="range"
-                           min={top - build.size[1] + 1}
-                           max={top}
-                           value={layer}
-                           onChange={(e) => {
-                              const y = e.target.valueAsNumber;
-                              scene.layer(y);
-                              slice(y);
-                           }}
-                        />
-                     </div>
+                     <LayerTools
+                        grid={grid}
+                        toggleGrid={() => {
+                           scene.grid(!grid);
+                           toggle(!grid);
+                        }}
+                        bottom={top - build.size[1] + 1}
+                        top={top}
+                        layer={layer}
+                        change={(y) => {
+                           scene.layer(y);
+                           slice(y);
+                        }}
+                        openGuide={openGuide}
+                     />
                   </>
                ) : (
                   <>

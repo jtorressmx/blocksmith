@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Box, Boxes, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
+import { ArrowLeft, Box, Boxes, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import type { Build, Project } from '../shared/types.ts';
@@ -55,16 +55,12 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             >
                <Undo2 size={19} />
             </button>
-            <button
-               className="btn"
-               aria-label={guide ? 'Vista 3D' : 'Guía por capas'}
-               title={guide ? 'Vista 3D' : 'Guía por capas'}
-               disabled={!build}
-               onClick={() => follow(!guide)}
-            >
-               {guide ? <Box size={18} /> : <BookOpen size={18} />}
-               <span className="wide">{guide ? 'Vista 3D' : 'Guía por capas'}</span>
-            </button>
+            {guide && (
+               <button className="btn back-to-model" onClick={() => follow(false)}>
+                  <Box size={18} />
+                  Vista 3D
+               </button>
+            )}
             <button
                className="btn"
                aria-label="Materiales"
@@ -103,7 +99,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          ) : build && guide ? (
             <Guide build={build} />
          ) : build ? (
-            <Viewport build={build} display={app.display} />
+            <Viewport build={build} display={app.display} openGuide={() => follow(true)} />
          ) : (
             <div className="center">
                <LoaderCircle className="spin" />

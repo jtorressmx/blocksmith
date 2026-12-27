@@ -84,21 +84,6 @@
    transform: translateY(-50%);
    display: grid;
 }
-.layers {
-   bottom: 24px;
-   left: 50%;
-   transform: translateX(-50%);
-   padding-right: 15px;
-   gap: 10px;
-   font-size: 13px;
-   white-space: nowrap;
-}
-.layers input {
-   min-height: 0;
-   height: 24px;
-   padding: 0;
-   width: min(28vw, 260px);
-}
 .escape {
    top: 20px;
    left: 20px;
@@ -145,9 +130,12 @@
       padding: 10px 8px;
       gap: 5px;
    }
-   .viewer header .btn,
+   .viewer header .btn:not(.back-to-model),
    .viewer header .icon {
       width: 34px;
+      height: 36px;
+   }
+   .viewer header .back-to-model {
       height: 36px;
    }
    .viewer h1 {
@@ -168,9 +156,6 @@
    .view-tools {
       top: 12px;
    }
-   .layers {
-      bottom: 14px;
-   }
 }
 @media (max-width: 650px) {
    .view-tools {
@@ -187,12 +172,7 @@
    .viewer header > button {
       flex: 1;
    }
-   .viewer header button[title='Guía por capas'] .wide,
-   .viewer header button[title='Vista 3D'] .wide {
-      display: inline;
-   }
-   .viewer header button[title='Guía por capas'],
-   .viewer header button[title='Vista 3D'] {
+   .viewer header .back-to-model {
       flex: 2.7;
    }
 }
