@@ -1,0 +1,100 @@
+import { Color, type OrthographicCamera, Vector3 } from 'three';
+
+import { ChunkMesh } from './chunks.ts';
+import type { World } from './world.ts';
+
+/**
+ * Rasterize orthographic textured quads with depth testing when WebGL is unavailable.
+ * @param world Loaded project geometry and source atlas.
+ * @param camera Fitted isometric camera.
+ * @param width Output image width in pixels.
+ * @param height Output image height in pixels.
+ * @returns Transparent PNG data URL suitable for the gallery.
+ */
+export function rasterPreview(
+   world: World,
+   camera: OrthographicCamera,
+   width: number,
+   height: number
+) {
+   const canvas = document.createElement('canvas');
+   canvas.width = width;
+   canvas.height = height;
+   const context = canvas.getContext('2d');
+   const atlas = world.atlas.texture.image;
+   const source = atlas.getContext('2d')?.getImageData(0, 0, atlas.width, atlas.height).data;
+   if (!context || !source) throw new Error('La vista previa necesita un lienzo compatible.');
+   const image = context.createImageData(width, height);
+   const depth = new Float32Array(width * height).fill(Infinity);
+   const a = new Vector3();
+   const u = new Vector3();
+   const v = new Vector3();
+   const tint = new Color();
+
+   /**
+    * Project a vertex into top-left screen coordinates.
+    * @param mesh Chunk holding world-space positions.
+    * @param index Vertex index.
+    * @param point Reused projection target.
+    * @returns Nothing.
+    */
+   function project(mesh: ChunkMesh, index: number, point: Vector3) {
+      point.fromArray(mesh.positions, index * 3).project(camera);
+      point.x = (point.x + 1) * width * 0.5;
+      point.y = (1 - point.y) * height * 0.5;
+   }
+
+   for (const mesh of world.chunks.root.children) {
+      if (!(mesh instanceof ChunkMesh)) continue;
+      const uv = mesh.geometry.getAttribute('uv');
+      const normal = mesh.geometry.getAttribute('normal');
+      const color = mesh.geometry.getAttribute('color');
+      for (let i = 0; i < uv.count; i += 4) {
+         project(mesh, i, a);
+         project(mesh, i + 1, u);
+         project(mesh, i + 3, v);
+         u.sub(a);
+         v.sub(a);
+         const area = u.x * v.y - v.x * u.y;
+         if (area >= -1e-6) continue;
+         const left = Math.max(0, Math.floor(a.x + Math.min(0, u.x) + Math.min(0, v.x)));
+         const right = Math.min(width, Math.ceil(a.x + Math.max(0, u.x) + Math.max(0, v.x)));
+         const top = Math.max(0, Math.floor(a.y + Math.min(0, u.y) + Math.min(0, v.y)));
+         const bottom = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
+         const light = 0.8 + 0.25 * normal.getY(i) + 0.13 * normal.getZ(i);
+         tint
+            .setRGB(color.getX(i), color.getY(i), color.getZ(i))
+            .convertLinearToSRGB()
+            .multiplyScalar(light);
+         const tx = uv.getX(i);
+         const ty = uv.getY(i);
+         const ux = uv.getX(i + 1) - tx;
+         const uy = uv.getY(i + 1) - ty;
+         const vx = uv.getX(i + 3) - tx;
+         const vy = uv.getY(i + 3) - ty;
+         for (let y = top; y < bottom; y++) {
+            for (let x = left; x < right; x++) {
+               const dx = x + 0.5 - a.x;
+               const dy = y + 0.5 - a.y;
+               const s = (dx * v.y - dy * v.x) / area;
+               const t = (dy * u.x - dx * u.y) / area;
+               if (s < 0 || t < 0 || s > 1 || t > 1) continue;
+               const z = a.z + s * u.z + t * v.z;
+               const pixel = y * width + x;
+               if (z >= depth[pixel]) continue;
+               const column = Math.floor((tx + s * ux + t * vx) * atlas.width);
+               const row = Math.floor((ty + s * uy + t * vy) * atlas.height);
+               const texel = (row * atlas.width + column) * 4;
+               if (!source[texel + 3]) continue;
+               depth[pixel] = z;
+               image.data[pixel * 4] = source[texel] * tint.r;
+               image.data[pixel * 4 + 1] = source[texel + 1] * tint.g;
+               image.data[pixel * 4 + 2] = source[texel + 2] * tint.b;
+               image.data[pixel * 4 + 3] = source[texel + 3];
+            }
+         }
+      }
+   }
+   context.putImageData(image, 0, 0);
+   return canvas.toDataURL('image/png');
+}

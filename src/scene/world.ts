@@ -59,7 +59,7 @@ export async function loadWorld(build: Build, preview: boolean) {
       scene.clear();
    }
 
-   return { scene, chunks, space, shapes, layer, dispose };
+   return { atlas, scene, chunks, space, shapes, layer, dispose };
 }
 
 export type World = Awaited<ReturnType<typeof loadWorld>>;
