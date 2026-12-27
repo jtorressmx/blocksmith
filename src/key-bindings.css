@@ -59,16 +59,13 @@
 .binding-groups .btn[data-conflict='blocked'] {
    border-color: var(--error);
 }
-.binding-groups fieldset:last-child {
+.binding-groups fieldset:not(:first-child) {
    grid-template-columns: minmax(0, 1fr);
 }
 @container (min-width: 850px) {
    .binding-groups {
-      grid-template-columns: 2fr 1fr 1.35fr;
+      grid-template-columns: 2fr 1.4fr;
       gap: 32px;
-   }
-   .binding-groups fieldset:nth-child(2) {
-      grid-template-columns: minmax(0, 1fr);
    }
 }
 @container (max-width: 380px) {

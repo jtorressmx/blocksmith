@@ -5,6 +5,7 @@ import {
    type Action,
    actions,
    type Bindings,
+   canShare,
    defaults,
    duplicates,
    keyCode,
@@ -19,15 +20,12 @@ const labels: Record<Action, string> = {
    back: 'Retroceder',
    left: 'Izquierda',
    right: 'Derecha',
-   jump: 'Saltar',
+   jump: 'Saltar / Volar arriba',
+   crouch: 'Agachar / Volar abajo',
    run: 'Correr',
-   up: 'Subir',
-   upAlt: 'Subir (alternativa)',
-   down: 'Bajar',
-   downAlt: 'Bajar (alternativa)',
 };
 
-/** Edit movement bindings and identify shared keys in both control panels. No inputs.
+/** Edit primary movement keys and identify shared assignments in both panels. No inputs.
  * @returns Accessible key capture controls with conflict feedback and reset.
  */
 export function KeyBindings() {
@@ -60,7 +58,7 @@ export function KeyBindings() {
       persist(setBindings(next));
    }
 
-   /** Allow jump to share a key while preserving Tab navigation and Escape cancellation.
+   /** Capture single keys including Alt while preserving Tab navigation and Escape cancellation.
     * @param event Key press on the focused binding button.
     * @returns Nothing.
     */
@@ -81,7 +79,7 @@ export function KeyBindings() {
       }
       if (
          !keyLabel(code) ||
-         event.altKey ||
+         (event.altKey && code !== 'Alt') ||
          event.metaKey ||
          (event.ctrlKey && code !== 'Control') ||
          (event.shiftKey && code !== 'Shift')
@@ -92,8 +90,8 @@ export function KeyBindings() {
          });
          return;
       }
-      const conflicts = duplicates(keys, active, code).filter((item) => item !== 'jump');
-      if (active !== 'jump' && conflicts.length) {
+      const conflicts = duplicates(keys, active, code).filter((item) => !canShare(active, item));
+      if (conflicts.length) {
          const names = conflicts.map((item) => '«' + labels[item] + '»').join(' y ');
          reject({
             message: keyLabel(code) + ' ya se usa para ' + names + '. Elige otra tecla.',
@@ -115,7 +113,7 @@ export function KeyBindings() {
    }
 
    /** Mark shared keys and rejected assignments on keyboard-operable controls.
-    * @param action Movement or alternative input being edited.
+    * @param action Movement action being edited.
     * @returns A button labeled with its current key and action.
     */
    function key(action: Action) {
@@ -147,17 +145,15 @@ export function KeyBindings() {
       );
    }
 
-   /** Pair an action label with its primary and optional alternative key.
+   /** Pair each movement label with its editable key.
     * @param action Primary input.
-    * @param alternate Secondary input available in free flight.
     * @returns A single control row.
     */
-   function row(action: Action, alternate?: Action) {
+   function row(action: Action) {
       return (
          <div className="row">
             <span className="grow">{labels[action]}</span>
             {key(action)}
-            {alternate && key(alternate)}
          </div>
       );
    }
@@ -177,7 +173,8 @@ export function KeyBindings() {
          </div>
          {shared.length > 0 && (
             <p id={warning} role="status" className="binding-warning">
-               Al caminar, {keyLabel(keys.jump)} activa «Saltar» y «{labels[shared[0]]}» a la vez.
+               {keyLabel(keys.jump)} también activa «{labels[shared[0]]}»{' '}
+               {shared[0] === 'run' ? 'al caminar' : 'al caminar y al volar'}.
             </p>
          )}
          <div className="binding-groups">
@@ -189,14 +186,10 @@ export function KeyBindings() {
                {row('right')}
             </fieldset>
             <fieldset>
-               <legend>Caminar</legend>
+               <legend>Caminar y volar</legend>
                {row('jump')}
+               {row('crouch')}
                {row('run')}
-            </fieldset>
-            <fieldset>
-               <legend>Vuelo libre</legend>
-               {row('up', 'upAlt')}
-               {row('down', 'downAlt')}
             </fieldset>
          </div>
          {!saved && (

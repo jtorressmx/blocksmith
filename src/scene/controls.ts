@@ -135,7 +135,7 @@ export function controls(
    }
 
    /**
-    * Dispatch each bound action in the active mode and preserve unrelated shortcuts.
+    * Dispatch movement including held Alt or Ctrl when bound in the active mode.
     * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
@@ -151,7 +151,7 @@ export function controls(
       if (!actions.length) return;
       if (
          down &&
-         (event.altKey ||
+         ((event.altKey && !actionsFor(active, 'Alt').length) ||
             event.metaKey ||
             (event.ctrlKey && !actionsFor(active, 'Control').length) ||
             (event.target instanceof HTMLElement &&
@@ -159,7 +159,12 @@ export function controls(
                event.target !== document.body))
       )
          return;
-      if (!down && ((event.shiftKey && code === 'Shift') || (event.ctrlKey && code === 'Control')))
+      if (
+         !down &&
+         ((event.altKey && code === 'Alt') ||
+            (event.shiftKey && code === 'Shift') ||
+            (event.ctrlKey && code === 'Control'))
+      )
          return;
       event.preventDefault();
       for (const action of actions) travel.key(action, down);

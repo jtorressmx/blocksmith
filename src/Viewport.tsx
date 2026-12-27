@@ -27,7 +27,7 @@ import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
 import { useBindings } from './useBindings.ts';
 
-/** Describe the current movement controls while the cursor is captured.
+/** Describe the primary keys for each movement mode while the cursor is captured.
  * @param props Immersive view state.
  * @param props.mode Active first-person camera mode.
  * @returns The primary keyboard shortcuts for the selected mode.
@@ -40,16 +40,13 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
          {mode === 'walk' ? (
             <>
                <span>{keyLabel(keys.jump)} para saltar</span>
+               <span>{keyLabel(keys.crouch)} para agacharte</span>
                <span>{keyLabel(keys.run)} para correr</span>
             </>
          ) : (
             <>
-               <span>
-                  {keyLabel(keys.up)} o {keyLabel(keys.upAlt)} para subir
-               </span>
-               <span>
-                  {keyLabel(keys.down)} o {keyLabel(keys.downAlt)} para bajar
-               </span>
+               <span>{keyLabel(keys.jump)} para subir</span>
+               <span>{keyLabel(keys.crouch)} para bajar</span>
             </>
          )}
       </div>

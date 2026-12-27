@@ -3,9 +3,9 @@ import { Box3, Vector3 } from 'three';
 import type { Shape } from './palette.ts';
 import type { Space } from './space.ts';
 
-const eye = 1.62;
+const standing = { eye: 1.62, height: 1.8 };
+const crouched = { eye: 1.27, height: 1.5 };
 const radius = 0.28;
-const headroom = 1.8;
 
 /**
  * Approximate solid model extents, excluding fluids and passable foliage.
@@ -39,7 +39,7 @@ function collisionBoxes(shapes: Shape[], states: string[]) {
 }
 
 /**
- * Move a first-person camera on foot, with axis sliding, steps, jumps and a virtual ground plane.
+ * Move a first-person camera on foot with posture-dependent collisions and a virtual floor.
  * @param position Camera eye position updated in place.
  * @param space Indexed project volume.
  * @param shapes Local model geometry.
@@ -51,15 +51,17 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
    const ground = space.bounds.min.y;
    let velocity = 0;
    let ceiling = Infinity;
+   let posture = standing;
 
    /**
-    * Test a standing body against nearby visible cells and the reference floor.
+    * Test the body against nearby visible cells and the reference floor.
     * @param x Body center on X.
     * @param y Feet height.
     * @param z Body center on Z.
+    * @param headroom Required clearance, defaulting to the current posture.
     * @returns Whether the body overlaps a solid.
     */
-   function blocked(x: number, y: number, z: number) {
+   function blocked(x: number, y: number, z: number, headroom = posture.height) {
       if (y < ground - 0.0001) return true;
       for (let cy = Math.floor(y); cy <= Math.min(ceiling, y + headroom); cy++) {
          for (let cx = Math.floor(x - radius); cx <= x + radius; cx++) {
@@ -82,14 +84,15 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
    }
 
    /**
-    * Start on a clear southern terrace or outside the facade when none exists.
+    * Start standing on a clear southern terrace or outside the facade when none exists.
     * @param grounded Whether to search for a walkable entrance.
     * @returns Nothing.
     */
    function place(grounded = true) {
       velocity = 0;
+      posture = standing;
       const { min, max } = space.bounds;
-      position.set((min.x + max.x) / 2, ground + eye, max.z + 3);
+      position.set((min.x + max.x) / 2, ground + posture.eye, max.z + 3);
       if (!grounded) return;
       const x = Math.floor(position.x);
       for (let z = max.z - 1; z >= Math.max(min.z, max.z - 4); z--) {
@@ -98,7 +101,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
             if (!support || !boxes[space.at(x, y, z - 1)]) continue;
             const feet = y + support.max.y;
             if (blocked(x + 0.5, feet, z + 0.5)) continue;
-            position.set(x + 0.5, feet + eye, z + 0.5);
+            position.set(x + 0.5, feet + posture.eye, z + 0.5);
             return;
          }
       }
@@ -114,17 +117,21 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
    }
 
    /**
-    * Advance over a short time step and land at the nearest unoccupied height.
+    * Change stance without moving the feet, then advance and resolve collisions.
     * @param delta Horizontal displacement in blocks.
     * @param seconds Elapsed time bounded by the frame scheduler.
     * @param jump Whether a jump was requested from rest.
+    * @param crouch Whether to stay low even with room to stand.
     * @returns Whether gravity requires another frame.
     */
-   function move(delta: Vector3, seconds: number, jump: boolean) {
-      let feet = position.y - eye;
+   function move(delta: Vector3, seconds: number, jump: boolean, crouch: boolean) {
+      let feet = position.y - posture.eye;
+      if (crouch) posture = crouched;
+      else if (posture === crouched && !blocked(position.x, feet, position.z, standing.height))
+         posture = standing;
       if (blocked(position.x, feet, position.z)) {
          place();
-         feet = ground;
+         feet = position.y - posture.eye;
       }
       const grounded = blocked(position.x, feet - 0.005, position.z);
       if (jump && grounded) velocity = 7.2;
@@ -157,7 +164,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
       } else {
          feet += step;
       }
-      position.y = Math.max(ground, feet) + eye;
+      position.y = Math.max(ground, feet) + posture.eye;
       return velocity !== 0;
    }
 

@@ -1,7 +1,6 @@
 export const movement = ['forward', 'left', 'back', 'right'] as const;
-export const walking = ['jump', 'run'] as const;
-export const flight = ['up', 'upAlt', 'down', 'downAlt'] as const;
-export const actions = [...movement, ...walking, ...flight] as const;
+const vertical = ['jump', 'crouch'] as const;
+export const actions = [...movement, ...vertical, 'run'] as const;
 export type Action = (typeof actions)[number];
 export type Bindings = Readonly<Record<Action, string>>;
 
@@ -11,17 +10,15 @@ export const defaults: Bindings = {
    back: 'KeyS',
    right: 'KeyD',
    jump: 'Space',
-   run: 'Shift',
-   up: 'Space',
-   upAlt: 'KeyE',
-   down: 'Shift',
-   downAlt: 'KeyQ',
+   crouch: 'Shift',
+   run: 'Control',
 };
 
 const names = new Map([
    ['Space', 'Espacio'],
    ['Shift', 'Shift'],
    ['Control', 'Ctrl'],
+   ['Alt', 'Alt'],
    ['Enter', 'Enter'],
    ['Backspace', 'Retroceso'],
    ['Delete', 'Supr'],
@@ -55,11 +52,11 @@ const names = new Map([
    ['ArrowRight', 'Derecha'],
 ]);
 const modes: Record<'walk' | 'fly', Action[]> = {
-   walk: [...movement, ...walking],
-   fly: [...movement, ...flight],
+   walk: [...movement, ...vertical, 'run'],
+   fly: [...movement, ...vertical],
 };
 
-/** Normalize physical keys and handle input devices that omit the scan code.
+/** Normalize both sides of modifier keys and handle devices without scan codes.
  * @param code Physical keyboard code when available.
  * @param key Optional key value supplied by virtual or remote keyboards.
  * @returns Canonical code for matching and storage.
@@ -67,6 +64,7 @@ const modes: Record<'walk' | 'fly', Action[]> = {
 export function keyCode(code: string, key = '') {
    if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
    if (code === 'ControlLeft' || code === 'ControlRight') return 'Control';
+   if (code === 'AltLeft' || code === 'AltRight') return 'Alt';
    if (!code || code === 'Unidentified') {
       if (/^[a-z]$/i.test(key)) return 'Key' + key.toUpperCase();
       if (/^[0-9]$/.test(key)) return 'Digit' + key;
@@ -114,6 +112,19 @@ export function actionsFor(mode: 'walk' | 'fly', code: string) {
    return modes[mode].filter((item) => current[item] === canonical);
 }
 
+/** Allow jumping alongside horizontal movement or running, keeping flight directions distinct.
+ * @param first First action using the key.
+ * @param second Other action active in the same mode.
+ * @returns Whether both actions can run together.
+ */
+export function canShare(first: Action, second: Action) {
+   const other = first === 'jump' ? second : first;
+   return (
+      (first === 'jump' || second === 'jump') &&
+      (other === 'run' || movement.some((item) => item === other))
+   );
+}
+
 /** Validate every entry of a stored or proposed keyboard layout.
  * @param value Untrusted layout candidate.
  * @returns Whether each key is supported and only jump shares a key within a mode.
@@ -123,13 +134,13 @@ function valid(value: unknown): value is Bindings {
    const entries = new Map<string, unknown>(Object.entries(value));
    if (entries.size !== actions.length) return false;
    for (const group of Object.values(modes)) {
-      const used = new Set<string>();
+      const used = new Map<string, Action>();
       for (const action of group) {
          const code = entries.get(action);
          if (typeof code !== 'string' || !keyLabel(code)) return false;
-         if (action === 'jump') continue;
-         if (used.has(code)) return false;
-         used.add(code);
+         const previous = used.get(code);
+         if (previous && !canShare(previous, action)) return false;
+         if (!previous) used.set(code, action);
       }
    }
    return true;
@@ -137,17 +148,44 @@ function valid(value: unknown): value is Bindings {
 
 const storageKey = 'movement-keys';
 
-/** Load a complete layout from local preferences. No inputs.
+/** Discard alternate flight keys and merge separate vertical controls from older layouts.
+ * @param value Previously stored movement layout.
+ * @returns A validated layout or undefined for incompatible preferences.
+ */
+function migrate(value: unknown): Bindings | undefined {
+   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+   const layout = new Map<string, unknown>(Object.entries(value));
+   layout.delete('upAlt');
+   layout.delete('downAlt');
+   if ('up' in value && 'down' in value) {
+      layout.delete('up');
+      layout.delete('down');
+      const jump = layout.get('jump') === defaults.jump ? value.up : layout.get('jump');
+      layout.set('jump', jump);
+      layout.set('crouch', value.down === jump ? value.up : value.down);
+   }
+   if (layout.get('run') === layout.get('crouch')) {
+      const used = new Set([...movement, ...vertical].map((action) => layout.get(action)));
+      const run = [defaults.run, 'Shift', 'KeyR', 'KeyC', 'KeyX', 'KeyZ', 'Alt'].find(
+         (code) => !used.has(code)
+      );
+      layout.set('run', run);
+   }
+   const next: unknown = Object.fromEntries(layout);
+   if (valid(next)) return next;
+}
+
+/** Load current or legacy movement preferences. No inputs.
  * @returns Saved bindings or defaults if unavailable, incomplete or incompatible.
  */
 function restore(): Bindings {
    try {
       const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
       if (valid(value)) return value;
+      return migrate(value) ?? defaults;
    } catch {
       return defaults;
    }
-   return defaults;
 }
 
 let current = restore();

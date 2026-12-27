@@ -78,14 +78,15 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
    }
 
    /**
-    * Integrate diagonal-normalized travel with a separate free-flight path.
+    * Use only the jump and crouch keys for vertical flight and walking posture changes.
     * @param seconds Time elapsed since the previous frame.
     * @returns Whether another frame is needed.
     */
    function step(seconds: number) {
       if (mode === 'orbit') return false;
       const flying = mode === 'fly';
-      const speed = flying ? 7 : keys.has('run') ? 7.4 : 4.3;
+      const crouch = keys.has('crouch');
+      const speed = flying ? 7 : crouch ? 1.3 : keys.has('run') ? 7.4 : 4.3;
       direction.set(
          Number(keys.has('right')) - Number(keys.has('left')),
          0,
@@ -93,14 +94,12 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
       );
       if (flying) {
          direction.applyQuaternion(camera.quaternion);
-         direction.y +=
-            Number(keys.has('up') || keys.has('upAlt')) -
-            Number(keys.has('down') || keys.has('downAlt'));
+         direction.y += Number(keys.has('jump')) - Number(crouch);
       } else direction.applyAxisAngle(camera.up, camera.rotation.y);
       direction.normalize().multiplyScalar(speed * seconds);
       let falling = false;
       if (flying) camera.position.add(direction);
-      else falling = walk.move(direction, seconds, jump);
+      else falling = walk.move(direction, seconds, jump, crouch);
       jump = false;
       return falling || direction.lengthSq() > 0;
    }
