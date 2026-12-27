@@ -22,6 +22,33 @@ const names = new Map([
    ['Space', 'Espacio'],
    ['Shift', 'Shift'],
    ['Control', 'Ctrl'],
+   ['Enter', 'Enter'],
+   ['Backspace', 'Retroceso'],
+   ['Delete', 'Supr'],
+   ['Insert', 'Insert'],
+   ['Home', 'Inicio'],
+   ['End', 'Fin'],
+   ['PageUp', 'Re Pág'],
+   ['PageDown', 'Av Pág'],
+   ['CapsLock', 'Bloq Mayús'],
+   ['Comma', ','],
+   ['Period', '.'],
+   ['Slash', '/'],
+   ['Backslash', '\\'],
+   ['IntlBackslash', '<'],
+   ['Minus', '-'],
+   ['Equal', '='],
+   ['BracketLeft', '['],
+   ['BracketRight', ']'],
+   ['Semicolon', ';'],
+   ['Quote', "'"],
+   ['Backquote', '`'],
+   ['NumpadEnter', 'Num Enter'],
+   ['NumpadAdd', 'Num +'],
+   ['NumpadSubtract', 'Num -'],
+   ['NumpadMultiply', 'Num ×'],
+   ['NumpadDivide', 'Num /'],
+   ['NumpadDecimal', 'Num .'],
    ['ArrowUp', 'Arriba'],
    ['ArrowDown', 'Abajo'],
    ['ArrowLeft', 'Izquierda'],
@@ -56,6 +83,7 @@ export function keyCode(code: string, key = '') {
 export function keyLabel(code: string) {
    if (/^(Key[A-Z]|Digit[0-9])$/.test(code)) return code.slice(-1);
    if (/^Numpad[0-9]$/.test(code)) return 'Num ' + code.slice(-1);
+   if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
    return names.get(code) ?? '';
 }
 
@@ -63,29 +91,32 @@ export function keyLabel(code: string) {
  * @param keys Current bindings.
  * @param action Action to change.
  * @param code Proposed canonical keyboard code.
- * @returns The conflicting action, if any. Walking and flight may reuse a key.
+ * @returns All other actions sharing the key in at least one common mode.
  */
-export function conflict(keys: Bindings, action: Action, code: string) {
+export function duplicates(keys: Bindings, action: Action, code: string) {
+   const matches = new Set<Action>();
    for (const group of Object.values(modes)) {
       if (!group.includes(action)) continue;
-      const other = group.find((item) => item !== action && keys[item] === code);
-      if (other) return other;
+      for (const item of group) {
+         if (item !== action && keys[item] === code) matches.add(item);
+      }
    }
+   return [...matches];
 }
 
-/** Look up the action associated with a movement key.
+/** Look up all actions associated with a movement key.
  * @param mode Active immersive control mode.
  * @param code Physical keyboard code.
- * @returns A matching action or undefined for an unrelated key.
+ * @returns Matching actions, including jump when it shares a key.
  */
-export function actionFor(mode: 'walk' | 'fly', code: string) {
+export function actionsFor(mode: 'walk' | 'fly', code: string) {
    const canonical = keyCode(code);
-   return modes[mode].find((item) => current[item] === canonical);
+   return modes[mode].filter((item) => current[item] === canonical);
 }
 
 /** Validate every entry of a stored or proposed keyboard layout.
  * @param value Untrusted layout candidate.
- * @returns Whether it contains a supported, conflict-free binding for each action.
+ * @returns Whether each key is supported and only jump shares a key within a mode.
  */
 function valid(value: unknown): value is Bindings {
    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -95,7 +126,9 @@ function valid(value: unknown): value is Bindings {
       const used = new Set<string>();
       for (const action of group) {
          const code = entries.get(action);
-         if (typeof code !== 'string' || !keyLabel(code) || used.has(code)) return false;
+         if (typeof code !== 'string' || !keyLabel(code)) return false;
+         if (action === 'jump') continue;
+         if (used.has(code)) return false;
          used.add(code);
       }
    }
@@ -137,7 +170,7 @@ export function subscribeBindings(listener: () => void) {
 }
 
 /** Activate a complete validated layout and persist it when possible.
- * @param next Conflict-free bindings for all actions.
+ * @param next Complete layout with optional shared jump key.
  * @returns Whether the layout was saved beyond this session. Throws for invalid layouts.
  */
 export function setBindings(next: Bindings) {

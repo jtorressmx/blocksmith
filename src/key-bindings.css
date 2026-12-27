@@ -50,6 +50,15 @@
    background: var(--green);
    color: var(--on-green);
 }
+.binding-warning {
+   color: var(--warning);
+}
+.binding-groups .btn[data-conflict='shared'] {
+   border-color: var(--warning);
+}
+.binding-groups .btn[data-conflict='blocked'] {
+   border-color: var(--error);
+}
 .binding-groups fieldset:last-child {
    grid-template-columns: minmax(0, 1fr);
 }

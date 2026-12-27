@@ -5,8 +5,8 @@ import {
    type Action,
    actions,
    type Bindings,
-   conflict,
    defaults,
+   duplicates,
    keyCode,
    keyLabel,
    setBindings,
@@ -27,25 +27,28 @@ const labels: Record<Action, string> = {
    downAlt: 'Bajar (alternativa)',
 };
 
-/** Edit movement bindings from settings or the viewer's controls dialog. No inputs.
+/** Edit movement bindings and identify shared keys in both control panels. No inputs.
  * @returns Accessible key capture controls with conflict feedback and reset.
  */
 export function KeyBindings() {
    const keys = useBindings();
    const hint = useId();
+   const warning = useId();
+   const shared = duplicates(keys, 'jump', keys.jump);
    const capturedSpace = useRef(false);
    const [active, listen] = useState<Action | null>(null);
-   const [error, fail] = useState('');
+   const [failure, reject] = useState<{ message: string; conflicts: Action[] } | null>(null);
+   const error = failure?.message;
    const [saved, persist] = useState(true);
    const changed = actions.some((action) => keys[action] !== defaults[action]);
 
-   /** Start or cancel capture without applying a key.
+   /** Start or cancel capture and clear any rejected key.
     * @param action Target action, or null to leave capture mode.
     * @returns Nothing.
     */
    function capture(action: Action | null) {
       listen(action);
-      fail('');
+      reject(null);
    }
 
    /** Apply a validated edit and report whether persistence succeeded.
@@ -57,13 +60,13 @@ export function KeyBindings() {
       persist(setBindings(next));
    }
 
-   /** Assign one key while preserving Tab navigation and Escape cancellation.
+   /** Allow jump to share a key while preserving Tab navigation and Escape cancellation.
     * @param event Key press on the focused binding button.
     * @returns Nothing.
     */
    function assign(event: KeyboardEvent<HTMLButtonElement>) {
       const code = keyCode(event.code, event.key);
-      if (code === 'Space' && capturedSpace.current) {
+      if ((code === 'Space' && capturedSpace.current) || (code === 'Enter' && event.repeat)) {
          event.preventDefault();
          return;
       }
@@ -83,12 +86,19 @@ export function KeyBindings() {
          (event.ctrlKey && code !== 'Control') ||
          (event.shiftKey && code !== 'Shift')
       ) {
-         fail('Elige una letra, un número, una flecha, Espacio, Shift o Ctrl.');
+         reject({
+            message: 'Elige otra tecla o pulsa una sola tecla sin combinaciones.',
+            conflicts: [],
+         });
          return;
       }
-      const other = conflict(keys, active, code);
-      if (other) {
-         fail(keyLabel(code) + ' ya se usa para «' + labels[other] + '». Elige otra tecla.');
+      const conflicts = duplicates(keys, active, code).filter((item) => item !== 'jump');
+      if (active !== 'jump' && conflicts.length) {
+         const names = conflicts.map((item) => '«' + labels[item] + '»').join(' y ');
+         reject({
+            message: keyLabel(code) + ' ya se usa para ' + names + '. Elige otra tecla.',
+            conflicts,
+         });
          return;
       }
       apply({ ...keys, [active]: code });
@@ -104,12 +114,14 @@ export function KeyBindings() {
       capturedSpace.current = false;
    }
 
-   /** Render a focused, keyboard-operable binding target.
+   /** Mark shared keys and rejected assignments on keyboard-operable controls.
     * @param action Movement or alternative input being edited.
     * @returns A button labeled with its current key and action.
     */
    function key(action: Action) {
       const editing = active === action;
+      const duplicate = shared.length > 0 && (action === 'jump' || shared.includes(action));
+      const blocked = failure?.conflicts.includes(action) || (editing && !!error);
       const label = keyLabel(keys[action]);
       return (
          <button
@@ -117,7 +129,9 @@ export function KeyBindings() {
             type="button"
             className="btn"
             aria-label={labels[action] + ', ' + label}
-            aria-describedby={hint}
+            aria-describedby={duplicate ? hint + ' ' + warning : hint}
+            aria-invalid={editing && !!error}
+            data-conflict={blocked ? 'blocked' : duplicate ? 'shared' : undefined}
             aria-pressed={editing}
             title={labels[action]}
             onClick={() => capture(editing ? null : action)}
@@ -161,6 +175,11 @@ export function KeyBindings() {
                <RotateCcw size={16} /> Restablecer
             </button>
          </div>
+         {shared.length > 0 && (
+            <p id={warning} role="status" className="binding-warning">
+               Al caminar, {keyLabel(keys.jump)} activa «Saltar» y «{labels[shared[0]]}» a la vez.
+            </p>
+         )}
          <div className="binding-groups">
             <fieldset>
                <legend>Movimiento</legend>

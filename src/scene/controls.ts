@@ -2,7 +2,7 @@ import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import type { Point } from '../../shared/types.ts';
-import { actionFor, keyCode } from '../bindings.ts';
+import { actionsFor, keyCode } from '../bindings.ts';
 import { frameOrbit } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
@@ -135,7 +135,7 @@ export function controls(
    }
 
    /**
-    * Resolve movement keys against the active mode and preserve unrelated shortcuts.
+    * Dispatch each bound action in the active mode and preserve unrelated shortcuts.
     * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
@@ -147,13 +147,13 @@ export function controls(
          return;
       }
       const down = event.type === 'keydown';
-      const action = actionFor(active, code);
-      if (!action) return;
+      const actions = actionsFor(active, code);
+      if (!actions.length) return;
       if (
          down &&
          (event.altKey ||
             event.metaKey ||
-            (event.ctrlKey && !actionFor(active, 'Control')) ||
+            (event.ctrlKey && !actionsFor(active, 'Control').length) ||
             (event.target instanceof HTMLElement &&
                event.target !== canvas &&
                event.target !== document.body))
@@ -162,7 +162,7 @@ export function controls(
       if (!down && ((event.shiftKey && code === 'Shift') || (event.ctrlKey && code === 'Control')))
          return;
       event.preventDefault();
-      travel.key(action, down);
+      for (const action of actions) travel.key(action, down);
       redraw();
    }
 
