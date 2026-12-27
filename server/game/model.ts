@@ -9,6 +9,8 @@ import { tint } from './tint.ts';
 import { position, spin, texel } from './transform.ts';
 import { variants, type Variant } from './variants.ts';
 
+const meshes = new WeakMap<Resources, Map<string, Model>>();
+
 /**
  * Test for a complete unit cube before allowing it to hide adjacent faces.
  * @param element Local element before blockstate rotation.
@@ -69,10 +71,17 @@ function append(
 export function model(version: string, input: string): Model {
    const assets = resources(version);
    const state = parse(assets, input);
+   const cache = meshes.get(assets) ?? new Map<string, Model>();
+   const known = cache.get(state.canonical);
+   if (known) return known;
    const result: Model = { faces: [], opaque: false };
    for (const part of variants(state)) {
       const source = shape(assets, part.model);
       append(result, assets, state, part, source.elements.length ? source : special(state, source));
    }
+   const oldest = cache.keys().next().value;
+   if (cache.size >= 512 && oldest !== undefined) cache.delete(oldest);
+   cache.set(state.canonical, result);
+   meshes.set(assets, cache);
    return result;
 }
