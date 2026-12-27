@@ -1,0 +1,43 @@
+import { z } from 'zod';
+
+import { create, duplicate, remove, rename, undo } from './core/index.ts';
+import { plan } from './design/index.ts';
+import { setGamePath } from './game/index.ts';
+
+const id = z.uuid(),
+   name = z.string().min(1).max(80);
+const schema = z.discriminatedUnion('action', [
+   z.object({
+      action: z.literal('create'),
+      name,
+      version: z.string(),
+      template: z.string().optional(),
+   }),
+   z.object({ action: z.literal('rename'), id, name }),
+   z.object({ action: z.literal('duplicate'), id }),
+   z.object({ action: z.literal('remove'), id }),
+   z.object({ action: z.literal('undo'), id, revision: z.int().positive() }),
+   z.object({ action: z.literal('settings'), path: z.string().max(4096) }),
+]);
+
+/** Apply a single validated operation.
+ * @param data Decoded command request.
+ * @returns A project summary or no data for deletion and preferences.
+ */
+export function command(data: unknown) {
+   const op = schema.parse(data);
+   switch (op.action) {
+      case 'create':
+         return create(op.name, op.version, plan(op.template));
+      case 'rename':
+         return rename(op.id, op.name);
+      case 'duplicate':
+         return duplicate(op.id);
+      case 'remove':
+         return remove(op.id);
+      case 'undo':
+         return undo(op.id, op.revision);
+      case 'settings':
+         return setGamePath(op.path);
+   }
+}
