@@ -1,0 +1,142 @@
+import { PerspectiveCamera } from 'three';
+
+import type { Build } from '../../shared/types.ts';
+import { controls } from './controls.ts';
+import { environment } from './environment.ts';
+import { frameScheduler } from './frames.ts';
+import { type Inspect, inspection } from './inspection.ts';
+import { createRenderer, loadWorld } from './world.ts';
+
+export { thumbnail } from './preview.ts';
+export type Scene = Awaited<ReturnType<typeof mountScene>>;
+
+/**
+ * Mount a read-only, on-demand WebGL viewer in a dedicated host.
+ * @param host Element sized by the application layout.
+ * @param build Project snapshot including palette and occupied cells.
+ * @param onInspect Receives a block state and coordinates or null when no block is selected.
+ * @param onExit Called without arguments when the user escapes an immersive view.
+ * @returns Camera and visibility controls plus a disposer for the host lifecycle.
+ */
+export async function mountScene(
+   host: HTMLElement,
+   build: Build,
+   onInspect: Inspect,
+   onExit: () => void
+) {
+   const world = await loadWorld(build, false);
+   const renderer = createRenderer();
+   const canvas = renderer.domElement;
+   canvas.style.cssText = 'display:block;width:100%;height:100%;';
+   canvas.tabIndex = 0;
+   canvas.setAttribute('aria-label', 'Vista 3D de ' + build.name);
+   const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
+   const backdrop = environment(world.scene, world.space.bounds);
+   const frames = frameScheduler(paint);
+   const navigation = controls(canvas, camera, world, build.palette, frames.request, onExit);
+   const picker = inspection(
+      canvas,
+      camera,
+      world,
+      build.palette,
+      navigation,
+      onInspect,
+      frames.request
+   );
+   let maxY = Infinity;
+   let requestedLayer = maxY;
+
+   /**
+    * Apply the latest slice once per animation frame and draw the current camera.
+    * @param seconds Bounded interval since the preceding frame.
+    * @returns Whether navigation is still in motion.
+    */
+   function paint(seconds: number) {
+      if (requestedLayer !== maxY) {
+         maxY = requestedLayer;
+         world.layer(maxY);
+         navigation.layer(maxY);
+      }
+      const moving = navigation.step(seconds);
+      camera.updateMatrixWorld();
+      picker.update();
+      renderer.render(world.scene, camera);
+      return moving;
+   }
+
+   /**
+    * Keep the drawing buffer proportional to the container while capping GPU load. Takes no inputs.
+    * @returns Nothing.
+    */
+   function resize() {
+      const width = Math.max(1, host.clientWidth);
+      const height = Math.max(1, host.clientHeight);
+      const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
+      renderer.setDrawingBufferSize(width, height, ratio);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      navigation.resize();
+      frames.request();
+   }
+
+   /**
+    * Rebuild cached shadows after a WebGL context recovery. Takes no inputs.
+    * @returns Nothing.
+    */
+   function restore() {
+      world.layer(maxY);
+      frames.request();
+   }
+
+   /**
+    * Toggle the unit grid below the model.
+    * @param visible Desired grid visibility.
+    * @returns Nothing.
+    */
+   function grid(visible: boolean) {
+      backdrop.plane.visible = visible;
+      frames.request();
+   }
+
+   /**
+    * Slice the model horizontally.
+    * @param height Highest visible Y coordinate, inclusive.
+    * @returns Nothing.
+    */
+   function layer(height: number) {
+      requestedLayer = Math.floor(height);
+      frames.request();
+   }
+
+   /**
+    * Stop input and redraws, release GPU resources and detach the canvas. Takes no inputs.
+    * @returns Nothing.
+    */
+   function dispose() {
+      frames.dispose();
+      observer.disconnect();
+      canvas.removeEventListener('webglcontextrestored', restore);
+      picker.dispose();
+      navigation.dispose();
+      backdrop.dispose();
+      world.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+   }
+
+   const observer = new ResizeObserver(resize);
+   host.append(canvas);
+   canvas.addEventListener('webglcontextrestored', restore);
+   observer.observe(host);
+   resize();
+
+   return {
+      grid,
+      layer,
+      dispose,
+      reset: navigation.reset,
+      mode: navigation.mode,
+      zoom: navigation.zoom,
+   };
+}
