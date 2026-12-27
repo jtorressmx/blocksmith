@@ -1,3 +1,5 @@
 dist/
 .data/
+.desktop/
+release/
 package-lock.json

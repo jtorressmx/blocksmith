@@ -6,5 +6,6 @@ export type Setup = {
    path: string;
    node: string;
    mcp: string;
+   desktop: boolean;
    release: string;
 };

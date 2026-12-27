@@ -4,7 +4,7 @@ import hooks from 'eslint-plugin-react-hooks';
 import ts from 'typescript-eslint';
 
 export default defineConfig(
-   { ignores: ['.data/**', 'dist/**'] },
+   { ignores: ['.data/**', '.desktop/**', 'release/**', 'dist/**'] },
    js.configs.recommended,
    ts.configs.recommended,
    {

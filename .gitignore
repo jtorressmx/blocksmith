@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .data/
+.desktop/
+release/
 .env
 .env.*
 *.tsbuildinfo

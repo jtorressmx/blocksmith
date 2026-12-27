@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { z } from 'zod';
 
@@ -6,6 +7,9 @@ import type { BlockInfo } from '../../shared/types.ts';
 import { record } from './json.ts';
 
 const load = createRequire(import.meta.url);
+const registryRoot = process.versions.electron
+   ? join(dirname(process.execPath), 'resources', 'registry')
+   : 'minecraft-data/minecraft-data/data';
 const schema = z.array(
    z.object({
       name: z.string(),
@@ -32,14 +36,12 @@ export type Metadata = Pick<BlockInfo, 'defaults' | 'properties'> & { transparen
  */
 export function registry(version: string): Map<string, Metadata> {
    const meta = new Map<string, Metadata>();
-   const paths: unknown = load('minecraft-data/minecraft-data/data/dataPaths.json');
+   const paths: unknown = load(registryRoot + '/dataPaths.json');
    if (!record(paths) || !record(paths.pc)) return meta;
    const row = paths.pc[version];
    if (!record(row) || typeof row.blocks !== 'string' || !/^pc\/[\w.-]+$/.test(row.blocks))
       return meta;
-   const entries = schema.safeParse(
-      load('minecraft-data/minecraft-data/data/' + row.blocks + '/blocks.json')
-   );
+   const entries = schema.safeParse(load(registryRoot + '/' + row.blocks + '/blocks.json'));
    if (!entries.success) return meta;
    for (const block of entries.data) {
       const properties: Metadata['properties'] = {};

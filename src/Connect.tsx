@@ -48,14 +48,19 @@ export function CopyField({ label, text }: { label: string; text: string }) {
  */
 export function Connect({ app, project }: { app: Workspace; project?: Project }) {
    const [format, select] = useState('Codex');
-   const { node, mcp } = app.config;
-   const settings = { command: node, args: [mcp] };
+   const { node, mcp, desktop } = app.config;
+   const settings = {
+      command: node,
+      args: [mcp],
+      env: desktop ? { ELECTRON_RUN_AS_NODE: '1' } : undefined,
+   };
    const config =
       format === 'Codex'
          ? '[mcp_servers.blocksmith]\ncommand = ' +
            JSON.stringify(node) +
            '\nargs = ' +
-           JSON.stringify(settings.args)
+           JSON.stringify(settings.args) +
+           (desktop ? '\nenv = { ELECTRON_RUN_AS_NODE = "1" }' : '')
          : JSON.stringify({ mcpServers: { blocksmith: settings } }, null, 2);
    const target = project
       ? 'Inspecciona el proyecto ' +
@@ -83,9 +88,9 @@ export function Connect({ app, project }: { app: Workspace; project?: Project })
             text={config}
          />
          <p className="muted">
-            {format === 'Codex'
+            {format === 'Codex' && !desktop
                ? 'Este proyecto ya incluye el servidor. Abre una sesión nueva de Codex en esta carpeta. Copia la configuración solo si quieres usarlo desde otros proyectos.'
-               : 'Agrega la entrada blocksmith a tu cliente de confianza y reinícialo. Conserva los demás servidores configurados.'}
+               : 'Agrega la entrada blocksmith a tu cliente de confianza y reinícialo. Conserva los demás servidores. El agente puede trabajar con la ventana cerrada.'}
          </p>
          <CopyField
             label="Ejemplo para tu agente"

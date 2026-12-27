@@ -21,11 +21,15 @@
    },
    "devDependencies": {
       "@eslint/js": "^10.0.1",
+      "@resvg/resvg-js": "2.6.2",
       "@types/node": "^24.19.5",
       "@types/react": "^19.3.4",
       "@types/react-dom": "^19.3.0",
       "@types/three": "^0.188.0",
       "@vitejs/plugin-react": "^6.4.0",
+      "electron": "45.8.2",
+      "electron-builder": "26.18.0",
+      "esbuild": "0.28.2",
       "eslint": "^10.17.0",
       "eslint-plugin-react-hooks": "^7.1.1",
       "prettier": "^3.10.3",
@@ -40,6 +44,8 @@
       "build": "npm run check && vite build",
       "start": "node server/start.ts",
       "dev": "node --watch server/start.ts --dev",
-      "mcp": "node server/mcp.ts"
+      "mcp": "node server/mcp.ts",
+      "desktop": "npm run build && node desktop/package.ts --dir",
+      "installer": "npm run build && node desktop/package.ts"
    }
 }
