@@ -1,0 +1,46 @@
+.catalog {
+   padding-block: 42px;
+   gap: 26px;
+}
+.catalog h1 {
+   font-size: clamp(29px, 3vw, 42px);
+}
+.catalog .library-bar {
+   margin: 0;
+}
+.block-grid {
+   display: grid;
+   grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+   gap: 12px;
+}
+.block-grid button {
+   padding: 16px;
+   background: var(--panel);
+   border: 1px solid var(--line);
+   border-radius: var(--radius);
+   justify-content: flex-start;
+   gap: 16px;
+   text-align: left;
+   white-space: normal;
+}
+.block-grid button:hover {
+   background: var(--surface);
+   border-color: #666;
+}
+.block-grid small {
+   display: block;
+   font-weight: 400;
+   color: var(--muted);
+}
+.swatch {
+   height: 38px;
+   width: 38px;
+   image-rendering: pixelated;
+   object-fit: cover;
+   object-position: top;
+   flex-shrink: 0;
+}
+.dialog-body .swatch {
+   height: 54px;
+   width: 54px;
+}
