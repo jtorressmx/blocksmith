@@ -1,0 +1,46 @@
+import { UserError } from '../core/limits.ts';
+import { resources, type Resources } from './resources.ts';
+
+/**
+ * Check a block texture reference against the selected JAR's permitted entries.
+ * @param assets Local assets.
+ * @param key Texture name relative to textures/block, without extension.
+ * @returns PNG bytes or undefined if unavailable or outside this namespace.
+ */
+export function pixels(assets: Resources, key: string): Uint8Array | undefined {
+   if (!/^[a-z0-9_/-]+$/.test(key)) return;
+   return assets.files.get('assets/minecraft/textures/block/' + key + '.png');
+}
+
+/**
+ * Follow a chain of model texture variables with bounded depth.
+ * @param assets Installation containing the actual pixels.
+ * @param variables Flattened child and ancestor texture assignments.
+ * @param reference Literal block resource name or #variable.
+ * @returns Texture key suitable for the viewer, if it exists in this version.
+ */
+export function resolveKey(
+   assets: Resources,
+   variables: Record<string, unknown>,
+   reference: unknown
+): string | undefined {
+   for (let depth = 0; depth < 32 && typeof reference === 'string'; depth++) {
+      if (!reference.startsWith('#')) {
+         const key = reference.replace(/^(?:minecraft:)?block\//, '');
+         return pixels(assets, key) && key;
+      }
+      reference = variables[reference.slice(1)];
+   }
+}
+
+/**
+ * Read an original block texture for local rendering.
+ * @param version Exact installed release.
+ * @param key Texture key previously resolved from the model.
+ * @returns Unmodified PNG bytes from this version of Minecraft.
+ */
+export function texture(version: string, key: string): Uint8Array {
+   const data = pixels(resources(version), key);
+   if (!data) throw new UserError('La textura no está disponible en esta versión.');
+   return data;
+}

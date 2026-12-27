@@ -2,3 +2,4 @@ export { catalog } from './catalog.ts';
 export { installations } from './installations.ts';
 export { gamePath, setGamePath } from './path.ts';
 export { normalize } from './state.ts';
+export { texture } from './texture.ts';
