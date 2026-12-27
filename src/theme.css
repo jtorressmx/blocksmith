@@ -1,0 +1,232 @@
+@import '@fontsource/chakra-petch/latin-700.css';
+@font-face {
+   font-family: Inter;
+   font-weight: 100 900;
+   font-display: swap;
+   src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+   font-family: Space;
+   font-weight: 300 700;
+   font-display: swap;
+   src: url('@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2')
+      format('woff2');
+}
+:root {
+   color-scheme: dark;
+   --bg: #101214;
+   --panel: #1c1f22;
+   --surface: #24282c;
+   --line: #33373b;
+   --ink: #f5f6f7;
+   --muted: #abb0b7;
+   --subtle: #9299a2;
+   --green: #98e66c;
+   --on-green: #14210e;
+   --warning: #ffc975;
+   --error: #ff9797;
+   --shadow: 0 12px 40px #0005;
+   --motion: 180ms ease;
+   --radius: 12px;
+   --small: 8px;
+   --gap: 22px;
+   --pad: clamp(22px, 5.6vw, 108px);
+   --display: Space, Inter, sans-serif;
+   font:
+      14px/1.5 Inter,
+      system-ui,
+      sans-serif;
+   color: var(--ink);
+   background: var(--bg);
+   text-rendering: optimizeLegibility;
+   font-synthesis: none;
+}
+* {
+   box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p {
+   margin: 0;
+}
+h1,
+h2,
+h3 {
+   font-family: var(--display);
+   line-height: 1.15;
+   letter-spacing: -0.035em;
+}
+body:has(dialog[open]) {
+   overflow: hidden;
+}
+svg {
+   flex-shrink: 0;
+   stroke-width: 1.8;
+}
+button,
+input,
+select,
+textarea {
+   color: inherit;
+   font: inherit;
+   min-width: 0;
+}
+button,
+a,
+select,
+input[type='range'] {
+   cursor: pointer;
+}
+button {
+   background: none;
+   border: 0;
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   gap: 9px;
+   font-weight: 550;
+   white-space: nowrap;
+   padding: 0;
+   transition:
+      color var(--motion),
+      background-color var(--motion),
+      opacity var(--motion);
+}
+button:disabled {
+   cursor: not-allowed;
+   opacity: 0.48;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+   outline: 2px solid var(--green);
+   outline-offset: 3px;
+}
+input,
+select,
+textarea {
+   border: 1px solid var(--line);
+   background: var(--bg);
+   border-radius: var(--small);
+   padding: 10px 13px;
+   min-height: 42px;
+}
+input::placeholder {
+   color: var(--subtle);
+}
+input[type='range'] {
+   accent-color: var(--green);
+}
+.wrap {
+   width: min(calc(100% - 2 * var(--pad)), 1320px);
+   margin-inline: auto;
+}
+.row {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+}
+.stack {
+   display: grid;
+   gap: 16px;
+   min-width: 0;
+}
+.grow {
+   flex: 1;
+   min-width: 0;
+}
+.ellipsis {
+   overflow: hidden;
+   white-space: nowrap;
+   text-overflow: ellipsis;
+   min-width: 0;
+}
+.muted {
+   color: var(--muted);
+}
+.error {
+   color: var(--error);
+   overflow-wrap: anywhere;
+}
+.btn,
+.icon {
+   border-radius: var(--small);
+   height: 42px;
+   flex-shrink: 0;
+}
+.btn {
+   padding: 0 16px;
+   background: var(--surface);
+   border: 1px solid var(--line);
+}
+.icon {
+   width: 40px;
+   height: 40px;
+   color: var(--muted);
+}
+.icon:hover,
+.btn:hover {
+   background-color: #ffffff16;
+   color: var(--ink);
+}
+.primary,
+.primary:hover {
+   background-color: var(--green);
+   color: var(--on-green);
+   border: 0;
+   font-weight: 700;
+}
+.primary:hover {
+   opacity: 0.9;
+}
+.danger,
+.danger:hover {
+   background: var(--error);
+   color: var(--bg);
+}
+.spin {
+   animation: spin 1s linear infinite;
+}
+@keyframes spin {
+   to {
+      transform: rotate(360deg);
+   }
+}
+.center {
+   display: grid;
+   justify-items: center;
+   align-content: center;
+   text-align: center;
+   gap: 16px;
+   min-height: 265px;
+   padding: 28px;
+}
+.center > p {
+   max-width: 48ch;
+   color: var(--muted);
+}
+.center > svg {
+   color: var(--green);
+}
+@media (max-width: 680px) {
+   :root {
+      --pad: 16px;
+      --gap: 16px;
+   }
+   .wide {
+      display: none !important;
+   }
+}
+@media (prefers-reduced-motion: reduce) {
+   *,
+   *:before,
+   *:after {
+      animation: none !important;
+      transition: none !important;
+   }
+}
