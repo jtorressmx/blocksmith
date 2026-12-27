@@ -230,3 +230,17 @@ input[type='range'] {
       transition: none !important;
    }
 }
+.toast {
+   position: fixed;
+   inset: auto 50% 30px auto;
+   transform: translateX(50%);
+   color: var(--ink);
+   background: var(--surface);
+   border: 1px solid var(--line);
+   padding: 14px 18px;
+   max-width: 90vw;
+   width: max-content;
+   border-radius: var(--radius);
+   box-shadow: var(--shadow);
+   z-index: 8;
+}
