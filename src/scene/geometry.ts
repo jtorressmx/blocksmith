@@ -1,13 +1,15 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 
+import type { cornerSampler } from './occlusion.ts';
 import type { Surfaces } from './visibility.ts';
 
 /**
  * Write a chunk pass directly into compact indexed GPU attributes.
  * @param surfaces Visible quads and matching world-space voxel owners.
+ * @param sample Computes ambient brightness for an owner, face and vertex.
  * @returns Geometry and its positions for orthographic framing.
  */
-export function meshSurfaces(surfaces: Surfaces) {
+export function meshSurfaces(surfaces: Surfaces, sample: ReturnType<typeof cornerSampler>) {
    const count = surfaces.faces.length;
    const positions = new Float32Array(count * 12);
    const normals = new Int8Array(count * 12);
@@ -26,9 +28,10 @@ export function meshSurfaces(surfaces: Surfaces) {
          normals[offset] = Math.round(normal.x * 127);
          normals[offset + 1] = Math.round(normal.y * 127);
          normals[offset + 2] = Math.round(normal.z * 127);
-         colors[offset] = Math.round(rgb.r * 255);
-         colors[offset + 1] = Math.round(rgb.g * 255);
-         colors[offset + 2] = Math.round(rgb.b * 255);
+         const light = 255 * sample(surfaces.owners[i], surfaces.faces[i], vertex);
+         colors[offset] = Math.round(rgb.r * light);
+         colors[offset + 1] = Math.round(rgb.g * light);
+         colors[offset + 2] = Math.round(rgb.b * light);
       }
       uvs.set(uv, i * 8);
       const base = i * 4;

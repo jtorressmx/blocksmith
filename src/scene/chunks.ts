@@ -2,6 +2,7 @@ import { Group, Mesh, MeshLambertMaterial } from 'three';
 
 import type { Atlas } from './atlas.ts';
 import { meshSurfaces } from './geometry.ts';
+import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
 import type { Block, Region, Space } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
@@ -14,10 +15,15 @@ export class ChunkMesh extends Mesh {
     * Create one draw call for a chunk and retain its picking data.
     * @param surfaces Visible surfaces of one material pass.
     * @param material Shared material for this pass.
+    * @param sample Computes ambient brightness for an owner, face and vertex.
     * @returns A mesh with two triangles per owner.
     */
-   constructor(surfaces: Surfaces, material: MeshLambertMaterial) {
-      const { geometry, positions } = meshSurfaces(surfaces);
+   constructor(
+      surfaces: Surfaces,
+      material: MeshLambertMaterial,
+      sample: ReturnType<typeof cornerSampler>
+   ) {
+      const { geometry, positions } = meshSurfaces(surfaces, sample);
       super(geometry, material);
       this.positions = positions;
       this.owners = surfaces.owners;
@@ -72,6 +78,7 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas) {
     */
    function layer(maxY: number) {
       if (previous === maxY) return;
+      const sample = cornerSampler(space, palette, maxY);
       for (const region of space.regions) {
          if (region.top < Math.min(previous, maxY) || region.bottom > Math.max(previous, maxY))
             continue;
@@ -79,8 +86,8 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas) {
          if (region.bottom > maxY) continue;
          const surfaces = visibleSurfaces(region, space, palette, maxY);
          const meshes: ChunkMesh[] = [];
-         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
-         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
+         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid, sample));
+         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend, sample));
          if (meshes.length) {
             root.add(...meshes);
             chunks.set(region, meshes);
