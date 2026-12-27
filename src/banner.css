@@ -10,7 +10,7 @@
    gap: 24px;
    padding: 32px clamp(26px, 3.5vw, 56px);
    height: clamp(196px, 16.8vw, 252px);
-   background: #15232c url('./art/valley.png') center 48% / cover no-repeat;
+   background: #15232c url('./art/valley.png') center 29% / cover no-repeat;
 }
 .banner::before {
    content: '';
