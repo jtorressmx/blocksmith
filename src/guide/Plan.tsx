@@ -1,4 +1,4 @@
-import { Minus, Plus, Scan } from 'lucide-react';
+import { Layers, Minus, Navigation2, Plus, Scan } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Build } from '../../shared/types.ts';
@@ -26,7 +26,7 @@ function start(axis: number, length: number, span: number, focus: number) {
  * @param props.grid Precomputed project index.
  * @param props.height Selected Y coordinate.
  * @param props.highlight Optional block ID to isolate.
- * @returns Keyboard and pointer navigable layer map.
+ * @returns A navigable layer map with orientation, height and the selected block.
  */
 export function Plan({
    build,
@@ -54,6 +54,7 @@ export function Plan({
    const z0 = start(grid.top, grid.depth, rows, center.z);
    const cells = grid.levels.get(height)?.cells;
    const index = cells?.get(address(cursor.x, cursor.z));
+   const block = index === undefined ? 'Aire' : build.palette[index];
    useEffect(() => {
       let active = true;
       import('./sprites.ts')
@@ -116,7 +117,20 @@ export function Plan({
    return (
       <div className="plan">
          <div className="map-tools row">
-            <span className="muted grow">Arriba es norte · X hacia la derecha · Z hacia abajo</span>
+            <span className="map-north row" aria-label="Norte hacia arriba">
+               <Navigation2 size={17} />
+               Norte
+            </span>
+            <span className="map-height row">
+               <Layers size={17} />Y {height}
+            </span>
+            <code
+               className={'grow ellipsis ' + (error ? 'error' : 'muted')}
+               aria-live="polite"
+               title={error || block}
+            >
+               {error || block}
+            </code>
             <button
                className="icon"
                title="Alejar plano"
@@ -168,44 +182,6 @@ export function Plan({
                   );
                }}
             />
-         </div>
-         <div className="map-readout row">
-            <form
-               className="row"
-               key={cursor.x + ':' + cursor.z}
-               onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = new FormData(e.currentTarget);
-                  move(Number(form.get('x')), Number(form.get('z')));
-               }}
-            >
-               <label>
-                  X
-                  <input
-                     name="x"
-                     type="number"
-                     required
-                     defaultValue={cursor.x}
-                     min={grid.left}
-                     max={grid.left + grid.width - 1}
-                  />
-               </label>
-               <label>
-                  Z
-                  <input
-                     name="z"
-                     type="number"
-                     required
-                     defaultValue={cursor.z}
-                     min={grid.top}
-                     max={grid.top + grid.depth - 1}
-                  />
-               </label>
-               <button className="btn">Ir</button>
-            </form>
-            <code className="grow" aria-live="polite">
-               {error || (index === undefined ? 'Aire' : build.palette[index])}
-            </code>
          </div>
       </div>
    );
