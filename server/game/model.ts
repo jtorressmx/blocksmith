@@ -2,6 +2,7 @@ import type { Face, Model } from '../../shared/types.ts';
 import { corners, mapping, normals } from './faces.ts';
 import { resources, type Resources } from './resources.ts';
 import { shape, sides, type Element, type Shape } from './shapes.ts';
+import { special } from './special.ts';
 import { parse, type State } from './state.ts';
 import { resolveKey } from './texture.ts';
 import { tint } from './tint.ts';
@@ -71,7 +72,7 @@ export function model(version: string, input: string): Model {
    const result: Model = { faces: [], opaque: false };
    for (const part of variants(state)) {
       const source = shape(assets, part.model);
-      append(result, assets, state, part, source);
+      append(result, assets, state, part, source.elements.length ? source : special(state, source));
    }
    return result;
 }
