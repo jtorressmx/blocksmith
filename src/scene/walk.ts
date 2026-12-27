@@ -82,13 +82,26 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
    }
 
    /**
-    * Start just outside the south facade with a clear approach. Takes no inputs.
+    * Start on a clear southern terrace or outside the facade when none exists.
+    * @param grounded Whether to search for a walkable entrance.
     * @returns Nothing.
     */
-   function place() {
+   function place(grounded = true) {
       velocity = 0;
       const { min, max } = space.bounds;
       position.set((min.x + max.x) / 2, ground + eye, max.z + 3);
+      if (!grounded) return;
+      const x = Math.floor(position.x);
+      for (let z = max.z - 1; z >= Math.max(min.z, max.z - 4); z--) {
+         for (let y = ground + 1; y <= Math.min(ground + 3, ceiling); y++) {
+            const support = boxes[space.at(x, y, z)];
+            if (!support || !boxes[space.at(x, y, z - 1)]) continue;
+            const feet = y + support.max.y;
+            if (blocked(x + 0.5, feet, z + 0.5)) continue;
+            position.set(x + 0.5, feet + eye, z + 0.5);
+            return;
+         }
+      }
    }
 
    /**
@@ -115,13 +128,22 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
       }
       const grounded = blocked(position.x, feet - 0.005, position.z);
       if (jump && grounded) velocity = 7.2;
+      const stepLimit = feet + 1.0625;
       for (const axis of ['x', 'z'] as const) {
          if (!delta[axis]) continue;
          const before = position[axis];
          position[axis] += delta[axis];
          if (blocked(position.x, feet, position.z)) {
-            if (grounded && !blocked(position.x, feet + 1, position.z)) feet += 1;
-            else position[axis] = before;
+            if (grounded && !jump && !blocked(position.x, stepLimit, position.z)) {
+               let lower = feet;
+               let upper = stepLimit;
+               for (let i = 0; i < 12; i++) {
+                  const test = (lower + upper) / 2;
+                  if (blocked(position.x, test, position.z)) lower = test;
+                  else upper = test;
+               }
+               feet = upper;
+            } else position[axis] = before;
          }
       }
       velocity = Math.max(-15, velocity - 18 * seconds);

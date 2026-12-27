@@ -55,7 +55,7 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
       camera.updateProjectionMatrix();
       camera.rotation.reorder('YXZ');
       if (previous === 'orbit') {
-         walk.place();
+         walk.place(mode === 'walk');
          camera.rotation.set(0, 0, 0, 'YXZ');
          if (mode === 'fly') {
             const bounds = world.space.bounds;
