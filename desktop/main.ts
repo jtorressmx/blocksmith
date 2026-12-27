@@ -39,8 +39,15 @@ async function launch() {
    await app.whenReady();
    Menu.setApplicationMenu(null);
    const { handle } = await import('../server/handler.ts');
+   const windows = process.platform === 'win32';
    const window = new BrowserWindow({
       title: productName,
+      titleBarStyle: windows ? 'hidden' : 'default',
+      titleBarOverlay: windows && {
+         height: 32,
+         color: '#1c1f22',
+         symbolColor: '#f5f6f7',
+      },
       width: 1370,
       height: 910,
       minWidth: 820,

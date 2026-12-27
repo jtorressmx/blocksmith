@@ -48,7 +48,8 @@ export function App() {
       function update() {
          navigate(location.hash.slice(1));
          show(null);
-         window.scrollTo(0, 0);
+         const page = location.protocol === 'app:' ? document.getElementById('root') : window;
+         page?.scrollTo(0, 0);
       }
       window.addEventListener('hashchange', update);
       void refresh(true).catch((e) => fail(message(e)));

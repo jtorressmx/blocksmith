@@ -2,18 +2,32 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './App.tsx';
 
-if (import.meta.hot) {
-   const title = 'Blocksmith · Desarrollo';
+const name = document.title;
+const caption = location.protocol === 'app:' ? document.getElementById('window-title') : null;
+
+/** Keep the native caption and the task switcher in sync.
+ * @param title Application name with optional development status.
+ * @returns Nothing.
+ */
+function setTitle(title: string) {
    document.title = title;
+   if (caption) caption.textContent = title;
+}
+
+if (import.meta.hot) {
+   const title = name + ' · Desarrollo';
+   setTitle(title);
    import.meta.hot.on('vite:afterUpdate', () => {
-      document.title = title + ' · Actualizado a las ' + new Date().toLocaleTimeString('es-MX');
+      setTitle(title + ' · Actualizado a las ' + new Date().toLocaleTimeString('es-MX'));
    });
    import.meta.hot.on('vite:ws:disconnect', () => {
-      document.title = title + ' · Reconectando…';
+      setTitle(title + ' · Reconectando…');
    });
    import.meta.hot.on('vite:ws:connect', () => {
-      document.title = title;
+      setTitle(title);
    });
+} else {
+   setTitle(name);
 }
 
 const root = document.getElementById('root');

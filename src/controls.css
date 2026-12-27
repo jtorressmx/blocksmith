@@ -1,7 +1,8 @@
 dialog {
    max-width: min(92vw, 495px);
    width: 100%;
-   max-height: 90dvh;
+   inset-block-start: var(--caption-height);
+   max-height: calc(var(--workspace-height) * 0.9);
    padding: 0;
    background: var(--panel);
    color: var(--ink);

@@ -32,6 +32,8 @@
    --gap: 22px;
    --pad: clamp(22px, 5.6vw, 108px);
    --display: Space, Inter, sans-serif;
+   --caption-height: env(titlebar-area-height, 0px);
+   --workspace-height: calc(100dvh - var(--caption-height));
    font:
       14px/1.5 Inter,
       system-ui,
@@ -58,7 +60,32 @@ h3 {
    line-height: 1.15;
    letter-spacing: -0.035em;
 }
-body:has(dialog[open]) {
+:root:has(:fullscreen) {
+   --caption-height: 0px;
+}
+#window-title:not(:empty) {
+   height: var(--caption-height);
+   width: env(titlebar-area-width, 100%);
+   margin-left: env(titlebar-area-x, 0px);
+   background: var(--panel) url('/block.svg') no-repeat 14px center / 16px 18px;
+   padding-inline: 40px 16px;
+   font:
+      400 12px / var(--caption-height) 'Segoe UI',
+      system-ui,
+      sans-serif;
+   color: var(--ink);
+   white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   user-select: none;
+   app-region: drag;
+}
+:where(#window-title:not(:empty)) + #root {
+   height: var(--workspace-height);
+   overflow: auto;
+}
+body:has(dialog[open]),
+body:has(dialog[open]) #root {
    overflow: hidden;
 }
 svg {

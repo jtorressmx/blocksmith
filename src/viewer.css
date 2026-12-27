@@ -1,7 +1,7 @@
 .viewer {
    display: grid;
    grid-template-rows: auto 1fr;
-   height: 100dvh;
+   height: var(--workspace-height);
 }
 .viewer header {
    padding: 14px 22px 14px 14px;
