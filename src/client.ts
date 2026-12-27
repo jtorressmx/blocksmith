@@ -1,0 +1,119 @@
+import type { Setup } from '../shared/api.ts';
+import type { BlockInfo, Build, Project } from '../shared/types.ts';
+
+type Command =
+   | { action: 'create'; version: string; name: string; template: string }
+   | { action: 'rename'; id: string; name: string }
+   | { action: 'remove' | 'duplicate'; id: string }
+   | { action: 'undo'; id: string; revision: number }
+   | { action: 'settings'; path: string };
+
+/** Execute a request and translate transport failures.
+ * @param route Application endpoint relative to the API.
+ * @param options Fetch parameters for a raw upload or command.
+ * @param options.body Binary file or JSON string.
+ * @param options.headers Content metadata.
+ * @param options.method Request verb.
+ * @returns A successful response with its body unconsumed.
+ */
+async function request(route: string, options?: Pick<RequestInit, 'method' | 'headers' | 'body'>) {
+   let response: Response;
+   try {
+      response = await fetch('/api/' + route, options);
+   } catch {
+      throw new Error('Sin conexión con Blocksmith. Comprueba que el servidor esté en marcha.');
+   }
+   if (!response.ok) {
+      const result: unknown = await response.json().catch(() => null);
+      if (
+         result &&
+         typeof result === 'object' &&
+         'error' in result &&
+         typeof result.error === 'string'
+      )
+         throw new Error(result.error);
+      throw new Error('No se pudo completar la solicitud.');
+   }
+   return response;
+}
+
+/** Read the latest server configuration. No inputs.
+ * @returns Installed clients, available plans and connection parameters.
+ */
+export async function setup(): Promise<Setup> {
+   return (await request('setup')).json();
+}
+
+/** List project metadata. No inputs.
+ * @returns Most recently updated projects first.
+ */
+export async function projects(): Promise<Project[]> {
+   return (await request('projects')).json();
+}
+
+/** Read a revision.
+ * @param id Project identifier.
+ * @returns Geometry with palette and project metadata.
+ */
+export async function read(id: string): Promise<Build> {
+   return (await request('build?id=' + encodeURIComponent(id))).json();
+}
+
+/** Read localized block metadata.
+ * @param version Installed Java release.
+ * @returns Block state registry.
+ */
+export async function catalog(version: string): Promise<BlockInfo[]> {
+   return (await request('catalog?version=' + encodeURIComponent(version))).json();
+}
+
+/** Apply a local change.
+ * @param op Typed command with its action and corresponding fields.
+ * @returns Updated project for writes, null for preferences or removal.
+ */
+export async function command(op: Command): Promise<Project | null> {
+   return (
+      await request('command', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(op),
+      })
+   ).json();
+}
+
+/** Create a project from a schematic without editing the original.
+ * @param name Project title.
+ * @param version Target Java version.
+ * @param file Selected local file.
+ * @returns Imported project.
+ */
+export async function upload(name: string, version: string, file: File): Promise<Project> {
+   if (file.size > 16 * 1024 * 1024) throw new Error('El archivo supera los 16 MB.');
+   return (
+      await request('litematic?' + new URLSearchParams({ name, version }), {
+         method: 'POST',
+         body: file,
+      })
+   ).json();
+}
+
+/** Download one project without exposing a writable folder.
+ * @param project Project with its name and identifier.
+ * @returns Completion after triggering the browser download.
+ */
+export async function download(project: Project) {
+   const file = await (await request('litematic?id=' + encodeURIComponent(project.id))).blob();
+   const anchor = document.createElement('a');
+   anchor.href = URL.createObjectURL(file);
+   anchor.download = project.name.replace(/[^\p{L}\p{N} _-]+/gu, '_') + '.litematic';
+   anchor.click();
+   setTimeout(() => URL.revokeObjectURL(anchor.href), 10000);
+}
+
+/** Format a workflow failure for display.
+ * @param error Rejected operation.
+ * @returns A localized message.
+ */
+export function message(error: unknown) {
+   return error instanceof Error ? error.message : 'No se pudo completar la operación.';
+}
