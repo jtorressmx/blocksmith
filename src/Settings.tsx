@@ -1,4 +1,4 @@
-import { FolderOpen, Keyboard, Monitor, RefreshCw, RotateCcw } from 'lucide-react';
+import { FolderOpen, Keyboard, Library, Monitor, RefreshCw, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
 import { BlockLanguage } from './BlockLanguage.tsx';
@@ -50,7 +50,7 @@ function DisplaySettings({ app }: { app: Workspace }) {
    );
 }
 
-/** Manage the Launcher directory and list the versions available to projects.
+/** Manage the game library, including version scans and its Launcher directory.
  * @param props Installation context.
  * @param props.app Installation settings, language preference and refresh methods.
  * @returns Directory form, block language selector and compatible clients.
@@ -58,7 +58,8 @@ function DisplaySettings({ app }: { app: Workspace }) {
 function Installations({ app }: { app: Workspace }) {
    const [draft, setDraft] = useState<string>();
    const [error, setError] = useState('');
-   const [saving, save] = useState(false);
+   const [pending, setPending] = useState<'scan' | 'path' | null>(null);
+   const saving = pending !== null;
    const { desktop, path, versions } = app.config;
    const changed = draft !== undefined && draft !== path;
 
@@ -77,43 +78,53 @@ function Installations({ app }: { app: Workspace }) {
       }
    }
 
-   /** Apply the directory and rescan clients without leaving settings.
-    * @param next New launcher directory or an empty string for the default.
+   /** Rescan the saved directory or apply a path change before scanning.
+    * @param next New directory, empty for the default, or omitted to preserve unsaved edits.
     * @returns Completion after refreshing the installation list or showing the error.
     */
-   async function update(next: string) {
-      save(true);
+   async function update(next?: string) {
+      setPending(next === undefined ? 'scan' : 'path');
       setError('');
       try {
-         if (next !== path) await command({ action: 'settings', path: next });
+         if (next !== undefined && next !== path) await command({ action: 'settings', path: next });
          await app.refresh(true);
-         setDraft(undefined);
+         if (next !== undefined) setDraft(undefined);
          app.notify(
-            !next
-               ? 'Ruta predeterminada restaurada.'
-               : next === path
-                 ? 'Búsqueda completada.'
-                 : 'Carpeta guardada.'
+            next === undefined
+               ? 'Librería actualizada.'
+               : next
+                 ? 'Carpeta guardada.'
+                 : 'Ruta predeterminada restaurada.'
          );
       } catch (e) {
          setError(message(e));
       } finally {
-         save(false);
+         setPending(null);
       }
    }
 
    return (
-      <section className="settings-panel stack" aria-labelledby="java-title">
-         <h2 id="java-title" className="row">
-            <FolderOpen size={21} />
-            Minecraft Java
-         </h2>
+      <section className="settings-panel stack" aria-labelledby="library-title" aria-busy={saving}>
+         <div className="row settings-heading">
+            <h2 id="library-title" className="row grow">
+               <Library size={21} />
+               Librería
+            </h2>
+            <button
+               type="button"
+               disabled={saving}
+               onClick={() => void update()}
+               aria-label="Actualizar librería"
+            >
+               <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
+               Actualizar
+            </button>
+         </div>
          <form
             className="stack"
-            aria-busy={saving}
             onSubmit={(e) => {
                e.preventDefault();
-               void update((draft ?? path).trim());
+               if (!saving) void update(changed ? draft.trim() : undefined);
             }}
          >
             <div>
@@ -154,13 +165,11 @@ function Installations({ app }: { app: Workspace }) {
                   <RotateCcw size={16} />
                   Restaurar ruta
                </button>
-               <button
-                  className={changed ? 'btn primary' : 'btn'}
-                  disabled={saving || !(draft ?? path).trim()}
-               >
-                  {(!changed || saving) && <RefreshCw size={16} className={saving ? 'spin' : ''} />}
-                  {saving ? 'Buscando…' : changed ? 'Guardar ruta' : 'Volver a buscar'}
-               </button>
+               {changed && (
+                  <button className="btn primary" disabled={saving || !draft.trim()}>
+                     Guardar ruta
+                  </button>
+               )}
             </div>
          </form>
          <BlockLanguage app={app} />
