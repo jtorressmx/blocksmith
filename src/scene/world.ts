@@ -9,6 +9,40 @@ import { loadModels } from './models.ts';
 import { bakePalette } from './palette.ts';
 import { indexSpace } from './space.ts';
 
+const palettes = new WeakMap<Build, ReturnType<typeof preparePalette>>();
+
+/** Bake textures and index both exact states and representative material variants.
+ * @param build Immutable project snapshot.
+ * @returns Shared atlas, shapes and state lookup for the viewer and block previews.
+ */
+async function preparePalette(build: Build) {
+   const models = await loadModels(build);
+   const atlas = await loadAtlas(build.version, models);
+   const shapes = bakePalette(models, atlas);
+   const indices = new Map<string, number>();
+   for (const [index, state] of build.palette.entries()) {
+      const id = state.split('[')[0];
+      if (!indices.has(id)) indices.set(id, index);
+      indices.set(state, index);
+   }
+   return { atlas, shapes, indices };
+}
+
+/** Share one pending palette load across consumers of the same snapshot.
+ * @param build Project owning the palette.
+ * @returns Prepared assets, allowing retries after failed loads.
+ */
+export function loadPalette(build: Build) {
+   const cached = palettes.get(build);
+   if (cached) return cached;
+   const pending = preparePalette(build).catch((error: unknown) => {
+      palettes.delete(build);
+      throw error;
+   });
+   palettes.set(build, pending);
+   return pending;
+}
+
 /**
  * Configure a transparent antialiased drawing surface. Takes no inputs.
  * @returns A WebGL renderer that can be shared between display modes.
@@ -29,9 +63,7 @@ export function createRenderer() {
  * @returns The scene, occupancy index, chunk controls and a disposer.
  */
 export async function loadWorld(build: Build, preview: boolean, display: DisplayMode) {
-   const models = await loadModels(build);
-   const atlas = await loadAtlas(build.version, models);
-   const shapes = bakePalette(models, atlas);
+   const { atlas, shapes } = await loadPalette(build);
    const space = indexSpace(build.blocks);
    const scene = new Scene();
    const chunks = chunkGroup(space, shapes, atlas, display);

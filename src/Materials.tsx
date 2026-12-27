@@ -43,7 +43,7 @@ export function Materials({ build, close }: { build: Build; close: () => void })
             .filter(([id]) => id.includes(identifier) || fold(titles.get(id) ?? '').includes(term))
             .map(([id, qty]) => (
                <div key={id} className="row">
-                  <Swatch version={build.version} id={id} />
+                  <Swatch build={build} state={id} />
                   <bdi className="grow material-name">{blockLabel(titles, id)}</bdi>
                   <strong>{number(qty)}</strong>
                </div>

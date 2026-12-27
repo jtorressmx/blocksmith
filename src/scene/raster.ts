@@ -5,14 +5,14 @@ import type { World } from './world.ts';
 
 /**
  * Rasterize orthographic quads with depth testing, shading only geometry with normals.
- * @param world Loaded project geometry and source atlas.
+ * @param world Renderable geometry and source atlas for a project or a single block.
  * @param camera Fitted isometric camera.
  * @param width Output image width in pixels.
  * @param height Output image height in pixels.
- * @returns Transparent PNG data URL suitable for the gallery.
+ * @returns Transparent PNG data URL.
  */
 export function rasterPreview(
-   world: World,
+   world: Pick<World, 'atlas' | 'chunks'>,
    camera: OrthographicCamera,
    width: number,
    height: number

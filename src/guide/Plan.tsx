@@ -12,6 +12,7 @@ import {
 import type { Build } from '../../shared/types.ts';
 import { blockLabel, BlockNames } from '../blockNames.ts';
 import { message } from '../client.ts';
+import { Swatch } from '../Swatch.tsx';
 import { address } from './levels.ts';
 import { paint } from './paint.ts';
 import {
@@ -168,13 +169,14 @@ export function Plan({
             <span className="map-height row">
                <Layers size={17} />Y {height}
             </span>
-            <bdi
-               className={'grow ellipsis ' + (error ? 'error' : 'muted')}
-               aria-live="polite"
-               title={error || block}
-            >
-               {error || block}
-            </bdi>
+            <div className="map-block grow row" aria-live="polite">
+               {!error && index !== undefined && (
+                  <Swatch build={build} state={build.palette[index]} />
+               )}
+               <bdi className={'ellipsis ' + (error ? 'error' : 'muted')} title={error || block}>
+                  {error || block}
+               </bdi>
+            </div>
             <div className="map-zoom row" role="group" aria-label="Escala del plano">
                <button
                   className="icon"

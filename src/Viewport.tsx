@@ -249,7 +249,7 @@ export function Viewport({
                      <MovementHints mode={mode} />
                   </>
                )}
-               <BlockPanel count={build.count} block={inspect} immersive={mode !== 'orbit'} />
+               <BlockPanel build={build} block={inspect} immersive={mode !== 'orbit'} />
             </>
          )}
          {help && (

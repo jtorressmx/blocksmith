@@ -131,7 +131,7 @@ export function Guide({ build }: { build: Build }) {
                         aria-pressed={highlight === id}
                         onClick={() => filter(highlight === id ? '' : id)}
                      >
-                        <Swatch version={build.version} id={id} />
+                        <Swatch build={build} state={id} />
                         <bdi className="grow">{blockLabel(titles, id)}</bdi>
                         <strong>{number(qty)}</strong>
                      </button>
