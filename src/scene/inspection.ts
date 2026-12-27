@@ -14,7 +14,8 @@ import type { controls } from './controls.ts';
 import type { Block } from './space.ts';
 import type { World } from './world.ts';
 
-export type Inspect = (block: { state: string; position: Point } | null) => void;
+export type Inspection = { state: string; position: Point };
+export type Inspect = (block: Inspection | null) => void;
 
 /**
  * Resolve hovered triangles back to voxel owners and allow orbit focus by double click.

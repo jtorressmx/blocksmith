@@ -15,7 +15,7 @@ import { download, message, read } from './client.ts';
 import { Guide } from './guide/Guide.tsx';
 import { Materials } from './Materials.tsx';
 import { Viewport } from './Viewport.tsx';
-import { number, type Workspace } from './workspace.ts';
+import type { Workspace } from './workspace.ts';
 import './viewer.css';
 
 /** Open a version-bound snapshot in the read-only workspace.
@@ -52,10 +52,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </a>
             <div className="grow">
                <h1 className="ellipsis">{project.name}</h1>
-               <div className="muted ellipsis">
-                  Java {project.version} · {number(project.count)} bloques{' '}
-                  <span className="wide">· {project.size.join(' × ')}</span>
-               </div>
+               <div className="muted ellipsis">Java {project.version}</div>
             </div>
             <button
                className="icon"

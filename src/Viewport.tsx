@@ -14,11 +14,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
-import type { Build, Point } from '../shared/types.ts';
+import type { Build } from '../shared/types.ts';
+import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
+import type { Inspection } from './scene/inspection.ts';
 
 type Mode = 'orbit' | 'walk' | 'fly';
 
@@ -35,7 +37,7 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
    const [grid, toggle] = useState(true);
    const [help, show] = useState(false);
    const [error, fail] = useState('');
-   const [inspect, pick] = useState<{ state: string; position: Point } | null>(null);
+   const [inspect, pick] = useState<Inspection | null>(null);
    const top = useMemo(
       () => build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768),
       [build.blocks]
@@ -193,12 +195,7 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
                      </div>
                   </>
                )}
-               {inspect && (
-                  <div className="readout float">
-                     <strong>{inspect.state.split('[')[0]}</strong>
-                     <span>XYZ &nbsp; {inspect.position.join(' / ')}</span>
-                  </div>
-               )}
+               <BlockPanel count={build.count} block={inspect} immersive={mode !== 'orbit'} />
             </>
          )}
          {help && (

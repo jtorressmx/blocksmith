@@ -96,20 +96,6 @@
    padding: 0;
    width: min(28vw, 260px);
 }
-.readout {
-   bottom: 24px;
-   left: 20px;
-   display: grid;
-   gap: 4px;
-   padding: 11px 16px;
-   max-width: 32vw;
-   font: 13px monospace;
-   overflow-wrap: anywhere;
-   pointer-events: none;
-}
-.readout span {
-   color: var(--muted);
-}
 .escape {
    top: 20px;
    left: 20px;
@@ -141,11 +127,6 @@
    }
    .viewer header .btn {
       padding: 0 11px;
-   }
-   .readout {
-      bottom: 88px;
-      max-width: 69vw;
-      left: 12px;
    }
    .instructions {
       top: auto;
