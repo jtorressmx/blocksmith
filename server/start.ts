@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 import { z } from 'zod';
@@ -14,6 +15,9 @@ const port = z.coerce
    .max(65535)
    .parse(process.env.PORT || 4317);
 const dev = process.argv.includes('--dev');
+if (!dev && !existsSync(new URL('../dist/index.html', import.meta.url))) {
+   await (await import('vite')).build();
+}
 const vite = dev
    ? await (await import('vite')).createServer({ server: { middlewareMode: true } })
    : null;
