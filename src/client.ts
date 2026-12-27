@@ -131,15 +131,28 @@ export async function upload(name: string, version: string, file: File): Promise
    ).json();
 }
 
+/** Suggest a single local filename without the Litematica extension.
+ * @param name Project title or user-entered file name.
+ * @returns A basename safe for Windows, or an empty string when no name remains.
+ */
+export function exportName(name: string) {
+   const base = name
+      .trim()
+      .replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]+/gu, '_')
+      .replace(/(?:\.litematic|[. ])+$/i, '');
+   return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(base) ? '_' + base : base;
+}
+
 /** Download one project without exposing a writable folder.
  * @param project Project with its name and identifier.
+ * @param name Suggested filename, defaulting to the project title.
  * @returns Completion after triggering the browser download.
  */
-export async function download(project: Project) {
+export async function download(project: Project, name = project.name) {
    const file = await (await request('litematic?id=' + encodeURIComponent(project.id))).blob();
    const anchor = document.createElement('a');
    anchor.href = URL.createObjectURL(file);
-   anchor.download = project.name.replace(/[^\p{L}\p{N} _-]+/gu, '_') + '.litematic';
+   anchor.download = (exportName(name) || 'Blocksmith') + '.litematic';
    anchor.click();
    setTimeout(() => URL.revokeObjectURL(anchor.href), 10000);
 }
