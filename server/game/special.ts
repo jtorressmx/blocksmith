@@ -11,8 +11,51 @@ import type { State } from './state.ts';
  */
 function box(from: Point, to: Point, texture = '#particle'): Element {
    const element: Element = { from, to, faces: {} };
-   for (const side of sides) element.faces[side] = { texture };
+   const oversized = from.some((value) => value < 0) || to.some((value) => value > 16);
+   for (const side of sides)
+      element.faces[side] = oversized ? { texture, uv: [0, 0, 16, 16] } : { texture };
    return element;
+}
+
+/**
+ * Rotate a group around the block center using facing or sixteen-way standing rotation.
+ * @param state Effective placement properties.
+ * @param elements Cuboids modeled facing north.
+ * @returns The same cuboids oriented for this placement.
+ */
+function orient(state: State, elements: Element[]): Element[] {
+   const { facing, rotation } = state.fields;
+   const angle = facing
+      ? -90 * ['north', 'east', 'south', 'west'].indexOf(facing)
+      : 180 - Number(rotation ?? 0) * 22.5;
+   if (angle)
+      for (const element of elements) element.rotation = { angle, axis: 'y', origin: [8, 8, 8] };
+   return elements;
+}
+
+/**
+ * Build a static sign or banner without text or custom banner pattern data.
+ * @param state Wood or dye id plus hanging, standing and wall placement properties.
+ * @returns Supports and display surfaces oriented to the given state.
+ */
+function display(state: State): Element[] {
+   const wall = state.id.includes('_wall_');
+   const elements: Element[] = [];
+   if (state.id.endsWith('_banner')) {
+      const fabric = 'block/' + state.id.replace(/_(wall_)?banner$/, '_wool');
+      const z = wall ? 14 : 7;
+      const top = wall ? 15 : 30;
+      if (!wall) elements.push(box([7, 0, 7], [9, top, 9]));
+      elements.push(box([1, top - 24, z - 1], [15, top, z], fabric));
+      elements.push(box([1, top - 1, z], [15, top, z + 2]));
+   } else if (state.id.endsWith('_hanging_sign')) {
+      elements.push(box([1, 1, 7], [15, 10, 9]));
+      for (const x of [3, 12])
+         elements.push(box([x, 10, 7.5], [x + 1, 16, 8.5], 'block/iron_block'));
+      if (wall) elements.push(box([0, 14, 7], [16, 16, 9]));
+   } else if (wall) elements.push(box([-2, 4, 14], [18, 14, 16]));
+   else elements.push(box([7, 0, 7], [9, 9, 9]), box([-2, 9, 7], [18, 19, 9]));
+   return orient(state, elements);
 }
 
 /**
@@ -39,5 +82,6 @@ export function special(state: State, source: Shape): Shape {
    const { id } = state;
    const elements: Element[] = [];
    if (['water', 'bubble_column', 'lava'].includes(id)) elements.push(fluid(state));
+   if (id.endsWith('_sign') || id.endsWith('_banner')) elements.push(...display(state));
    return { elements, textures: source.textures };
 }
