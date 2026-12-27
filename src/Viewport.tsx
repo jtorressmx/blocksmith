@@ -1,7 +1,7 @@
 import {
    BookOpen,
-   CircleHelp,
    Footprints,
+   Keyboard,
    LoaderCircle,
    Maximize,
    Minimize,
@@ -15,15 +15,46 @@ import {
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import type { Build } from '../shared/types.ts';
+import { keyLabel, movement } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { Dialog } from './Controls.tsx';
+import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
+import type { Mode } from './scene/motion.ts';
+import { useBindings } from './useBindings.ts';
 
-type Mode = 'orbit' | 'walk' | 'fly';
+/** Describe the current movement controls while the cursor is captured.
+ * @param props Immersive view state.
+ * @param props.mode Active first-person camera mode.
+ * @returns The primary keyboard shortcuts for the selected mode.
+ */
+function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
+   const keys = useBindings();
+   return (
+      <div className="instructions float">
+         <span>{movement.map((action) => keyLabel(keys[action])).join(' ')} para moverte</span>
+         {mode === 'walk' ? (
+            <>
+               <span>{keyLabel(keys.jump)} para saltar</span>
+               <span>{keyLabel(keys.run)} para correr</span>
+            </>
+         ) : (
+            <>
+               <span>
+                  {keyLabel(keys.up)} o {keyLabel(keys.upAlt)} para subir
+               </span>
+               <span>
+                  {keyLabel(keys.down)} o {keyLabel(keys.downAlt)} para bajar
+               </span>
+            </>
+         )}
+      </div>
+   );
+}
 
 /** Mount the interactive model and display camera, grid and layer controls.
  * @param props View context.
@@ -182,7 +213,7 @@ export function Viewport({
                            </button>
                         )}
                         <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
-                           <CircleHelp size={19} />
+                           <Keyboard size={19} />
                         </button>
                      </div>
                      <LayerTools
@@ -208,12 +239,7 @@ export function Viewport({
                         Salir · Esc
                      </button>
                      <div className="crosshair" aria-hidden="true" />
-                     <div className="instructions float">
-                        WASD para moverte ·{' '}
-                        {mode === 'walk'
-                           ? 'Espacio para saltar · Shift para correr'
-                           : 'Espacio para subir · Shift para bajar · Atraviesa los bloques'}
-                     </div>
+                     <MovementHints mode={mode} />
                   </>
                )}
                <BlockPanel count={build.count} block={inspect} immersive={mode !== 'orbit'} />
@@ -221,22 +247,19 @@ export function Viewport({
          )}
          {help && (
             <Dialog title="Controles de la vista" close={() => show(false)}>
-               <p>
-                  <b>Órbita.</b> Arrastra para rotar, usa el botón derecho para desplazar y la rueda
-                  para acercarte. Haz doble clic en un bloque para centrarlo.
-               </p>
-               <p>
-                  <b>Caminar.</b> Mueve el ratón para mirar y pulsa W, A, S o D para avanzar o
-                  moverte de lado. Salta con Espacio y corre con Shift.
-               </p>
-               <p>
-                  <b>Vuelo libre.</b> Atraviesa paredes con WASD. Sube con Espacio o E y baja con
-                  Shift o Q. Si el navegador no permite capturar el ratón, arrastra para mirar.
-               </p>
-               <p>
-                  Esc vuelve a la órbita. El control de capa oculta los bloques superiores sin
-                  modificar la construcción.
-               </p>
+               <KeyBindings />
+               <details className="view-help">
+                  <summary>Ratón y cámara</summary>
+                  <p>
+                     En órbita, arrastra para girar y usa el botón derecho para desplazar la vista.
+                     Usa la rueda para acercarte o haz doble clic en un bloque para centrarlo.
+                  </p>
+                  <p>
+                     Al caminar o volar, mueve el ratón para mirar. Si el cursor sigue visible,
+                     arrastra para mirar. En vuelo puedes atravesar los bloques. Pulsa Esc para
+                     volver a la órbita.
+                  </p>
+               </details>
             </Dialog>
          )}
       </section>
