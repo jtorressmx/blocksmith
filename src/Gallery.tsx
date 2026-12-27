@@ -1,0 +1,178 @@
+import { ArrowDownWideNarrow, Box, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
+import { useState } from 'react';
+
+import type { Project } from '../shared/types.ts';
+import { Banner } from './Banner.tsx';
+import { SearchBox, Select } from './Controls.tsx';
+import { Preview } from './Preview.tsx';
+import { ProjectActions } from './ProjectActions.tsx';
+import { fold, number, projectLink, type Workspace } from './workspace.ts';
+import './gallery.css';
+
+/** Load the user's local favorites. No inputs.
+ * @returns A validated set of project identifiers.
+ */
+function saved() {
+   try {
+      const ids: unknown = JSON.parse(localStorage.getItem('stars') ?? '[]');
+      if (Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
+         return new Set<string>(ids);
+   } catch {
+      return new Set<string>();
+   }
+   return new Set<string>();
+}
+
+/** Present a sortable gallery of locally stored projects.
+ * @param props Current library.
+ * @param props.app Workspace integrations.
+ * @param props.items Entries in recent-first order.
+ * @param props.favorites Whether to limit results to starred entries.
+ * @returns Project controls, cards and empty states.
+ */
+export function Gallery({
+   app,
+   items,
+   favorites,
+}: {
+   app: Workspace;
+   items: Project[];
+   favorites: boolean;
+}) {
+   const [query, search] = useState('');
+   const [order, sort] = useState('recent');
+   const [stars, setStars] = useState(saved);
+   const [list, layout] = useState(() => localStorage.getItem('layout') === 'list');
+   const filtered = items.filter(
+      (p) => (!favorites || stars.has(p.id)) && fold(p.name + ' ' + p.version).includes(fold(query))
+   );
+   if (order === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+   if (order === 'blocks') filtered.sort((a, b) => b.count - a.count);
+   if (order === 'old') filtered.reverse();
+   /** Toggle one local favorite without changing project revisions.
+    * @param id Project identifier.
+    * @returns Nothing.
+    */
+   function star(id: string) {
+      const next = new Set(stars);
+      if (!next.delete(id)) next.add(id);
+      setStars(next);
+      localStorage.setItem('stars', JSON.stringify([...next]));
+   }
+   return (
+      <main className="wrap gallery">
+         <Banner app={app} favorites={favorites} />
+         <div className="library-bar row">
+            <SearchBox label="Buscar proyectos..." value={query} change={search} />
+            <div className="row">
+               <Select
+                  label="Ordenar por"
+                  value={order}
+                  change={sort}
+                  icon={<ArrowDownWideNarrow size={18} />}
+               >
+                  <option value="recent">Más recientes</option>
+                  <option value="old">Más antiguos</option>
+                  <option value="name">Nombre A–Z</option>
+                  <option value="blocks">Más bloques</option>
+               </Select>
+               <div className="segment">
+                  {(
+                     [
+                        ['Cuadrícula', Grid2x2, false],
+                        ['Lista', List, true],
+                     ] as const
+                  ).map(([label, Icon, value]) => (
+                     <button
+                        key={label}
+                        aria-label={label}
+                        title={label}
+                        aria-pressed={list === value}
+                        onClick={() => {
+                           layout(value);
+                           localStorage.setItem('layout', value ? 'list' : 'grid');
+                        }}
+                     >
+                        <Icon size={18} />
+                     </button>
+                  ))}
+               </div>
+            </div>
+         </div>
+         {!app.version && (
+            <div className="notice">
+               Inicia una versión desde Minecraft Launcher o selecciona la carpeta del juego en
+               Configuración.
+            </div>
+         )}
+         {!filtered.length ? (
+            <div className="center">
+               <FolderOpen size={36} />
+               <h2>
+                  {query
+                     ? 'Sin resultados'
+                     : favorites
+                       ? 'Sin favoritos'
+                       : 'Tu biblioteca está vacía'}
+               </h2>
+               <p>
+                  {query
+                     ? 'Prueba otro nombre o versión.'
+                     : favorites
+                       ? 'Marca una estrella en Proyectos para guardar una construcción aquí.'
+                       : 'Crea un proyecto o importa una construcción de Litematica.'}
+               </p>
+               {query && (
+                  <button className="btn" onClick={() => search('')}>
+                     Limpiar búsqueda
+                  </button>
+               )}
+            </div>
+         ) : (
+            <section aria-label="Construcciones" className={'cards ' + (list ? 'list' : '')}>
+               {filtered.map((p) => {
+                  const favorite = stars.has(p.id);
+                  const available = app.config.versions.some((v) => v.id === p.version);
+                  return (
+                     <article key={p.id} className="card">
+                        <div className="cover">
+                           <Preview key={p.revision} project={p} />
+                           <span className="tag">
+                              {available ? p.version : 'Falta Java ' + p.version}
+                           </span>
+                           <button
+                              className="favorite"
+                              title={favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                              aria-label={'Favorito ' + p.name}
+                              aria-pressed={favorite}
+                              onClick={() => star(p.id)}
+                           >
+                              <Star size={17} fill={favorite ? 'currentColor' : 'none'} />
+                           </button>
+                        </div>
+                        <div className="summary row">
+                           <div className="grow">
+                              <h2 className="ellipsis">
+                                 <a href={projectLink(p.id)}>{p.name}</a>
+                              </h2>
+                              <div className="stats">
+                                 <span>
+                                    <Boxes size={16} />
+                                    {number(p.count)} bloques
+                                 </span>
+                                 <span title="Ancho × alto × fondo">
+                                    <Box size={15} />
+                                    {p.size.join(' × ')}
+                                 </span>
+                              </div>
+                           </div>
+                           <ProjectActions app={app} project={p} />
+                        </div>
+                     </article>
+                  );
+               })}
+            </section>
+         )}
+      </main>
+   );
+}
