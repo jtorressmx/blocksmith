@@ -59,6 +59,37 @@ function display(state: State): Element[] {
 }
 
 /**
+ * Build the selected half of a bed or the closed silhouette of a storage block.
+ * @param state Block material, facing and multi-block placement.
+ * @returns Static preview using corresponding vanilla block sprites.
+ */
+function furniture(state: State): Element[] {
+   if (state.id.endsWith('_bed')) {
+      const fabric = 'block/' + state.id.replace(/_bed$/, '_wool');
+      const head = state.fields.part === 'head';
+      const z = head ? 0 : 13;
+      const pieces = [
+         box([0, 3, 0], [16, 5, 16]),
+         box([0, 5, 0], [16, 9, 16], fabric),
+         box([0, 0, z], [3, 3, z + 3]),
+         box([13, 0, z], [16, 3, z + 3]),
+      ];
+      if (head) pieces.push(box([2, 9, 1], [14, 10, 6], 'block/white_wool'));
+      return orient(state, pieces);
+   }
+   if (state.id.endsWith('shulker_box')) return [box([0, 0, 0], [16, 16, 16])];
+   const left = state.fields.type === 'left' ? 0 : 1;
+   const right = state.fields.type === 'right' ? 16 : 15;
+   const lock = right === 16 ? 14 : left === 0 ? 0 : 7;
+   return orient(state, [
+      box([left, 0, 1], [right, 9, 15]),
+      box([left, 9, 1], [right, 10, 15], 'block/black_concrete'),
+      box([left, 10, 1], [right, 14, 15]),
+      box([lock, 7, 0], [lock + 2, 11, 1], 'block/iron_block'),
+   ]);
+}
+
+/**
  * Resolve static liquid surfaces for Java states normally drawn by a dedicated renderer.
  * @param state Effective level, with sources and falling streams taking the high surface.
  * @returns One bounded column with a tintable sprite and adjacent-face culling.
@@ -83,5 +114,23 @@ export function special(state: State, source: Shape): Shape {
    const elements: Element[] = [];
    if (['water', 'bubble_column', 'lava'].includes(id)) elements.push(fluid(state));
    if (id.endsWith('_sign') || id.endsWith('_banner')) elements.push(...display(state));
+   if (id.endsWith('_bed') || id.endsWith('chest') || id.endsWith('shulker_box'))
+      elements.push(...furniture(state));
+   if (id === 'conduit') elements.push(box([5, 5, 5], [11, 11, 11]));
+   if (id === 'decorated_pot')
+      elements.push(box([1, 0, 1], [15, 13, 15]), box([5, 13, 5], [11, 16, 11]));
+   if (id === 'end_gateway') elements.push(box([0, 0, 0], [16, 16, 16]));
+   if (id === 'end_portal') elements.push(box([0, 0, 0], [16, 12, 16]));
+   if (id.endsWith('_skull') || id.endsWith('_head')) {
+      const sprite = id.startsWith('skeleton')
+         ? 'block/bone_block_side'
+         : id.startsWith('creeper') || id.startsWith('zombie')
+           ? 'block/green_wool'
+           : '#particle';
+      const head = id.includes('_wall_')
+         ? box([4, 4, 8], [12, 12, 16], sprite)
+         : box([4, 0, 4], [12, 8, 12], sprite);
+      elements.push(...orient(state, [head]));
+   }
    return { elements, textures: source.textures };
 }
