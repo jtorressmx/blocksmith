@@ -1,0 +1,146 @@
+export const movement = ['forward', 'left', 'back', 'right'] as const;
+export const walking = ['jump', 'run'] as const;
+export const flight = ['up', 'upAlt', 'down', 'downAlt'] as const;
+const actions = [...movement, ...walking, ...flight];
+export type Action = (typeof actions)[number];
+export type Bindings = Readonly<Record<Action, string>>;
+
+export const defaults: Bindings = {
+   forward: 'KeyW',
+   left: 'KeyA',
+   back: 'KeyS',
+   right: 'KeyD',
+   jump: 'Space',
+   run: 'Shift',
+   up: 'Space',
+   upAlt: 'KeyE',
+   down: 'Shift',
+   downAlt: 'KeyQ',
+};
+
+const names = new Map([
+   ['Space', 'Espacio'],
+   ['Shift', 'Shift'],
+   ['Control', 'Ctrl'],
+   ['ArrowUp', 'Arriba'],
+   ['ArrowDown', 'Abajo'],
+   ['ArrowLeft', 'Izquierda'],
+   ['ArrowRight', 'Derecha'],
+]);
+const modes: Record<'walk' | 'fly', Action[]> = {
+   walk: [...movement, ...walking],
+   fly: [...movement, ...flight],
+};
+
+/** Treat either side of a supported modifier as a single binding.
+ * @param code Physical keyboard code.
+ * @returns Canonical code for matching and storage.
+ */
+export function keyCode(code: string) {
+   if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
+   if (code === 'ControlLeft' || code === 'ControlRight') return 'Control';
+   return code;
+}
+
+/** Translate a keyboard code for the Spanish controls and viewer hints.
+ * @param code Canonical keyboard code.
+ * @returns Short printable label or an empty string for unsupported keys.
+ */
+export function keyLabel(code: string) {
+   if (/^(Key[A-Z]|Digit[0-9])$/.test(code)) return code.slice(-1);
+   if (/^Numpad[0-9]$/.test(code)) return 'Num ' + code.slice(-1);
+   return names.get(code) ?? '';
+}
+
+/** Check for duplicate keys among actions available at the same time.
+ * @param keys Current bindings.
+ * @param action Action to change.
+ * @param code Proposed canonical keyboard code.
+ * @returns The conflicting action, if any. Walking and flight may reuse a key.
+ */
+export function conflict(keys: Bindings, action: Action, code: string) {
+   for (const group of Object.values(modes)) {
+      if (!group.includes(action)) continue;
+      const other = group.find((item) => item !== action && keys[item] === code);
+      if (other) return other;
+   }
+}
+
+/** Look up the action associated with a movement key.
+ * @param mode Active immersive control mode.
+ * @param code Physical keyboard code.
+ * @returns A matching action or undefined for an unrelated key.
+ */
+export function actionFor(mode: 'walk' | 'fly', code: string) {
+   const canonical = keyCode(code);
+   return modes[mode].find((item) => current[item] === canonical);
+}
+
+/** Validate every entry of a stored or proposed keyboard layout.
+ * @param value Untrusted layout candidate.
+ * @returns Whether it contains a supported, conflict-free binding for each action.
+ */
+function valid(value: unknown): value is Bindings {
+   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+   const entries = new Map<string, unknown>(Object.entries(value));
+   if (entries.size !== actions.length) return false;
+   for (const group of Object.values(modes)) {
+      const used = new Set<string>();
+      for (const action of group) {
+         const code = entries.get(action);
+         if (typeof code !== 'string' || !keyLabel(code) || used.has(code)) return false;
+         used.add(code);
+      }
+   }
+   return true;
+}
+
+const storageKey = 'movement-keys';
+
+/** Load a complete layout from local preferences. No inputs.
+ * @returns Saved bindings or defaults if unavailable, incomplete or incompatible.
+ */
+function restore(): Bindings {
+   try {
+      const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
+      if (valid(value)) return value;
+   } catch {
+      return defaults;
+   }
+   return defaults;
+}
+
+let current = restore();
+const listeners = new Set<() => void>();
+
+/** Read the current immutable layout. No inputs.
+ * @returns Stable snapshot shared by the viewer and settings.
+ */
+export function getBindings() {
+   return current;
+}
+
+/** Observe preference edits in this application instance.
+ * @param listener Callback invoked without arguments after each layout change.
+ * @returns Cleanup function taking no arguments.
+ */
+export function subscribeBindings(listener: () => void) {
+   listeners.add(listener);
+   return () => listeners.delete(listener);
+}
+
+/** Activate a complete validated layout and persist it when possible.
+ * @param next Conflict-free bindings for all actions.
+ * @returns Whether the layout was saved beyond this session. Throws for invalid layouts.
+ */
+export function setBindings(next: Bindings) {
+   if (!valid(next)) throw new Error('Revisa las teclas de movimiento.');
+   current = next;
+   for (const listener of listeners) listener();
+   try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      return true;
+   } catch {
+      return false;
+   }
+}
