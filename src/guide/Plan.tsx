@@ -43,7 +43,10 @@ export function Plan({
    const [images, load] = useState<Awaited<ReturnType<typeof sprites>>>();
    const [error, fail] = useState('');
    const [span, scale] = useState(36);
-   const [cursor, select] = useState<Cursor>({ x: grid.left, z: grid.top });
+   const [cursor, select] = useState<Cursor>(() => {
+      const [x, , z] = build.blocks.find((block) => block[1] === height) ?? build.blocks[0];
+      return { x, z };
+   });
    const [center, pan] = useState<Cursor>(cursor);
    const cols = Math.min(grid.width, span),
       rows = Math.min(grid.depth, span);
