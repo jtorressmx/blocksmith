@@ -1,17 +1,9 @@
-import {
-   ArrowLeft,
-   BookOpen,
-   Box,
-   Boxes,
-   Download,
-   LoaderCircle,
-   PackageOpen,
-   Undo2,
-} from 'lucide-react';
+import { ArrowLeft, BookOpen, Box, Boxes, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import type { Build, Project } from '../shared/types.ts';
-import { download, message, read } from './client.ts';
+import { message, read } from './client.ts';
+import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { Materials } from './Materials.tsx';
 import { Viewport } from './Viewport.tsx';
@@ -83,16 +75,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <Boxes size={18} />
                <span className="wide">Materiales</span>
             </button>
-            <button
-               className="btn primary"
-               aria-label="Exportar .litematic"
-               title="Exportar .litematic"
-               disabled={!build}
-               onClick={() => void download(project).catch((e) => app.notify(message(e)))}
-            >
-               <Download size={18} />
-               <span className="wide">Exportar .litematic</span>
-            </button>
+            <Export project={project} disabled={!build} />
          </header>
          {!available ? (
             <div className="center">
