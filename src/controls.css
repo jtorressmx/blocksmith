@@ -105,6 +105,10 @@ label select {
 }
 .select {
    position: relative;
+   min-width: 0;
+}
+.dialog-body .select select {
+   background: var(--bg);
 }
 .select svg {
    position: absolute;
@@ -129,9 +133,127 @@ label select {
 .leading select {
    padding-left: 42px;
 }
+.search-select {
+   display: grid;
+   min-width: 0;
+   gap: 7px;
+}
+.search-select > button {
+   width: 100%;
+   min-height: 42px;
+   padding: 0 13px;
+   gap: 10px;
+   text-align: left;
+   font-weight: 500;
+   background: var(--bg);
+   border: 1px solid var(--line);
+   border-radius: var(--small);
+}
+.search-select > button svg {
+   color: var(--muted);
+}
+.search-select:has(:popover-open) > button,
+select:open {
+   border-color: var(--green);
+}
+.search-select:has(:popover-open) > button svg:last-child {
+   transform: rotate(180deg);
+}
+.search-select > button:hover,
 .select select:hover,
 .search:hover {
-   background-color: #ffffff0d;
+   background-color: var(--surface);
+}
+.option-picker {
+   width: min(420px, 90vw);
+   padding: 6px;
+   color: var(--ink);
+   background: var(--panel);
+   border-radius: var(--radius);
+   border: 1px solid var(--line);
+   box-shadow: var(--shadow);
+}
+@supports (position-area: bottom) {
+   .option-picker {
+      position: fixed;
+      inset: auto;
+      position-area: bottom;
+      position-try-fallbacks: flip-block;
+      width: anchor-size(width);
+      margin: 6px 0;
+   }
+}
+.option-picker .search {
+   width: 100%;
+   padding-inline: 10px;
+   height: 38px;
+   background: var(--bg);
+   margin-bottom: 5px;
+}
+.option-picker .search input {
+   min-height: 0;
+}
+.option-picker [role='listbox'] {
+   overflow: auto;
+   max-height: clamp(96px, 50dvh - 94px, 259px);
+   overscroll-behavior: contain;
+}
+.option-picker [role='option'],
+.option-picker p {
+   padding: 8px 10px;
+   border-radius: var(--small);
+}
+.option-picker [role='option'] {
+   cursor: pointer;
+}
+.option-picker [data-active='true'],
+.option-picker [role='option']:hover {
+   background: var(--surface);
+}
+.option-picker [aria-selected='true'] {
+   color: var(--green);
+}
+select option {
+   color: var(--ink);
+   background: var(--panel);
+}
+@supports (appearance: base-select) {
+   select,
+   .select select,
+   select::picker(select) {
+      appearance: base-select;
+   }
+   select {
+      align-items: center;
+   }
+   .select select::picker-icon {
+      display: none;
+   }
+   select::picker(select) {
+      margin-block: 6px;
+      padding: 5px;
+      max-height: min(320px, 45dvh);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      color: var(--ink);
+      box-shadow: var(--shadow);
+   }
+   select option {
+      padding: 8px 10px;
+      border-radius: var(--small);
+      cursor: pointer;
+   }
+   select option:is(:hover, :focus-visible, :checked) {
+      background: var(--surface);
+   }
+   select option:checked {
+      color: var(--green);
+   }
+   select option::checkmark {
+      order: 1;
+      margin-left: auto;
+   }
 }
 @media (max-width: 680px) {
    .search {

@@ -2,7 +2,7 @@ import { Info } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
 import { command, message, upload } from './client.ts';
-import { Dialog } from './Controls.tsx';
+import { Dialog, Select } from './Controls.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
 
 const labels = {
@@ -153,12 +153,13 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                      <label htmlFor={versionId}>Versión de Minecraft Java</label>
                      <VersionHelp />
                   </div>
-                  <select
+                  <Select
+                     label="Versión de Minecraft Java"
                      id={versionId}
                      required
                      value={version}
-                     onChange={(e) => {
-                        select(e.target.value);
+                     change={(next) => {
+                        select(next);
                         choose('');
                      }}
                   >
@@ -167,19 +168,19 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                            Java {v.id}
                         </option>
                      ))}
-                  </select>
+                  </Select>
                </div>
             )}
             {kind === 'create' && (
                <>
                   <label>
                      Plantilla
-                     <select value={template} onChange={(e) => choose(e.target.value)}>
+                     <Select label="Plantilla" value={template} change={choose}>
                         <option value="">Proyecto vacío</option>
                         {app.config.templates[version]?.map((t) => (
                            <option key={t}>{t}</option>
                         ))}
-                     </select>
+                     </Select>
                   </label>
                   {!template && (
                      <p className="muted">

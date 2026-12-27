@@ -1,5 +1,7 @@
-import { ChevronDown, Search, X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+
+import { fold } from './workspace.ts';
 
 /** Render a native dialog with dismissible backdrop and focus management.
  * @param props Dialog content and actions.
@@ -83,6 +85,168 @@ export function SearchBox({
    );
 }
 
+/** Filter a long option list in a dismissible picker.
+ * @param props Selection controls.
+ * @param props.label Persistent field label.
+ * @param props.value Current option code.
+ * @param props.options Available codes and their display labels.
+ * @param props.change Receives the chosen option code.
+ * @param props.icon Leading field icon.
+ * @returns A searchable single-selection control with keyboard navigation.
+ */
+export function SearchSelect({
+   label,
+   value,
+   options,
+   change,
+   icon,
+}: {
+   label: string;
+   value: string;
+   options: { code: string; label: string }[];
+   change: (code: string) => void;
+   icon: ReactNode;
+}) {
+   const id = useId();
+   const popup = useRef<HTMLDivElement>(null);
+   const trigger = useRef<HTMLButtonElement>(null);
+   const input = useRef<HTMLInputElement>(null);
+   const list = useRef<HTMLDivElement>(null);
+   const [query, search] = useState('');
+   const [cursor, move] = useState(value);
+   const term = fold(query).replaceAll('-', '_');
+   const matches = options.filter(
+      (item) => !term || fold(item.label).includes(term) || item.code.includes(term)
+   );
+   const index = Math.max(
+      0,
+      matches.findIndex((item) => item.code === cursor)
+   );
+   const active = matches[index];
+   const selected = options.find((item) => item.code === value);
+
+   useEffect(() => {
+      list.current?.children[index]?.scrollIntoView({ block: 'nearest' });
+   }, [index, query]);
+
+   /** Focus the search and center the active option without moving the page. No inputs.
+    * @returns Nothing.
+    */
+   function focusSelection() {
+      input.current?.focus({ preventScroll: true });
+      const menu = list.current;
+      const option = menu?.children[index];
+      if (!menu || !option) return;
+      const bounds = option.getBoundingClientRect();
+      menu.scrollTop +=
+         bounds.top - menu.getBoundingClientRect().top + (bounds.height - menu.clientHeight) / 2;
+   }
+
+   /** Commit the indicated option and restore keyboard focus.
+    * @param code Selected option code.
+    * @returns Nothing.
+    */
+   function choose(code: string) {
+      popup.current?.hidePopover();
+      trigger.current?.focus();
+      if (code !== value) change(code);
+   }
+
+   return (
+      <div className="search-select">
+         <label htmlFor={id}>{label}</label>
+         <button
+            type="button"
+            className="row"
+            id={id}
+            ref={trigger}
+            popoverTarget={id + '-picker'}
+            aria-haspopup="dialog"
+         >
+            {icon}
+            <bdi className="grow ellipsis">{selected?.label}</bdi>
+            <ChevronDown size={16} />
+         </button>
+         <div
+            ref={popup}
+            popover="auto"
+            role="dialog"
+            aria-label={label}
+            id={id + '-picker'}
+            className="option-picker"
+            onToggle={(event) => {
+               if (event.newState === 'open') {
+                  focusSelection();
+               } else {
+                  search('');
+                  move(value);
+               }
+            }}
+         >
+            <div className="search row">
+               <Search size={16} />
+               <input
+                  ref={input}
+                  className="grow"
+                  role="combobox"
+                  aria-label={'Buscar en ' + label}
+                  aria-controls={id + '-options'}
+                  aria-expanded="true"
+                  aria-autocomplete="list"
+                  aria-activedescendant={active ? id + '-' + active.code : undefined}
+                  autoComplete="off"
+                  placeholder="Buscar..."
+                  value={query}
+                  onChange={(e) => {
+                     search(e.target.value);
+                     move('');
+                  }}
+                  onKeyDown={(event) => {
+                     if (event.nativeEvent.isComposing) return;
+                     if (event.key === 'Tab') {
+                        popup.current?.hidePopover();
+                        trigger.current?.focus();
+                        return;
+                     }
+                     if (!active) return;
+                     if (event.key === 'Enter') {
+                        event.preventDefault();
+                        choose(active.code);
+                     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+                        move(matches[(next + matches.length) % matches.length].code);
+                     }
+                  }}
+               />
+            </div>
+            <div ref={list} id={id + '-options'} role="listbox" aria-label={label}>
+               {matches.map((item) => (
+                  <div
+                     className="row"
+                     role="option"
+                     id={id + '-' + item.code}
+                     key={item.code}
+                     aria-selected={item.code === value}
+                     data-active={item === active}
+                     onMouseDown={(event) => event.preventDefault()}
+                     onClick={() => choose(item.code)}
+                  >
+                     <bdi className="grow">{item.label}</bdi>
+                     {item.code === value && <Check size={16} />}
+                  </div>
+               ))}
+            </div>
+            {!active && (
+               <p role="status" className="muted">
+                  Sin resultados
+               </p>
+            )}
+         </div>
+      </div>
+   );
+}
+
 /** Style a native select without replacing its keyboard behavior.
  * @param props Selection controls.
  * @param props.label Accessible purpose.
@@ -90,6 +254,8 @@ export function SearchBox({
  * @param props.change Receives the new option key.
  * @param props.children Native options.
  * @param props.icon Optional leading symbol.
+ * @param props.id Identifier for an external label.
+ * @param props.required Whether the form requires a nonempty value.
  * @returns Decorated select.
  */
 export function Select({
@@ -98,17 +264,27 @@ export function Select({
    change,
    children,
    icon,
+   id,
+   required,
 }: {
    label: string;
    value: string;
    change: (v: string) => void;
    children: ReactNode;
    icon?: ReactNode;
+   id?: string;
+   required?: boolean;
 }) {
    return (
       <div className={'select ' + (icon ? 'leading' : '')}>
          {icon}
-         <select aria-label={label} value={value} onChange={(e) => change(e.target.value)}>
+         <select
+            id={id}
+            required={required}
+            aria-label={label}
+            value={value}
+            onChange={(e) => change(e.target.value)}
+         >
             {children}
          </select>
          <ChevronDown size={16} />
