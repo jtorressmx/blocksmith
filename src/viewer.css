@@ -43,6 +43,8 @@
 }
 .float {
    position: absolute;
+   padding: 5px;
+   gap: 4px;
    border-radius: 10px;
    background: #171b20ed;
    border: 1px solid #fff2;
@@ -67,26 +69,27 @@
    top: 20px;
    left: 50%;
    transform: translateX(-50%);
-   padding: 5px;
-   gap: 4px;
 }
 .mode button {
    padding: 0 12px;
    font-size: 13px;
 }
+.view-tools {
+   right: 20px;
+   top: 20px;
+}
 .camera {
    right: 20px;
    top: 50%;
    transform: translateY(-50%);
-   padding: 5px;
    display: grid;
-   gap: 3px;
 }
 .layers {
    bottom: 24px;
    left: 50%;
    transform: translateX(-50%);
-   padding: 10px 18px;
+   padding-right: 15px;
+   gap: 10px;
    font-size: 13px;
    white-space: nowrap;
 }
@@ -158,11 +161,20 @@
       gap: 5px;
       font-size: 12px;
    }
-   .camera {
+   .camera,
+   .view-tools {
       right: 10px;
+   }
+   .view-tools {
+      top: 12px;
    }
    .layers {
       bottom: 14px;
+   }
+}
+@media (max-width: 650px) {
+   .view-tools {
+      top: 76px;
    }
 }
 @media (max-width: 520px) {

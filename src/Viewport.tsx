@@ -5,6 +5,7 @@ import {
    Layers,
    LoaderCircle,
    Maximize,
+   Minimize,
    Minus,
    Orbit,
    Plus,
@@ -36,6 +37,7 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
    const [mode, select] = useState<Mode>('orbit');
    const [grid, toggle] = useState(true);
    const [help, show] = useState(false);
+   const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
    const [error, fail] = useState('');
    const [inspect, pick] = useState<Inspection | null>(null);
    const top = useMemo(
@@ -43,6 +45,16 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
       [build.blocks]
    );
    const [layer, slice] = useState(top);
+   useEffect(() => {
+      /** Reflect fullscreen changes, including leaving with Escape. No inputs.
+       * @returns Nothing.
+       */
+      function sync() {
+         setFullscreen(!!document.fullscreenElement);
+      }
+      document.addEventListener('fullscreenchange', sync);
+      return () => document.removeEventListener('fullscreenchange', sync);
+   }, []);
    /** Reapply retained controls when a refreshed renderer replaces its WebGL canvas.
     * @param instance Newly mounted scene in orbit mode.
     * @returns Nothing.
@@ -100,7 +112,7 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
             <>
                {mode === 'orbit' ? (
                   <>
-                     <div className="mode float row">
+                     <div className="mode float row" role="group" aria-label="Movimiento">
                         {(
                            [
                               ['orbit', 'Órbita', Orbit],
@@ -118,7 +130,7 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
                            </button>
                         ))}
                      </div>
-                     <div className="camera float">
+                     <div className="camera float" role="group" aria-label="Zoom">
                         <button
                            title="Acercar"
                            aria-label="Acercar"
@@ -129,6 +141,8 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
                         <button title="Alejar" aria-label="Alejar" onClick={() => scene.zoom(0.8)}>
                            <Minus size={19} />
                         </button>
+                     </div>
+                     <div className="view-tools float row" role="group" aria-label="Vista">
                         <button
                            title="Centrar modelo"
                            aria-label="Centrar modelo"
@@ -136,6 +150,27 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
                         >
                            <Scan size={19} />
                         </button>
+                        {document.fullscreenEnabled && (
+                           <button
+                              title={
+                                 fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'
+                              }
+                              aria-label={
+                                 fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'
+                              }
+                              onClick={(e) => {
+                                 if (document.fullscreenElement) void document.exitFullscreen();
+                                 else void e.currentTarget.closest('section')?.requestFullscreen();
+                              }}
+                           >
+                              {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+                           </button>
+                        )}
+                        <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
+                           <CircleHelp size={19} />
+                        </button>
+                     </div>
+                     <div className="layers float row" role="group" aria-label="Cuadrícula y capas">
                         <button
                            title="Cuadrícula"
                            aria-label="Cuadrícula"
@@ -147,23 +182,6 @@ export function Viewport({ build, display }: { build: Build; display: DisplayMod
                         >
                            <Grid3x3 size={18} />
                         </button>
-                        {document.fullscreenEnabled && (
-                           <button
-                              title="Pantalla completa"
-                              aria-label="Pantalla completa"
-                              onClick={(e) => {
-                                 if (document.fullscreenElement) void document.exitFullscreen();
-                                 else void e.currentTarget.closest('section')?.requestFullscreen();
-                              }}
-                           >
-                              <Maximize size={18} />
-                           </button>
-                        )}
-                        <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
-                           <CircleHelp size={19} />
-                        </button>
-                     </div>
-                     <div className="layers float row">
                         <Layers size={18} />
                         <span>Capa Y {layer}</span>
                         <input
