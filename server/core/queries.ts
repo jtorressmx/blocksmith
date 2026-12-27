@@ -12,6 +12,8 @@ const row = z.object({
    created: z.int(),
    updated: z.int(),
    revision: z.int(),
+   snapshot: z.int(),
+   canUndo: z.int().transform(Boolean),
    count: z.int(),
    x: z.int(),
    y: z.int(),
@@ -22,7 +24,8 @@ const latest = `FROM projects p
    JOIN snapshots s ON p.id=s.id AND s.sequence=(
       SELECT MAX(sequence) FROM snapshots WHERE id=p.id
    )`;
-const columns = 'p.*, s.count, s.x, s.y, s.z';
+const columns = `p.*, s.count, s.x, s.y, s.z, s.sequence AS snapshot,
+   EXISTS (SELECT 1 FROM snapshots WHERE id=p.id AND sequence<s.sequence) AS canUndo`;
 
 /**
  * Normalize database lengths to the shared project tuple.

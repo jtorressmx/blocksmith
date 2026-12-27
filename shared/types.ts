@@ -28,6 +28,8 @@ export type Project = {
    count: number;
    size: Point;
    revision: number;
+   snapshot: number;
+   canUndo: boolean;
 };
 
 export type Build = Project & {

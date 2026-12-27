@@ -112,7 +112,7 @@ function App() {
       <>
          {id ? (
             project ? (
-               <Viewer key={project.id + project.revision} app={app} project={project} />
+               <Viewer key={project.id + project.snapshot} app={app} project={project} />
             ) : (
                <div className="center">
                   <h2>Proyecto no disponible</h2>

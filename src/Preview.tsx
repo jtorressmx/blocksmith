@@ -14,7 +14,7 @@ let pending = Promise.resolve();
  */
 export function Preview({ project }: { project: Project }) {
    const host = useRef<HTMLDivElement>(null);
-   const key = project.id + ':' + project.revision;
+   const key = project.id + ':' + project.snapshot;
    const [image, set] = useState(() => cache.get(key));
    useEffect(() => {
       const node = host.current;

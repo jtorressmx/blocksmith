@@ -136,7 +136,7 @@ export function Gallery({
                   return (
                      <article key={p.id} className="card">
                         <div className="cover">
-                           <Preview key={p.revision} project={p} />
+                           <Preview key={p.snapshot} project={p} />
                            <span className="tag">
                               {available ? p.version : 'Falta Java ' + p.version}
                            </span>
