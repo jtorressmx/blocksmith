@@ -12,7 +12,7 @@ import {
    Send,
    X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import type { Build, Point } from '../shared/types.ts';
 import { message } from './client.ts';
@@ -39,6 +39,18 @@ export function Viewport({ build }: { build: Build }) {
       [build.blocks]
    );
    const [layer, slice] = useState(top);
+   /** Reapply retained controls when a refreshed renderer replaces its WebGL canvas.
+    * @param instance Newly mounted scene in orbit mode.
+    * @returns Nothing.
+    */
+   const attach = useEffectEvent((instance: Scene) => {
+      if (!grid) instance.grid(false);
+      if (layer !== top) instance.layer(layer);
+      select('orbit');
+      pick(null);
+      fail('');
+      set(instance);
+   });
    useEffect(() => {
       const node = host.current;
       if (!node) return;
@@ -52,7 +64,7 @@ export function Viewport({ build }: { build: Build }) {
                return;
             }
             view = instance;
-            set(instance);
+            attach(instance);
          })
          .catch((e) => {
             if (active) fail(message(e));
