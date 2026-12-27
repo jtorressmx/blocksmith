@@ -146,7 +146,7 @@
       width: 90%;
    }
 }
-@media (max-width: 780px) {
+@media (max-width: 940px) {
    .viewer header .wide {
       display: none;
    }
@@ -175,5 +175,24 @@
    }
    .layers {
       bottom: 14px;
+   }
+}
+@media (max-width: 520px) {
+   .viewer header {
+      flex-wrap: wrap;
+   }
+   .viewer header .grow {
+      flex-basis: calc(100% - 44px);
+   }
+   .viewer header > button {
+      flex: 1;
+   }
+   .viewer header button[title='Guía por capas'] .wide,
+   .viewer header button[title='Vista 3D'] .wide {
+      display: inline;
+   }
+   .viewer header button[title='Guía por capas'],
+   .viewer header button[title='Vista 3D'] {
+      flex: 2.7;
    }
 }
