@@ -1,0 +1,55 @@
+import type { Build } from '../../shared/types.ts';
+
+export type Level = { cells: Map<number, number>; counts: Map<string, number> };
+
+/** Compact a signed pair of validated block coordinates.
+ * @param x Easting within the project.
+ * @param z Southing within the project.
+ * @returns Collision-free horizontal cell key.
+ */
+export function address(x: number, z: number) {
+   return z * 65536 + x;
+}
+
+/** Group occupied levels and inventory without expanding the whole volume.
+ * @param build Non-empty project snapshot.
+ * @returns Ascending occupied heights, horizontal bounds and each layer's palette references.
+ */
+export function sections(build: Build) {
+   const levels = new Map<number, Level>();
+   let left = Infinity,
+      top = Infinity;
+   const names = build.palette.map((state) => state.split('[')[0]);
+   for (const [x, y, z, index] of build.blocks) {
+      left = Math.min(left, x);
+      top = Math.min(top, z);
+      let level = levels.get(y);
+      if (!level) {
+         level = { cells: new Map(), counts: new Map() };
+         levels.set(y, level);
+      }
+      level.cells.set(address(x, z), index);
+      const name = names[index];
+      level.counts.set(name, (level.counts.get(name) ?? 0) + 1);
+   }
+   const heights = Array.from(levels.keys()).sort((a, b) => a - b);
+   return { levels, heights, left, top, names, width: build.size[0], depth: build.size[2] };
+}
+
+/** Restore only valid completion markers for the active snapshot.
+ * @param key Versioned project storage key.
+ * @param levels Existing heights.
+ * @returns Checked heights, empty if preferences are unavailable.
+ */
+export function progress(key: string, levels: Map<number, Level>) {
+   const active = new Set<number>();
+   try {
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      if (Array.isArray(stored))
+         for (const height of stored)
+            if (typeof height === 'number' && levels.has(height)) active.add(height);
+   } catch {
+      return active;
+   }
+   return active;
+}
