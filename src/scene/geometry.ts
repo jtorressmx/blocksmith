@@ -1,0 +1,52 @@
+import { BufferAttribute, BufferGeometry } from 'three';
+
+import type { Surfaces } from './visibility.ts';
+
+/**
+ * Write a chunk pass directly into compact indexed GPU attributes.
+ * @param surfaces Visible quads and matching world-space voxel owners.
+ * @returns Geometry and its positions for orthographic framing.
+ */
+export function meshSurfaces(surfaces: Surfaces) {
+   const count = surfaces.faces.length;
+   const positions = new Float32Array(count * 12);
+   const normals = new Int8Array(count * 12);
+   const colors = new Uint8Array(count * 12);
+   const uvs = new Float32Array(count * 8);
+   const indices = count < 16384 ? new Uint16Array(count * 6) : new Uint32Array(count * 6);
+   for (let i = 0; i < count; i++) {
+      const [x, y, z] = surfaces.owners[i];
+      const { corners, normal, rgb, uv } = surfaces.faces[i];
+      for (let j = 0; j < 4; j++) {
+         const offset = i * 12 + j * 3;
+         const vertex = corners[j];
+         positions[offset] = x + vertex[0];
+         positions[offset + 1] = y + vertex[1];
+         positions[offset + 2] = z + vertex[2];
+         normals[offset] = Math.round(normal.x * 127);
+         normals[offset + 1] = Math.round(normal.y * 127);
+         normals[offset + 2] = Math.round(normal.z * 127);
+         colors[offset] = Math.round(rgb.r * 255);
+         colors[offset + 1] = Math.round(rgb.g * 255);
+         colors[offset + 2] = Math.round(rgb.b * 255);
+      }
+      uvs.set(uv, i * 8);
+      const base = i * 4;
+      const index = i * 6;
+      indices[index] = base;
+      indices[index + 1] = base + 1;
+      indices[index + 2] = base + 2;
+      indices[index + 3] = base;
+      indices[index + 4] = base + 2;
+      indices[index + 5] = base + 3;
+   }
+   const geometry = new BufferGeometry();
+   geometry.setAttribute('position', new BufferAttribute(positions, 3));
+   geometry.setAttribute('normal', new BufferAttribute(normals, 3, true));
+   geometry.setAttribute('color', new BufferAttribute(colors, 3, true));
+   geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
+   geometry.setIndex(new BufferAttribute(indices, 1));
+   geometry.computeBoundingBox();
+   geometry.computeBoundingSphere();
+   return { geometry, positions };
+}
