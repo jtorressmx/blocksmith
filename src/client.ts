@@ -1,3 +1,4 @@
+import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { Setup } from '../shared/api.ts';
 import type { BlockInfo, Build, Project } from '../shared/types.ts';
 
@@ -44,11 +45,36 @@ export async function setup(): Promise<Setup> {
    return (await request('setup')).json();
 }
 
+/** Check the current user's MCP registrations on desktop. No inputs.
+ * @returns One status per supported client.
+ */
+export async function agents(): Promise<AgentStatus[]> {
+   return (await request('agents')).json();
+}
+
+/** Register Blocksmith in one desktop client.
+ * @param id Supported agent selected by the user.
+ * @returns The registration status after the operation.
+ */
+export async function installAgent(id: AgentId): Promise<AgentStatus> {
+   return (
+      await request('agents', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json', 'X-Blocksmith-Desktop': '1' },
+         body: JSON.stringify({ id }),
+      })
+   ).json();
+}
+
 /** Pick the game installation through the desktop folder dialog. No inputs.
  * @returns Absolute path or null if dismissed.
  */
 export async function selectFolder(): Promise<string | null> {
-   const result: unknown = await (await request('select-folder', { method: 'POST' })).json();
+   const response = await request('select-folder', {
+      method: 'POST',
+      headers: { 'X-Blocksmith-Desktop': '1' },
+   });
+   const result: unknown = await response.json();
    return typeof result === 'string' ? result : null;
 }
 

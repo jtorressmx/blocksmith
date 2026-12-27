@@ -1,6 +1,9 @@
 import { app, BrowserWindow, dialog, Menu, protocol, session } from 'electron';
 
+import { runtime } from '../server/runtime.ts';
+import { agentRequest } from './agents.ts';
 import { appId, productName } from './brand.ts';
+import { nativeAction } from './guard.ts';
 
 const home = 'app://blocksmith/';
 let main: BrowserWindow | undefined;
@@ -74,8 +77,14 @@ async function launch() {
    });
    protocol.handle('app', async (request) => {
       if (!request.url.startsWith(home)) return new Response(null, { status: 403 });
+      if (request.url === home + 'api/agents')
+         return agentRequest(
+            request,
+            window.isFocused() && contents.getURL().startsWith(home),
+            runtime
+         );
       if (request.url === home + 'api/select-folder' && request.method === 'POST') {
-         if (!window.isFocused() || request.headers.get('origin') !== 'app://blocksmith')
+         if (!nativeAction(request, window.isFocused() && contents.getURL().startsWith(home)))
             return new Response(null, { status: 403 });
          const choice = await dialog.showOpenDialog(window, {
             title: 'Selecciona la carpeta de Minecraft Java',

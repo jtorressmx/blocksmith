@@ -38,6 +38,7 @@ try {
       absWorkingDir: root,
       entryPoints: { 'app/server/main': 'desktop/main.ts', 'agent/mcp': 'server/mcp.ts' },
       platform: 'node',
+      mainFields: ['module', 'main'],
       format: 'esm',
       target: 'node24',
       bundle: true,
