@@ -17,6 +17,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { Build, Point } from '../shared/types.ts';
 import { message } from './client.ts';
 import { Dialog } from './Controls.tsx';
+import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 
 type Mode = 'orbit' | 'walk' | 'fly';
@@ -24,9 +25,10 @@ type Mode = 'orbit' | 'walk' | 'fly';
 /** Mount the interactive model and display camera, grid and layer controls.
  * @param props View context.
  * @param props.build Snapshot to visualize, never mutated.
+ * @param props.display Lighting mode for the 3D model.
  * @returns A resizable 3D view with navigation help.
  */
-export function Viewport({ build }: { build: Build }) {
+export function Viewport({ build, display }: { build: Build; display: DisplayMode }) {
    const host = useRef<HTMLDivElement>(null);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
@@ -57,7 +59,7 @@ export function Viewport({ build }: { build: Build }) {
       let active = true,
          view: Scene | undefined;
       void import('./scene/index.ts')
-         .then(({ mountScene }) => mountScene(node, build, pick, () => select('orbit')))
+         .then(({ mountScene }) => mountScene(node, build, display, pick, () => select('orbit')))
          .then((instance) => {
             if (!active) {
                instance.dispose();
@@ -73,7 +75,7 @@ export function Viewport({ build }: { build: Build }) {
          active = false;
          view?.dispose();
       };
-   }, [build]);
+   }, [build, display]);
    /** Enter navigation and request pointer lock on a direct click.
     * @param next Desired mode.
     * @returns Nothing.

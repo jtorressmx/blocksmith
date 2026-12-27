@@ -4,7 +4,7 @@ import { ChunkMesh } from './chunks.ts';
 import type { World } from './world.ts';
 
 /**
- * Rasterize orthographic textured quads with depth testing when WebGL is unavailable.
+ * Rasterize orthographic quads with depth testing, shading only geometry with normals.
  * @param world Loaded project geometry and source atlas.
  * @param camera Fitted isometric camera.
  * @param width Output image width in pixels.
@@ -61,11 +61,8 @@ export function rasterPreview(
          const right = Math.min(width, Math.ceil(a.x + Math.max(0, u.x) + Math.max(0, v.x)));
          const top = Math.max(0, Math.floor(a.y + Math.min(0, u.y) + Math.min(0, v.y)));
          const bottom = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
-         const light = 0.8 + 0.25 * normal.getY(i) + 0.13 * normal.getZ(i);
-         tint
-            .setRGB(color.getX(i), color.getY(i), color.getZ(i))
-            .convertLinearToSRGB()
-            .multiplyScalar(light);
+         tint.setRGB(color.getX(i), color.getY(i), color.getZ(i)).convertLinearToSRGB();
+         if (normal) tint.multiplyScalar(0.8 + 0.25 * normal.getY(i) + 0.13 * normal.getZ(i));
          const tx = uv.getX(i);
          const ty = uv.getY(i);
          const ux = uv.getX(i + 1) - tx;

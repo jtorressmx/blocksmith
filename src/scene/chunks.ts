@@ -1,6 +1,7 @@
-import { Group, Mesh, MeshLambertMaterial } from 'three';
+import { Group, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
 
 import type { Atlas } from './atlas.ts';
+import type { DisplayMode } from './display.ts';
 import { meshSurfaces } from './geometry.ts';
 import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
@@ -15,20 +16,20 @@ export class ChunkMesh extends Mesh {
     * Create one draw call for a chunk and retain its picking data.
     * @param surfaces Visible surfaces of one material pass.
     * @param material Shared material for this pass.
-    * @param sample Computes ambient brightness for an owner, face and vertex.
+    * @param sample Optional brightness sampler for an owner, face and vertex. Omit for unlit tints.
     * @returns A mesh with two triangles per owner.
     */
    constructor(
       surfaces: Surfaces,
-      material: MeshLambertMaterial,
-      sample: ReturnType<typeof cornerSampler>
+      material: MeshBasicMaterial | MeshLambertMaterial,
+      sample?: ReturnType<typeof cornerSampler>
    ) {
       const { geometry, positions } = meshSurfaces(surfaces, sample);
       super(geometry, material);
       this.positions = positions;
       this.owners = surfaces.owners;
-      this.castShadow = !material.transparent;
-      this.receiveShadow = true;
+      this.receiveShadow = material instanceof MeshLambertMaterial;
+      this.castShadow = this.receiveShadow && !material.transparent;
       this.matrixAutoUpdate = false;
    }
 }
@@ -38,16 +39,18 @@ export class ChunkMesh extends Mesh {
  * @param space Indexed project occupancy and bounds.
  * @param palette Preprocessed shapes.
  * @param atlas Shared texture atlas.
+ * @param display Lighting mode used for all material passes and layer cuts.
  * @returns A scene group, layer control, preview vertex access and resource cleanup.
  */
-export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas) {
+export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display: DisplayMode) {
    const root = new Group();
-   const solid = new MeshLambertMaterial({
+   const Material = display === 'lit' ? MeshLambertMaterial : MeshBasicMaterial;
+   const solid = new Material({
       map: atlas.texture,
       alphaTest: 0.45,
       vertexColors: true,
    });
-   const blend = new MeshLambertMaterial({
+   const blend = new Material({
       map: atlas.texture,
       transparent: true,
       depthWrite: false,
@@ -78,7 +81,7 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas) {
     */
    function layer(maxY: number) {
       if (previous === maxY) return;
-      const sample = cornerSampler(space, palette, maxY);
+      const sample = display === 'lit' ? cornerSampler(space, palette, maxY) : undefined;
       for (const region of space.regions) {
          if (region.top < Math.min(previous, maxY) || region.bottom > Math.max(previous, maxY))
             continue;

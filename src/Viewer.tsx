@@ -20,7 +20,7 @@ import './viewer.css';
 
 /** Open a version-bound snapshot in the read-only workspace.
  * @param props Viewer context.
- * @param props.app Library and modal callbacks.
+ * @param props.app Library, active display mode and dialog callbacks.
  * @param props.project Project revision to read.
  * @returns Viewer, empty-project instructions or installation recovery.
  */
@@ -123,7 +123,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          ) : build && guide ? (
             <Guide build={build} />
          ) : build ? (
-            <Viewport build={build} />
+            <Viewport build={build} display={app.display} />
          ) : (
             <div className="center">
                <LoaderCircle className="spin" />

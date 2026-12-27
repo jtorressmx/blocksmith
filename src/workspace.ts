@@ -1,11 +1,14 @@
 import type { Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
+import type { DisplayMode } from './scene/display.ts';
 
 export type Panel =
    { kind: 'create' | 'import' } | { kind: 'rename' | 'remove' | 'undo'; project: Project };
 
 export type Workspace = {
    config: Setup;
+   display: DisplayMode;
+   setDisplay: (next: DisplayMode) => void;
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;

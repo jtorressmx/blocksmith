@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
 import { read } from './client.ts';
+import type { DisplayMode } from './scene/display.ts';
 
 const cache = new Map<string, string>();
 let pending = Promise.resolve();
@@ -10,11 +11,12 @@ let pending = Promise.resolve();
 /** Generate thumbnails on demand with a single GPU queue and bounded cache.
  * @param props Preview source.
  * @param props.project Current library entry.
+ * @param props.display Lighting mode used to render and cache the thumbnail.
  * @returns A decorative thumbnail or a readable status.
  */
-export function Preview({ project }: { project: Project }) {
+export function Preview({ project, display }: { project: Project; display: DisplayMode }) {
    const host = useRef<HTMLDivElement>(null);
-   const key = project.id + ':' + project.snapshot;
+   const key = project.id + ':' + project.snapshot + ':' + display;
    const [image, set] = useState(() => cache.get(key));
    useEffect(() => {
       const node = host.current;
@@ -28,7 +30,7 @@ export function Preview({ project }: { project: Project }) {
                .then(async () => {
                   if (!active) return;
                   const { thumbnail } = await import('./scene/preview.ts');
-                  const data = cache.get(key) ?? (await thumbnail(await read(project.id)));
+                  const data = cache.get(key) ?? (await thumbnail(await read(project.id), display));
                   if (cache.size >= 42) {
                      const first = cache.keys().next().value;
                      if (first) cache.delete(first);
@@ -47,9 +49,9 @@ export function Preview({ project }: { project: Project }) {
          active = false;
          observer.disconnect();
       };
-   }, [project.id, project.count, key, image]);
+   }, [project.id, project.count, key, display, image]);
    return (
-      <div className="preview" ref={host}>
+      <div className="preview" data-display={display} ref={host}>
          {!project.count ? (
             <>
                <PackageOpen size={35} />

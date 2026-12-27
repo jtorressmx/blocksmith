@@ -6,13 +6,13 @@ import type { Surfaces } from './visibility.ts';
 /**
  * Write a chunk pass directly into compact indexed GPU attributes.
  * @param surfaces Visible quads and matching world-space voxel owners.
- * @param sample Computes ambient brightness for an owner, face and vertex.
+ * @param sample Optional brightness sampler for an owner, face and vertex. Omit for unlit tints.
  * @returns Geometry and its positions for orthographic framing.
  */
-export function meshSurfaces(surfaces: Surfaces, sample: ReturnType<typeof cornerSampler>) {
+export function meshSurfaces(surfaces: Surfaces, sample?: ReturnType<typeof cornerSampler>) {
    const count = surfaces.faces.length;
    const positions = new Float32Array(count * 12);
-   const normals = new Int8Array(count * 12);
+   const normals = sample ? new Int8Array(count * 12) : undefined;
    const colors = new Uint8Array(count * 12);
    const uvs = new Float32Array(count * 8);
    const indices = count < 16384 ? new Uint16Array(count * 6) : new Uint32Array(count * 6);
@@ -25,10 +25,12 @@ export function meshSurfaces(surfaces: Surfaces, sample: ReturnType<typeof corne
          positions[offset] = x + vertex[0];
          positions[offset + 1] = y + vertex[1];
          positions[offset + 2] = z + vertex[2];
-         normals[offset] = Math.round(normal.x * 127);
-         normals[offset + 1] = Math.round(normal.y * 127);
-         normals[offset + 2] = Math.round(normal.z * 127);
-         const light = 255 * sample(surfaces.owners[i], surfaces.faces[i], vertex);
+         if (normals) {
+            normals[offset] = Math.round(normal.x * 127);
+            normals[offset + 1] = Math.round(normal.y * 127);
+            normals[offset + 2] = Math.round(normal.z * 127);
+         }
+         const light = sample ? 255 * sample(surfaces.owners[i], surfaces.faces[i], vertex) : 255;
          colors[offset] = Math.round(rgb.r * light);
          colors[offset + 1] = Math.round(rgb.g * light);
          colors[offset + 2] = Math.round(rgb.b * light);
@@ -45,7 +47,7 @@ export function meshSurfaces(surfaces: Surfaces, sample: ReturnType<typeof corne
    }
    const geometry = new BufferGeometry();
    geometry.setAttribute('position', new BufferAttribute(positions, 3));
-   geometry.setAttribute('normal', new BufferAttribute(normals, 3, true));
+   if (normals) geometry.setAttribute('normal', new BufferAttribute(normals, 3, true));
    geometry.setAttribute('color', new BufferAttribute(colors, 3, true));
    geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
    geometry.setIndex(new BufferAttribute(indices, 1));

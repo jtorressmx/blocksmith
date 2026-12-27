@@ -2,6 +2,7 @@ import { PerspectiveCamera } from 'three';
 
 import type { Build } from '../../shared/types.ts';
 import { controls } from './controls.ts';
+import type { DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
 import { type Inspect, inspection } from './inspection.ts';
@@ -14,6 +15,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * Mount a read-only, on-demand WebGL viewer in a dedicated host.
  * @param host Element sized by the application layout.
  * @param build Project snapshot including palette and occupied cells.
+ * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onExit Called without arguments when the user escapes an immersive view.
  * @returns Camera and visibility controls plus a disposer for the host lifecycle.
@@ -21,11 +23,13 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
 export async function mountScene(
    host: HTMLElement,
    build: Build,
+   display: DisplayMode,
    onInspect: Inspect,
    onExit: () => void
 ) {
-   const world = await loadWorld(build, false);
+   const world = await loadWorld(build, false, display);
    const renderer = createRenderer();
+   renderer.shadowMap.enabled = display === 'lit';
    const canvas = renderer.domElement;
    canvas.style.cssText = 'display:block;width:100%;height:100%;';
    canvas.tabIndex = 0;

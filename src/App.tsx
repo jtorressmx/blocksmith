@@ -9,17 +9,30 @@ import { message, projects, setup } from './client.ts';
 import { Gallery } from './Gallery.tsx';
 import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
+import type { DisplayMode } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
 import { Viewer } from './Viewer.tsx';
 import type { Panel, Workspace } from './workspace.ts';
 
+/** Restore the local lighting preference. No inputs.
+ * @returns The default lit mode if the value is absent, unrecognized or inaccessible.
+ */
+function savedDisplay(): DisplayMode {
+   try {
+      return localStorage.getItem('display') === 'vanilla' ? 'vanilla' : 'lit';
+   } catch {
+      return 'lit';
+   }
+}
+
 /** Keep project summaries in sync with MCP and restore navigation from the URL. No inputs.
- * @returns The current library section or a single read-only workspace.
+ * @returns The library, full-page settings or one read-only workspace.
  */
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<Project[]>([]);
+   const [display, setMode] = useState(savedDisplay);
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
@@ -92,8 +105,22 @@ export function App() {
             )}
          </div>
       );
+   /** Apply the lighting mode immediately and keep the selection across launches.
+    * @param next Mode chosen for project previews and the viewer.
+    * @returns Nothing. A failed write leaves the new mode active for this session.
+    */
+   function setDisplay(next: DisplayMode) {
+      setMode(next);
+      try {
+         localStorage.setItem('display', next);
+      } catch {
+         notify('La visualización elegida solo se aplicará durante esta sesión.');
+      }
+   }
    const app: Workspace = {
       config,
+      display,
+      setDisplay,
       show,
       refresh,
       notify,

@@ -25,7 +25,7 @@ function saved() {
 
 /** Present a sortable gallery of locally stored projects.
  * @param props Current library.
- * @param props.app Workspace integrations.
+ * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries in recent-first order.
  * @param props.favorites Whether to limit results to starred entries.
  * @returns Project controls, cards and empty states.
@@ -136,7 +136,11 @@ export function Gallery({
                   return (
                      <article key={p.id} className="card">
                         <div className="cover">
-                           <Preview key={p.snapshot} project={p} />
+                           <Preview
+                              key={p.snapshot + ':' + app.display}
+                              project={p}
+                              display={app.display}
+                           />
                            <span className="tag">
                               {available ? p.version : 'Falta Java ' + p.version}
                            </span>

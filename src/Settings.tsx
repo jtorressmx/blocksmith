@@ -1,10 +1,52 @@
-import { FolderOpen, RefreshCw, RotateCcw } from 'lucide-react';
+import { FolderOpen, Monitor, RefreshCw, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
 import { number, type Workspace } from './workspace.ts';
 import './settings.css';
+
+/** Set the appearance of thumbnails and the 3D viewer.
+ * @param props Display controls.
+ * @param props.app Active lighting mode and persistence action.
+ * @returns A radio group that immediately applies the selected mode.
+ */
+function DisplaySettings({ app }: { app: Workspace }) {
+   return (
+      <section className="settings-panel stack" aria-labelledby="display-title">
+         <h2 id="display-title" className="row">
+            <Monitor size={21} />
+            Visualización
+         </h2>
+         <div className="display-options" role="radiogroup" aria-labelledby="display-title">
+            {(
+               [
+                  [
+                     'lit',
+                     'Básico: Luces y sombras',
+                     'La iluminación da profundidad a los bloques.',
+                  ],
+                  ['vanilla', 'Minecraft Vanilla', 'Texturas originales sin luces ni sombras.'],
+               ] as const
+            ).map(([mode, label, detail]) => (
+               <label key={mode} className="row">
+                  <input
+                     type="radio"
+                     name="display"
+                     value={mode}
+                     checked={app.display === mode}
+                     onChange={() => app.setDisplay(mode)}
+                  />
+                  <span>
+                     {label}
+                     <small className="muted">{detail}</small>
+                  </span>
+               </label>
+            ))}
+         </div>
+      </section>
+   );
+}
 
 /** Manage the Launcher directory and list the versions available to projects.
  * @param props Installation context.
@@ -144,7 +186,7 @@ function Installations({ app }: { app: Workspace }) {
 /** Present application preferences as a full page.
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
- * @returns Local installation settings and MCP connectors.
+ * @returns Display preferences, local installation settings and MCP connectors.
  */
 export function Settings({ app }: { app: Workspace }) {
    return (
@@ -155,6 +197,7 @@ export function Settings({ app }: { app: Workspace }) {
          </div>
          <div className="settings-grid">
             <div className="stack">
+               <DisplaySettings app={app} />
                <Installations app={app} />
             </div>
             <Connect app={app} />
