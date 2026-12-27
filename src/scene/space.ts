@@ -21,8 +21,10 @@ export function indexSpace(blocks: Block[]) {
    const bounds = new Box3();
    const chunks = new Map<number, Region>();
    const point = new Vector3();
+   let largest = 0;
    for (const block of blocks) {
-      const [x, y, z] = block;
+      const [x, y, z, state] = block;
+      largest = Math.max(largest, state + 1);
       bounds.expandByPoint(point.set(x, y, z));
       const key =
          Math.floor(x / chunkSize) +
@@ -41,7 +43,10 @@ export function indexSpace(blocks: Block[]) {
    max.addScalar(1);
    const width = max.x - min.x;
    const depth = max.z - min.z;
-   const ids = new Uint32Array(width * depth * (max.y - min.y));
+   const volume = width * depth * (max.y - min.y);
+   const Storage = largest < 256 ? Uint8Array : largest < 65536 ? Uint16Array : Uint32Array;
+   const sparse = volume > 1_048_576 && volume > 128 * blocks.length;
+   const ids = sparse ? new Map<number, number>() : new Storage(volume);
 
    /**
     * Flatten integer voxel coordinates within the bounding box.
@@ -54,7 +59,11 @@ export function indexSpace(blocks: Block[]) {
       return (y - min.y) * width * depth + (z - min.z) * width + x - min.x;
    }
 
-   for (const [x, y, z, id] of blocks) ids[offset(x, y, z)] = id + 1;
+   for (const [x, y, z, id] of blocks) {
+      const index = offset(x, y, z);
+      if (ids instanceof Map) ids.set(index, id);
+      else ids[index] = id + 1;
+   }
 
    /**
     * Look up a voxel without wrapping at row boundaries.
@@ -65,7 +74,8 @@ export function indexSpace(blocks: Block[]) {
     */
    function at(x: number, y: number, z: number) {
       if (x < min.x || x >= max.x || y < min.y || y >= max.y || z < min.z || z >= max.z) return -1;
-      return ids[offset(x, y, z)] - 1;
+      const index = offset(x, y, z);
+      return ids instanceof Map ? (ids.get(index) ?? -1) : ids[index] - 1;
    }
 
    return { at, bounds, regions: Array.from(chunks.values()) };
