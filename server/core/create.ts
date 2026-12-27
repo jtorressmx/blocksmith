@@ -1,0 +1,52 @@
+import { randomUUID } from 'node:crypto';
+
+import type { Project } from '../../shared/types.ts';
+import { database, transaction } from './database.ts';
+import { type Blueprint, bounds } from './geometry.ts';
+import { UserError } from './limits.ts';
+import { project } from './queries.ts';
+import { encode } from './snapshot.ts';
+
+/**
+ * Validate a display name without imposing file-system naming conventions.
+ * @param name Proposed project name.
+ * @returns A trimmed single-line label.
+ */
+export function projectName(name: string): string {
+   const clean = name.trim();
+   if (!clean || clean.length > 80 || /\p{Cc}/u.test(clean)) {
+      throw new UserError('Escribe un nombre de 1 a 80 caracteres en una sola línea.');
+   }
+   return clean;
+}
+
+/**
+ * Capture the exact geometry and encoded content for one immutable revision.
+ * @param seed Validated and normalized block data.
+ * @returns Count, dimensions and compressed payload for the snapshots table.
+ */
+export function snapshot(seed: Blueprint): [number, number, number, number, Buffer] {
+   const { size } = bounds(seed.blocks);
+   return [seed.blocks.length, ...size, encode(seed)];
+}
+
+/**
+ * Persist the project and its first snapshot atomically.
+ * @param name Display name.
+ * @param version Installed Minecraft identifier.
+ * @param seed Validated and normalized initial build.
+ * @returns The new project summary.
+ */
+export function insert(name: string, version: string, seed: Blueprint): Project {
+   const id = randomUUID();
+   const label = projectName(name);
+   const data = snapshot(seed);
+   return transaction(() => {
+      const now = Date.now();
+      database
+         .prepare('INSERT INTO projects VALUES(?,?,?,?,?,1)')
+         .run(id, label, version, now, now);
+      database.prepare('INSERT INTO snapshots VALUES(?,1,?,?,?,?,?)').run(id, ...data);
+      return project(id);
+   });
+}
