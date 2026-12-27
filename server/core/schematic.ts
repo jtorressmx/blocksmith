@@ -32,7 +32,7 @@ function paletteEntry(state: string) {
 }
 
 /**
- * Write a single-region Litematica v6 file with the project's original origin.
+ * Write one Litematica region using the installed release's schematic generation.
  * @param build Validated sparse construction, excluding air.
  * @param dataVersion Numeric Minecraft world version from the local client.
  * @returns A gzip-compressed Java schematic.
@@ -40,9 +40,11 @@ function paletteEntry(state: string) {
 export function schematic(build: Build, dataVersion: number): Buffer {
    if (!build.count) throw new UserError('Añade bloques antes de exportar.');
    const { min, size, words } = pack(build);
+   const java118 = 2860;
+   const java1205 = 3837;
    return gzipSync(
       nbt({
-         Version: 6,
+         Version: dataVersion >= java1205 ? 7 : dataVersion >= java118 ? 6 : 5,
          SubVersion: 1,
          MinecraftDataVersion: dataVersion,
          Metadata: {
