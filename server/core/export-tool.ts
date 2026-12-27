@@ -1,0 +1,35 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+
+import { dataDir } from './database.ts';
+import { litematic } from './index.ts';
+import { addition, id, reply } from './protocol.ts';
+
+/**
+ * Register export to a new file in the application's managed output folder.
+ * @param server Host for a handler receiving only the project id.
+ * @returns Nothing.
+ */
+export function registerExport(server: McpServer): void {
+   server.registerTool(
+      'export_litematic',
+      {
+         description:
+            'Write a new .litematic file to the local application exports folder and return its absolute path. Existing files and game worlds are untouched.',
+         annotations: addition,
+         inputSchema: { id },
+      },
+      ({ id }) =>
+         reply(() => {
+            const bytes = litematic(id);
+            const directory = join(dataDir, 'exports');
+            const path = join(directory, id + '-' + randomUUID() + '.litematic');
+            mkdirSync(directory, { recursive: true });
+            writeFileSync(path, bytes, { flag: 'wx' });
+            return { id, path, bytes: bytes.length };
+         })
+   );
+}
