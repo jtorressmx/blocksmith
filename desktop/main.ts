@@ -6,6 +6,7 @@ import { appId, productName } from './brand.ts';
 import { nativeAction } from './guard.ts';
 
 const home = 'app://blocksmith/';
+const development = import.meta.env.DEV && !app.isPackaged;
 let main: BrowserWindow | undefined;
 
 protocol.registerSchemesAsPrivileged([
@@ -57,6 +58,18 @@ async function launch() {
    });
    main = window;
    const contents = window.webContents;
+   if (development) {
+      contents.on('before-input-event', (event, input) => {
+         if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+         if (input.key === 'F12') {
+            event.preventDefault();
+            contents.toggleDevTools();
+         } else if (input.control && input.code === 'KeyR') {
+            event.preventDefault();
+            contents.reloadIgnoringCache();
+         }
+      });
+   }
    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
    contents.on('will-navigate', (event, url) => {
       if (!url.startsWith(home)) event.preventDefault();
@@ -77,6 +90,14 @@ async function launch() {
    });
    protocol.handle('app', async (request) => {
       if (!request.url.startsWith(home)) return new Response(null, { status: 403 });
+      if (development && request.method === 'GET' && !request.url.startsWith(home + 'api/')) {
+         const asset = request.url.slice(home.length);
+         const origin = 'http://127.0.0.1:' + import.meta.env.VITE_PREVIEW_PORT;
+         return fetch(origin + '/' + asset, {
+            headers: { Accept: request.headers.get('accept') || '*/*' },
+            redirect: 'error',
+         });
+      }
       if (request.url === home + 'api/agents')
          return agentRequest(
             request,
@@ -104,7 +125,8 @@ async function launch() {
 if (!app.requestSingleInstanceLock()) {
    app.quit();
 } else {
-   app.setAppUserModelId(appId);
+   app.setAppUserModelId(development ? appId + '.dev' : appId);
+   if (development) process.once('disconnect', () => app.quit());
    app.on('second-instance', focus);
    app.on('window-all-closed', () => app.quit());
    void launch().catch(() => {

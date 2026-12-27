@@ -46,6 +46,7 @@
       "build": "npm run check && vite build",
       "start": "node server/start.ts",
       "dev": "node --watch server/start.ts --dev",
+      "dev:desktop": "node server/start.ts --dev --desktop",
       "mcp": "node server/mcp.ts",
       "desktop": "npm run build && node desktop/package.ts --dir",
       "installer": "npm run build && node desktop/package.ts"

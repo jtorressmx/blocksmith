@@ -17,6 +17,19 @@ export default defineConfig({
    },
    server: {
       host: '127.0.0.1',
-      fs: { deny: ['**/.env*', '**/.git/**', '**/.data/**', '**/server/**'] },
+      fs: {
+         deny: [
+            '**/.env*',
+            '**/.git/**',
+            '**/.codex/**',
+            '**/.data/**',
+            '**/.desktop/**',
+            '**/desktop/**',
+            '**/release/**',
+            '**/server/**',
+            '**/*.{pem,crt,sqlite,sqlite-wal,sqlite-shm}',
+         ],
+      },
+      watch: { ignored: ['**/.data/**', '**/.desktop/**', '**/release/**'] },
    },
 });

@@ -1,24 +1,24 @@
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
 import { z } from 'zod';
 
+import { development } from './development.ts';
 import { handle, isolation } from './handler.ts';
 import { local } from './http.ts';
 
+const dev = process.argv.includes('--dev');
+const desktop = dev && process.argv.includes('--desktop');
 const port = z.coerce
    .number()
    .int()
    .min(1024)
    .max(65535)
-   .parse(process.env.PORT || 4317);
-const dev = process.argv.includes('--dev');
+   .parse(process.env.PORT || (desktop ? 4318 : 4317));
 if (!dev && !existsSync(new URL('../dist/index.html', import.meta.url))) {
    await (await import('vite')).build();
 }
-const vite = dev
-   ? await (await import('vite')).createServer({ server: { middlewareMode: true } })
-   : null;
 
 /** Convert a loopback HTTP request without buffering its upload or allowing host substitution.
  * @param req Untrusted HTTP request whose Host must match the configured port.
@@ -62,7 +62,10 @@ function adapt(req: IncomingMessage): Request | undefined {
    return new Request('http://' + host + req.url, init);
 }
 
-const server = createServer(async (req, res) => {
+const server = createServer();
+const vite = dev ? await development(server, port) : null;
+
+server.on('request', async (req, res) => {
    for (const [key, value] of Object.entries(isolation)) res.setHeader(key, value);
    try {
       const request = adapt(req);
@@ -79,6 +82,14 @@ const server = createServer(async (req, res) => {
       res.writeHead(500).end();
    }
 });
-server.listen(port, '127.0.0.1', () =>
-   process.stdout.write('Blocksmith  http://127.0.0.1:' + port + '\n')
-);
+server.listen(port, '127.0.0.1');
+await once(server, 'listening');
+process.stdout.write('Blocksmith  http://127.0.0.1:' + port + '\n');
+if (desktop && vite) {
+   try {
+      await (await import('../desktop/develop.ts')).preview(port);
+   } finally {
+      await vite.close();
+      server.close();
+   }
+}
