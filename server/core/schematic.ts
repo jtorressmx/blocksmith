@@ -1,0 +1,73 @@
+import { gzipSync } from 'node:zlib';
+
+import type { Build, Point } from '../../shared/types.ts';
+import { UserError, volume } from './limits.ts';
+import { nbt } from './nbt.ts';
+import { pack } from './packing.ts';
+
+/**
+ * Convert a vector to Litematica's named integer components.
+ * @param point Coordinates or dimensions.
+ * @returns An NBT compound.
+ */
+function xyz([x, y, z]: Point) {
+   return { x, y, z };
+}
+
+/**
+ * Split a normalized block state into an identifier and string properties.
+ * @param state Fully qualified state, optionally including sorted properties.
+ * @returns One palette compound.
+ */
+function paletteEntry(state: string) {
+   const [Name, suffix] = state.split('[');
+   const Properties: Record<string, string> = {};
+   if (suffix) {
+      for (const pair of suffix.slice(0, -1).split(',')) {
+         const [key, value] = pair.split('=');
+         Properties[key] = value;
+      }
+   }
+   return { Name, Properties };
+}
+
+/**
+ * Write a single-region Litematica v6 file with the project's original origin.
+ * @param build Validated sparse construction, excluding air.
+ * @param dataVersion Numeric Minecraft world version from the local client.
+ * @returns A gzip-compressed Java schematic.
+ */
+export function schematic(build: Build, dataVersion: number): Buffer {
+   if (!build.count) throw new UserError('Añade bloques antes de exportar.');
+   const { min, size, words } = pack(build);
+   return gzipSync(
+      nbt({
+         Version: 6,
+         SubVersion: 1,
+         MinecraftDataVersion: dataVersion,
+         Metadata: {
+            Name: build.name,
+            Author: 'Blocksmith',
+            Description: '',
+            RegionCount: 1,
+            TimeCreated: BigInt(build.created),
+            TimeModified: BigInt(build.updated),
+            TotalBlocks: build.count,
+            TotalVolume: volume(size),
+            EnclosingSize: xyz(size),
+         },
+         Regions: {
+            Build: {
+               Position: xyz(min),
+               Size: xyz(size),
+               BlockStatePalette: ['minecraft:air', ...build.palette].map(paletteEntry),
+               BlockStates: words,
+               TileEntities: [],
+               Entities: [],
+               PendingBlockTicks: [],
+               PendingFluidTicks: [],
+            },
+         },
+      })
+   );
+}
