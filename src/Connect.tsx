@@ -83,8 +83,9 @@ export function Connect({ app, project }: { app: Workspace; project?: Project })
             text={config}
          />
          <p className="muted">
-            Agrega la configuración a tu cliente de confianza y reinícialo. Si ya tienes otros
-            servidores, conserva sus entradas.
+            {format === 'Codex'
+               ? 'Este proyecto ya incluye el servidor. Abre una sesión nueva de Codex en esta carpeta. Copia la configuración solo si quieres usarlo desde otros proyectos.'
+               : 'Agrega la entrada blocksmith a tu cliente de confianza y reinícialo. Conserva los demás servidores configurados.'}
          </p>
          <CopyField
             label="Ejemplo para tu agente"
