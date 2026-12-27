@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+
+import { unzipSync, type UnzipFileInfo } from 'fflate';
+
+const block = /^assets\/minecraft\/blockstates\/([a-z0-9_]+)\.json$/;
+const art = /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/block\/[\w/-]+\.png)$/;
+
+/**
+ * Read only relevant assets from the client, never extract files to disk.
+ * @param file Path of a size-checked JAR.
+ * @param full Whether to include models and pixels in addition to state definitions.
+ * @returns A map of archive paths to bounded, uncompressed game data.
+ */
+export function unpack(file: string, full: boolean): Map<string, Uint8Array> {
+   let remaining = 48 * 1024 * 1024;
+   /**
+    * Exclude unrelated content and reject archives exceeding the working set.
+    * @param entry Candidate ZIP member and its declared dimensions.
+    * @returns Whether to decompress this member.
+    */
+   function filter(entry: UnzipFileInfo): boolean {
+      const include =
+         entry.name === 'version.json' ||
+         block.test(entry.name) ||
+         (full && (art.test(entry.name) || entry.name === 'assets/minecraft/lang/en_us.json'));
+      if (!include) return false;
+      remaining -= entry.originalSize;
+      if (entry.originalSize > 2_097_152 || remaining < 0) {
+         throw new Error('El archivo de Minecraft supera el límite de recursos.');
+      }
+      return true;
+   }
+   return new Map(Object.entries(unzipSync(readFileSync(file), { filter })));
+}
+
+/**
+ * Extract the available ids from the actual Java blockstate resources.
+ * @param entries Map of uncompressed client assets.
+ * @returns Unqualified block ids, excluding the three air variants.
+ */
+export function blockIds(entries: Map<string, Uint8Array>): string[] {
+   const ids: string[] = [];
+   for (const key of entries.keys()) {
+      const id = block.exec(key)?.[1];
+      if (id && !['air', 'cave_air', 'void_air'].includes(id)) ids.push(id);
+   }
+   return ids.sort();
+}
