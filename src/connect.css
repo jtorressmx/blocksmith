@@ -1,0 +1,62 @@
+.copy {
+   min-width: 0;
+   display: grid;
+   gap: 7px;
+}
+.copy pre {
+   margin: 0;
+   padding: 13px;
+   background: var(--bg);
+   border-radius: var(--small);
+   color: #dce2e6;
+   white-space: pre-wrap;
+   overflow-wrap: anywhere;
+   font:
+      13px/1.55 Consolas,
+      monospace;
+   user-select: all;
+   max-height: 200px;
+   overflow: auto;
+}
+.copy button {
+   font-size: 13px;
+   color: var(--green);
+}
+.dialog-body .segment button {
+   flex: 1;
+}
+.installed {
+   display: grid;
+   gap: 9px;
+}
+.installed button {
+   padding: 12px 14px;
+   border-radius: var(--small);
+   background: var(--surface);
+   text-align: left;
+}
+.installed button[aria-pressed='true'] {
+   color: var(--green);
+}
+.installed small {
+   display: block;
+   color: var(--muted);
+   font-weight: 400;
+}
+.installed button span {
+   flex: 1;
+   min-width: 0;
+   white-space: normal;
+   overflow-wrap: anywhere;
+}
+.settings-links {
+   justify-content: space-between;
+   font-size: 13px;
+   color: var(--green);
+}
+.dialog-body code {
+   user-select: all;
+}
+.dialog-body .stack {
+   overflow-wrap: anywhere;
+}
