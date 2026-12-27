@@ -1,0 +1,179 @@
+.viewer {
+   display: grid;
+   grid-template-rows: auto 1fr;
+   height: 100dvh;
+}
+.viewer header {
+   padding: 14px 22px 14px 14px;
+   background: var(--panel);
+   border-bottom: 1px solid var(--line);
+}
+.viewer header .muted {
+   font-size: 12px;
+   margin-top: 4px;
+}
+.viewer h1 {
+   font-size: 21px;
+}
+.viewer a {
+   display: grid;
+   place-items: center;
+}
+.viewport {
+   position: relative;
+   isolation: isolate;
+   overflow: hidden;
+   background: var(--bg);
+}
+.canvas,
+.overlay {
+   position: absolute;
+   inset: 0;
+}
+.canvas canvas {
+   outline: none !important;
+   touch-action: none;
+}
+.float {
+   position: absolute;
+   border-radius: 10px;
+   background: #171b20ed;
+   border: 1px solid #fff2;
+   box-shadow: 0 4px 16px #0002;
+   backdrop-filter: blur(14px);
+}
+.float button {
+   height: 36px;
+   min-width: 36px;
+   border-radius: 6px;
+   color: #e2e7eb;
+}
+.float button:hover {
+   background-color: #ffffff1f;
+}
+.float button[aria-pressed='true'] {
+   color: var(--green);
+   background: #94db6821;
+}
+.mode,
+.instructions {
+   top: 20px;
+   left: 50%;
+   transform: translateX(-50%);
+   padding: 5px;
+   gap: 4px;
+}
+.mode button {
+   padding: 0 12px;
+   font-size: 13px;
+}
+.camera {
+   right: 20px;
+   top: 50%;
+   transform: translateY(-50%);
+   padding: 5px;
+   display: grid;
+   gap: 3px;
+}
+.layers {
+   bottom: 24px;
+   left: 50%;
+   transform: translateX(-50%);
+   padding: 10px 18px;
+   font-size: 13px;
+   white-space: nowrap;
+}
+.layers input {
+   min-height: 0;
+   height: 24px;
+   padding: 0;
+   width: min(28vw, 260px);
+}
+.readout {
+   bottom: 24px;
+   left: 20px;
+   display: grid;
+   gap: 4px;
+   padding: 11px 16px;
+   max-width: 32vw;
+   font: 13px monospace;
+   overflow-wrap: anywhere;
+   pointer-events: none;
+}
+.readout span {
+   color: var(--muted);
+}
+.escape {
+   top: 20px;
+   left: 20px;
+   padding: 10px 14px;
+}
+.instructions {
+   padding: 12px 18px;
+   font-size: 13px;
+   text-align: center;
+   pointer-events: none;
+}
+.crosshair {
+   position: absolute;
+   left: 50%;
+   top: 50%;
+   transform: translate(-50%, -50%);
+   pointer-events: none;
+   background:
+      linear-gradient(#fff, #fff) center/2px 100% no-repeat,
+      linear-gradient(#fff, #fff) center/100% 2px no-repeat;
+   width: 17px;
+   height: 17px;
+   filter: drop-shadow(0 0 1px #000);
+}
+@media (max-width: 960px) {
+   .viewer header {
+      gap: 7px;
+      padding: 12px;
+   }
+   .viewer header .btn {
+      padding: 0 11px;
+   }
+   .readout {
+      bottom: 88px;
+      max-width: 69vw;
+      left: 12px;
+   }
+   .instructions {
+      top: auto;
+      bottom: 18px;
+      width: 90%;
+   }
+}
+@media (max-width: 780px) {
+   .viewer header .wide {
+      display: none;
+   }
+   .viewer header {
+      padding: 10px 8px;
+      gap: 5px;
+   }
+   .viewer header .btn,
+   .viewer header .icon {
+      width: 34px;
+      height: 36px;
+   }
+   .viewer h1 {
+      font-size: 17px;
+   }
+   .mode {
+      top: 12px;
+   }
+   .mode button {
+      padding: 0 7px;
+      gap: 5px;
+      font-size: 12px;
+   }
+   .camera {
+      right: 10px;
+   }
+   .layers {
+      bottom: 14px;
+   }
+}
