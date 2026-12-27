@@ -12,7 +12,7 @@ import {
    Send,
    X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Build, Point } from '../shared/types.ts';
 import { message } from './client.ts';
@@ -34,7 +34,10 @@ export function Viewport({ build }: { build: Build }) {
    const [help, show] = useState(false);
    const [error, fail] = useState('');
    const [inspect, pick] = useState<{ state: string; position: Point } | null>(null);
-   const top = build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768);
+   const top = useMemo(
+      () => build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768),
+      [build.blocks]
+   );
    const [layer, slice] = useState(top);
    useEffect(() => {
       const node = host.current;
