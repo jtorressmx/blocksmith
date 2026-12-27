@@ -1,0 +1,36 @@
+export type Point = [number, number, number];
+
+export type Face = {
+   vertices: Point[];
+   uv: [number, number][];
+   texture: string;
+   cull?: Point;
+   tint?: number;
+};
+
+export type Model = { faces: Face[]; opaque: boolean };
+
+export type Installation = { id: string; dataVersion: number; source: string; count: number };
+
+export type BlockInfo = {
+   id: string;
+   name: string;
+   properties: Record<string, string[]>;
+   defaults: Record<string, string>;
+};
+
+export type Project = {
+   id: string;
+   name: string;
+   version: string;
+   updated: number;
+   created: number;
+   count: number;
+   size: Point;
+   revision: number;
+};
+
+export type Build = Project & {
+   palette: string[];
+   blocks: [number, number, number, number][];
+};
