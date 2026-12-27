@@ -17,10 +17,11 @@ const preferred = [
 
 /**
  * Derive known visual properties for releases newer than the physical state dictionary.
+ * @param id Bare name used to identify translucent materials and wall connections.
  * @param definition Blockstate variants and multipart conditions from the selected JAR.
  * @returns Supported properties with conventional defaults inferred from local resources.
  */
-export function infer(definition: Record<string, unknown>): Metadata {
+export function infer(id: string, definition: Record<string, unknown>): Metadata {
    const choices = new Map<string, Set<string>>();
    /**
     * Add the alternatives allowed by one visual condition.
@@ -67,8 +68,23 @@ export function infer(definition: Record<string, unknown>): Metadata {
    const properties: Metadata['properties'] = {};
    const defaults: Metadata['defaults'] = {};
    for (const [key, values] of choices) {
+      if (id.endsWith('_wall') && values.has('low') && values.has('tall')) values.add('none');
       properties[key] = [...values];
       defaults[key] = preferred.find((option) => values.has(option)) ?? properties[key][0];
    }
-   return { properties, defaults, transparent: false };
+   if (id.endsWith('_wall') && choices.get('up')?.has('true')) defaults.up = 'true';
+   const transparent =
+      /(?:^|_)(?:glass|leaves|grate|spawner)$/.test(id) ||
+      [
+         'ice',
+         'frosted_ice',
+         'beacon',
+         'honey_block',
+         'slime_block',
+         'vault',
+         'water',
+         'lava',
+         'bubble_column',
+      ].includes(id);
+   return { properties, defaults, transparent };
 }

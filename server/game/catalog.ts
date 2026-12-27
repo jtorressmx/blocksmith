@@ -27,7 +27,7 @@ export function index(assets: Resources): Map<string, Entry> {
    const dictionary = registry(client.installation.id);
    for (const key of ids) {
       const definition = json(files.get('assets/minecraft/blockstates/' + key + '.json'));
-      const { properties, defaults, transparent } = dictionary.get(key) ?? infer(definition);
+      const { properties, defaults, transparent } = dictionary.get(key) ?? infer(key, definition);
       const title = words['block.minecraft.' + key];
       const name = typeof title === 'string' ? title : key.replaceAll('_', ' ');
       map.set(key, {
