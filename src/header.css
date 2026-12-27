@@ -1,4 +1,11 @@
+:root:has(#root > .top),
+#root:has(> .top) {
+   scroll-padding-top: 80px;
+}
 .top {
+   position: sticky;
+   top: 0;
+   z-index: 4;
    background: #16181b;
    border-bottom: 1px solid #2a2c30;
 }
@@ -46,6 +53,10 @@
    margin-left: auto;
 }
 @media (max-width: 680px) {
+   :root:has(#root > .top),
+   #root:has(> .top) {
+      scroll-padding-top: 116px;
+   }
    .top > .wrap {
       height: auto;
       flex-direction: column;
