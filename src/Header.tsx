@@ -1,4 +1,4 @@
-import { Blocks, Box, ChevronDown, PlugZap, Settings, Star } from 'lucide-react';
+import { Box, ChevronDown, PlugZap, Settings, Star } from 'lucide-react';
 
 import type { Workspace } from './workspace.ts';
 import './header.css';
@@ -22,7 +22,6 @@ export function Header({ app, page }: { app: Workspace; page: string }) {
                   [
                      ['', 'Proyectos', Box],
                      ['favoritos', 'Favoritos', Star],
-                     ['bloques', 'Bloques', Blocks],
                   ] as const
                ).map(([path, title, Icon]) => (
                   <a key={path} href={'#' + path} aria-current={page === path ? 'page' : undefined}>

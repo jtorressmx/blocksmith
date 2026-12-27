@@ -5,7 +5,6 @@ import type { Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
 import './theme.css';
 import './controls.css';
-import { Blocks } from './Blocks.tsx';
 import { message, projects, setup } from './client.ts';
 import { Connect } from './Connect.tsx';
 import { Gallery } from './Gallery.tsx';
@@ -126,11 +125,7 @@ export function App() {
          ) : (
             <>
                <Header page={page} app={app} />
-               {page === 'bloques' ? (
-                  <Blocks key={version + config.path} app={app} />
-               ) : (
-                  <Gallery key={page} favorites={page === 'favoritos'} items={items} app={app} />
-               )}
+               <Gallery key={page} favorites={page === 'favoritos'} items={items} app={app} />
             </>
          )}
          {panel?.kind === 'settings' ? (

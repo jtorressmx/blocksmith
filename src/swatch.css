@@ -1,0 +1,12 @@
+.swatch {
+   height: 38px;
+   width: 38px;
+   image-rendering: pixelated;
+   object-fit: cover;
+   object-position: top;
+   flex-shrink: 0;
+}
+.dialog-body .swatch {
+   height: 54px;
+   width: 54px;
+}

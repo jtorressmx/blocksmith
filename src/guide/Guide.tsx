@@ -2,8 +2,8 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { Build } from '../../shared/types.ts';
-import { Swatch } from '../Blocks.tsx';
 import { catalog } from '../client.ts';
+import { Swatch } from '../Swatch.tsx';
 import { number } from '../workspace.ts';
 import { progress, sections } from './levels.ts';
 import { Plan } from './Plan.tsx';

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 
 import type { Build } from '../shared/types.ts';
-import { Swatch } from './Blocks.tsx';
 import { Dialog, SearchBox } from './Controls.tsx';
+import { Swatch } from './Swatch.tsx';
 import { fold, number } from './workspace.ts';
 
 /** Count exact state placements and aggregate them by base ID.
