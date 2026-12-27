@@ -1,4 +1,4 @@
-export { catalog } from './catalog.ts';
+export { blockNames, catalog } from './catalog.ts';
 export { installations } from './installations.ts';
 export { languages } from './language.ts';
 export { model } from './model.ts';

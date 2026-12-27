@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import type { Build, Project } from '../shared/types.ts';
 import { BlockNames } from './blockNames.ts';
-import { catalog, message, read } from './client.ts';
+import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { Materials } from './Materials.tsx';
@@ -29,14 +29,14 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    useEffect(() => {
       let active = true;
       if (available && project.count) {
-         void catalog(project.version, locale)
+         void blockNames(project.version, locale)
             .then((entries) => {
-               if (active) setTitles(new Map(entries.map((entry) => [entry.id, entry.name])));
+               if (active) setTitles(entries);
             })
             .catch(() => {
                if (!active) return;
                setTitles(new Map());
-               notify('No se pudieron cargar los nombres de los bloques. Se mostrarán los IDs.');
+               notify('No se pudieron cargar las traducciones de los bloques.');
             });
       }
       return () => {

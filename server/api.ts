@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
-import { command } from './commands.ts';
+import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
 import { exchange } from './exchange.ts';
-import { catalog, model, texture } from './game/index.ts';
+import { blockNames, catalog, model, texture } from './game/index.ts';
 import { json, payload } from './http.ts';
 import { starters } from './starters.ts';
 
@@ -31,16 +31,13 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(read(z.uuid().parse(q.get('id'))));
       case 'POST /api/command':
          return json(command(await payload(req)));
+      case 'GET /api/block-names':
+         return json(blockNames(version.parse(q.get('version')), locale.parse(q.get('locale'))));
       case 'GET /api/catalog':
          return json(
             catalog(
                version.parse(q.get('version')),
-               z
-                  .string()
-                  .max(32)
-                  .regex(/^[a-z0-9_]+$/)
-                  .optional()
-                  .parse(q.get('locale') ?? undefined)
+               locale.optional().parse(q.get('locale') ?? undefined)
             )
          );
       case 'POST /api/models': {

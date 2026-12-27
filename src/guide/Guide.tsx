@@ -2,7 +2,7 @@ import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 
 import type { Build } from '../../shared/types.ts';
-import { BlockNames } from '../blockNames.ts';
+import { blockLabel, BlockNames } from '../blockNames.ts';
 import { Swatch } from '../Swatch.tsx';
 import { number } from '../workspace.ts';
 import { progress, sections } from './levels.ts';
@@ -127,12 +127,12 @@ export function Guide({ build }: { build: Build }) {
                      <button
                         className="row"
                         key={id}
-                        title={'Resaltar ' + (titles.has(id) ? titles.get(id) + ' · ' + id : id)}
+                        title={'Resaltar ' + blockLabel(titles, id)}
                         aria-pressed={highlight === id}
                         onClick={() => filter(highlight === id ? '' : id)}
                      >
                         <Swatch version={build.version} id={id} />
-                        <span className="grow">{titles.get(id) ?? id}</span>
+                        <bdi className="grow">{blockLabel(titles, id)}</bdi>
                         <strong>{number(qty)}</strong>
                      </button>
                   ))}

@@ -54,7 +54,7 @@ export function index(assets: Resources): Map<string, Entry> {
 /**
  * List valid block ids, labels, states and defaults available to agents and the UI.
  * @param version Exact id of a local Java version.
- * @param locale Optional UI language override, isolated from the shared registry.
+ * @param locale Optional language override, isolated from the shared registry.
  * @returns Catalog in stable id order.
  */
 export function catalog(version: string, locale?: string): BlockInfo[] {
@@ -63,4 +63,15 @@ export function catalog(version: string, locale?: string): BlockInfo[] {
    if (!locale) return Array.from(entries.values(), (entry) => entry.info);
    const words = language(assets.client, assets.files, locale);
    return Array.from(entries, ([key, entry]) => ({ ...entry.info, name: blockName(words, key) }));
+}
+
+/** Include air for empty plan cells without registering it as a placeable block.
+ * @param version Installed Java release.
+ * @param locale Preferred Minecraft language.
+ * @returns Namespaced IDs paired with localized display names.
+ */
+export function blockNames(version: string, locale: string): [string, string][] {
+   const { client, files, ids } = resources(version);
+   const words = language(client, files, locale);
+   return ['air', ...ids].map((key) => ['minecraft:' + key, blockName(words, key)]);
 }

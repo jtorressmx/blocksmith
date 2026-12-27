@@ -1,6 +1,6 @@
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { Setup } from '../shared/api.ts';
-import type { BlockInfo, Build, Project } from '../shared/types.ts';
+import type { Build, Project } from '../shared/types.ts';
 
 type Command =
    | { action: 'language'; locale: string }
@@ -94,13 +94,14 @@ export async function read(id: string): Promise<Build> {
    return (await request('build?id=' + encodeURIComponent(id))).json();
 }
 
-/** Read localized block metadata.
+/** Read display names including air for the layer plan.
  * @param version Installed Java release.
  * @param locale Minecraft dictionary code.
- * @returns Block state registry.
+ * @returns Names indexed by namespaced block ID.
  */
-export async function catalog(version: string, locale: string): Promise<BlockInfo[]> {
-   return (await request('catalog?' + new URLSearchParams({ version, locale }))).json();
+export async function blockNames(version: string, locale: string): Promise<Map<string, string>> {
+   const response = await request('block-names?' + new URLSearchParams({ version, locale }));
+   return new Map(await response.json());
 }
 
 /** Apply a local change.

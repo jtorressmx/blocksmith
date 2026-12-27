@@ -1,7 +1,7 @@
 import { Boxes, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useContext, useId, useState } from 'react';
 
-import { BlockNames } from './blockNames.ts';
+import { blockLabel, BlockNames } from './blockNames.ts';
 import type { Inspection } from './scene/inspection.ts';
 import { number } from './workspace.ts';
 import './block-panel.css';
@@ -35,8 +35,6 @@ export function BlockPanel({
 }) {
    const [open, setOpen] = useState(panelVisible);
    const titles = useContext(BlockNames);
-   const blockId = block?.state.split('[')[0];
-   const name = blockId && titles.get(blockId);
    const id = useId();
    const label = open ? 'Ocultar información de bloques' : 'Mostrar información de bloques';
 
@@ -79,8 +77,7 @@ export function BlockPanel({
             </div>
             {block && (
                <div className="block-hit">
-                  {name && <strong>{name}</strong>}
-                  <code className="muted">{blockId}</code>
+                  <strong dir="auto">{blockLabel(titles, block.state.split('[')[0])}</strong>
                   <div className="row">
                      {['X', 'Y', 'Z'].map((axis, index) => (
                         <span key={axis}>

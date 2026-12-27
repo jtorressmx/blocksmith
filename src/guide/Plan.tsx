@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import type { Build } from '../../shared/types.ts';
-import { BlockNames } from '../blockNames.ts';
+import { blockLabel, BlockNames } from '../blockNames.ts';
 import { message } from '../client.ts';
 import { address } from './levels.ts';
 import { paint } from './paint.ts';
@@ -62,9 +62,10 @@ export function Plan({
    const cells = grid.levels.get(height)?.cells;
    const index = cells?.get(address(cursor.x, cursor.z));
    const titles = useContext(BlockNames);
-   const name = index === undefined ? undefined : titles.get(grid.names[index]);
-   const state = index === undefined ? 'Aire' : build.palette[index];
-   const block = name ? name + ' · ' + state : state;
+   const name = blockLabel(titles, index === undefined ? 'minecraft:air' : grid.names[index]);
+   const properties =
+      index === undefined ? '' : build.palette[index].slice(grid.names[index].length);
+   const block = properties ? name + ' ' + properties : name;
    useEffect(() => {
       let active = true;
       import('./sprites.ts')
@@ -167,13 +168,13 @@ export function Plan({
             <span className="map-height row">
                <Layers size={17} />Y {height}
             </span>
-            <code
+            <bdi
                className={'grow ellipsis ' + (error ? 'error' : 'muted')}
                aria-live="polite"
                title={error || block}
             >
                {error || block}
-            </code>
+            </bdi>
             <div className="map-zoom row" role="group" aria-label="Escala del plano">
                <button
                   className="icon"
