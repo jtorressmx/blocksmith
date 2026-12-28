@@ -3,6 +3,7 @@ import type { Neighbor } from '../game/neighbors.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse, type State } from '../game/state.ts';
 import { tracks } from '../game/tracks.ts';
+import { wiring } from '../game/wiring.ts';
 import type { Blueprint } from './geometry.ts';
 import { MAX_COORD, MIN_COORD, position } from './limits.ts';
 
@@ -44,7 +45,9 @@ function legacyInput(state: State): string {
            ? ['in_wall']
            : /_(?:wall|fence|pane|bars)$/.test(id)
              ? ['north', 'east', 'south', 'west', 'up']
-             : [];
+             : ['redstone_wire', 'tripwire', 'tripwire_hook'].includes(id)
+               ? ['north', 'east', 'south', 'west', 'attached']
+               : [];
    if (keys.some((key) => fields[key] !== entry.info.defaults[key])) return state.canonical;
    const explicit = { ...fields };
    for (const key of keys) delete explicit[key];
@@ -69,6 +72,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    const world = new Map<number, State>();
    const stairs: Block[] = [];
    const rails: Block[] = [];
+   const wires: Block[] = [];
    const links: Block[] = [];
    const walls: Block[] = [];
    for (const block of seed.blocks) {
@@ -77,6 +81,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       world.set(position(x, y, z), state);
       if (state.id.endsWith('_stairs')) stairs.push(block);
       else if (state.id === 'rail' || state.id.endsWith('_rail')) rails.push(block);
+      else if (['redstone_wire', 'tripwire', 'tripwire_hook'].includes(state.id)) wires.push(block);
       else if (state.id.endsWith('_wall')) walls.push(block);
       else if (/_(?:pane|bars|fence|fence_gate)$/.test(state.id)) links.push(block);
    }
@@ -111,6 +116,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
 
    update(stairs, (state, near) => ({ shape: stairShape(state, near) }));
    update(rails, tracks);
+   update(wires, wiring);
    update(links, joins);
    update(
       walls.sort((a, b) => b[1] - a[1]),
