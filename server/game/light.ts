@@ -1,3 +1,4 @@
+import type { Face } from '../../shared/types.ts';
 import type { State } from './state.ts';
 
 const commonSources = new Map<string, number>([
@@ -31,6 +32,41 @@ const commonSources = new Map<string, number>([
    ['small_amethyst_bud', 1],
    ['firefly_bush', 2],
 ]);
+
+/** Measure the solid portions of shape-dependent light barriers after block rotation.
+ * @param id Bare block name, used to exclude cutouts such as glass and trapdoors.
+ * @param faces Transformed faces in unit block coordinates.
+ * @returns Four quadrant bits per side in west, east, down, up, north, south order.
+ */
+export function lightMask(id: string, faces: Face[]) {
+   if (
+      !id.endsWith('_slab') &&
+      !id.endsWith('_stairs') &&
+      !['snow', 'farmland', 'dirt_path', 'grass_path'].includes(id)
+   )
+      return 0;
+   let mask = 0;
+   for (const { cull, vertices } of faces) {
+      if (!cull) continue;
+      const axis = cull[0] ? 0 : cull[1] ? 1 : 2;
+      const side = 2 * axis + Number(cull[axis] > 0);
+      const u = (axis + 1) % 3;
+      const v = (axis + 2) % 3;
+      const [a, , b] = vertices;
+      for (let quadrant = 0; quadrant < 4; quadrant++) {
+         const left = (quadrant & 1) / 2;
+         const bottom = (quadrant >> 1) / 2;
+         if (
+            Math.min(a[u], b[u]) <= left &&
+            Math.max(a[u], b[u]) >= left + 0.5 &&
+            Math.min(a[v], b[v]) <= bottom &&
+            Math.max(a[v], b[v]) >= bottom + 0.5
+         )
+            mask |= 1 << (side * 4 + quadrant);
+      }
+   }
+   return mask;
+}
 
 /** Resolve emission from the effective state before consulting default-state metadata.
  * @param state Validated Java state, including all known default properties.

@@ -11,7 +11,13 @@ export type Face = {
    light?: number;
 };
 
-export type Model = { faces: Face[]; opaque: boolean; emission: number; filter: number };
+export type Model = {
+   faces: Face[];
+   opaque: boolean;
+   emission: number;
+   filter: number;
+   lightMask?: number;
+};
 
 export type Installation = { id: string; dataVersion: number; source: string; count: number };
 

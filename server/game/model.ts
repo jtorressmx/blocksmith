@@ -1,6 +1,6 @@
 import type { Face, Model } from '../../shared/types.ts';
 import { corners, mapping, normals } from './faces.ts';
-import { emission } from './light.ts';
+import { emission, lightMask } from './light.ts';
 import { resources, type Resources } from './resources.ts';
 import { shape, sides, type Element, type Shape } from './shapes.ts';
 import { special } from './special.ts';
@@ -70,7 +70,7 @@ function append(
  * Turn one validated palette state into a viewer-ready local mesh.
  * @param version Exact installed release.
  * @param input Vanilla block id and optional property overrides.
- * @returns Renderable quads, empty for invisible blocks, plus occlusion and light levels.
+ * @returns Renderable quads, light levels and any directional barriers to light.
  */
 export function model(version: string, input: string): Model {
    const assets = resources(version);
@@ -89,7 +89,11 @@ export function model(version: string, input: string): Model {
       append(result, assets, state, part, source.elements.length ? source : special(state, source));
    }
    if (result.opaque) result.filter = 15;
-   else if (state.fields.waterlogged === 'true') result.filter = Math.max(1, result.filter);
+   else {
+      if (state.fields.waterlogged === 'true') result.filter = Math.max(1, result.filter);
+      const mask = lightMask(state.id, result.faces);
+      if (mask) result.lightMask = mask;
+   }
    const oldest = cache.keys().next().value;
    if (cache.size >= 512 && oldest !== undefined) cache.delete(oldest);
    cache.set(state.canonical, result);

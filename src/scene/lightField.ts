@@ -1,9 +1,24 @@
 import type { Shape } from './palette.ts';
 import type { Space } from './space.ts';
 
+const steps = [
+   [-1, 0, 0],
+   [1, 0, 0],
+   [0, -1, 0],
+   [0, 1, 0],
+   [0, 0, -1],
+   [0, 0, 1],
+];
+const west = 1,
+   east = 2,
+   down = 4,
+   up = 8,
+   north = 16,
+   south = 32;
+
 /** Solve light transport over the visible volume and one layer of exterior air.
  * @param space Indexed project including every render region.
- * @param shapes State-specific emission and transmission properties.
+ * @param shapes State-specific emission, filters and partial light barriers.
  * @param maxY Last visible block coordinate, inclusive.
  * @returns A sampler of independent sky and block levels at integer voxel positions.
  */
@@ -14,6 +29,8 @@ export function lightField(space: Space, shapes: Shape[], maxY: number) {
    const top = Math.max(min.y, Math.min(maxY + 1, max.y));
    const size = plane * (top - min.y + 2);
    const filter = new Uint8Array(size);
+   const barriers = new Uint8Array(size);
+   const strides = [-1, 1, -plane, plane, -width, width];
    const block = new Uint8Array(size);
    const sky = new Uint8Array(size).fill(15);
    const buckets: number[][] = Array.from({ length: 16 }, () => []);
@@ -28,7 +45,31 @@ export function lightField(space: Space, shapes: Shape[], maxY: number) {
       return (y - min.y + 1) * plane + (z - min.z + 1) * width + x - min.x + 1;
    }
 
-   /** Diffuse sources from brightest to dimmest, including paths around the build.
+   /** Close a shared boundary when the two opposing shapes cover all four quadrants.
+    * @param index Padded cell offset.
+    * @param x East coordinate.
+    * @param y Height coordinate.
+    * @param z South coordinate.
+    * @param mask Four coverage bits per side, in the order of the six steps.
+    * @returns Nothing.
+    */
+   function seal(index: number, x: number, y: number, z: number, mask: number) {
+      for (let side = 0; side < steps.length; side++) {
+         const coverage = (mask >> (side * 4)) & 15;
+         if (!coverage) continue;
+         const opposite = side ^ 1;
+         if (coverage !== 15) {
+            const [dx, dy, dz] = steps[side];
+            if (y + dy > maxY) continue;
+            const other = shapes[space.at(x + dx, y + dy, z + dz)]?.lightMask;
+            if (!other || (coverage | ((other >> (opposite * 4)) & 15)) !== 15) continue;
+         }
+         barriers[index] |= 1 << side;
+         barriers[index + strides[side]] |= 1 << opposite;
+      }
+   }
+
+   /** Diffuse sources from brightest to dimmest through open voxel boundaries.
     * @param levels One channel seeded with its sources and corresponding queued offsets.
     * @returns Nothing.
     */
@@ -51,12 +92,13 @@ export function lightField(space: Space, shapes: Shape[], maxY: number) {
             if (levels[index] !== level) continue;
             const column = index % plane;
             const x = column % width;
-            if (x > 0) spread(index - 1, level);
-            if (x < width - 1) spread(index + 1, level);
-            if (column >= width) spread(index - width, level);
-            if (column < plane - width) spread(index + width, level);
-            if (index >= plane) spread(index - plane, level);
-            if (index < size - plane) spread(index + plane, level);
+            const closed = barriers[index];
+            if (x > 0 && !(closed & west)) spread(index - 1, level);
+            if (x < width - 1 && !(closed & east)) spread(index + 1, level);
+            if (column >= width && !(closed & north)) spread(index - width, level);
+            if (column < plane - width && !(closed & south)) spread(index + width, level);
+            if (index >= plane && !(closed & down)) spread(index - plane, level);
+            if (index < size - plane && !(closed & up)) spread(index + plane, level);
          }
          queue.length = 0;
       }
@@ -71,8 +113,11 @@ export function lightField(space: Space, shapes: Shape[], maxY: number) {
          filter[index] = shape.filter;
          block[index] = shape.emission;
          if (shape.emission > 1) buckets[shape.emission].push(index);
-         if (shape.filter) {
-            for (let below = index; below >= 0 && sky[below]; below -= plane) sky[below] = 0;
+         if (shape.lightMask) seal(index, x, y, z, shape.lightMask);
+         const closed = barriers[index];
+         if (shape.filter || closed & (up | down)) {
+            const start = shape.filter || closed & up ? index : index - plane;
+            for (let below = start; below >= 0 && sky[below]; below -= plane) sky[below] = 0;
          }
       }
    }
@@ -80,12 +125,13 @@ export function lightField(space: Space, shapes: Shape[], maxY: number) {
 
    for (let index = 0; index < size - plane; index++) {
       if (sky[index] || filter[index] === 15) continue;
+      const closed = barriers[index];
       if (
-         sky[index + plane] === 15 ||
-         sky[index - 1] === 15 ||
-         sky[index + 1] === 15 ||
-         sky[index - width] === 15 ||
-         sky[index + width] === 15
+         (!(closed & up) && sky[index + plane] === 15) ||
+         (!(closed & west) && sky[index - 1] === 15) ||
+         (!(closed & east) && sky[index + 1] === 15) ||
+         (!(closed & north) && sky[index - width] === 15) ||
+         (!(closed & south) && sky[index + width] === 15)
       ) {
          const level = 15 - Math.max(1, filter[index]);
          sky[index] = level;

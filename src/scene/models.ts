@@ -48,7 +48,7 @@ function lightLevel(value: unknown): value is number {
 }
 
 /**
- * Validate a palette entry including empty models and their independent light properties.
+ * Validate a palette entry including light properties and six optional four-bit face masks.
  * @param model Parsed service response.
  * @returns Whether the model can be rendered.
  */
@@ -62,6 +62,11 @@ function isModel(model: unknown): model is Model {
       lightLevel(model.emission) &&
       'filter' in model &&
       lightLevel(model.filter) &&
+      (!('lightMask' in model) ||
+         (typeof model.lightMask === 'number' &&
+            Number.isInteger(model.lightMask) &&
+            model.lightMask >= 0 &&
+            model.lightMask <= 0xffffff)) &&
       'faces' in model &&
       Array.isArray(model.faces) &&
       model.faces.every(isFace)
