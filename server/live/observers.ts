@@ -17,6 +17,7 @@ const waitMs = 12_000;
 const renewalMs = 5000;
 
 type Viewer = {
+   connected?: boolean;
    pending?: (event?: LiveEvent) => void;
    expiry?: NodeJS.Timeout;
 };
@@ -73,12 +74,19 @@ function watch(id: string) {
       lost = setTimeout(() => receive(invalidate(last, 'discarded')), 3500).unref();
    }
 
-   /** Detect independent writes, including map edits and undo without an active MCP call.
+   /** Report connection changes before the first batch and detect independent writes.
     * No inputs.
     * @returns Nothing. A missing project also invalidates its draft.
     */
    function checkRevision(): void {
-      if (!latest || terminal(latest) || conflict) return;
+      if (!latest || terminal(latest)) {
+         const connected = channel.connected();
+         for (const viewer of viewers.values()) {
+            if (viewer.connected !== connected) viewer.pending?.();
+         }
+         return;
+      }
+      if (conflict) return;
       try {
          if (project(id).revision === latest.baseRevision) return;
       } catch (error) {
@@ -113,7 +121,7 @@ function watch(id: string) {
     * @param viewerId Unique flight lease.
     * @param after Last applied cursor, omitted on entry or explicit resynchronization.
     * @param signal Local request lifetime.
-    * @returns One public event or undefined on expiry, cancellation or replacement.
+    * @returns Authenticated connection state and the next event when available.
     */
    function poll(viewerId: string, after: LiveCursor | undefined, signal: AbortSignal) {
       const viewer: Viewer = viewers.get(viewerId) ?? {};
@@ -122,7 +130,7 @@ function watch(id: string) {
       viewer.pending?.();
       clearTimeout(viewer.expiry);
       viewers.set(viewerId, viewer);
-      return new Promise<LiveEvent | undefined>((resolve) => {
+      return new Promise<{ connected: boolean; event?: LiveEvent }>((resolve) => {
          const timeout = setTimeout(finish, waitMs);
          signal.addEventListener('abort', abort, { once: true });
 
@@ -142,7 +150,8 @@ function watch(id: string) {
             clearTimeout(timeout);
             viewer.pending = undefined;
             if (viewers.has(viewerId)) viewer.expiry = setTimeout(abort, renewalMs).unref();
-            resolve(event);
+            viewer.connected = channel.connected();
+            resolve({ connected: viewer.connected, event });
          }
 
          /** Select a contiguous update without replaying past batches on entry.
@@ -190,7 +199,7 @@ function terminal(event: LiveEvent): boolean {
 /** Handle a same-origin, bounded live observation without granting edit access.
  * @param input Decoded request carrying only public identity and cursor fields.
  * @param signal Request cancellation from the HTTP or Electron adapter.
- * @returns A single event or an empty renewal response.
+ * @returns The current connection state with an optional event, or an empty response on close.
  */
 export async function observe(input: unknown, signal: AbortSignal) {
    const { projectId, viewerId, cursor: after, close } = request.parse(input);
@@ -205,5 +214,5 @@ export async function observe(input: unknown, signal: AbortSignal) {
       group = watch(projectId);
       projects.set(projectId, group);
    }
-   return { event: await group.poll(viewerId, after, signal) };
+   return group.poll(viewerId, after, signal);
 }

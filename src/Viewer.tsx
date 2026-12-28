@@ -63,7 +63,11 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [messages, showMessages] = useState(true);
    const available = app.config.versions.some((v) => v.id === project.version);
    const { notify, refresh } = app;
-   const draft = useLive(build, available && mode === 'fly' && live && !guide, refresh);
+   const { draft, connected } = useLive(
+      build,
+      available && mode === 'fly' && live && !guide,
+      refresh
+   );
    const launcher = useRef<HTMLButtonElement>(null);
    const [directory, showMap] = useState(false);
    const [selection, request] = useState<Selection>();
@@ -352,7 +356,12 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   build={visible}
                   draft={!!draft}
                   segment={draft?.segment}
-                  liveOverlay={draft && <LiveStatus draft={draft} messages={messages} />}
+                  liveOverlay={
+                     live &&
+                     (draft || !view.count) && (
+                        <LiveStatus draft={draft} connected={connected} messages={messages} />
+                     )
+                  }
                   liveSettings={
                      <LiveSettings
                         live={live}

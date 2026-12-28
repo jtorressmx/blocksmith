@@ -20,12 +20,14 @@ export type Draft = {
  * @param saved Complete saved model to use for the first delta and map reference.
  * @param display Receives a new whole-project draft, or undefined to restore the saved scene.
  * @param refresh Reloads the library without arguments after a revision change.
+ * @param connection Receives authenticated publisher presence, or undefined when unknown.
  * @returns A saved-model handoff and an explicit unsubscribe operation.
  */
 export function subscribe(
    saved: Build,
    display: (draft?: Draft) => void,
-   refresh: () => Promise<void>
+   refresh: () => Promise<void>,
+   connection: (connected?: boolean) => void
 ) {
    const viewerId = crypto.randomUUID();
    const controller = new AbortController();
@@ -117,8 +119,9 @@ export function subscribe(
    async function poll() {
       while (!signal.aborted) {
          try {
-            const { event } = await observe(saved.id, viewerId, signal, cursor);
+            const { event, connected } = await observe(saved.id, viewerId, signal, cursor);
             if (signal.aborted) return;
+            connection(connected);
             if (!event || !accept(event)) continue;
             await refresh();
             if (signal.aborted) return;
@@ -128,6 +131,7 @@ export function subscribe(
             }
          } catch {
             if (signal.aborted) return;
+            connection(undefined);
             cursor = undefined;
             if (!draft?.committed) show();
             timer = setTimeout(poll, 1000);
@@ -155,6 +159,7 @@ export function subscribe(
       close() {
          controller.abort();
          clearTimeout(timer);
+         connection(undefined);
          show();
          void observe(saved.id, viewerId).catch(() => undefined);
       },

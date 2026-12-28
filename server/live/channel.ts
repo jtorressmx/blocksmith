@@ -257,6 +257,12 @@ function connect(endpoint: Endpoint, receive: (event: LiveEvent) => void, onClos
    socket.connect(endpoint.path);
    return {
       path: endpoint.path,
+      /** Check whether this publisher completed authentication. No inputs.
+       * @returns True only while its authenticated pipe remains open.
+       */
+      connected(): boolean {
+         return ready && !socket.destroyed;
+      },
       /** Keep the same publisher during a handshake or an active draft. No inputs.
        * @returns Whether discovery can wait.
        */
@@ -320,6 +326,12 @@ export function subscribe(
    seek();
    const timer = setInterval(seek, 500).unref();
    return {
+      /** Report the connection independently of any published geometry. No inputs.
+       * @returns Whether the selected publisher has authenticated.
+       */
+      connected(): boolean {
+         return current?.connected() ?? false;
+      },
       /** Request a full state after a gap or a viewer reconnect. No inputs.
        * @returns Nothing.
        */

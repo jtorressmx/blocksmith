@@ -113,14 +113,14 @@ export async function read(id: string, support = false, signal?: AbortSignal): P
  * @param viewerId Random identity scoped to one continuous observation.
  * @param signal Cancellation of the pending read, omitted to close during navigation.
  * @param cursor Last accepted sequence, omitted when requesting a current snapshot.
- * @returns A single update or an empty reply on timeout or close.
+ * @returns The authenticated connection state and any update, or an empty reply on close.
  */
 export async function observe(
    projectId: string,
    viewerId: string,
    signal?: AbortSignal,
    cursor?: LiveCursor
-): Promise<{ event?: LiveEvent }> {
+): Promise<{ connected?: boolean; event?: LiveEvent }> {
    const response = await request('live', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -10,13 +10,38 @@ const phases = {
    correction: 'Corrección',
 };
 
-/** Distinguish unsaved geometry even if the latest message is hidden or expired.
+/** Distinguish an empty flight awaiting an agent from a connected draft.
  * @param props Public status.
- * @param props.draft Current proposal and optional public activity.
+ * @param props.draft Current proposal and optional public activity, absent before the first batch.
+ * @param props.connected Authenticated publisher presence, unknown while connecting.
  * @param props.messages Whether the player wants activity text during flight.
  * @returns A noninteractive status outside the central reticle.
  */
-export function LiveStatus({ draft, messages }: { draft: Draft; messages: boolean }) {
+export function LiveStatus({
+   draft,
+   connected,
+   messages,
+}: {
+   draft?: Draft;
+   connected?: boolean;
+   messages: boolean;
+}) {
+   if (!draft) {
+      if (!messages || connected === undefined) return null;
+      return (
+         <div className="live-status float" role="status">
+            <div className="row">
+               {connected ? <Radio size={18} /> : <RadioOff size={18} />}
+               <strong>{connected ? 'IA conectada' : 'Esperando a la IA'}</strong>
+            </div>
+            <p>
+               {connected
+                  ? 'Verás los bloques cuando llegue el primer lote.'
+                  : 'Si la IA ya está construyendo, comprueba que use este proyecto y la versión actual de Blocksmith.'}
+            </p>
+         </div>
+      );
+   }
    return (
       <div className="live-status float" role="status" aria-atomic="true">
          <div className="row">

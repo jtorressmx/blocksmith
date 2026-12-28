@@ -7,10 +7,11 @@ import { type Draft, subscribe } from './live.ts';
  * @param build Last confirmed whole project, absent during initial load.
  * @param enabled Whether the user has enabled live previews in the active flight.
  * @param refresh Reloads library metadata without arguments after a revision change.
- * @returns A provisional view for this saved revision, absent in every other mode.
+ * @returns The authenticated connection state and a draft matching this flight's saved revision.
  */
 export function useLive(build: Build | undefined, enabled: boolean, refresh: () => Promise<void>) {
    const [draft, display] = useState<Draft>();
+   const [connected, connection] = useState<boolean>();
    const flight = useRef<ReturnType<typeof subscribe> | undefined>(undefined);
    const ready = enabled && !!build;
    /** Read the last confirmed base without restarting the subscription. No inputs.
@@ -32,7 +33,7 @@ export function useLive(build: Build | undefined, enabled: boolean, refresh: () 
       function sync() {
          if (document.hidden) return close();
          const base = saved();
-         if (base) flight.current ??= subscribe(base, display, refresh);
+         if (base) flight.current ??= subscribe(base, display, refresh, connection);
       }
       document.addEventListener('visibilitychange', sync);
       window.addEventListener('pageshow', sync);
@@ -48,5 +49,8 @@ export function useLive(build: Build | undefined, enabled: boolean, refresh: () 
    useLayoutEffect(() => {
       if (build) flight.current?.update(build);
    }, [build]);
-   return ready && draft?.build.revision === build.revision ? draft : undefined;
+   return {
+      connected: ready ? connected : undefined,
+      draft: ready && draft?.build.revision === build.revision ? draft : undefined,
+   };
 }
