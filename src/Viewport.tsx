@@ -4,7 +4,6 @@ import {
    Footprints,
    Keyboard,
    LoaderCircle,
-   LocateFixed,
    Maximize,
    Minimize,
    Minus,
@@ -13,6 +12,7 @@ import {
    Pause,
    Play,
    Plus,
+   RotateCcw,
    Send,
 } from 'lucide-react';
 import {
@@ -26,6 +26,7 @@ import {
 } from 'react';
 
 import type { Build } from '../shared/types.ts';
+import { keyLabel } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
@@ -37,6 +38,7 @@ import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
+import { useBindings } from './useBindings.ts';
 
 type Panel = 'pause' | 'controls' | 'appearance';
 
@@ -63,6 +65,7 @@ export function Viewport({
    openGuide: () => void;
 }) {
    const host = useRef<HTMLDivElement>(null);
+   const { reset: resetKey } = useBindings();
    const appearanceId = useId();
    const [appearanceOpen, setAppearanceOpen] = useState(false);
    const initialDisplay = useRef(display);
@@ -164,6 +167,16 @@ export function Viewport({
          Volver al menú
       </button>
    );
+   const resetPosition = (
+      <button
+         type="button"
+         title={'Restablecer posición (' + keyLabel(resetKey) + ')'}
+         aria-label="Restablecer posición"
+         onClick={scene?.reset}
+      >
+         <RotateCcw size={19} />
+      </button>
+   );
    return (
       <section className="viewport" hidden={hidden}>
          <div ref={host} className="canvas" />
@@ -215,13 +228,7 @@ export function Viewport({
                         </button>
                      </div>
                      <div className="view-tools float row" role="group" aria-label="Vista">
-                        <button
-                           title="Centrar modelo"
-                           aria-label="Centrar modelo"
-                           onClick={() => scene.reset()}
-                        >
-                           <LocateFixed size={19} />
-                        </button>
+                        {resetPosition}
                         {document.fullscreenEnabled && (
                            <button
                               title={
@@ -284,15 +291,17 @@ export function Viewport({
                ) : (
                   !panel && (
                      <>
-                        <button
-                           className="escape float"
-                           onClick={scene.pause}
-                           aria-label="Pausar"
-                           title="Pausar"
-                           aria-keyshortcuts="Escape"
-                        >
-                           <Pause size={18} />
-                        </button>
+                        <div className="immersive-tools float row" role="group" aria-label="Vista">
+                           <button
+                              onClick={scene.pause}
+                              aria-label="Pausar"
+                              title="Pausar"
+                              aria-keyshortcuts="Escape"
+                           >
+                              <Pause size={18} />
+                           </button>
+                           {resetPosition}
+                        </div>
                         <div className="crosshair" aria-hidden="true" />
                      </>
                   )
@@ -316,6 +325,10 @@ export function Viewport({
                      Apariencia
                   </button>
                </div>
+               <button className="btn" onClick={scene?.reset}>
+                  <RotateCcw size={18} />
+                  Restablecer posición
+               </button>
                <button className="btn" onClick={exit}>
                   <Orbit size={18} />
                   Salir a órbita

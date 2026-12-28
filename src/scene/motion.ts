@@ -50,22 +50,34 @@ export function motion(camera: PerspectiveCamera, world: World) {
     * @returns Nothing.
     */
    function enter(value: Mode) {
-      clear();
       const previous = mode;
       mode = value;
+      if (previous === 'orbit' && mode !== 'orbit') {
+         reset();
+         return;
+      }
+      clear();
       if (mode === 'orbit') return;
       camera.fov = 72;
       camera.updateProjectionMatrix();
       camera.rotation.reorder('YXZ');
-      if (previous === 'orbit') {
-         walk.place(mode === 'walk');
-         camera.rotation.set(0, 0, 0, 'YXZ');
-         if (mode === 'fly') {
-            const bounds = world.space.bounds;
-            camera.position.y += Math.max(1, (bounds.max.y - bounds.min.y) * 0.4);
-            camera.rotation.x = -0.24;
-         }
-      } else if (mode === 'walk') walk.stand();
+      if (mode === 'walk') walk.stand();
+   }
+
+   /** Restore the walking entrance or elevated flight pose and clear momentum. No inputs.
+    * @returns Nothing.
+    */
+   function reset() {
+      clear();
+      camera.fov = 72;
+      camera.updateProjectionMatrix();
+      walk.place(mode === 'walk');
+      camera.rotation.set(0, 0, 0, 'YXZ');
+      if (mode === 'fly') {
+         const { min, max } = world.space.bounds;
+         camera.position.y += Math.max(1, (max.y - min.y) * 0.4);
+         camera.rotation.x = -0.24;
+      }
    }
 
    /**
@@ -112,5 +124,5 @@ export function motion(camera: PerspectiveCamera, world: World) {
       return moving || direction.lengthSq() > 0;
    }
 
-   return { enter, clear, key, look, step, layer: walk.layer };
+   return { enter, reset, clear, key, look, step, layer: walk.layer };
 }

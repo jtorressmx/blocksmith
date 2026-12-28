@@ -105,13 +105,11 @@
    transform: translateY(-50%);
    display: grid;
 }
-.escape {
+.immersive-tools {
    top: 20px;
    left: 20px;
-   width: 44px;
-   height: 44px;
 }
-.canvas:has(canvas[data-pointer='look'], canvas[data-pointer='locked']) ~ .escape {
+.canvas:has(canvas[data-pointer='look'], canvas[data-pointer='locked']) ~ .immersive-tools {
    display: none;
 }
 .pause-settings {

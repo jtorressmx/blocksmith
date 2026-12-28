@@ -33,9 +33,10 @@ const labels: Record<Action, string> = {
    jump: 'Saltar / Subir en vuelo',
    crouch: 'Agacharse / Bajar en vuelo',
    run: 'Correr',
+   reset: 'Restablecer posición',
 };
 
-/** Edit movement keys and automatic jumping in both control panels.
+/** Edit movement and camera shortcuts and automatic jumping in both control panels.
  * @param props Layout options for the editor.
  * @param props.heading Optional settings heading displayed beside the reset action.
  * @returns Direction and action groups with keyboard capture and conflict feedback.
@@ -43,8 +44,8 @@ const labels: Record<Action, string> = {
 export function KeyBindings({ heading }: { heading?: ReactNode }) {
    const keys = useBindings();
    const autoJump = useSyncExternalStore(subscribeBindings, getAutoJump);
-   const [jumpSaved, setJumpSaved] = useState(true);
    const jumpHint = useId();
+   const [jumpSaved, setJumpSaved] = useState(true);
    const hint = useId();
    const warning = useId();
    const shared = duplicates(keys, 'jump', keys.jump);
@@ -179,8 +180,8 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
             {heading ?? <p className="muted grow">Elige una acción y pulsa otra tecla.</p>}
             <button
                type="button"
-               aria-label="Restablecer teclas de movimiento"
-               title="Restablecer teclas de movimiento"
+               aria-label="Restablecer teclas"
+               title="Restablecer teclas"
                disabled={!changed}
                onClick={() => apply(defaults)}
             >
@@ -200,6 +201,7 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
                {row('run')}
                {row('jump')}
                {row('crouch')}
+               {row('reset')}
                <label className="row auto-jump">
                   <span className="grow">
                      Salto automático

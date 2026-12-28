@@ -2,7 +2,7 @@ import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import type { Point } from '../../shared/types.ts';
-import { actionsFor, keyCode } from '../bindings.ts';
+import { actionsFor, getBindings, keyCode } from '../bindings.ts';
 import { frameOrbit } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
@@ -230,14 +230,35 @@ export function controls(
    }
 
    /**
-    * Let open dialogs and popovers handle Escape before pausing navigation.
+    * Handle the active viewer's reset and movement keys, leaving menus their own input.
     * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
    function keyboard(event: KeyboardEvent) {
-      if (active === 'orbit' || event.defaultPrevented) return;
+      if (event.defaultPrevented || event.isComposing) return;
       const code = keyCode(event.code, event.key);
       const down = event.type === 'keydown';
+      if (code === getBindings().reset) {
+         if (
+            !down ||
+            paused ||
+            (event.altKey && code !== 'Alt') ||
+            (event.ctrlKey && code !== 'Control') ||
+            (event.shiftKey && code !== 'Shift') ||
+            event.metaKey ||
+            !canvas.getClientRects().length ||
+            document.querySelector('dialog[open], :popover-open') ||
+            (event.target instanceof HTMLElement &&
+               (event.target.closest('input, textarea, select, [contenteditable]') ||
+                  (['Enter', 'NumpadEnter', 'Space'].includes(code) &&
+                     event.target.closest('button, a, summary'))))
+         )
+            return;
+         event.preventDefault();
+         if (!event.repeat) reset();
+         return;
+      }
+      if (active === 'orbit') return;
       if (code === 'Escape') {
          if (!down) return;
          if (event.repeat) return event.preventDefault();
@@ -273,15 +294,19 @@ export function controls(
    }
 
    /**
-    * Restore a full-project view. Takes no inputs.
+    * Restore the default camera pose for the current mode. Takes no inputs.
     * @returns Nothing.
     */
    function reset() {
-      mode('orbit');
-      orbit.target.copy(frameOrbit(camera, world.space.bounds));
-      orbit.maxDistance = camera.far * 0.65;
-      orbit.update();
-      fitted = true;
+      if (active === 'orbit') {
+         orbit.target.copy(frameOrbit(camera, world.space.bounds));
+         orbit.maxDistance = camera.far * 0.65;
+         orbit.update();
+         fitted = true;
+      } else {
+         travel.reset();
+         if (!paused) canvas.focus({ preventScroll: true });
+      }
       redraw();
    }
 

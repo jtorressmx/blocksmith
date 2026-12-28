@@ -1,6 +1,6 @@
 export const movement = ['forward', 'left', 'back', 'right'] as const;
 const vertical = ['jump', 'crouch'] as const;
-export const actions = [...movement, ...vertical, 'run'] as const;
+export const actions = [...movement, ...vertical, 'run', 'reset'] as const;
 export type Action = (typeof actions)[number];
 export type Bindings = Readonly<Record<Action, string>>;
 
@@ -12,6 +12,7 @@ export const defaults: Bindings = {
    jump: 'Space',
    crouch: 'Shift',
    run: 'Control',
+   reset: 'KeyR',
 };
 
 const names = new Map([
@@ -85,21 +86,14 @@ export function keyLabel(code: string) {
    return names.get(code) ?? '';
 }
 
-/** Check for duplicate keys among actions available at the same time.
+/** Check for duplicate keys among actions that can run together while walking.
  * @param keys Current bindings.
  * @param action Action to change.
  * @param code Proposed canonical keyboard code.
  * @returns All other actions sharing the key in at least one common mode.
  */
 export function duplicates(keys: Bindings, action: Action, code: string) {
-   const matches = new Set<Action>();
-   for (const group of Object.values(modes)) {
-      if (!group.includes(action)) continue;
-      for (const item of group) {
-         if (item !== action && keys[item] === code) matches.add(item);
-      }
-   }
-   return [...matches];
+   return actions.filter((item) => item !== action && keys[item] === code);
 }
 
 /** Look up all actions associated with a movement key.
@@ -133,22 +127,20 @@ function valid(value: unknown): value is Bindings {
    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
    const entries = new Map<string, unknown>(Object.entries(value));
    if (entries.size !== actions.length) return false;
-   for (const group of Object.values(modes)) {
-      const used = new Map<string, Action>();
-      for (const action of group) {
-         const code = entries.get(action);
-         if (typeof code !== 'string' || !keyLabel(code)) return false;
-         const previous = used.get(code);
-         if (previous && !canShare(previous, action)) return false;
-         if (!previous) used.set(code, action);
-      }
+   const used = new Map<string, Action>();
+   for (const action of actions) {
+      const code = entries.get(action);
+      if (typeof code !== 'string' || !keyLabel(code)) return false;
+      const previous = used.get(code);
+      if (previous && !canShare(previous, action)) return false;
+      if (!previous) used.set(code, action);
    }
    return true;
 }
 
 const storageKey = 'movement-keys';
 
-/** Discard alternate flight keys and merge separate vertical controls from older layouts.
+/** Upgrade older layouts while retaining existing keys and assigning a free reset shortcut.
  * @param value Previously stored movement layout.
  * @returns A validated layout or undefined for incompatible preferences.
  */
@@ -170,6 +162,13 @@ function migrate(value: unknown): Bindings | undefined {
          (code) => !used.has(code)
       );
       layout.set('run', run);
+   }
+   if (!layout.has('reset')) {
+      const used = new Set(layout.values());
+      const reset = [defaults.reset, 'Home', 'KeyC', 'KeyX', 'KeyZ', 'KeyV', 'KeyB', 'KeyN'].find(
+         (code) => !used.has(code)
+      );
+      layout.set('reset', reset);
    }
    const next: unknown = Object.fromEntries(layout);
    if (valid(next)) return next;
