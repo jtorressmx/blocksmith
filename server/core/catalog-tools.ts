@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import { overworld } from '../../shared/layers.ts';
 import { catalog, installations } from '../game/index.ts';
 import { blockLanguage } from './database.ts';
 import { offset, query, reply, version } from './protocol.ts';
@@ -15,7 +16,7 @@ function key(value: string): string {
 }
 
 /**
- * Register installed client discovery and localized searches prioritizing exact IDs and names.
+ * Register installed client and world layer discovery and localized block searches.
  * @param server Local MCP host. Handlers receive optional filters or a version id.
  * @returns Nothing.
  */
@@ -24,10 +25,16 @@ export function registerCatalog(server: McpServer): void {
       'list_versions',
       {
          description:
-            'Discover locally installed Minecraft Java clients, their data versions and available block counts.',
+            'Discover installed Minecraft Java clients, data versions, block counts and Overworld layers for new projects.',
          annotations: query,
       },
-      () => reply(installations)
+      () =>
+         reply(() =>
+            installations().map((client) => ({
+               ...client,
+               layers: overworld(client.dataVersion),
+            }))
+         )
    );
    server.registerTool(
       'search_blocks',

@@ -5,7 +5,7 @@ import { create, duplicate, list, rename } from './index.ts';
 import { addition, id, modification, name, offset, query, reply, version } from './protocol.ts';
 
 /**
- * Register library management while reserving deletion for the user interface.
+ * Register library tools, returning the absolute layer range when creating a world project.
  * @param server Host for handlers receiving a project id, new name or page offset.
  * @returns Nothing.
  */
@@ -28,7 +28,7 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start a new Minecraft Java build in the Blocksmith library. Returns an empty project and the full minecraft-architect skill in next. Follow it directly. Use inspect_project for an existing target.',
+            'Start a new Minecraft Java build in the Blocksmith library. Returns an empty project, layers (minY, seaLevel, maxY) and the full minecraft-architect skill in next. Follow it directly. Use inspect_project for an existing target.',
          annotations: addition,
          inputSchema: { name, version },
       },
