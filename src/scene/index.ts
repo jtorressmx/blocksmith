@@ -7,9 +7,10 @@ import type { DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
 import { type Inspect, inspection } from './inspection.ts';
+import { interactions } from './interactions.ts';
 import { daylight } from './lightmap.ts';
 import { precipitation } from './precipitation.ts';
-import { materialSound, soundscape } from './sound.ts';
+import { soundscape } from './sound.ts';
 import { createRenderer, loadWorld } from './world.ts';
 
 export { thumbnail } from './preview.ts';
@@ -49,18 +50,16 @@ export async function mountScene(
    const audio = soundscape(build.version);
    canvas.addEventListener('pointerdown', audio.unlock);
    const navigation = controls(canvas, camera, world, refresh, onExit);
+   const actions = interactions(world, audio, refresh);
    const picker = inspection(
       canvas,
       camera,
       world,
-      build.palette,
+      world.states,
       navigation,
       onInspect,
       frames.inspect,
-      (block) => {
-         void audio.play('block.' + materialSound(build.palette[block[3]]) + '.hit', 0.35);
-         refresh();
-      }
+      actions.interact
    );
    let maxY = Infinity;
    let requestedLayer = maxY;

@@ -4,13 +4,14 @@ import type { Build } from '../../shared/types.ts';
 import { loadAtlas } from './atlas.ts';
 import { chunkGroup } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
+import { action } from './interactions.ts';
 import { loadModels } from './models.ts';
 import { bakePalette } from './palette.ts';
 import { indexSpace } from './space.ts';
 
 const palettes = new WeakMap<Build, ReturnType<typeof preparePalette>>();
 
-/** Bake project textures and complete chest models for isolated inventory swatches.
+/** Bake interaction variants and complete chest models for isolated inventory swatches.
  * @param build Immutable project snapshot.
  * @returns Shared atlas, original project shapes and a separate preview lookup.
  */
@@ -31,12 +32,16 @@ async function preparePalette(build: Build) {
       if (!indices.has(id)) indices.set(id, preview);
       indices.set(state, preview);
    }
+   for (const state of palette) {
+      const { next } = action(state);
+      if (next && !indices.has(next)) indices.set(next, palette.push(next) - 1);
+   }
    const models = await loadModels({ version: build.version, palette });
    const atlas = await loadAtlas(build.version, models);
    const previews = bakePalette(models, atlas, palette);
    const shapes =
       palette.length === build.palette.length ? previews : previews.slice(0, build.palette.length);
-   return { atlas, shapes, previews, indices };
+   return { atlas, shapes, previews, indices, states: palette };
 }
 
 /** Share one pending palette load across consumers of the same snapshot.
@@ -73,7 +78,7 @@ export function createRenderer() {
  * @returns The scene, occupancy index, chunk and lighting controls and a disposer.
  */
 export async function loadWorld(build: Build, display: DisplayMode) {
-   const { atlas, shapes } = await loadPalette(build);
+   const { atlas, previews: shapes, indices, states } = await loadPalette(build);
    const space = indexSpace(build.blocks, shapes.length);
    const scene = new Scene();
    const chunks = chunkGroup(space, shapes, atlas, display);
@@ -84,6 +89,8 @@ export async function loadWorld(build: Build, display: DisplayMode) {
       chunks,
       space,
       shapes,
+      indices,
+      states,
       layer: chunks.layer,
       appearance: chunks.appearance,
       dispose,
