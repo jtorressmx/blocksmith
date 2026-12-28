@@ -8,14 +8,21 @@ import { MAX_BLOCKS, UserError } from './limits.ts';
 const recordSize = 10;
 const maxBytes = 32 * 1024 * 1024;
 const states = z.array(z.string()).max(MAX_BLOCKS);
+const palettes = z.union([
+   states,
+   z
+      .object({ palette: states, inputs: states })
+      .refine((data) => data.inputs.length === data.palette.length),
+]);
 
 /**
- * Encode a UTF-8 palette and fixed-width signed coordinates for local storage.
+ * Store resolved states and optional placement instructions with fixed-width signed coordinates.
  * @param build A validated sparse project.
  * @returns Deflated bytes suitable for a SQLite BLOB.
  */
 export function encode(build: Blueprint): Buffer {
-   const palette = Buffer.from(JSON.stringify(build.palette));
+   const { palette: states, inputs } = build;
+   const palette = Buffer.from(JSON.stringify(inputs ? { palette: states, inputs } : states));
    const length = 4 + palette.length + build.blocks.length * recordSize;
    if (length > maxBytes) throw new UserError('La paleta del proyecto es demasiado grande.');
    const bytes = Buffer.allocUnsafe(length);
@@ -33,7 +40,7 @@ export function encode(build: Blueprint): Buffer {
 }
 
 /**
- * Decode a saved project and verify its block count and palette references.
+ * Decode current and original snapshots and verify palette references and block counts.
  * @param data Deflated project bytes.
  * @param count Expected number of occupied positions.
  * @returns The palette and sparse block tuples.
@@ -44,11 +51,13 @@ export function decode(data: Uint8Array, count: number): Blueprint {
    if (count > MAX_BLOCKS || offset + count * recordSize !== bytes.length) {
       throw new UserError('Los datos del proyecto están incompletos.');
    }
-   const palette = states.parse(JSON.parse(bytes.toString('utf8', 4, offset)));
+   const dataSet = palettes.parse(JSON.parse(bytes.toString('utf8', 4, offset)));
+   const tables = Array.isArray(dataSet) ? { palette: dataSet } : dataSet;
    const blocks: Blueprint['blocks'] = [];
    while (offset < bytes.length) {
       const index = bytes.readUInt32LE(offset + 6);
-      if (index >= palette.length) throw new UserError('La paleta del proyecto está incompleta.');
+      if (index >= tables.palette.length)
+         throw new UserError('La paleta del proyecto está incompleta.');
       blocks.push([
          bytes.readInt16LE(offset),
          bytes.readInt16LE(offset + 2),
@@ -57,5 +66,5 @@ export function decode(data: Uint8Array, count: number): Blueprint {
       ]);
       offset += recordSize;
    }
-   return { palette, blocks };
+   return { ...tables, blocks };
 }
