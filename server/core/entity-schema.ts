@@ -12,7 +12,9 @@ export const entities = z
       z.strictObject({
          id: z.enum(species),
          position: z
-            .tuple([coordinate, coordinate, coordinate])
+            .array(coordinate)
+            .length(3)
+            .pipe(z.tuple([coordinate, coordinate, coordinate]))
             .describe('Feet [x,y,z] in blocks. Use x+0.5 and z+0.5 for cell centers.'),
          yaw: z
             .number()
