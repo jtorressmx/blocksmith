@@ -118,29 +118,39 @@ export function pose(shape: Shape, yaw: number): Shape {
    };
 }
 
-/**
- * Prepare geometry and lease the shared atlas until the last world releases it.
- * @param build Complete project snapshot.
+type WorldOptions = {
+   zone?: Zone;
+   signal?: AbortSignal;
+   worker?: LightingWorker;
+   cut?: number;
+   source?: {
+      atlas: Awaited<ReturnType<typeof loadAtlas>>;
+      chunks: ReturnType<typeof chunkGroup>;
+   };
+};
+
+/** Prepare independent view state while sharing compatible terrain and texture buffers.
+ * @param build Complete project or scoped snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
- * @param zone Optional selection defining the entrance while its project cells are empty.
- * @param signal Cancels superseded views before allocating geometry.
- * @param worker Optional background light solver owned by the interactive viewer.
- * @param cut Initial inclusive layer cutoff or Infinity for the entire build.
+ * @param options Optional viewer context.
+ * @param options.zone Optional selection defining the entrance while empty.
+ * @param options.signal Cancels superseded views before allocating geometry.
+ * @param options.worker Background light solver owned by the interactive viewer.
+ * @param options.cut Initial inclusive layer cutoff or Infinity for the entire build.
+ * @param options.source Previously displayed terrain available for reuse.
+ * @param options.source.atlas Atlas identifying compatible baked shapes.
+ * @param options.source.chunks Source passes for unchanged regions.
  * @returns The scene, occupancy and terrain index, chunk and lighting controls and a disposer.
  */
 export async function loadWorld(
    build: Build,
    display: DisplayMode,
-   zone?: Zone,
-   signal?: AbortSignal,
-   worker?: LightingWorker,
-   cut = Infinity
+   { zone, signal, worker, cut = Infinity, source }: WorldOptions = {}
 ) {
-   const assets = loadPalette(build, signal);
-   const shared = await assets;
+   const shared = await loadPalette(build, signal);
    const { atlas, previews, indices, states: palette } = shared;
    signal?.throwIfAborted();
-   let space = indexSpace(build.blocks, previews.length, build.layers, zone);
+   const space = indexSpace(build.blocks, previews.length, build.layers, zone);
    const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();
@@ -166,7 +176,8 @@ export async function loadWorld(
          : undefined;
    signal?.throwIfAborted();
    const scene = new Scene();
-   const chunks = chunkGroup(space, shapes, atlas, display, figures, cut, lighting);
+   const inherited = source?.atlas === atlas ? source.chunks.share(space, cut) : undefined;
+   const chunks = chunkGroup(space, shapes, atlas, display, figures, cut, lighting, inherited);
    shared.users++;
    scene.add(chunks.root);
    return {
@@ -175,13 +186,7 @@ export async function loadWorld(
       figures,
       scene,
       chunks,
-      /** Read current occupancy after any compatible replacement. No inputs.
-       * @returns The active grid in project coordinates.
-       */
-      get space() {
-         return space;
-      },
-      replace,
+      space,
       shapes,
       indices,
       states,
@@ -189,42 +194,6 @@ export async function loadWorld(
       appearance: chunks.appearance,
       dispose,
    };
-
-   /** Apply a compatible block-only refinement while preserving shared palette ownership.
-    * @param next Proposed geometry containing canonical states.
-    * @param selection Optional zone retained through the update.
-    * @param maxY Active layer cutoff, or Infinity for a complete project.
-    * @param signal Cancels a superseded refinement before it can modify active buffers.
-    * @returns Whether the update fit this palette and could reuse the existing meshes.
-    */
-   async function replace(
-      next: Build,
-      selection: Zone | undefined,
-      maxY: number,
-      signal: AbortSignal
-   ) {
-      if (
-         figures.length ||
-         next.entities?.length ||
-         next.version !== build.version ||
-         build.palette.length !== next.palette.length ||
-         next.palette.some((state, index) => state !== build.palette[index])
-      )
-         return false;
-      const indexed = indexSpace(next.blocks, previews.length, next.layers, selection);
-      const lighting = chunks.unlit.value
-         ? undefined
-         : await worker?.bake(indexed, shapes, figures, maxY, signal);
-      signal.throwIfAborted();
-      chunks.replace(indexed, maxY, lighting);
-      bounds.copy(indexed.bounds);
-      space = indexed;
-      build = next;
-      const { entities } = assetSource(build);
-      if (!entities?.length)
-         palettes.set(build.palette, { version: build.version, entities, task: assets });
-      return true;
-   }
 
    /**
     * Release geometry, light textures and this world's atlas lease. Takes no inputs.

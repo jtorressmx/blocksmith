@@ -166,3 +166,60 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?
 }
 
 export type Space = ReturnType<typeof indexSpace>;
+
+/** Match regions with the same cell order, visible cut and six neighboring regions.
+ * @param before Previously rendered occupancy, including local interactions.
+ * @param after Newly indexed occupancy with compatible palette indices.
+ * @param previous Effective previous ceiling.
+ * @param cut Requested ceiling for the incoming view.
+ * @returns Incoming regions mapped to reusable predecessors, excluding exposed seams.
+ */
+export function unchangedRegions(before: Space, after: Space, previous: number, cut: number) {
+   const matches = new Map<Region, Region>();
+   const changed = new Set<Region>();
+   const ceiling = after.lighting.layer(cut);
+
+   /** Exclude adjoining chunks whose boundary faces or liquid heights may have changed.
+    * @param cell Any cell in the changed, added or removed chunk.
+    * @returns Nothing.
+    */
+   function excludeNeighbors([x, y, z]: Block) {
+      for (const region of [
+         after.regionAt(x - chunkSize, y, z),
+         after.regionAt(x + chunkSize, y, z),
+         after.regionAt(x, y - chunkSize, z),
+         after.regionAt(x, y + chunkSize, z),
+         after.regionAt(x, y, z - chunkSize),
+         after.regionAt(x, y, z + chunkSize),
+      ])
+         if (region) changed.add(region);
+   }
+
+   for (const next of after.regions) {
+      const [x, y, z] = next.cells[0];
+      const prior = before.regionAt(x, y, z);
+      if (
+         prior &&
+         Math.min(previous, prior.top) === Math.min(ceiling, next.top) &&
+         prior.cells.length === next.cells.length &&
+         next.cells.every((cell, i) => {
+            const old = prior.cells[i];
+            return (
+               cell === old ||
+               (cell[0] === old[0] &&
+                  cell[1] === old[1] &&
+                  cell[2] === old[2] &&
+                  cell[3] === old[3])
+            );
+         })
+      )
+         matches.set(next, prior);
+      else excludeNeighbors(next.cells[0]);
+   }
+   for (const prior of before.regions) {
+      const [x, y, z] = prior.cells[0];
+      if (!after.regionAt(x, y, z)) excludeNeighbors(prior.cells[0]);
+   }
+   for (const region of changed) matches.delete(region);
+   return matches;
+}

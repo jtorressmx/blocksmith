@@ -19,7 +19,7 @@ import { lightmap } from './lightmap.ts';
 import { blockMaterial } from './material.ts';
 import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
-import type { Block, Region, Space } from './space.ts';
+import { type Block, type Region, type Space, unchangedRegions } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
 
 const batchFaces = 64;
@@ -29,27 +29,36 @@ const localRay = new Ray();
 
 export class ChunkMesh extends Mesh {
    readonly surfaces: Surfaces;
-   readonly positions: Float32Array;
-   readonly lighting: BufferAttribute;
-   readonly placed: BufferAttribute;
+   positions: Float32Array;
+   lighting: BufferAttribute;
+   placed: BufferAttribute;
    deformed = false;
-   private readonly batches: Box3[] = [];
+   private users = { count: 1 };
+   private batches: Box3[] = [];
 
    /**
-    * Create one draw call for a chunk and retain its picking data.
+    * Create a draw call, optionally borrowing an unchanged pass until either view writes.
     * @param surfaces Visible surfaces of one material pass.
     * @param material Shared material for this pass.
-    * @returns One mesh with independent lighting updates and bounds for picking face batches.
+    * @param source Matching undeformed geometry from an active or retained view.
+    * @returns One mesh with shared picking data and independent material uniforms.
     */
-   constructor(surfaces: Surfaces, material: ShaderMaterial) {
-      const { geometry, positions, lighting } = meshSurfaces(surfaces);
+   constructor(surfaces: Surfaces, material: ShaderMaterial, source?: ChunkMesh) {
+      const { geometry, positions, lighting } = source ?? meshSurfaces(surfaces);
       super(geometry, material);
       this.positions = positions;
       this.surfaces = surfaces;
       this.lighting = lighting;
+      this.matrixAutoUpdate = false;
+      if (source) {
+         this.users = source.users;
+         this.users.count++;
+         this.placed = source.placed;
+         this.batches = source.batches;
+         return;
+      }
       this.placed = new BufferAttribute(new Uint8Array(surfaces.faces.length * 4), 1);
       geometry.setAttribute('placed', this.placed);
-      this.matrixAutoUpdate = false;
       if (surfaces.faces.length > batchFaces) {
          const stride = batchFaces * 12;
          for (let i = 0; i < positions.length; i += stride)
@@ -57,12 +66,37 @@ export class ChunkMesh extends Mesh {
       }
    }
 
-   /** Update a hinged vertex, retaining conservative picking and frustum bounds.
+   /** Detach shared buffers before changing positions, lighting or highlights. No inputs.
+    * @returns Nothing. Other views keep their original GPU allocation.
+    */
+   writable() {
+      if (this.users.count === 1) return;
+      this.users.count--;
+      this.users = { count: 1 };
+      const { geometry, positions, lighting } = meshSurfaces(this.surfaces);
+      lighting.array.set(this.lighting.array);
+      this.lighting = lighting;
+      this.positions = positions;
+      this.placed = this.placed.clone();
+      geometry.setAttribute('placed', this.placed);
+      this.geometry = geometry;
+      this.batches = this.batches.map((box) => box.clone());
+   }
+
+   /** Release this mesh's share of the GPU buffers. No inputs.
+    * @returns Nothing.
+    */
+   release() {
+      if (--this.users.count === 0) this.geometry.dispose();
+   }
+
+   /** Update a hinged vertex without deforming other views of the same chunk.
     * @param index Vertex index in this mesh.
     * @param point Animated position in world coordinates.
     * @returns Nothing.
     */
    moveVertex(index: number, point: Vector3) {
+      this.writable();
       this.deformed = true;
       const position = this.geometry.getAttribute('position');
       position.setXYZ(index, point.x, point.y, point.z);
@@ -110,6 +144,7 @@ export class ChunkMesh extends Mesh {
  * @param figures Decorative feet positions and pose indices, outside the collision grid.
  * @param initialCut Highest layer requested while preparing this world.
  * @param lighting Optional vertex samples for the initial cut, in region order.
+ * @param inherited Unchanged passes from the preceding view with matching atlas coordinates.
  * @returns A scene group, visibility and lighting controls, preview data and resource cleanup.
  */
 export function chunkGroup(
@@ -119,7 +154,8 @@ export function chunkGroup(
    display: DisplayMode,
    figures: Block[] = [],
    initialCut = Infinity,
-   lighting?: Lighting
+   lighting?: Lighting,
+   inherited?: Map<Region, ChunkMesh[]>
 ) {
    const root = new Group();
    const table = lightmap();
@@ -136,7 +172,7 @@ export function chunkGroup(
    let sampler: ReturnType<typeof cornerSampler> | undefined;
 
    /**
-    * Free any existing geometry for a region.
+    * Release the current view's reference to the geometry of a region.
     * @param region Region to replace or remove.
     * @returns Nothing.
     */
@@ -145,7 +181,7 @@ export function chunkGroup(
       if (!meshes) return;
       for (const mesh of meshes) {
          root.remove(mesh);
-         mesh.geometry.dispose();
+         mesh.release();
       }
       chunks.delete(region);
    }
@@ -163,8 +199,10 @@ export function chunkGroup(
          const data = passes[i];
          for (let j = 0; j < data.length; j++) {
             if (attribute.array[j] === data[j]) continue;
-            attribute.array.set(data);
-            attribute.needsUpdate = true;
+            const mesh = meshes[i];
+            mesh.writable();
+            mesh.lighting.array.set(data);
+            mesh.lighting.needsUpdate = true;
             break;
          }
       }
@@ -187,7 +225,10 @@ export function chunkGroup(
       const illuminate = sampler ?? cornerSampler(space, palette, previous);
       if (space.lighting.size(previous) <= 4_194_304) sampler = illuminate;
       for (const region of affected ?? chunks.keys())
-         for (const mesh of chunks.get(region) ?? []) illuminate(mesh.surfaces, mesh.lighting);
+         for (const mesh of chunks.get(region) ?? []) {
+            mesh.writable();
+            illuminate(mesh.surfaces, mesh.lighting);
+         }
       illuminated = true;
    }
 
@@ -202,18 +243,26 @@ export function chunkGroup(
       relight();
    }
 
-   /** Rebuild the two material passes for one region at the current cut.
+   /** Create the two material passes at the current cut or borrow unchanged buffers.
     * @param region Occupied region affected by the cut or an interaction.
     * @param maxY Highest visible block coordinate.
+    * @param source Matching visible passes, including an empty list for fully enclosed cells.
     * @returns Nothing.
     */
-   function rebuild(region: Region, maxY: number) {
+   function rebuild(region: Region, maxY: number, source?: ChunkMesh[]) {
       remove(region);
       if (region.bottom > maxY) return;
-      const surfaces = visibleSurfaces(region, space, palette, maxY);
       const meshes: ChunkMesh[] = [];
-      if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
-      if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
+      if (source) {
+         for (const mesh of source) {
+            const pass = mesh.surfaces.faces[0].translucent ? blend : solid;
+            meshes.push(new ChunkMesh(mesh.surfaces, pass, mesh));
+         }
+      } else {
+         const surfaces = visibleSurfaces(region, space, palette, maxY);
+         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
+         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
+      }
       if (meshes.length) {
          root.add(...meshes);
          chunks.set(region, meshes);
@@ -247,61 +296,21 @@ export function chunkGroup(
       relight(local ? affected : undefined);
    }
 
-   /** Remesh changed regions and adjacent faces while retaining unchanged GPU buffers.
-    * @param next Newly indexed cells with the same palette and no figure pass.
-    * @param maxY Existing inclusive cutoff, or Infinity for the full project.
-    * @param baked Optional exact light samples for the new occupied volume.
-    * @returns Nothing. Retained meshes receive updated light from neighboring cells.
+   /** Lend unchanged draw passes without transferring ownership of local interactions.
+    * @param next New occupancy with the same baked palette.
+    * @param cut Requested layer cutoff in the new view.
+    * @returns Reusable meshes keyed by the incoming regions.
     */
-   function replace(next: Space, maxY: number, baked?: Lighting) {
-      glow.value = 0;
-      const affected = new Set<Region>();
-      /** Include neighboring meshes whose exposed faces depend on this coordinate.
-       * @param x East coordinate.
-       * @param y Height coordinate.
-       * @param z South coordinate.
-       * @returns Nothing.
-       */
-      function invalidate(x: number, y: number, z: number) {
-         for (const region of [
-            next.regionAt(x, y, z),
-            next.regionAt(x - 1, y, z),
-            next.regionAt(x + 1, y, z),
-            next.regionAt(x, y - 1, z),
-            next.regionAt(x, y + 1, z),
-            next.regionAt(x, y, z - 1),
-            next.regionAt(x, y, z + 1),
-         ])
-            if (region) affected.add(region);
+   function share(next: Space, cut: number) {
+      const result = new Map<Region, ChunkMesh[]>();
+      for (const [region, prior] of unchangedRegions(space, next, previous, cut)) {
+         const meshes = chunks.get(prior) ?? [];
+         if (!meshes.some((mesh) => mesh.deformed)) result.set(region, meshes);
       }
-      for (const region of space.regions)
-         for (const [x, y, z, state] of region.cells)
-            if (next.at(x, y, z) !== state) invalidate(x, y, z);
-      for (const region of next.regions)
-         for (const [x, y, z] of region.cells) if (space.at(x, y, z) < 0) invalidate(x, y, z);
-      const retained = new Map<Region, ChunkMesh[]>();
-      const movedCut = previous !== space.lighting.layer(maxY);
-      for (const [before, meshes] of chunks) {
-         const [x, y, z] = before.cells[0];
-         const after = next.regionAt(x, y, z);
-         if (after && !affected.has(after)) {
-            const reordered = baked && before.cells.some((cell, i) => cell !== after.cells[i]);
-            if (movedCut || reordered || meshes.some((mesh) => mesh.deformed)) affected.add(after);
-         }
-         if (!after || affected.has(after)) remove(before);
-         else retained.set(after, meshes);
-      }
-      chunks.clear();
-      for (const [region, meshes] of retained) chunks.set(region, meshes);
-      space = next;
-      previous = space.lighting.layer(maxY);
-      for (const region of affected) rebuild(region, previous);
-      sampler = undefined;
-      illuminated = false;
-      relight(undefined, baked);
+      return result;
    }
 
-   /** Mark new and replaced surfaces in a single pass using canonical states, independent of palette order.
+   /** Mark new and replaced surfaces without overwriting highlights in a retained view.
     * @param before Occupancy of the most recently rendered view.
     * @param original Canonical states of the previous occupancy.
     * @param current Canonical states of the incoming occupancy.
@@ -314,7 +323,7 @@ export function chunkGroup(
          if (region === population) continue;
          for (const mesh of meshes) {
             const { owners } = mesh.surfaces;
-            const placed = mesh.placed.array;
+            let placed = mesh.placed.array;
             let changed = false;
             let value = 0;
             for (let i = 0; i < owners.length; i++) {
@@ -324,6 +333,10 @@ export function chunkGroup(
                   if (value) glow.value = 1;
                }
                if (placed[i * 4] === value) continue;
+               if (!changed) {
+                  mesh.writable();
+                  placed = mesh.placed.array;
+               }
                placed.fill(value, i * 4, i * 4 + 4);
                changed = true;
             }
@@ -348,9 +361,10 @@ export function chunkGroup(
     * Update surfaces and light only when a cut crosses an occupied layer.
     * @param maxY Highest visible block coordinate, inclusive.
     * @param baked Initial light samples for this exact cut when prepared off the main thread.
+    * @param shared Matching meshes for the initial cut, keyed by incoming region.
     * @returns Nothing.
     */
-   function layer(maxY: number, baked?: Lighting) {
+   function layer(maxY: number, baked?: Lighting, shared?: Map<Region, ChunkMesh[]>) {
       const cut = maxY >= space.bounds.max.y - 1 ? Infinity : maxY;
       const changed = figures.length && cut !== figureCut;
       if (changed) {
@@ -364,7 +378,7 @@ export function chunkGroup(
       const first = space.lighting.layer(lower + 1) === lower ? lower + 1 : lower;
       for (const region of space.regions) {
          if (region.top < first || region.bottom > Math.max(previous, maxY)) continue;
-         rebuild(region, maxY);
+         rebuild(region, maxY, shared?.get(region));
       }
       previous = maxY;
       sampler = undefined;
@@ -394,12 +408,12 @@ export function chunkGroup(
       table.texture.dispose();
    }
 
-   layer(initialCut, lighting);
+   layer(initialCut, lighting, inherited);
    return {
       root,
       positions,
       change,
-      replace,
+      share,
       reveal,
       animate,
       layer,

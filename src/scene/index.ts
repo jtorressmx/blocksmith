@@ -14,14 +14,14 @@ import { type LightingWorker, lightingWorker } from './lighting.ts';
 import { daylight } from './lightmap.ts';
 import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
-import { createRenderer, loadWorld } from './world.ts';
+import { createRenderer, loadWorld, type World } from './world.ts';
 
 export { thumbnail } from './preview.ts';
 export type Scene = Awaited<ReturnType<typeof mountScene>>;
 
 type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; segment: boolean };
 
-/** Prepare both passes before replacing any visible resources.
+/** Prepare both passes from the preceding view without replacing visible resources.
  * @param model Geometry to display.
  * @param model.build Main project or zone.
  * @param model.surroundings Noninteractive geometry outside the selection.
@@ -32,6 +32,9 @@ type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; 
  * @param signal Cancels a superseded or closed view.
  * @param worker Background light solver shared by successive models.
  * @param cut Initial inclusive layer cutoff or Infinity for the entire build.
+ * @param source Previous view, when available.
+ * @param source.world Interactive model to reuse, also covering the exterior on first entry.
+ * @param source.exterior Previously isolated background.
  * @returns Complete view resources with one shared cleanup operation.
  */
 async function prepare(
@@ -39,12 +42,23 @@ async function prepare(
    display: DisplayMode,
    signal: AbortSignal,
    worker: LightingWorker,
-   cut = Infinity
+   cut = Infinity,
+   source?: { world: World; exterior?: World }
 ) {
    const [main, context] = await Promise.allSettled([
-      loadWorld(model.build, display, model.zone, signal, worker, cut),
+      loadWorld(model.build, display, {
+         zone: model.zone,
+         signal,
+         worker,
+         cut,
+         source: source?.world,
+      }),
       model.surroundings &&
-         loadWorld(model.surroundings, 'unlit', undefined, signal, undefined, cut),
+         loadWorld(model.surroundings, 'unlit', {
+            signal,
+            cut,
+            source: source?.exterior ?? source?.world,
+         }),
    ]);
    if (main.status === 'rejected' || context.status === 'rejected' || signal.aborted) {
       if (main.status === 'fulfilled') main.value.dispose();
@@ -225,7 +239,7 @@ export async function mountScene(
       navigation.visit(at, from);
    }
 
-   /** Stage lighting before swapping geometry without interrupting camera controls.
+   /** Stage an independent view while reusing unchanged terrain and preserving the camera.
     * @param next Complete incoming view.
     * @param next.build Project or selection in project coordinates.
     * @param next.zone Optional zone providing the frame for an empty selection.
@@ -249,24 +263,10 @@ export async function mountScene(
             saved.model.build.snapshot === next.build.snapshot &&
             saved.model.build.revision === next.build.revision &&
             saved.model.zone?.id === next.zone?.id;
-         const reuse =
-            previous.draft &&
-            next.draft &&
-            !travel &&
-            !exterior &&
-            !next.surroundings &&
-            (await world.replace(next.build, next.zone, requestedLayer, signal));
-         if (reuse) {
-            current.backdrop = environment(world.scene, world.space);
-            current.particles = precipitation(world.scene, world.space, world.chunks.table.texture);
-            backdrop.dispose();
-            particles.dispose();
-         }
-         const ready = reuse
-            ? current
-            : restore && saved
-              ? saved
-              : await prepare(next, display, signal, worker, requestedLayer);
+         const ready =
+            restore && saved
+               ? saved
+               : await prepare(next, display, signal, worker, requestedLayer, current);
          if (signal.aborted) {
             if (ready !== saved && ready !== current) ready.dispose();
             signal.throwIfAborted();
@@ -299,7 +299,7 @@ export async function mountScene(
             saved = undefined;
          }
          if (!previous.draft && next.draft) saved = old;
-         else if (!reuse) old.dispose();
+         else old.dispose();
          if (from) locate(target, from);
          refresh();
       }
