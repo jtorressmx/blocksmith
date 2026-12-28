@@ -58,22 +58,32 @@ export function cellKey([x, y, z]: [number, number, number, number?]): number {
    return (y * 65536 + z) * 65536 + x;
 }
 
-/** Merge effective cells in one scan, keeping palette indices stable until a state disappears.
+/** Merge effective cells in one scan, probing only keys inside the changed range.
  * @param geometry Full saved or provisional geometry before this batch.
  * @param segment Next contiguous batch with an independent palette.
  * @returns A new whole-project geometry retaining the saved map reference and entity positions.
  */
 export function applySegment(geometry: LiveGeometry, segment: LiveSegment): LiveGeometry {
    const changed = new Set<number>();
-   for (const cell of segment.removed) changed.add(cellKey(cell));
-   for (const cell of segment.blocks) changed.add(cellKey(cell));
-   const blocks: Build['blocks'] = [];
+   let lower = Infinity,
+      upper = -Infinity;
+   for (const cells of [segment.removed, segment.blocks]) {
+      for (const cell of cells) {
+         const key = cellKey(cell);
+         lower = Math.min(lower, key);
+         upper = Math.max(upper, key);
+         changed.add(key);
+      }
+   }
+   const blocks: Build['blocks'] = new Array(geometry.blocks.length + segment.blocks.length);
+   let count = 0;
    const states = new Map(geometry.palette.map((state, index) => [state, index]));
    const used = new Uint8Array(states.size);
    for (const cell of geometry.blocks) {
-      if (changed.has(cellKey(cell))) continue;
+      const key = cellKey(cell);
+      if (key >= lower && key <= upper && changed.has(key)) continue;
       used[cell[3]] = 1;
-      blocks.push(cell);
+      blocks[count++] = cell;
    }
    for (const [x, y, z, index] of segment.blocks) {
       const state = segment.palette[index];
@@ -81,8 +91,9 @@ export function applySegment(geometry: LiveGeometry, segment: LiveSegment): Live
       const local = states.get(state) ?? states.size;
       if (local === states.size) states.set(state, local);
       if (local < used.length) used[local] = 1;
-      blocks.push([x, y, z, local]);
+      blocks[count++] = [x, y, z, local];
    }
+   blocks.length = count;
    let palette = geometry.palette;
    if (used.includes(0)) {
       const indices = new Int32Array(states.size).fill(-1);
