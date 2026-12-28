@@ -37,7 +37,7 @@ export async function mountScene(
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    const backdrop = environment(world.scene, world.space.bounds);
    const frames = frameScheduler(paint);
-   const navigation = controls(canvas, camera, world, build.palette, frames.request, onExit);
+   const navigation = controls(canvas, camera, world, frames.request, onExit);
    const picker = inspection(
       canvas,
       camera,

@@ -10,11 +10,10 @@ export type Mode = 'orbit' | 'walk' | 'fly';
  * Simulate keyboard navigation independently of input events and render rate.
  * @param camera Viewpoint moved in place.
  * @param world Loaded project geometry.
- * @param states Palette identifiers for passable block classification.
  * @returns Entry, motion, pitch and clipping controls.
  */
-export function motion(camera: PerspectiveCamera, world: World, states: string[]) {
-   const walk = walker(camera.position, world.space, world.shapes, states);
+export function motion(camera: PerspectiveCamera, world: World) {
+   const walk = walker(camera.position, world.space, world.shapes);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const direction = new Vector3();
    const flight = new Vector3();
