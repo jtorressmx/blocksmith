@@ -6,6 +6,7 @@ import type { World } from './world.ts';
 type Action = {
    next?: string;
    event: string;
+   passive?: boolean;
    pitch?: number;
    release?: { after: number; event: string };
 };
@@ -121,7 +122,7 @@ export function action(state: string): Action {
       const note = Number(/note=(\d+)/.exec(state)?.[1] ?? 12);
       return { event: 'block.note_block.' + instrument, pitch: 2 ** ((note - 12) / 12) };
    }
-   return { event: 'block.' + materialSound(state) + '.hit' };
+   return { event: 'block.' + materialSound(state) + '.hit', passive: true };
 }
 
 /** Bind local state transitions to the rendered world.
@@ -200,7 +201,7 @@ export function interactions(
       const state = states[index];
       const key = [x, y, z].join(',');
       if (pending.has(key)) return;
-      const { next, event, pitch, release } = action(state);
+      const { next, event, passive, pitch, release } = action(state);
       const id = next && indices.get(next);
       if (typeof id === 'number') {
          const changes: Block[] = [[x, y, z, id]];
@@ -232,7 +233,7 @@ export function interactions(
          }, release.after);
          pending.set(key, timer);
       }
-      void audio.play(event, event.endsWith('.hit') ? 0.35 : 0.6, pitch);
+      void audio.play(event, passive ? 0.35 : 0.6, pitch);
       refresh();
    }
 

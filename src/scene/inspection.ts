@@ -13,6 +13,7 @@ import {
 import type { Point } from '../../shared/types.ts';
 import { ChunkMesh } from './chunks.ts';
 import type { controls } from './controls.ts';
+import { action } from './interactions.ts';
 import { blockOffset } from './offset.ts';
 import type { Block } from './space.ts';
 import type { World } from './world.ts';
@@ -194,7 +195,7 @@ export function inspection(
    }
 
    /**
-    * Fit the outline to the displaced model while reporting its owning cell. Takes no inputs.
+    * Outline the picked model and signal usable targets with the orbit cursor. Takes no inputs.
     * @returns Whether the outline changed and needs to be redrawn.
     */
    function update() {
@@ -202,6 +203,8 @@ export function inspection(
       if (current === selected) return false;
       current = selected;
       edges.visible = !!current;
+      if (navigation.orbit.enabled)
+         canvas.style.cursor = current && !action(states[current[3]]).passive ? 'pointer' : 'grab';
       if (!current) {
          onInspect(null);
          return true;
