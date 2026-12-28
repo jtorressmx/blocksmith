@@ -19,6 +19,7 @@ if (typeof binary !== 'string' || process.platform !== 'win32' || process.arch !
 const manifest = {
    name: pkg.name,
    version: pkg.version,
+   license: pkg.license,
    productName,
    author: productName,
    description: 'Taller local de construcciones para Minecraft Java',
@@ -57,6 +58,7 @@ try {
             { from: join(root, 'dist'), to: 'dist', filter: ['**/*'] },
          ],
          extraResources: [
+            { from: join(root, 'LICENSE'), to: 'licenses/Blocksmith.txt' },
             { from: join(stage, 'agent'), to: 'agent', filter: ['mcp.mjs'] },
             {
                from: join(root, 'node_modules/minecraft-data/minecraft-data/data'),

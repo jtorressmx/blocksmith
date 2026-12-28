@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <strong>Windows x64</strong> · <a href="https://github.com/jtorressmx/blocksmith/releases/download/v1.0.0/Blocksmith-Setup-1.0.0-x64.exe">Descargar instalador</a> · <a href="https://github.com/jtorressmx/blocksmith/releases/tag/v1.0.0">v1.0.0</a>
+  <strong>Windows x64</strong> · <a href="https://github.com/jtorressmx/blocksmith/releases/latest">Descargar la última versión</a>
 </p>
 
 ## Interfaz
@@ -55,3 +55,13 @@ Los mapas nuevos requieren **Blocksmith 2.1.0** como mínimo para importarlos. P
 Con Node.js 24.12 o posterior, ejecuta `npm ci` y `npm run dev` desde la raíz. Usa `npm run dev:desktop` para abrir la versión de Electron en desarrollo y `npm run mcp` para iniciar el servidor MCP por stdio.
 
 Consulta la arquitectura, los contratos del plano y las comprobaciones para contribuir en la [guía de desarrollo](docs/desarrollo.md).
+
+## Licencia
+
+El código propio de Blocksmith se distribuye bajo la Licencia Pública General de GNU, versión 3 (GPLv3). Consulta [LICENSE](LICENSE) para ver los términos completos. Las dependencias y los recursos de terceros conservan sus propias licencias y avisos.
+
+Las versiones oficiales se publican en el repositorio de Blocksmith. Las compilaciones de terceros no deben presentarse como versiones oficiales.
+
+## Contribuciones
+
+Por el momento, Blocksmith no acepta contribuciones externas.
