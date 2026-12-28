@@ -106,6 +106,9 @@
    transform: translateY(-50%);
    display: grid;
 }
+.viewport:has(.view-panel:popover-open) .camera {
+   visibility: hidden;
+}
 .escape {
    top: 20px;
    left: 20px;
@@ -145,7 +148,7 @@
    filter: drop-shadow(0 0 1px #000);
 }
 @media (max-width: 1120px), (max-aspect-ratio: 7/5) {
-   .viewport:has(.view-panel:popover-open) :is(.mode, .camera, .block-panel, .layers) {
+   .viewport:has(.view-panel:popover-open) :is(.mode, .block-panel, .layers) {
       visibility: hidden;
    }
    .viewport:has(.view-panel:popover-open) .canvas {
@@ -210,6 +213,9 @@
    }
    .viewport {
       --view-panel-space: min(52dvh, 540px);
+   }
+   .viewport:has(.view-panel:popover-open .sound-controls) {
+      --view-panel-space: min(52dvh, 354px);
    }
    .viewport:has(.view-panel:popover-open) .canvas {
       right: 0;

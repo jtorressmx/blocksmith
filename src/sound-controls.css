@@ -23,3 +23,8 @@
 .sound-controls p {
    color: var(--warning);
 }
+@media (max-width: 760px), (pointer: coarse) {
+   .sound-controls .percentage input {
+      height: 38px;
+   }
+}

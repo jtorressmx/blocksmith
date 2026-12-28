@@ -1,4 +1,12 @@
-import { FolderOpen, Keyboard, Library, Monitor, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
+import {
+   FolderOpen,
+   Keyboard,
+   Library,
+   Monitor,
+   RefreshCw,
+   RotateCcw,
+   Volume2,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { BlockLanguage } from './BlockLanguage.tsx';
