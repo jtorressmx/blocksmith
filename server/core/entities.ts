@@ -5,7 +5,7 @@ import { save } from './history.ts';
 import { UserError } from './limits.ts';
 import { stored } from './queries.ts';
 
-/** Replace the decorative population while preserving the exact authored block instructions.
+/** Replace the decorative population while retaining the map and authored block instructions.
  * @param id Project identifier.
  * @param revision Last observed revision.
  * @param placements Complete requested population, including any existing entities to keep.
@@ -24,6 +24,7 @@ export function setEntities(
       inputs,
       entities: previous = [],
       guideRevision,
+      map,
       ...project
    } = stored(id);
    if (project.revision !== revision)
@@ -38,6 +39,7 @@ export function setEntities(
       palette,
       inputs,
       entities: next,
+      map,
       guideRevision: guideRevision ?? project.snapshot,
    });
    return { saved: true, project: updated, entities: next };

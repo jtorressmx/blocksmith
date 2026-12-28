@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { entities } from './entity-schema.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { MAX_BLOCKS, UserError } from './limits.ts';
+import { mapFile } from './map-schema.ts';
 
 const recordSize = 10;
 const maxBytes = 32 * 1024 * 1024;
@@ -16,21 +17,22 @@ const palettes = z.union([
          palette: states,
          inputs: states,
          entities: entities.optional(),
+         map: mapFile.optional(),
          guideRevision: z.int().positive().optional(),
       })
       .refine((data) => data.inputs.length === data.palette.length),
 ]);
 
 /**
- * Store resolved states and optional placement instructions with fixed-width signed coordinates.
+ * Store resolved states, placement instructions and the optional map with signed coordinates.
  * @param build A validated sparse project.
  * @returns Deflated bytes suitable for a SQLite BLOB.
  */
 export function encode(build: Blueprint): Buffer {
-   const { palette: states, inputs, entities, guideRevision } = build;
+   const { palette: states, inputs, entities, guideRevision, map } = build;
    const table =
-      inputs || entities?.length || guideRevision
-         ? { palette: states, inputs: inputs ?? states, entities, guideRevision }
+      inputs || entities?.length || guideRevision || map
+         ? { palette: states, inputs: inputs ?? states, entities, guideRevision, map }
          : states;
    const palette = Buffer.from(JSON.stringify(table));
    const length = 4 + palette.length + build.blocks.length * recordSize;

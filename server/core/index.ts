@@ -5,6 +5,7 @@ import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { parseSchematic } from './import.ts';
 import { UserError } from './limits.ts';
+import { parseMap } from './map-schema.ts';
 import { read } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { schematic } from './schematic.ts';
@@ -33,7 +34,7 @@ export function dataVersion(version: string): number {
  * Create a project with optional initial block placements.
  * @param name Project display name.
  * @param version Installed Java release.
- * @param seed Optional initial palette and sparse coordinates.
+ * @param seed Optional initial palette, sparse coordinates, entities and map.
  * @returns The new project summary.
  */
 export function create(
@@ -43,7 +44,11 @@ export function create(
 ): Project {
    dataVersion(version);
    const build = resolveBuild(version, initial(version, seed));
-   return insert(name, version, { ...build, entities: seed.entities });
+   return insert(name, version, {
+      ...build,
+      entities: seed.entities,
+      map: seed.map && parseMap(seed.map),
+   });
 }
 
 /**

@@ -134,7 +134,7 @@ export function edit(
          'Usa dryRun para refinar la vista previa o commit_preview para guardarla.'
       );
    const base = token === undefined ? undefined : preview(id, token);
-   const { blocks, palette, inputs, entities, guideRevision, ...info } = base
+   const { blocks, palette, inputs, entities, guideRevision, map, ...info } = base
       ? { ...base.build, ...base.seed }
       : stored(id);
    if (revision !== info.revision)
@@ -146,13 +146,13 @@ export function edit(
       ? resolveBuild(info.version, grid.compact(true))
       : { blocks, palette, inputs, guideRevision };
    const { min, size } = bounds(updated.blocks);
-   const seed = { ...updated, entities };
+   const seed = { ...updated, entities, map };
    const proposed = { ...info, count: updated.blocks.length, size };
    const effective =
       new Set(updated.palette).size === updated.palette.length
          ? { blocks: updated.blocks, palette: updated.palette }
          : new Grid(updated).compact();
-   const build = { ...proposed, ...effective, entities, guideRevision: updated.guideRevision };
+   const build = { ...proposed, ...effective, entities, map, guideRevision: updated.guideRevision };
    const support = reviewSupport(build.version, build);
    const report = review(build, base?.route);
    if (dryRun) {
