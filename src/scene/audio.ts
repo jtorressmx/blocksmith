@@ -2,7 +2,6 @@ import type { PerspectiveCamera } from 'three';
 
 import { effects, type SoundEvent } from '../../shared/sounds.ts';
 import type { Build } from '../../shared/types.ts';
-import clearing from '../art/clearing.ogg';
 import { type Channel, channels, subscribeVolume, volume } from '../volume.ts';
 import { blockSounds } from './blockSounds.ts';
 import { type Climate, dayMinutes } from './climate.ts';
@@ -11,31 +10,43 @@ import { sampler, smooth } from './samples.ts';
 import { inWater } from './visibility.ts';
 import type { World } from './world.ts';
 
-/** Connect a quiet, continuous outdoor recording to the background bus.
- * @param output Scene's background volume control.
- * @param wind Weather channel for the slower snowfall layer.
- * @param signal Aborted when this viewer closes.
- * @returns Completion after the loop starts or the request is cancelled.
+/** Filter continuous stereo noise without embedding voices, interactions or wind gusts.
+ * @param context Playback context owned by the active scene.
+ * @param ambience Background channel with independent user volume.
+ * @param weather Weather channel for snowfall.
+ * @returns A setter receiving the daylight fraction, roof coverage and snowfall intensity.
  */
-async function background(output: AudioNode, wind: AudioNode, signal: AbortSignal) {
-   const context = output.context;
-   const response = await fetch(clearing, { signal });
-   const buffer = await context.decodeAudioData(await response.arrayBuffer());
-   if (signal.aborted) return;
+function background(context: AudioContext, ambience: AudioNode, weather: AudioNode) {
+   const rate = 24_000;
+   const buffer = context.createBuffer(2, 12 * rate, rate);
+   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const data = buffer.getChannelData(channel);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() - 0.5) * 0.09;
+   }
    const source = context.createBufferSource();
    source.buffer = buffer;
    source.loop = true;
-   const fade = context.createGain();
-   const level = smooth(context, fade.gain, 0, 0.6);
-   source.connect(fade).connect(output);
-   source.start(0, Math.random() * buffer.duration);
-   level(1);
-   const breeze = context.createBufferSource();
-   breeze.buffer = buffer;
-   breeze.playbackRate.value = 0.54;
-   breeze.loop = true;
-   breeze.connect(wind);
-   breeze.start();
+   const lowCut = context.createBiquadFilter();
+   lowCut.type = 'highpass';
+   lowCut.frequency.value = 110;
+   lowCut.Q.value = -5;
+   const air = context.createBiquadFilter();
+   air.Q.value = -5;
+   const cutoff = smooth(context, air.frequency, 1350, 0.5);
+   const snow = context.createBiquadFilter();
+   snow.frequency.value = 750;
+   snow.Q.value = -5;
+   const layer = context.createGain();
+   const snowfall = smooth(context, layer.gain, 0, 0.4);
+   source.connect(lowCut);
+   lowCut.connect(air).connect(ambience);
+   lowCut.connect(snow).connect(layer).connect(weather);
+   source.start();
+
+   return (daylight: number, sheltered: boolean, intensity: number) => {
+      cutoff(sheltered ? 450 : 850 + 500 * daylight);
+      snowfall(intensity);
+   };
 }
 
 /** Route independent category gains through one master and a soft peak limiter.
@@ -79,15 +90,7 @@ function mixer(
    );
    let immersed = false;
    let lastSplash = -Infinity;
-   const outdoors = context.createBiquadFilter();
-   const cutoff = smooth(context, outdoors.frequency, 10000, 0.5);
-   outdoors.connect(inputs.ambience);
-   const gusts = context.createGain();
-   gusts.connect(inputs.weather);
-   const snow = smooth(context, gusts.gain, 0, 0.4);
-   void background(outdoors, gusts, signal).catch(() => {
-      if (!signal.aborted) warn('No se pudo cargar el sonido de ambiente.');
-   });
+   const ambience = background(context, inputs.ambience, inputs.weather);
    const rain = samples.repeat(effects.rain, inputs.weather, 8, (seconds) => seconds * 0.82);
    const thunder = samples.repeat(
       effects.thunder,
@@ -122,7 +125,6 @@ function mixer(
    function update(climate: Climate, sheltered: boolean, camera: PerspectiveCamera, maxY: number) {
       const { minute, weather, intensity } = climate;
       const daylight = 0.5 - 0.5 * Math.cos((minute * 2 * Math.PI) / dayMinutes);
-      cutoff(sheltered ? 1200 : 2600 + 7400 * daylight);
       const mix = volume();
       const enabled = !mix.muted && mix.master > 0 && mix.blocks > 0;
       const { x, y, z } = camera.position;
@@ -132,7 +134,7 @@ function mixer(
          mix.muted || !mix.master || !mix.weather ? 0 : intensity * (sheltered ? 0.32 : 1);
       rain(weather === 'rain' ? amount : weather === 'thunder' ? amount * 1.25 : 0);
       thunder(weather === 'thunder' ? amount * 0.85 : 0);
-      snow(weather === 'snow' ? amount : 0);
+      ambience(daylight, sheltered, weather === 'snow' ? amount : 0);
    }
 
    /** Apply perceptual volume curves and keep the saved mix intact while muted. No inputs.
@@ -165,7 +167,7 @@ function mixer(
  * @param build Project snapshot with the version and palette for local effects.
  * @param world Indexed block positions and rendered shapes in the viewer.
  * @param redraw Requests one frame without arguments to refresh active sources.
- * @param warn Receives a localized issue if the device or recording is unavailable.
+ * @param warn Receives a localized issue if output or a local effect is unavailable.
  * @returns Visibility and cleanup controls independent of the WebGL frame loop.
  */
 export function createAudio(

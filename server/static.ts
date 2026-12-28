@@ -8,7 +8,6 @@ const formats = new Map([
    ['.svg', 'image/svg+xml'],
    ['.woff2', 'font/woff2'],
    ['.png', 'image/png'],
-   ['.ogg', 'audio/ogg'],
    ['.webp', 'image/webp'],
 ]);
 /** Serve only public entry points and compiled web assets.
