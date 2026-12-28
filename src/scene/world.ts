@@ -1,6 +1,6 @@
 import { Scene, Vector3, WebGLRenderer } from 'three';
 
-import type { Build, Point } from '../../shared/types.ts';
+import type { Build, Point, Zone } from '../../shared/types.ts';
 import { loadAtlas } from './atlas.ts';
 import { chunkGroup } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
@@ -97,11 +97,12 @@ export function pose(shape: Shape, yaw: number): Shape {
  * Load local assets and prepare project geometry for a viewer or gallery preview.
  * @param build Complete project snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
+ * @param zone Optional selection defining the entrance while its project cells are empty.
  * @returns The scene, occupancy and terrain index, chunk and lighting controls and a disposer.
  */
-export async function loadWorld(build: Build, display: DisplayMode) {
+export async function loadWorld(build: Build, display: DisplayMode, zone?: Zone) {
    const { atlas, previews, indices, states: palette } = await loadPalette(build);
-   const space = indexSpace(build.blocks, previews.length, build.layers);
+   const space = indexSpace(build.blocks, previews.length, build.layers, zone);
    const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();

@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3, WebGLRenderTarget } from 'three';
 
-import type { Build, Point } from '../../shared/types.ts';
+import type { Build, Point, Zone } from '../../shared/types.ts';
 import { createAudio } from './audio.ts';
 import { createClimate } from './climate.ts';
 import { controls } from './controls.ts';
@@ -29,6 +29,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param onElevation Receives the feet layer on foot or camera layer in flight when it changes.
  * @param surroundings Optional exterior blocks drawn behind the selected zone.
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
+ * @param zone Optional map selection to frame before its first block appears.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
 export async function mountScene(
@@ -40,10 +41,11 @@ export async function mountScene(
    onSoundIssue: (message: string) => void,
    onElevation: (y: number) => void,
    onSelect: (at: Point) => boolean,
-   surroundings?: Build
+   surroundings?: Build,
+   zone?: Zone
 ) {
    const [world, exterior] = await Promise.all([
-      loadWorld(build, display),
+      loadWorld(build, display, zone),
       surroundings && loadWorld(surroundings, 'unlit'),
    ]);
    const reference = exterior && new WebGLRenderTarget(1, 1);

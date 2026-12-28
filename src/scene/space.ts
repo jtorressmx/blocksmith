@@ -1,7 +1,8 @@
 import { Box3, Vector3 } from 'three';
 
-import { type Layers, SEA_LEVEL, terrain } from '../../shared/layers.ts';
-import type { Build } from '../../shared/types.ts';
+import { type Layers, terrain } from '../../shared/layers.ts';
+import { box } from '../../shared/map.ts';
+import type { Build, Corners } from '../../shared/types.ts';
 import { lightGrid } from './lightGrid.ts';
 
 export type Block = Build['blocks'][number];
@@ -32,9 +33,10 @@ function regionKey(x: number, y: number, z: number) {
  * @param blocks Occupied coordinates and palette indices in a validated build.
  * @param capacity Number of states including optional viewer-only alternatives.
  * @param layers Absolute layer reference for Overworld projects, omitted for local schematics.
+ * @param zone Inclusive project coordinates to frame while an isolated zone is empty.
  * @returns Occupancy queries, terrain, regions, lighting and full or clipped bounds.
  */
-export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers) {
+export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?: Corners) {
    const bounds = new Box3();
    const sections = new Map<number, Box3>();
    const chunks = new Map<number, Region>();
@@ -60,7 +62,13 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers) {
       region.bottom = Math.min(region.bottom, y);
       region.top = Math.max(region.top, y);
    }
-   if (!blocks.length) bounds.set(new Vector3(-5, SEA_LEVEL, -5), new Vector3(4, SEA_LEVEL, 4));
+   if (!blocks.length) {
+      const surface = layers?.seaLevel ?? 0;
+      const area = zone && box(zone.from, zone.to);
+      const floor = area ? Math.max(area.y0, Math.min(surface, area.y1)) : surface;
+      bounds.min.set(area?.x0 ?? -5, floor, area?.z0 ?? -5);
+      bounds.max.set(area?.x1 ?? 4, floor, area?.z1 ?? 4);
+   }
    const { min, max } = bounds;
    max.addScalar(1);
    const lighting = lightGrid(blocks, bounds);

@@ -27,7 +27,7 @@ import {
    useState,
 } from 'react';
 
-import type { Build, Point } from '../shared/types.ts';
+import type { Build, Point, Zone } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
@@ -48,6 +48,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 /** Mount the interactive model and display camera, environment, grid and layer controls.
  * @param props View context.
  * @param props.surroundings Noninteractive geometry outside the active zone.
+ * @param props.zone Active map selection for framing an empty scene.
  * @param props.mapPanel Navigation tools displayed below the minimized inventory in orbit mode.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
@@ -64,6 +65,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  */
 export function Viewport({
    surroundings,
+   zone,
    mapPanel,
    mapAction,
    build,
@@ -78,6 +80,7 @@ export function Viewport({
    pick: choose,
 }: {
    surroundings?: Build;
+   zone?: Zone;
    mapPanel: ReactNode;
    mapAction: ReactNode;
    build: Build;
@@ -105,8 +108,11 @@ export function Viewport({
    const [inspect, pick] = useState<Inspection | null>(null);
    const [elevation, setElevation] = useState<number>();
    const top = useMemo(
-      () => build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768),
-      [build.blocks]
+      () =>
+         build.count
+            ? build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768)
+            : (build.layers?.seaLevel ?? 0),
+      [build]
    );
    const layer = cut ?? top;
    const choosing = !!choose;
@@ -158,7 +164,8 @@ export function Viewport({
                setSoundIssue,
                setElevation,
                capture,
-               surroundings
+               surroundings,
+               zone
             )
          )
          .then((instance) => {
@@ -174,7 +181,7 @@ export function Viewport({
       return () => {
          active = false;
       };
-   }, [build, surroundings]);
+   }, [build, surroundings, zone]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useEffect(() => {
       scene?.appearance(display);
@@ -281,7 +288,7 @@ export function Viewport({
             <div className="center overlay">
                <p className="error">{error}</p>
                {mapAction}
-               <button className="btn" onClick={guide}>
+               <button className="btn" onClick={guide} disabled={!build.count}>
                   <BookOpen size={18} />
                   Guía por capas
                </button>
@@ -372,7 +379,7 @@ export function Viewport({
                            scene.grid(!grid);
                            toggle(!grid);
                         }}
-                        bottom={top - build.size[1] + 1}
+                        bottom={top - Math.max(1, build.size[1]) + 1}
                         top={top}
                         seaLevel={build.layers?.seaLevel}
                         layer={layer}
