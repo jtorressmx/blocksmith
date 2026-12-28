@@ -277,6 +277,23 @@ input[type='range'] {
 .center > svg {
    color: var(--green);
 }
+.construction-icon {
+   animation: construction-settle 480ms ease-out both;
+}
+@keyframes construction-settle {
+   0% {
+      opacity: 0.4;
+      transform: translateY(7px) scale(0.88);
+   }
+   65% {
+      opacity: 1;
+      transform: translateY(-3px) scale(1.04);
+   }
+   100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+   }
+}
 @media (max-width: 680px) {
    :root {
       --pad: 16px;

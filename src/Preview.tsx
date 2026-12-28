@@ -54,8 +54,8 @@ export function Preview({ project, display }: { project: Project; display: Displ
       <div className="preview" data-display={display} ref={host}>
          {!project.count ? (
             <>
-               <PackageOpen size={35} />
-               Proyecto vacío
+               <PackageOpen className="construction-icon" size={35} aria-hidden="true" />
+               <span>En construcción</span>
             </>
          ) : image === undefined ? (
             <LoaderCircle className="spin" />

@@ -95,8 +95,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
          ) : !project.count ? (
             <div className="center">
-               <PackageOpen size={44} />
-               <h2>Proyecto vacío</h2>
+               <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
+               <h2>En construcción</h2>
                <p>
                   Dile a tu IA qué construir en este proyecto de Blocksmith e indica su nombre. Si
                   hay varios con el mismo nombre, comparte este identificador.
