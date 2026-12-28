@@ -37,6 +37,13 @@ export class ChunkMesh extends Mesh {
    private users = { count: 1 };
    private batches: Box3[] = [];
 
+   /** Check whether a preceding view already holds these GPU buffers. No inputs.
+    * @returns True for borrowed geometry that has not been changed locally.
+    */
+   get shared() {
+      return this.users.count > 1;
+   }
+
    /**
     * Create a draw call, optionally borrowing an unchanged pass until either view writes.
     * @param surfaces Visible surfaces of one material pass.

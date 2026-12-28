@@ -15,6 +15,7 @@ import { daylight } from './lightmap.ts';
 import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
 import { assetSource, sameExterior } from './scope.ts';
+import { uploadTerrain } from './upload.ts';
 import { createRenderer, loadWorld, type World } from './world.ts';
 
 export { thumbnail } from './preview.ts';
@@ -126,7 +127,7 @@ async function prepare(
 }
 
 /**
- * Mount the viewer, retaining at most one saved flight base and one full project view.
+ * Stage initial GPU uploads and retain at most one saved flight base and one full project view.
  * @param host Element sized by the application layout.
  * @param model Initial scene inputs.
  * @param model.build Project snapshot including palette and occupied cells.
@@ -163,15 +164,20 @@ export async function mountScene(
    let saved: typeof current | undefined;
    let overview: typeof current | undefined;
    let destination: Point | undefined;
-   let renderer: ReturnType<typeof createRenderer>;
+   let surface: ReturnType<typeof createRenderer> | undefined;
    try {
       signal.throwIfAborted();
-      renderer = createRenderer();
+      surface = createRenderer();
+      await uploadTerrain(surface, exterior ? [world, exterior] : [world], signal);
+      signal.throwIfAborted();
    } catch (error) {
+      surface?.dispose();
+      surface?.forceContextLoss();
       worker.dispose();
       current.dispose();
       throw error;
    }
+   const renderer = surface;
    const canvas = renderer.domElement;
    const lens = document.createElement('div');
    lens.className = 'focus-lens';
@@ -276,7 +282,7 @@ export async function mountScene(
       navigation.visit(at, from);
    }
 
-   /** Restore a matching saved view or stage new geometry while preserving the camera.
+   /** Restore a saved view or stage new geometry and GPU uploads while preserving the camera.
     * @param next Complete incoming view.
     * @param next.build Project or selection in project coordinates.
     * @param next.zone Optional zone providing the frame for an empty selection.
@@ -306,9 +312,18 @@ export async function mountScene(
          const source = travel && overview?.model.build === base ? overview : current;
          const ready =
             restore ?? (await prepare(next, display, signal, worker, requestedLayer, source));
-         if (signal.aborted) {
-            if (!restore) ready.dispose();
+         try {
+            if (!restore) {
+               if (next.draft && next.segment && flying && !reduced.matches && !travel)
+                  ready.world.chunks.reveal(before, states, ready.world.states);
+               const pending = [ready.world];
+               if (ready.exterior && ready.exterior !== exterior) pending.push(ready.exterior);
+               await uploadTerrain(renderer, pending, signal);
+            }
             signal.throwIfAborted();
+         } catch (error) {
+            if (!restore) ready.dispose();
+            throw error;
          }
          const from = travel && pose();
          const old = current;
@@ -332,8 +347,6 @@ export async function mountScene(
          world.layer(maxY);
          exterior?.layer(maxY);
          backdrop.layer(maxY);
-         if (next.draft && next.segment && flying && !reduced.matches && !travel)
-            world.chunks.reveal(before, states, world.states);
          actions.dispose();
          motion = hinges(world);
          actions = interactions(world, audio, refresh);
