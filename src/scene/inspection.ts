@@ -22,7 +22,7 @@ export type Inspection = { state: string; position: Point };
 export type Inspect = (block: Inspection | null) => void;
 
 /**
- * Resolve hovered triangles back to voxel owners and allow orbit focus by double click.
+ * Resolve hovered triangles to voxel owners for inspection and interaction.
  * @param canvas Viewer event surface.
  * @param camera Active camera.
  * @param world Chunk meshes and scene.
@@ -66,7 +66,6 @@ export function inspection(
    world.scene.add(edges);
    let inside = false;
    let press: PointerEvent | undefined;
-   let focusTarget: Block | undefined;
    let pulse = 0;
    let current: Block | undefined;
 
@@ -146,7 +145,6 @@ export function inspection(
     */
    function cancel() {
       press = undefined;
-      focusTarget = undefined;
    }
 
    /** Interact with the nearest visible surface and briefly highlight the outline.
@@ -160,13 +158,12 @@ export function inspection(
       return target;
    }
 
-   /** Give map selection priority over block interaction and double-click orbit focus.
+   /** Give map selection priority over block interaction.
     * @param event Completed click or tap with the native click count.
     * @returns Nothing.
     */
    function click(event: PointerEvent) {
       const down = press;
-      const target = focusTarget;
       cancel();
       if (
          !down ||
@@ -180,12 +177,7 @@ export function inspection(
       const hit = pick();
       if (primary && hit && select([Math.floor(hit[0]), Math.floor(hit[1]), Math.floor(hit[2])]))
          return;
-      if (primary && event.detail === 2 && target) {
-         navigation.focus([target[0], target[1], target[2]]);
-         return;
-      }
       if (hit) activate(hit);
-      if (primary) focusTarget = hit;
    }
 
    /** Fade the use highlight back to the normal outline.
