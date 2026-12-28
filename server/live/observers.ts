@@ -39,6 +39,7 @@ function watch(id: string) {
    const viewers = new Map<string, Viewer>();
    let latest: LiveEvent | undefined;
    let lost: NodeJS.Timeout | undefined;
+   let conflict: NodeJS.Timeout | undefined;
    let syncing = false;
    const channel = subscribe(id, receive, disconnect);
 
@@ -56,6 +57,8 @@ function watch(id: string) {
          return;
       clearTimeout(lost);
       lost = undefined;
+      clearTimeout(conflict);
+      conflict = undefined;
       syncing = false;
       latest = event;
       for (const viewer of viewers.values()) viewer.pending?.(event);
@@ -75,13 +78,14 @@ function watch(id: string) {
     * @returns Nothing. A missing project also invalidates its draft.
     */
    function checkRevision(): void {
-      if (!latest || terminal(latest)) return;
+      if (!latest || terminal(latest) || conflict) return;
       try {
          if (project(id).revision === latest.baseRevision) return;
       } catch (error) {
          if (!(error instanceof UserError)) return;
       }
-      receive(invalidate(latest, 'stale'));
+      const last = latest;
+      conflict = setTimeout(() => receive(invalidate(last, 'stale')), 1000).unref();
       channel.resync();
    }
 
@@ -101,6 +105,7 @@ function watch(id: string) {
       channel.close();
       clearInterval(check);
       clearTimeout(lost);
+      clearTimeout(conflict);
       projects.delete(id);
    }
 
