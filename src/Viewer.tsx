@@ -6,8 +6,6 @@ import {
    LoaderCircle,
    Map as MapIcon,
    PackageOpen,
-   Radio,
-   RadioOff,
    Send,
    X,
 } from 'lucide-react';
@@ -20,6 +18,7 @@ import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
+import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
 import type { Mode } from './scene/motion.ts';
@@ -53,6 +52,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [guide, follow] = useState(false);
    const [mode, select] = useState<Mode>('orbit');
    const [live, enable] = useState(true);
+   const [messages, showMessages] = useState(true);
    const available = app.config.versions.some((v) => v.id === project.version);
    const { notify, refresh } = app;
    const draft = useLive(build, available && mode === 'fly' && live && !guide, refresh);
@@ -317,28 +317,14 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   build={visible}
                   draft={!!draft}
                   segment={draft?.segment}
-                  liveOverlay={
-                     draft && (
-                        <div className="live-status float row" role="status">
-                           <Radio size={18} />
-                           {draft.committed ? 'Guardado' : 'Borrador'}
-                        </div>
-                     )
-                  }
+                  liveOverlay={draft && <LiveStatus draft={draft} messages={messages} />}
                   liveSettings={
-                     <button
-                        className="btn"
-                        aria-pressed={live}
-                        onClick={() => enable(!live)}
-                        title={
-                           live
-                              ? 'Ver solo la construcción guardada'
-                              : 'Ver el borrador en vuelo libre'
-                        }
-                     >
-                        {live ? <Radio size={18} /> : <RadioOff size={18} />}
-                        Vista en vivo
-                     </button>
+                     <LiveSettings
+                        live={live}
+                        messages={messages}
+                        enable={enable}
+                        showMessages={showMessages}
+                     />
                   }
                   surroundings={surroundings}
                   mapPanel={!guide && !empty && mapPanel}

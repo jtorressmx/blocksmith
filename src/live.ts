@@ -1,4 +1,10 @@
-import { applySegment, type LiveCursor, type LiveEvent, sameDraft } from '../shared/live.ts';
+import {
+   applySegment,
+   type LiveActivity,
+   type LiveCursor,
+   type LiveEvent,
+   sameDraft,
+} from '../shared/live.ts';
 import type { Build } from '../shared/types.ts';
 import { observe } from './client.ts';
 
@@ -6,6 +12,7 @@ export type Draft = {
    build: Build;
    segment: boolean;
    message?: string;
+   phase?: LiveActivity['phase'];
    committed?: { revision: number; snapshot: number };
 };
 
@@ -24,14 +31,18 @@ export function subscribe(
    const controller = new AbortController();
    const { signal } = controller;
    let timer: ReturnType<typeof setTimeout> | undefined;
+   let expiry: ReturnType<typeof setTimeout> | undefined;
    let cursor: LiveCursor | undefined;
    let draft: Draft | undefined;
 
-   /** Publish only changes to the visual state, independently of the transport cursor.
+   /** Replace the single public message, expiring it without changing the model or cursor.
     * @param next Complete state, omitted to withdraw the current proposal.
     * @returns Nothing.
     */
    function show(next?: Draft) {
+      clearTimeout(expiry);
+      if (next?.message)
+         expiry = setTimeout(() => show({ ...next, message: undefined, phase: undefined }), 10000);
       if (draft !== next) display(next);
       draft = next;
    }
@@ -44,19 +55,25 @@ export function subscribe(
       const { projectId, sessionId, draftId, baseRevision, seq } = event;
       if (projectId !== saved.id) throw new RangeError('Unexpected project');
       const same = cursor && sameDraft(cursor, event);
-      if (cursor && same && seq <= cursor.seq && (draft || event.type !== 'snapshot')) return false;
+      if (cursor && same && seq <= cursor.seq) return false;
       const previous = same ? draft : undefined;
       const contiguous = cursor && same && seq === cursor.seq + 1;
       cursor = { projectId, sessionId, draftId, baseRevision, seq };
       switch (event.type) {
          case 'stale':
          case 'discarded':
+            if (event.type === 'discarded') cursor = undefined;
             show();
             return event.type === 'stale';
          case 'committed': {
             const { revision, snapshot } = event;
             if (previous && saved.revision < revision)
-               show({ ...previous, committed: { revision, snapshot }, message: undefined });
+               show({
+                  ...previous,
+                  committed: { revision, snapshot },
+                  message: undefined,
+                  phase: undefined,
+               });
             else show();
             return saved.revision < revision;
          }
@@ -68,7 +85,7 @@ export function subscribe(
       }
       if (event.type === 'activity') {
          if (!contiguous || !previous) throw new RangeError('Missing proposal');
-         show({ ...previous, message: event.message });
+         show({ ...previous, message: event.message, phase: undefined });
          return false;
       }
       if (event.type === 'segment' && seq !== 1 && (!contiguous || !previous))
@@ -85,6 +102,7 @@ export function subscribe(
             stackSizes: undefined,
          },
          segment: event.type === 'segment',
+         phase: event.type === 'segment' ? event.activity?.phase : undefined,
          message:
             event.type === 'segment'
                ? (event.activity?.message ?? 'Actualizando bloques')

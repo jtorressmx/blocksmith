@@ -198,10 +198,28 @@
 .live-status {
    top: 20px;
    right: 20px;
+   max-width: min(360px, 100% - 40px);
+   max-height: calc(50% - 40px);
+   overflow: hidden;
    pointer-events: none;
+   user-select: none;
    padding: 10px 14px;
    font-size: 13px;
-   font-weight: 600;
+}
+.live-status .row {
+   gap: 8px;
+}
+.live-status p {
+   margin-top: 6px;
+   overflow-wrap: anywhere;
+   font-size: 14px;
+   animation: appear var(--motion);
+}
+@media (max-width: 680px) {
+   .live-status {
+      top: auto;
+      bottom: 20px;
+   }
 }
 .live-status svg,
 .dialog-menu .btn[aria-pressed='true'] svg {
