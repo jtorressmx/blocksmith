@@ -128,28 +128,55 @@ export function navigationZones(build: Build) {
    );
 }
 
+/**
+ * Index navigation cells including the headroom above the highest legal block.
+ * @param x East coordinate.
+ * @param y Block or body elevation.
+ * @param z South coordinate.
+ * @returns Collision-free numeric key including positions just outside the signed range.
+ */
+export function cellKey(x: number, y: number, z: number): number {
+   return (y * 131072 + z) * 131072 + x;
+}
+
+const occupancy = new WeakMap<Build['blocks'], Set<number>>();
+
 /** Resolve a zone's first saved stop or a central landing without creating a map entry.
  * @param build Full project, including points outside the current directory page.
  * @param zone Inclusive selection in project coordinates.
- * @returns A saved point ID and feet position, or an estimated surface or empty-zone center.
+ * @returns A saved point or an estimated floor with headroom, surface or empty-zone center.
  */
 export function zoneDestination(build: Build, zone: Zone): { at: Point; point?: string } {
    const area = box(zone.from, zone.to);
    const saved = build.map?.points.find(({ at }) => inside(area, ...at));
    if (saved) return { point: saved.id, at: saved.at };
+   let occupied = occupancy.get(build.blocks);
+   if (!occupied) {
+      occupied = new Set<number>();
+      for (const [x, y, z] of build.blocks) occupied.add(cellKey(x, y, z));
+      occupancy.set(build.blocks, occupied);
+   }
    const cx = (area.x0 + area.x1) / 2;
    const cz = (area.z0 + area.z1) / 2;
    const cy = (area.y0 + area.y1) / 2;
-   let at: Point = [Math.floor(cx), Math.floor(cy), Math.floor(cz)];
+   let surface: Point = [Math.floor(cx), Math.floor(cy), Math.floor(cz)];
+   let floor: Point | undefined;
+   let nearest = Infinity;
    let best = Infinity;
    for (const [x, y, z] of build.blocks) {
       if (!inside(area, x, y, z)) continue;
       const distance = (x - cx) ** 2 + (z - cz) ** 2;
-      if (distance > best || (distance === best && y < at[1])) continue;
-      best = distance;
-      at = [x, Math.min(y + 1, MAX_COORD), z];
+      if (distance < nearest || (distance === nearest && y >= surface[1])) {
+         nearest = distance;
+         surface = [x, Math.min(y + 1, MAX_COORD), z];
+      }
+      const score = distance + (y + 1 - cy) ** 2;
+      if (y >= area.y1 || score >= best) continue;
+      if (occupied.has(cellKey(x, y + 1, z)) || occupied.has(cellKey(x, y + 2, z))) continue;
+      best = score;
+      floor = [x, y + 1, z];
    }
-   return { at };
+   return { at: floor ?? surface };
 }
 
 /** Isolate an inclusive selection, retaining absolute positions and resolved block states.

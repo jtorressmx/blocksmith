@@ -1,3 +1,4 @@
+import { cellKey as key } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import type { Space } from '../../src/scene/space.ts';
 import { normals } from '../game/faces.ts';
@@ -10,17 +11,6 @@ type Cell = { at: Point; distance: number; seen: boolean; floor: boolean; room?:
 type Area = { at: Point; size: number; covered: number; furnished: boolean };
 type Interior = { at: Point; reason: 'empty' | 'sparse' | 'tall' };
 const directions = [normals.east, normals.south, normals.west, normals.north];
-
-/**
- * Index feet positions including the extra headroom row above the highest legal block.
- * @param x East coordinate.
- * @param y Feet elevation.
- * @param z South coordinate.
- * @returns Collision-free numeric key including one step beyond the signed coordinate limits.
- */
-function key(x: number, y: number, z: number): number {
-   return (y * 131072 + z) * 131072 + x;
-}
 
 /**
  * Approximate passage without jumping. Manually operable doors may be opened during a route.
