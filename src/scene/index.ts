@@ -18,38 +18,91 @@ import { createRenderer, loadWorld } from './world.ts';
 export { thumbnail } from './preview.ts';
 export type Scene = Awaited<ReturnType<typeof mountScene>>;
 
+type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean };
+
+/** Prepare both passes before replacing any visible resources.
+ * @param model Geometry to display.
+ * @param model.build Main project or zone.
+ * @param model.surroundings Noninteractive geometry outside the selection.
+ * @param model.zone Optional selection in project coordinates.
+ * @param model.draft Whether the geometry belongs exclusively to live flight.
+ * @param display Requested lighting mode.
+ * @param signal Cancels a superseded or closed view.
+ * @returns Complete view resources with one shared cleanup operation.
+ */
+async function prepare(model: Model, display: DisplayMode, signal: AbortSignal) {
+   const [main, context] = await Promise.allSettled([
+      loadWorld(model.build, display, model.zone, signal),
+      model.surroundings && loadWorld(model.surroundings, 'unlit', undefined, signal),
+   ]);
+   if (main.status === 'rejected' || context.status === 'rejected' || signal.aborted) {
+      if (main.status === 'fulfilled') main.value.dispose();
+      if (context.status === 'fulfilled') context.value?.dispose();
+      if (main.status === 'rejected') throw main.reason;
+      if (context.status === 'rejected') throw context.reason;
+      signal.throwIfAborted();
+   }
+   const world = main.value;
+   const exterior = context.value;
+   const reference = exterior && new WebGLRenderTarget(1, 1);
+   const backdrop = environment(world.scene, world.space, reference?.texture);
+   const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
+   const emitters = world.shapes.some((shape) => shape.emission > 0);
+
+   /** Release resources belonging to this view only. No inputs.
+    * @returns Nothing.
+    */
+   function dispose() {
+      particles.dispose();
+      backdrop.dispose();
+      reference?.dispose();
+      exterior?.dispose();
+      world.dispose();
+   }
+
+   return { model, world, exterior, reference, backdrop, particles, emitters, dispose };
+}
+
 /**
  * Mount a read-only, on-demand WebGL viewer in a dedicated host.
  * @param host Element sized by the application layout.
- * @param build Project snapshot including palette and occupied cells.
+ * @param model Initial scene inputs.
+ * @param model.build Project snapshot including palette and occupied cells.
+ * @param model.surroundings Optional exterior blocks drawn behind the selected zone.
+ * @param model.zone Optional map selection to frame before its first block appears.
+ * @param model.draft Whether the geometry belongs exclusively to live flight.
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param onSoundIssue Receives a localized audio availability warning.
  * @param onElevation Receives the feet layer on foot or camera layer in flight when it changes.
- * @param surroundings Optional exterior blocks drawn behind the selected zone.
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
- * @param zone Optional map selection to frame before its first block appears.
+ * @param signal Cancels the initial load when the host disappears or the requested model changes.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
 export async function mountScene(
    host: HTMLElement,
-   build: Build,
+   model: Model,
    display: DisplayMode,
    onInspect: Inspect,
    onPause: () => void,
    onSoundIssue: (message: string) => void,
    onElevation: (y: number) => void,
    onSelect: (at: Point) => boolean,
-   surroundings?: Build,
-   zone?: Zone
+   signal: AbortSignal
 ) {
-   const [world, exterior] = await Promise.all([
-      loadWorld(build, display, zone),
-      surroundings && loadWorld(surroundings, 'unlit'),
-   ]);
-   const reference = exterior && new WebGLRenderTarget(1, 1);
-   const renderer = createRenderer();
+   let current = await prepare(model, display, signal);
+   let { world, exterior, reference, backdrop, particles, emitters } = current;
+   let saved: typeof current | undefined;
+   let destination: Point | undefined;
+   let renderer: ReturnType<typeof createRenderer>;
+   try {
+      signal.throwIfAborted();
+      renderer = createRenderer();
+   } catch (error) {
+      current.dispose();
+      throw error;
+   }
    const canvas = renderer.domElement;
    const lens = document.createElement('div');
    lens.className = 'focus-lens';
@@ -59,20 +112,18 @@ export async function mountScene(
    let located = false;
    canvas.style.cssText = 'display:block;width:100%;height:100%;';
    canvas.tabIndex = 0;
-   canvas.setAttribute('aria-label', 'Vista 3D de ' + build.name);
+   canvas.setAttribute('aria-label', 'Vista 3D de ' + model.build.name);
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
-   const backdrop = environment(world.scene, world.space, reference?.texture);
-   const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const climate = createClimate(frames.request, reduced.matches);
-   const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
+   let flying = false;
    let viewChanged = true;
-   const audio = createAudio(build, world, frames.request, onSoundIssue);
+   const audio = createAudio(model.build, world, frames.request, onSoundIssue);
    const navigation = controls(canvas, camera, world, refresh, pause, activate, audio.step);
-   const motion = hinges(world);
-   const actions = interactions(world, audio, refresh);
+   let motion = hinges(world);
+   let actions = interactions(world, audio, refresh);
    const picker = inspection(
       canvas,
       camera,
@@ -106,10 +157,10 @@ export async function mountScene(
    function syncAudio() {
       const active = visible && !navigation.paused;
       audio.visibility(active);
-      if (!active) {
+      if (!active || !world.figures.length) {
          window.clearTimeout(ambient);
          ambient = undefined;
-      } else if (ambient === undefined && world.figures.length) {
+      } else if (ambient === undefined) {
          ambient = window.setTimeout(call, 3500 + Math.random() * 5000);
       }
    }
@@ -127,6 +178,11 @@ export async function mountScene(
     * @returns Nothing.
     */
    function mode(value: Mode) {
+      flying = value === 'fly';
+      if (current.model.draft && !flying) {
+         canvas.style.opacity = '0';
+         onInspect(null);
+      }
       navigation.mode(value);
       syncAudio();
    }
@@ -145,8 +201,66 @@ export async function mountScene(
     */
    function locate(at?: Point, from?: ReturnType<typeof pose>) {
       located = true;
+      destination = at;
       leavingZone = !at && !exterior ? from?.zone : undefined;
       navigation.visit(at, from);
+   }
+
+   /** Swap geometry while preserving the canvas, pointer lock, camera and render clock.
+    * @param next Complete incoming view.
+    * @param next.build Project or selection in project coordinates.
+    * @param next.zone Optional zone providing the frame for an empty selection.
+    * @param next.surroundings Noninteractive exterior of the zone.
+    * @param next.draft Whether to retain the saved world for an immediate return.
+    * @param target Optional explicit map destination.
+    * @param signal Cancels work superseded by a newer update or disposal.
+    * @returns Completion after activation, or cancellation if the view changed during loading.
+    */
+   async function update(next: Model, target: Point | undefined, signal: AbortSignal) {
+      const previous = current.model;
+      const travel = previous.zone?.id !== next.zone?.id;
+      if (previous !== next) {
+         const restore =
+            !next.draft &&
+            saved &&
+            saved.model.build.snapshot === next.build.snapshot &&
+            saved.model.build.revision === next.build.revision &&
+            saved.model.zone?.id === next.zone?.id;
+         const ready = restore && saved ? saved : await prepare(next, display, signal);
+         if (signal.aborted) {
+            if (ready !== saved) ready.dispose();
+            signal.throwIfAborted();
+         }
+         const from = travel && pose();
+         const old = current;
+         current = ready;
+         current.model = next;
+         ({ world, exterior, reference, backdrop, particles, emitters } = current);
+         reference?.setSize(canvas.width, canvas.height);
+         backdrop.plane.visible = old.backdrop.plane.visible;
+         canvas.setAttribute('aria-label', 'Vista 3D de ' + next.build.name);
+         world.appearance(display);
+         maxY = requestedLayer;
+         world.layer(maxY);
+         exterior?.layer(maxY);
+         backdrop.layer(maxY);
+         actions.dispose();
+         motion = hinges(world);
+         actions = interactions(world, audio, refresh);
+         navigation.replace(world, maxY);
+         audio.replace(world);
+         picker.replace(world);
+         syncAudio();
+         if (!next.draft) {
+            if (saved !== current) saved?.dispose();
+            saved = undefined;
+         }
+         if (!previous.draft && next.draft) saved = old;
+         else old.dispose();
+         if (from) locate(target, from);
+         refresh();
+      }
+      if (!located || destination !== target) locate(target);
    }
 
    /** Fade the zone surroundings during entry and exit without filtering the controls.
@@ -212,7 +326,7 @@ export async function mountScene(
     * @returns Whether navigation or the environment needs another frame.
     */
    function paint(seconds: number, elapsed: number, dirty: boolean, inspect: boolean) {
-      if (!visible || !located) return false;
+      if (!visible || !located || (current.model.draft && !flying)) return false;
       const cameraChanged = viewChanged || requestedLayer !== maxY;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
@@ -260,6 +374,7 @@ export async function mountScene(
          renderer.setRenderTarget(null);
       }
       renderer.render(world.scene, camera);
+      if (canvas.style.opacity) canvas.style.opacity = '';
       return moving || feedback || viewChanged || conditions.playing || falling;
    }
 
@@ -310,17 +425,18 @@ export async function mountScene(
     * @returns Nothing.
     */
    function appearance(mode: DisplayMode) {
+      display = mode;
       world.appearance(mode);
       refresh();
    }
 
    /**
-    * Slice the model horizontally, restoring the uncut terrain at the last layer.
-    * @param height Highest visible Y coordinate, inclusive.
+    * Slice the model horizontally, preserving the cutoff across changes in occupied height.
+    * @param height Highest visible Y coordinate, inclusive, or Infinity to show every layer.
     * @returns Nothing.
     */
    function layer(height: number) {
-      requestedLayer = height >= world.space.bounds.max.y - 1 ? Infinity : Math.floor(height);
+      requestedLayer = Math.floor(height);
       refresh();
    }
 
@@ -338,11 +454,8 @@ export async function mountScene(
       audio.dispose();
       picker.dispose();
       navigation.dispose();
-      particles.dispose();
-      backdrop.dispose();
-      reference?.dispose();
-      exterior?.dispose();
-      world.dispose();
+      current.dispose();
+      saved?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
@@ -357,13 +470,11 @@ export async function mountScene(
    resize();
 
    return {
-      build,
-      pose,
+      update,
       appearance,
       climate,
       grid,
       layer,
-      locate,
       dispose,
       reset: navigation.reset,
       mode,

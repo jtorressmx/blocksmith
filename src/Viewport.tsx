@@ -54,6 +54,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.liveOverlay Noninteractive draft status displayed in flight.
  * @param props.liveSettings Observation preferences accessible while flight is paused.
  * @param props.segment Whether the current model represents a newly accepted live batch.
+ * @param props.draft Whether the model is an unsaved proposal exclusive to flight.
  * @param props.mapPanel Navigation tools displayed below the minimized inventory in orbit mode.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
@@ -75,6 +76,7 @@ export function Viewport({
    select,
    liveOverlay,
    liveSettings,
+   draft = false,
    mapPanel,
    mapAction,
    build,
@@ -95,6 +97,7 @@ export function Viewport({
    liveOverlay?: ReactNode;
    liveSettings?: ReactNode;
    segment?: boolean;
+   draft?: boolean;
    mapPanel: ReactNode;
    mapAction: ReactNode;
    build: Build;
@@ -110,9 +113,11 @@ export function Viewport({
 }) {
    const host = useRef<HTMLDivElement>(null);
    const { reset: resetKey } = useBindings();
-   const initialDisplay = useRef(display);
+   const model = useMemo(
+      () => ({ build, surroundings, zone, draft }),
+      [build, surroundings, zone, draft]
+   );
    const [scene, set] = useState<Scene>();
-   const departure = useRef<ReturnType<Scene['pose']> | undefined>(undefined);
    const [panel, setPanel] = useState<Panel | null>(null);
    const [soundIssue, setSoundIssue] = useState('');
    const [grid, toggle] = useState(true);
@@ -148,63 +153,49 @@ export function Viewport({
       document.addEventListener('fullscreenchange', sync);
       return () => document.removeEventListener('fullscreenchange', sync);
    }, []);
-   /** Reapply retained controls when a refreshed renderer replaces its WebGL canvas.
-    * @param instance Newly mounted scene in orbit mode.
-    * @returns Nothing.
-    */
-   const attach = useEffectEvent((instance: Scene) => {
-      departure.current = scene?.pose();
-      setSoundIssue('');
-      if (!grid) instance.grid(false);
-      pick(null);
-      fail('');
-      set(instance);
-   });
-   useEffect(() => {
+   useLayoutEffect(() => {
       const node = host.current;
-      if (!node) return;
-      let active = true;
-      void import('./scene/index.ts')
-         .then(({ mountScene }) =>
-            mountScene(
-               node,
-               build,
-               initialDisplay.current,
-               pick,
-               () => setPanel('pause'),
-               setSoundIssue,
-               setElevation,
-               capture,
-               surroundings,
-               zone
-            )
-         )
-         .then((instance) => {
-            if (!active) {
-               instance.dispose();
-               return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      /** Mount the canvas once or prepare the next geometry on the current renderer. No inputs.
+       * @returns Completion once the latest view is ready, cancelled or reported.
+       */
+      async function show() {
+         if (!node) return;
+         try {
+            if (scene) await scene.update(model, target, signal);
+            else {
+               const { mountScene } = await import('./scene/index.ts');
+               signal.throwIfAborted();
+               const instance = await mountScene(
+                  node,
+                  model,
+                  display,
+                  pick,
+                  () => setPanel('pause'),
+                  setSoundIssue,
+                  setElevation,
+                  capture,
+                  signal
+               );
+               if (signal.aborted) instance.dispose();
+               else set(instance);
             }
-            attach(instance);
-         })
-         .catch((e) => {
-            if (active) fail(message(e));
-         });
-      return () => {
-         active = false;
-      };
-   }, [build, surroundings, zone]);
+            if (!signal.aborted) fail('');
+         } catch (error) {
+            if (!signal.aborted) fail(message(error));
+         }
+      }
+      void show();
+      return () => controller.abort();
+   }, [scene, model, target, display]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
-   useEffect(() => {
+   useLayoutEffect(() => {
       scene?.appearance(display);
    }, [scene, display]);
    useLayoutEffect(() => {
-      if (!scene || scene.build !== build) return;
-      scene.locate(target, departure.current);
-      departure.current = undefined;
-   }, [scene, build, target]);
-   useEffect(() => {
-      if (scene?.build === build) scene.layer(layer);
-   }, [scene, build, layer]);
+      scene?.layer(cut ?? Infinity);
+   }, [scene, cut]);
    useEffect(() => {
       if (choosing) select('orbit');
    }, [choosing, select]);
@@ -297,10 +288,17 @@ export function Viewport({
             <div className="center overlay">
                <p className="error">{error}</p>
                {mapAction}
-               <button className="btn" onClick={guide} disabled={!build.count}>
-                  <BookOpen size={18} />
-                  Guía por capas
-               </button>
+               {mode === 'orbit' ? (
+                  <button className="btn" onClick={guide} disabled={!build.count}>
+                     <BookOpen size={18} />
+                     Guía por capas
+                  </button>
+               ) : (
+                  <button className="btn" onClick={exit}>
+                     <Orbit size={18} />
+                     Salir a órbita
+                  </button>
+               )}
             </div>
          ) : !scene ? (
             <div className="center overlay">

@@ -98,10 +98,17 @@ export function pose(shape: Shape, yaw: number): Shape {
  * @param build Complete project snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
  * @param zone Optional selection defining the entrance while its project cells are empty.
+ * @param signal Cancels superseded views before allocating geometry.
  * @returns The scene, occupancy and terrain index, chunk and lighting controls and a disposer.
  */
-export async function loadWorld(build: Build, display: DisplayMode, zone?: Zone) {
+export async function loadWorld(
+   build: Build,
+   display: DisplayMode,
+   zone?: Zone,
+   signal?: AbortSignal
+) {
    const { atlas, previews, indices, states: palette } = await loadPalette(build);
+   signal?.throwIfAborted();
    const space = indexSpace(build.blocks, previews.length, build.layers, zone);
    const bounds = space.bounds.clone();
    const shapes = previews.slice();
