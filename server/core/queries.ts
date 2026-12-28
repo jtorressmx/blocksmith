@@ -1,14 +1,15 @@
 import { z } from 'zod';
 
 import { overworld } from '../../shared/layers.ts';
-import type { Build, Project } from '../../shared/types.ts';
+import { emptyMap } from '../../shared/map.ts';
+import type { Build, Project, ProjectMap } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
 import { database } from './database.ts';
 import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { UserError } from './limits.ts';
 import { resolveBuild } from './resolve.ts';
-import { decode } from './snapshot.ts';
+import { decode, snapshotHeader } from './snapshot.ts';
 
 const row = z.object({
    id: z.string(),
@@ -63,8 +64,35 @@ export function project(id: string): Project {
    return summary(database.prepare(`SELECT ${columns} ${latest} WHERE p.id=?`).get(id));
 }
 
+/** Infer pre-authorship MCP batches from retained history without rewriting old snapshots.
+ * @param project Active project with at least one previous snapshot.
+ * @param map Current legacy map with no export header.
+ * @returns IDs added together in a single edit, excluding templates and individual additions.
+ */
+function legacyAgentPlaces(project: Project, map: ProjectMap) {
+   const history = database.prepare(
+      'SELECT count,data FROM snapshots WHERE id=? AND sequence<? ORDER BY sequence DESC'
+   );
+   const pending = new Set([...map.zones, ...map.points].map(({ id }) => id));
+   const inferred: string[] = [];
+   for (const row of history.iterate(project.id, project.snapshot)) {
+      const { tables } = snapshotHeader(
+         z.instanceof(Uint8Array).parse(row.data),
+         z.int().parse(row.count)
+      );
+      const previous = tables.map ?? emptyMap;
+      if (previous.minAppVersion) break;
+      const existing = new Set([...previous.zones, ...previous.points].map(({ id }) => id));
+      const added = [...pending].filter((id) => !existing.has(id));
+      if (added.length > 1) inferred.push(...added);
+      for (const id of added) pending.delete(id);
+      if (!pending.size) break;
+   }
+   return inferred;
+}
+
 /**
- * Load a consistent metadata and block snapshot with one SQL query.
+ * Load a consistent snapshot and recover authorship for older map batches when possible.
  * @param id Project identifier.
  * @returns Current geometry and private inputs, upgrading only unused blank projects to world layers.
  */
@@ -73,6 +101,8 @@ export function stored(id: string): Build & Blueprint {
    const info = summary(record);
    const data = z.instanceof(Uint8Array).parse(record?.data);
    const seed = decode(data, info.count);
+   if (seed.map && !seed.agentPlaces && !seed.map.minAppVersion && info.canUndo)
+      seed.agentPlaces = legacyAgentPlaces(info, seed.map);
    if (seed.guideRevision && seed.guideRevision > info.snapshot) delete seed.guideRevision;
    const blank = !seed.layers && !info.count && !info.canUndo;
    if (!seed.inputs || blank) {

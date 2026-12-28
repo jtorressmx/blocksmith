@@ -69,21 +69,34 @@ export function encode(build: Blueprint): Buffer {
 }
 
 /**
+ * Read snapshot metadata independently of the block list for legacy map history.
+ * @param data Deflated project bytes.
+ * @param count Expected number of occupied positions.
+ * @returns Validated tables and the byte range containing block records.
+ */
+export function snapshotHeader(data: Uint8Array, count: number) {
+   const bytes = inflateRawSync(data, { maxOutputLength: maxBytes });
+   const offset = 4 + bytes.readUInt32LE();
+   if (count > MAX_BLOCKS || offset + count * recordSize !== bytes.length) {
+      throw new UserError('Los datos del proyecto están incompletos.');
+   }
+   const dataSet = palettes.parse(JSON.parse(bytes.toString('utf8', 4, offset)));
+   const tables: Omit<Blueprint, 'blocks'> = Array.isArray(dataSet)
+      ? { palette: dataSet }
+      : dataSet;
+   return { bytes, offset, tables };
+}
+
+/**
  * Decode current and original snapshots and verify palette references, block counts and volume.
  * @param data Deflated project bytes.
  * @param count Expected number of occupied positions.
  * @returns The sparse build, with world layers absent for original local-coordinate snapshots.
  */
 export function decode(data: Uint8Array, count: number): Blueprint {
-   const bytes = inflateRawSync(data, { maxOutputLength: maxBytes });
-   let offset = 4 + bytes.readUInt32LE();
-   if (count > MAX_BLOCKS || offset + count * recordSize !== bytes.length) {
-      throw new UserError('Los datos del proyecto están incompletos.');
-   }
-   const dataSet = palettes.parse(JSON.parse(bytes.toString('utf8', 4, offset)));
-   const tables = Array.isArray(dataSet) ? { palette: dataSet } : dataSet;
+   const { bytes, tables, offset: start } = snapshotHeader(data, count);
    const blocks: Blueprint['blocks'] = [];
-   while (offset < bytes.length) {
+   for (let offset = start; offset < bytes.length; offset += recordSize) {
       const index = bytes.readUInt32LE(offset + 6);
       if (index >= tables.palette.length)
          throw new UserError('La paleta del proyecto está incompleta.');
@@ -93,7 +106,6 @@ export function decode(data: Uint8Array, count: number): Blueprint {
          bytes.readInt16LE(offset + 4),
          index,
       ]);
-      offset += recordSize;
    }
    bounds(blocks);
    return { ...tables, blocks };
