@@ -56,13 +56,18 @@ function address(root: string, id: string): string {
    return windows ? '\\\\.\\pipe\\blocksmith-' + id : join(root, id + '.sock');
 }
 
-/** Remove a stale lease or socket, tolerating concurrent cleanup.
- * @param path Validated local file to unlink.
- * @returns Nothing.
+/** Retire one endpoint, including a Unix socket left open when stdio exits.
+ * @param root Private discovery directory.
+ * @param id Validated endpoint UUID.
+ * @returns Nothing. Concurrent publishers may still need the directory.
  */
-function remove(path: string): void {
+function withdraw(root: string, id: string): void {
    try {
-      unlinkSync(path);
+      const socket = address(root, id);
+      if (!windows && lstatSync(socket, { throwIfNoEntry: false })?.isSocket()) unlinkSync(socket);
+      const file = join(root, id + '.json');
+      if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) unlinkSync(file);
+      rmdirSync(root);
    } catch {
       return;
    }
@@ -84,14 +89,12 @@ export function discover(projectId: string): Endpoint[] {
          try {
             const stats = lstatSync(file);
             if (!stats.isFile() || stats.size > 512) continue;
-            const path = address(root, id);
             if (stats.mtimeMs < cutoff) {
-               remove(file);
-               if (!windows) remove(path);
+               withdraw(root, id);
                continue;
             }
             const entry = record.parse(JSON.parse(readFileSync(file, 'utf8')));
-            if (entry.projectId === projectId) sessions.push({ ...entry, path });
+            if (entry.projectId === projectId) sessions.push({ ...entry, path: address(root, id) });
          } catch {
             continue;
          }
@@ -140,12 +143,7 @@ export function reserve(sessionId: string, projectId: string) {
       clearInterval(timer);
       clearImmediate(pending);
       timer = undefined;
-      remove(file);
-      try {
-         rmdirSync(root);
-      } catch {
-         return;
-      }
+      withdraw(root, id);
    }
 
    return {
