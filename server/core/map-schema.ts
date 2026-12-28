@@ -49,8 +49,14 @@ export const mapFile = z
    });
 
 export const mapChanges = z.strictObject({
-   zones: zones.optional(),
-   points: points.optional(),
+   zones: zones
+      .optional()
+      .describe('Inclusive construction areas. The viewer omits areas covering the entire build.'),
+   points: points
+      .optional()
+      .describe(
+         'Give each zone a clear standing cell. The first saved point inside its bounds is the travel destination.'
+      ),
    remove: z.array(placeId).max(384).optional().describe('IDs of existing places to delete.'),
 });
 

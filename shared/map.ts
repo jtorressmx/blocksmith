@@ -1,6 +1,6 @@
 import { compareVersions, validateStrict } from 'compare-versions';
 
-import type { Build, Corners, Point, ProjectMap } from './types.ts';
+import type { Build, Corners, Point, ProjectMap, Zone } from './types.ts';
 
 export const MIN_COORD = -32_768;
 export const MAX_COORD = 32_767;
@@ -126,6 +126,30 @@ export function navigationZones(build: Build) {
    return zones.filter(({ from, to }) =>
       min.some((start, axis) => from[axis] > start || to[axis] < start + size[axis] - 1)
    );
+}
+
+/** Resolve a zone's first saved stop or a central landing without creating a map entry.
+ * @param build Full project, including points outside the current directory page.
+ * @param zone Inclusive selection in project coordinates.
+ * @returns A saved point ID and feet position, or an estimated surface or empty-zone center.
+ */
+export function zoneDestination(build: Build, zone: Zone): { at: Point; point?: string } {
+   const area = box(zone.from, zone.to);
+   const saved = build.map?.points.find(({ at }) => inside(area, ...at));
+   if (saved) return { point: saved.id, at: saved.at };
+   const cx = (area.x0 + area.x1) / 2;
+   const cz = (area.z0 + area.z1) / 2;
+   const cy = (area.y0 + area.y1) / 2;
+   let at: Point = [Math.floor(cx), Math.floor(cy), Math.floor(cz)];
+   let best = Infinity;
+   for (const [x, y, z] of build.blocks) {
+      if (!inside(area, x, y, z)) continue;
+      const distance = (x - cx) ** 2 + (z - cz) ** 2;
+      if (distance > best || (distance === best && y < at[1])) continue;
+      best = distance;
+      at = [x, Math.min(y + 1, MAX_COORD), z];
+   }
+   return { at };
 }
 
 /** Isolate an inclusive selection, retaining absolute positions and resolved block states.

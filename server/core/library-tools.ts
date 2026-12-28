@@ -29,7 +29,7 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start a new Minecraft Java project with no blocks. Optionally supply a complete user-provided .bsmap as map to import places atomically. Returns layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
+            'Start a new Minecraft Java project with no blocks. Optionally supply a complete user-provided .bsmap as map to import places atomically. These places are read-only in the app. Returns layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
          annotations: addition,
          inputSchema: { name, version, map: mapInput.optional() },
       },
