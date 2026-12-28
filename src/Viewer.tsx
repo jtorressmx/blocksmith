@@ -212,7 +212,9 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   key={key}
                   project={project}
                   zone={zone}
-                  disabled={!view?.count || !!selection}
+                  map={map}
+                  disabled={!build || !!selection}
+                  schematic={!!view?.count}
                   support={view?.support}
                   seaLevel={view?.layers?.seaLevel}
                />

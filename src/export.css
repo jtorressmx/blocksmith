@@ -60,3 +60,25 @@
    min-height: 42px;
    border-radius: var(--small);
 }
+
+.export-formats {
+   margin: 10px 0 14px;
+   padding: 4px;
+   gap: 4px;
+   background: var(--bg);
+   border-radius: var(--small);
+}
+.export-formats button {
+   flex: 1;
+   height: 34px;
+   font-size: 13px;
+   border-radius: 6px;
+   color: var(--muted);
+}
+.export-formats button[aria-pressed='true'] {
+   background: var(--surface);
+   color: var(--green);
+}
+.export-description > p + p {
+   margin-top: 8px;
+}

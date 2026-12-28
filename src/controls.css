@@ -12,6 +12,7 @@ dialog {
 }
 dialog[open],
 .import-destination,
+.export-description,
 :popover-open,
 .actions-menu .menu,
 .guide aside,
