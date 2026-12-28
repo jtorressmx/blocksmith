@@ -1,9 +1,8 @@
+import { stackProperties } from '../../shared/materials.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse, type State } from '../game/state.ts';
 import { placement, type Grid } from './grid.ts';
 import { UserError } from './limits.ts';
-
-const counts = ['layers', 'flower_amount', 'segment_amount', 'candles', 'eggs', 'pickles'];
 
 /**
  * Combine compatible items at the same location or retain source water on placement.
@@ -32,7 +31,7 @@ function combine(
       if (stack || (!replace && opposite)) return formatState(entry.info.id, { type: 'double' });
    }
    if (stack) {
-      const key = counts.find((name) => Object.hasOwn(fields, name));
+      const key = stackProperties.find((name) => Object.hasOwn(fields, name));
       if (!key) throw new UserError('Este bloque no se puede apilar en la misma celda.');
       const amount = String(Number(current.fields[key]) + Number(fields[key]));
       if (!entry.info.properties[key].includes(amount))
@@ -82,7 +81,8 @@ export function writer(
    if (
       stack &&
       (!state ||
-         (!state.id.endsWith('_slab') && !counts.some((key) => Object.hasOwn(state.fields, key))))
+         (!state.id.endsWith('_slab') &&
+            !stackProperties.some((key) => Object.hasOwn(state.fields, key))))
    )
       throw new UserError('Selecciona un bloque que se pueda apilar en la misma celda.');
    const combinations = new Map<string, [string, string]>();
