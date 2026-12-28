@@ -1,6 +1,5 @@
 export const channels = [
    ['master', 'General'],
-   ['ambience', 'Ambiente'],
    ['weather', 'Clima'],
    ['blocks', 'Bloques'],
    ['entities', 'Entidades'],
@@ -11,7 +10,6 @@ type Volume = Record<(typeof channels)[number][0], number> & { muted: boolean };
 export type Channel = Exclude<keyof Volume, 'master' | 'muted'>;
 export const defaults: Readonly<Volume> = {
    master: 0.7,
-   ambience: 0.45,
    weather: 0.55,
    blocks: 0.65,
    entities: 0.6,
@@ -61,7 +59,6 @@ export function subscribeVolume(listener: () => void) {
 /** Apply and remember a full mixer snapshot.
  * @param next Normalized levels and independent mute state.
  * @param next.master Overall output level.
- * @param next.ambience Background level.
  * @param next.weather Precipitation and thunder level.
  * @param next.blocks Nearby block and fluid level.
  * @param next.entities Calls from nearby or selected figures.

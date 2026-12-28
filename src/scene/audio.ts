@@ -4,50 +4,11 @@ import { effects, type InteractionEvent } from '../../shared/sounds.ts';
 import type { Build } from '../../shared/types.ts';
 import { type Channel, channels, subscribeVolume, volume } from '../volume.ts';
 import { blockSounds } from './blockSounds.ts';
-import { type Climate, dayMinutes } from './climate.ts';
+import type { Climate } from './climate.ts';
 import { type Footstep, stepEvent } from './footsteps.ts';
 import { sampler, smooth } from './samples.ts';
 import { inWater } from './visibility.ts';
 import type { World } from './world.ts';
-
-/** Filter continuous stereo noise without embedding voices, interactions or wind gusts.
- * @param context Playback context owned by the active scene.
- * @param ambience Background channel with independent user volume.
- * @param weather Weather channel for snowfall.
- * @returns A setter receiving the daylight fraction, roof coverage and snowfall intensity.
- */
-function background(context: AudioContext, ambience: AudioNode, weather: AudioNode) {
-   const rate = 24_000;
-   const buffer = context.createBuffer(2, 12 * rate, rate);
-   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-      const data = buffer.getChannelData(channel);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() - 0.5) * 0.09;
-   }
-   const source = context.createBufferSource();
-   source.buffer = buffer;
-   source.loop = true;
-   const lowCut = context.createBiquadFilter();
-   lowCut.type = 'highpass';
-   lowCut.frequency.value = 110;
-   lowCut.Q.value = -5;
-   const air = context.createBiquadFilter();
-   air.Q.value = -5;
-   const cutoff = smooth(context, air.frequency, 1350, 0.5);
-   const snow = context.createBiquadFilter();
-   snow.frequency.value = 750;
-   snow.Q.value = -5;
-   const layer = context.createGain();
-   const snowfall = smooth(context, layer.gain, 0, 0.4);
-   source.connect(lowCut);
-   lowCut.connect(air).connect(ambience);
-   lowCut.connect(snow).connect(layer).connect(weather);
-   source.start();
-
-   return (daylight: number, sheltered: boolean, intensity: number) => {
-      cutoff(sheltered ? 450 : 850 + 500 * daylight);
-      snowfall(intensity);
-   };
-}
 
 /** Route independent category gains through one master and a soft peak limiter.
  * @param context Activated playback context owned by this view.
@@ -74,7 +35,6 @@ function mixer(
    const hearing = smooth(context, filter.frequency, open, 0.09);
    master.connect(filter).connect(limiter).connect(context.destination);
    const inputs = {
-      ambience: context.createGain(),
       weather: context.createGain(),
       blocks: context.createGain(),
       entities: context.createGain(),
@@ -91,7 +51,6 @@ function mixer(
    );
    let immersed = false;
    let lastSplash = -Infinity;
-   const ambience = background(context, inputs.ambience, inputs.weather);
    const rain = samples.repeat(effects.rain, inputs.weather, 8, (seconds) => seconds * 0.82);
    const thunder = samples.repeat(
       effects.thunder,
@@ -130,8 +89,7 @@ function mixer(
     * @returns Nothing.
     */
    function update(climate: Climate, sheltered: boolean, camera: PerspectiveCamera, maxY: number) {
-      const { minute, weather, intensity } = climate;
-      const daylight = 0.5 - 0.5 * Math.cos((minute * 2 * Math.PI) / dayMinutes);
+      const { weather, intensity } = climate;
       const mix = volume();
       const enabled = !mix.muted && mix.master > 0 && mix.blocks > 0;
       const { x, y, z } = camera.position;
@@ -141,7 +99,6 @@ function mixer(
          mix.muted || !mix.master || !mix.weather ? 0 : intensity * (sheltered ? 0.32 : 1);
       rain(weather === 'rain' ? amount : weather === 'thunder' ? amount * 1.25 : 0);
       thunder(weather === 'thunder' ? amount * 0.85 : 0);
-      ambience(daylight, sheltered, weather === 'snow' ? amount : 0);
    }
 
    /** Apply perceptual volume curves and keep the saved mix intact while muted. No inputs.
