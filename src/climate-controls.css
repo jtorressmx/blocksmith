@@ -39,6 +39,30 @@
    font-size: 12px;
    background: var(--surface);
 }
+.climate-level {
+   grid-template-columns: 76px 1fr 46px;
+   align-items: center;
+   font-size: 13px;
+}
+.climate-level span {
+   text-align: right;
+}
+.animate-weather {
+   font-size: 13px;
+   cursor: pointer;
+}
+.animate-weather input {
+   margin: 0;
+   min-height: 0;
+   width: 16px;
+   height: 16px;
+   accent-color: var(--green);
+   cursor: pointer;
+}
+.climate .climate-reset {
+   color: var(--muted);
+   font-size: 13px;
+}
 @media (forced-colors: none) {
    .climate .time-slider {
       appearance: none;

@@ -1,4 +1,15 @@
-import { Moon, Pause, Play, Sun, Sunrise, Sunset } from 'lucide-react';
+import {
+   CloudLightning,
+   CloudRain,
+   Moon,
+   Pause,
+   Play,
+   RotateCcw,
+   Snowflake,
+   Sun,
+   Sunrise,
+   Sunset,
+} from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 
 import { Select } from './Controls.tsx';
@@ -12,6 +23,12 @@ const phases = [
    { name: 'Atardecer', hour: 18, icon: Sunset },
    { name: 'Noche', hour: 0, icon: Moon },
 ];
+const weatherPresets = [
+   ['clear', 'Despejado', Sun],
+   ['rain', 'Lluvia', CloudRain],
+   ['thunder', 'Tormenta', CloudLightning],
+   ['snow', 'Nieve', Snowflake],
+] as const;
 const stops = skyColors.map(([hour, [, horizon]]) => horizon + ' ' + (hour / 24) * 100 + '%');
 const timeline = { backgroundImage: 'linear-gradient(to right, ' + stops.join(', ') + ')' };
 
@@ -37,68 +54,146 @@ function clock(minute: number) {
    );
 }
 
-/** Control time inside the active model while the appearance panel is open.
+/** Adjust a normalized weather setting with a visible percentage.
+ * @param props Weather parameter.
+ * @param props.label Name of the slider.
+ * @param props.value Current fraction from zero to one.
+ * @param props.change Receives the selected fraction.
+ * @returns A labeled slider in one-percent increments.
+ */
+function Percentage({
+   label,
+   value,
+   change,
+}: {
+   label: string;
+   value: number;
+   change: (value: number) => void;
+}) {
+   const percent = Math.round(value * 100);
+   return (
+      <label className="climate-level">
+         {label}
+         <input
+            type="range"
+            min={0}
+            max={100}
+            value={percent}
+            aria-label={label}
+            aria-valuetext={percent + ' %'}
+            onChange={(event) => change(event.target.valueAsNumber / 100)}
+         />
+         <span className="muted">{percent} %</span>
+      </label>
+   );
+}
+
+/** Control time and weather inside the active model while the appearance panel is open.
  * @param props View-specific controls.
  * @param props.climate Current scene's clock and weather store.
- * @returns Time presets, a minute slider and playback controls.
+ * @returns Time and weather presets, playback controls and atmospheric adjustments.
  */
 export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
    const { change, read, subscribe } = climate;
-   const { minute, playing, speed } = useSyncExternalStore(subscribe, read);
+   const { minute, playing, speed, weather, intensity, clouds, animate } = useSyncExternalStore(
+      subscribe,
+      read
+   );
    const phase = phaseAt(minute);
    const time = clock(minute);
    const action = playing ? 'Pausar ciclo día y noche' : 'Reproducir ciclo día y noche';
    return (
-      <div className="climate" role="group" aria-label="Ciclo día y noche">
-         <div className="row">
-            <strong>Hora</strong>
-            <time className="grow">{time}</time>
-            <button
-               title={action}
-               aria-label={action}
-               onClick={() => change({ playing: !playing })}
-            >
-               {playing ? <Pause size={17} /> : <Play size={17} />}
-            </button>
-            <Select
-               label="Velocidad y duración del ciclo"
-               value={String(speed)}
-               change={(value) => change({ speed: Number(value) })}
-            >
-               {[1, 10, 60].map((factor) => {
-                  const duration = cycleSeconds / factor;
-                  return (
-                     <option key={factor} value={factor}>
-                        {factor}× · {duration >= 60 ? duration / 60 + ' min' : duration + ' s'}
-                     </option>
-                  );
-               })}
-            </Select>
-         </div>
-         <input
-            className="time-slider"
-            style={timeline}
-            type="range"
-            aria-label="Hora del día"
-            aria-valuetext={time + ', ' + phase.name}
-            min={0}
-            max={dayMinutes - 1}
-            value={minute}
-            onChange={(event) => change({ minute: event.target.valueAsNumber, playing: false })}
-         />
-         <div className="climate-presets">
-            {phases.map((item) => (
+      <>
+         <div className="climate" role="group" aria-label="Ciclo día y noche">
+            <div className="row">
+               <strong>Hora</strong>
+               <time className="grow">{time}</time>
                <button
-                  key={item.name}
-                  title={item.name + ' · ' + clock(item.hour * 60)}
-                  aria-pressed={phase === item}
-                  onClick={() => change({ minute: item.hour * 60, playing: false })}
+                  title={action}
+                  aria-label={action}
+                  onClick={() => change({ playing: !playing })}
                >
-                  <item.icon size={18} />
-                  {item.name}
+                  {playing ? <Pause size={17} /> : <Play size={17} />}
                </button>
-            ))}
+               <Select
+                  label="Velocidad y duración del ciclo"
+                  value={String(speed)}
+                  change={(value) => change({ speed: Number(value) })}
+               >
+                  {[1, 10, 60].map((factor) => {
+                     const duration = cycleSeconds / factor;
+                     return (
+                        <option key={factor} value={factor}>
+                           {factor}× · {duration >= 60 ? duration / 60 + ' min' : duration + ' s'}
+                        </option>
+                     );
+                  })}
+               </Select>
+            </div>
+            <input
+               className="time-slider"
+               style={timeline}
+               type="range"
+               aria-label="Hora del día"
+               aria-valuetext={time + ', ' + phase.name}
+               min={0}
+               max={dayMinutes - 1}
+               value={minute}
+               onChange={(event) => change({ minute: event.target.valueAsNumber, playing: false })}
+            />
+            <div className="climate-presets">
+               {phases.map((item) => (
+                  <button
+                     key={item.name}
+                     title={item.name + ' · ' + clock(item.hour * 60)}
+                     aria-pressed={phase === item}
+                     onClick={() => change({ minute: item.hour * 60, playing: false })}
+                  >
+                     <item.icon size={18} />
+                     {item.name}
+                  </button>
+               ))}
+            </div>
          </div>
-      </div>
+         <div className="climate" role="group" aria-label="Clima">
+            <div className="row">
+               <strong className="grow">Clima</strong>
+               {weather !== 'clear' && (
+                  <label className="row animate-weather">
+                     <input
+                        type="checkbox"
+                        checked={animate}
+                        onChange={(event) => change({ animate: event.target.checked })}
+                     />
+                     Animar precipitación
+                  </label>
+               )}
+            </div>
+            <div className="climate-presets">
+               {weatherPresets.map(([value, label, Icon]) => (
+                  <button
+                     key={value}
+                     aria-pressed={weather === value}
+                     onClick={() => change({ weather: value })}
+                  >
+                     <Icon size={18} />
+                     {label}
+                  </button>
+               ))}
+            </div>
+            <Percentage label="Nubosidad" value={clouds} change={(clouds) => change({ clouds })} />
+            {weather !== 'clear' && (
+               <Percentage
+                  label="Intensidad"
+                  value={intensity}
+                  change={(intensity) => change({ intensity })}
+               />
+            )}
+            <button className="climate-reset" onClick={climate.reset}>
+               <RotateCcw size={16} />
+               Restablecer hora y clima
+            </button>
+         </div>
+      </>
    );
 }
