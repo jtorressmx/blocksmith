@@ -42,7 +42,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
    return (
       <div className="instructions float">
          <span>{movement.map((action) => keyLabel(keys[action])).join(' ')} para moverte</span>
-         <span>Clic derecho o {keyLabel(keys.interact)} para interactuar</span>
+         <span>Clic o {keyLabel(keys.interact)} para interactuar</span>
          {mode === 'walk' ? (
             <>
                <span>{keyLabel(keys.jump)} para saltar</span>
@@ -310,10 +310,13 @@ export function Viewport({
                <details className="view-help">
                   <summary>Ratón y cámara</summary>
                   <p>
-                     Haz clic derecho para interactuar. Los cambios duran hasta que cierres el
-                     modelo. En órbita, arrastra para girar o arrastra con el botón derecho para
-                     desplazar la vista. Usa la rueda para acercarte o haz doble clic en un bloque
-                     para centrarlo.
+                     Haz clic con el botón izquierdo o derecho para abrir puertas, accionar palancas
+                     o usar otros bloques. Los cambios duran hasta que cierres el modelo.
+                  </p>
+                  <p>
+                     En órbita, arrastra para girar o arrastra con el botón derecho para desplazar
+                     la vista. Usa la rueda para acercarte o haz doble clic en un bloque para
+                     centrarlo.
                   </p>
                   <p>
                      Al caminar o volar, mueve el ratón para mirar. Si el cursor sigue visible,
