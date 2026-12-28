@@ -1,8 +1,62 @@
+import { compareVersions, validateStrict } from 'compare-versions';
+
 import type { Build, Corners, Point, ProjectMap } from './types.ts';
 
 export const MIN_COORD = -32_768;
 export const MAX_COORD = 32_767;
 export const emptyMap: ProjectMap = { format: 'blocksmith.map', version: 1, zones: [], points: [] };
+const minimumRelease = '2.1.0';
+
+/** Validate one exact Blocksmith release, excluding ranges and wildcards.
+ * @param value Untrusted minimum version from a map or snapshot.
+ * @returns Whether the value is a bounded semantic version.
+ */
+export function isAppVersion(value: unknown): value is string {
+   return typeof value === 'string' && value.length <= 80 && validateStrict(value);
+}
+
+/** Check a file's release requirement before interpreting its format or modifying a project.
+ * @param file Untrusted JSON input, possibly a legacy file without a minimum.
+ * @param release Installed Blocksmith release.
+ * @returns The declared minimum when present, or a user-facing compatibility error.
+ */
+export function mapRequirement(file: unknown, release: string) {
+   if (!file || typeof file !== 'object' || !('minAppVersion' in file)) return {};
+   const { minAppVersion } = file;
+   if (!isAppVersion(minAppVersion))
+      return {
+         error: `Indica una versión válida de Blocksmith en «minAppVersion», por ejemplo ${minimumRelease}.`,
+      };
+   if (compareVersions(release, minAppVersion) < 0)
+      return {
+         error: `Este mapa requiere Blocksmith ${minAppVersion} o posterior. Tienes la versión ${release}. Actualiza Blocksmith para importarlo.`,
+      };
+   return { minAppVersion };
+}
+
+/** Describe a new portable file without lowering a stricter requirement from its source.
+ * @param map Validated project map.
+ * @returns The format, schema version and minimum Blocksmith release for export.
+ */
+export function mapHeader(map: ProjectMap) {
+   const { format, version, minAppVersion } = map;
+   return {
+      format,
+      version,
+      minAppVersion:
+         minAppVersion && compareVersions(minAppVersion, minimumRelease) >= 0
+            ? minAppVersion
+            : minimumRelease,
+   };
+}
+
+/** Encode a portable map for browser and MCP downloads.
+ * @param map Saved map, defaulting to an empty one for projects without places.
+ * @returns Formatted .bsmap JSON without changing the stored snapshot.
+ */
+export function serializeMap(map: ProjectMap = emptyMap) {
+   return JSON.stringify({ ...mapHeader(map), zones: map.zones, points: map.points }, null, 2);
+}
 
 /**
  * Normalize two inclusive corners in either order.

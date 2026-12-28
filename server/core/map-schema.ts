@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { box } from '../../shared/map.ts';
+import manifest from '../../package.json' with { type: 'json' };
+import { box, isAppVersion, mapRequirement, serializeMap } from '../../shared/map.ts';
 import type { Point, ProjectMap, Zone } from '../../shared/types.ts';
 import { UserError } from './limits.ts';
 import { corners, point } from './selection.ts';
@@ -26,11 +27,13 @@ const place = {
 };
 const zones = z.array(corners.extend(place)).max(128);
 const points = z.array(z.strictObject({ ...place, at: point })).max(256);
+export const appVersion = z.string().refine(isAppVersion);
 
 export const mapFile = z
    .strictObject({
       format: z.literal('blocksmith.map'),
       version: z.literal(1),
+      minAppVersion: appVersion.optional(),
       zones,
       points,
    })
@@ -45,11 +48,13 @@ export const mapChanges = z.strictObject({
    remove: z.array(placeId).max(384).optional().describe('IDs of existing places to delete.'),
 });
 
-/** Validate a portable map before adding it to a project snapshot.
+/** Check Blocksmith compatibility and validate a map before adding it to a project snapshot.
  * @param value Untrusted JSON data from a file, editor or assembled MCP changes.
  * @returns The supported map with inclusive corners in ascending order.
  */
 export function parseMap(value: unknown): ProjectMap {
+   const { error } = mapRequirement(value, manifest.version);
+   if (error) throw new UserError(error);
    const result = mapFile.safeParse(value);
    if (!result.success) {
       const issue = result.error.issues[0];
@@ -86,7 +91,7 @@ export function parseMap(value: unknown): ProjectMap {
       zone.from = [x0, y0, z0];
       zone.to = [x1, y1, z1];
    }
-   if (Buffer.byteLength(JSON.stringify(map, null, 2)) > 500 * 1024)
+   if (Buffer.byteLength(serializeMap(map)) > 500 * 1024)
       throw new UserError('El mapa supera los 500 KB. Reduce el tamaño de las notas.');
    return map;
 }

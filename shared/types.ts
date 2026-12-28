@@ -6,6 +6,7 @@ export type Waypoint = Place & { at: Point };
 export type ProjectMap = {
    format: 'blocksmith.map';
    version: 1;
+   minAppVersion?: string;
    zones: Zone[];
    points: Waypoint[];
 };
