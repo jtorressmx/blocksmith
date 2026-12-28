@@ -37,8 +37,8 @@ function legacyLocale() {
    }
 }
 
-/** Keep project summaries in sync with MCP and restore navigation from the URL. No inputs.
- * @returns The library, full-page settings or one read-only workspace.
+/** Keep project summaries in sync with MCP, retaining the active zone across edits. No inputs.
+ * @returns The library, full-page settings or one project workspace.
  */
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
@@ -179,7 +179,7 @@ export function App() {
       <>
          {id ? (
             project ? (
-               <Viewer key={project.id + project.snapshot} app={app} project={project} />
+               <Viewer key={project.id} app={app} project={project} />
             ) : (
                <div className="center">
                   <h2>Proyecto no disponible</h2>

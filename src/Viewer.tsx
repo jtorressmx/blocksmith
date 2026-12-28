@@ -1,7 +1,8 @@
 import { ArrowLeft, Box, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-import type { Build, Project } from '../shared/types.ts';
+import { crop, emptyMap } from '../shared/map.ts';
+import type { Build, Project, Zone } from '../shared/types.ts';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
@@ -10,14 +11,19 @@ import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
 
-/** Open a version-bound snapshot in the read-only workspace.
+/** Open a project snapshot and share its active map selection between model and guide.
  * @param props Viewer context.
  * @param props.app Library, active display mode and dialog callbacks.
  * @param props.project Project revision to read.
- * @returns Viewer with export checks, empty-project instructions or installation recovery.
+ * @returns Map controls, scoped viewer, empty-project instructions or installation recovery.
  */
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
-   const [build, set] = useState<Build>();
+   const [loaded, set] = useState<Build>();
+   const build = loaded?.snapshot === project.snapshot ? loaded : undefined;
+   const [scope, isolate] = useState<string>();
+   const map = build?.map ?? emptyMap;
+   const zone = map.zones.find((entry) => entry.id === scope);
+   const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
    const [error, fail] = useState('');
    const [guide, follow] = useState(false);
    const [titles, setTitles] = useState(new Map<string, string>());
@@ -43,8 +49,9 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    }, [project.version, project.count, available, locale, notify]);
    useEffect(() => {
       let active = true;
-      if (available && project.count) {
-         void read(project.id, true)
+      fail('');
+      if (available) {
+         void read(project.id, !!project.count)
             .then((b) => {
                if (active) set(b);
             })
@@ -55,7 +62,17 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       return () => {
          active = false;
       };
-   }, [project.id, project.count, available]);
+   }, [project.id, project.count, project.snapshot, available]);
+
+   /** Open a zone in the current view.
+    * @param entry Destination, omitted to restore the full map.
+    * @returns Nothing.
+    */
+   function visit(entry?: Zone) {
+      isolate(entry?.id);
+   }
+
+   const key = project.snapshot + ':' + (zone?.id ?? '');
    return (
       <main className="viewer">
          <header className="row">
@@ -82,7 +99,13 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                </button>
             )}
             <BlockNames value={titles}>
-               <Export project={project} disabled={!build} support={build?.support} />
+               <Export
+                  key={key}
+                  project={project}
+                  zone={zone}
+                  disabled={!view?.count}
+                  support={view?.support}
+               />
             </BlockNames>
          </header>
          {!available ? (
@@ -93,6 +116,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   Configurar Java
                </a>
             </div>
+         ) : error ? (
+            <div className="center error">{error}</div>
          ) : !project.count ? (
             <div className="center">
                <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
@@ -106,18 +131,28 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   Ir a ajustes
                </a>
             </div>
-         ) : error ? (
-            <div className="center error">{error}</div>
-         ) : build ? (
+         ) : view && !view.count ? (
+            <div className="center">
+               <h2>Esta zona aún no tiene bloques</h2>
+               <p>
+                  Pide a tu IA que construya dentro de «{zone?.name}» o ajusta sus esquinas en el
+                  mapa.
+               </p>
+               <button className="btn" onClick={() => visit()}>
+                  Ver mapa completo
+               </button>
+            </div>
+         ) : view ? (
             <BlockNames value={titles}>
                <Viewport
-                  build={build}
+                  key={key}
+                  build={view}
                   display={app.display}
                   setDisplay={app.setDisplay}
                   hidden={guide}
                   openGuide={() => follow(true)}
                />
-               {guide && <Guide build={build} />}
+               {guide && <Guide key={key} build={view} zone={zone} visit={visit} />}
             </BlockNames>
          ) : (
             <div className="center">

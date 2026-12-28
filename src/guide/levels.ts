@@ -1,5 +1,5 @@
 import { quantity } from '../../shared/materials.ts';
-import type { Build } from '../../shared/types.ts';
+import type { Build, Zone } from '../../shared/types.ts';
 
 export type Level = { cells: Map<number, number>; counts: Map<string, number> };
 
@@ -38,13 +38,28 @@ export function sections(build: Build) {
    return { levels, heights, left, top, names, width: build.size[0], depth: build.size[2] };
 }
 
+/** Keep zone progress through unrelated edits and invalidate it on local block changes.
+ * @param build Current selection with its compact palette.
+ * @param zone Active zone, omitted for the original whole-project guide.
+ * @returns The original guide revision or a checksum of the selected bounds and occupied states.
+ */
+export function guideVersion(build: Build, zone?: Zone) {
+   if (!zone) return build.guideRevision ?? build.snapshot;
+   let value = 0;
+   for (const state of build.palette) {
+      for (const char of state) value = Math.imul(value, 31) + char.charCodeAt(0);
+   }
+   for (const block of build.blocks) for (const n of block) value = Math.imul(value ^ n, 16777619);
+   return [...zone.from, ...zone.to, value].join(',');
+}
+
 /** Restore only valid completion markers for the active snapshot.
  * @param key Versioned project storage key.
  * @param levels Existing heights.
- * @param revision Current project revision.
+ * @param revision Current project revision or zone content checksum.
  * @returns Checked heights, empty if preferences are unavailable.
  */
-export function progress(key: string, levels: Map<number, Level>, revision: number) {
+export function progress(key: string, levels: Map<number, Level>, revision: number | string) {
    const active = new Set<number>();
    try {
       const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
