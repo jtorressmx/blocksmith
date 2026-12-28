@@ -45,7 +45,7 @@ export function save(id: string, revision: number, build: Blueprint): Project {
 }
 
 /**
- * Undo the most recent block edit without rewinding project identity or name.
+ * Undo the most recent block or entity edit without rewinding project identity or name.
  * @param id Project identifier.
  * @param revision Optional last observed revision, checked under the writer lock.
  * @returns The restored dimensions and monotonically increasing revision.
@@ -61,7 +61,7 @@ export function undo(id: string, revision?: number): Project {
       )`
          )
          .run(id, id);
-      if (!deleted.changes) throw new UserError('No hay cambios de bloques para deshacer.');
+      if (!deleted.changes) throw new UserError('No hay cambios para deshacer.');
       return project(id);
    });
 }

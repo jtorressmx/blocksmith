@@ -1,6 +1,6 @@
 import { lstatSync } from 'node:fs';
-import { join } from 'node:path';
 
+import { assetPaths } from './assets.ts';
 import { clients, type Client } from './installations.ts';
 import { json, manifest, record } from './json.ts';
 
@@ -10,27 +10,15 @@ import { json, manifest, record } from './json.ts';
  * @returns Locale codes and optional pack metadata mapped to local object paths.
  */
 function paths(client: Client, codes?: string[]) {
-   const { root, installation } = client;
    const result = new Map<string, string>();
-   for (const folder of new Set([installation.id, installation.source])) {
-      if (folder === '.' || folder === '..') continue;
-      const data = manifest(join(root, 'versions', folder, folder + '.json'));
-      const index = record(data.assetIndex) && data.assetIndex.id;
-      if (typeof index !== 'string' || !/^[\w.-]+$/.test(index)) continue;
-      const { objects } = manifest(join(root, 'assets', 'indexes', index + '.json'));
-      if (!record(objects)) continue;
-      for (const [key, asset] of Object.entries(objects)) {
-         const code =
-            key === 'pack.mcmeta' ? key : /^minecraft\/lang\/([a-z0-9_]+)\.json$/.exec(key)?.[1];
-         if (!code || result.has(code) || (codes && !codes.includes(code))) continue;
-         const hash = record(asset) && asset.hash;
-         if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/.test(hash)) continue;
-         const file = join(root, 'assets', 'objects', hash.slice(0, 2), hash);
-         try {
-            if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) result.set(code, file);
-         } catch {
-            continue;
-         }
+   for (const [key, file] of assetPaths(client)) {
+      const code =
+         key === 'pack.mcmeta' ? key : /^minecraft\/lang\/([a-z0-9_]+)\.json$/.exec(key)?.[1];
+      if (!code || (codes && !codes.includes(code))) continue;
+      try {
+         if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) result.set(code, file);
+      } catch {
+         continue;
       }
    }
    return result;

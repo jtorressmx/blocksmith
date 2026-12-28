@@ -1,6 +1,6 @@
 export const movement = ['forward', 'left', 'back', 'right'] as const;
 const vertical = ['jump', 'crouch'] as const;
-export const actions = [...movement, ...vertical, 'run', 'reset'] as const;
+export const actions = [...movement, ...vertical, 'run', 'interact', 'reset'] as const;
 export type Action = (typeof actions)[number];
 export type Bindings = Readonly<Record<Action, string>>;
 
@@ -12,6 +12,7 @@ export const defaults: Bindings = {
    jump: 'Space',
    crouch: 'Shift',
    run: 'Control',
+   interact: 'KeyE',
    reset: 'KeyR',
 };
 
@@ -53,8 +54,8 @@ const names = new Map([
    ['ArrowRight', 'Derecha'],
 ]);
 const modes: Record<'walk' | 'fly', Action[]> = {
-   walk: [...movement, ...vertical, 'run'],
-   fly: [...movement, ...vertical],
+   walk: [...movement, ...vertical, 'run', 'interact'],
+   fly: [...movement, ...vertical, 'interact'],
 };
 
 /** Normalize both sides of modifier keys and handle devices without scan codes.
@@ -140,7 +141,7 @@ function valid(value: unknown): value is Bindings {
 
 const storageKey = 'movement-keys';
 
-/** Upgrade older layouts while retaining existing keys and assigning a free reset shortcut.
+/** Keep saved bindings and assign unused keys for missing reset and interaction shortcuts.
  * @param value Previously stored movement layout.
  * @returns A validated layout or undefined for incompatible preferences.
  */
@@ -163,12 +164,17 @@ function migrate(value: unknown): Bindings | undefined {
       );
       layout.set('run', run);
    }
-   if (!layout.has('reset')) {
+   for (const action of ['reset', 'interact'] as const) {
+      if (layout.has(action)) continue;
       const used = new Set(layout.values());
-      const reset = [defaults.reset, 'Home', 'KeyC', 'KeyX', 'KeyZ', 'KeyV', 'KeyB', 'KeyN'].find(
-         (code) => !used.has(code)
+      const choices =
+         action === 'reset'
+            ? [defaults.reset, 'Home', 'KeyC', 'KeyX', 'KeyZ', 'KeyV', 'KeyB', 'KeyN', 'KeyM']
+            : [defaults.interact, 'KeyF', 'KeyR', 'KeyG', 'KeyQ', 'KeyT', 'KeyV', 'Enter', 'KeyH'];
+      layout.set(
+         action,
+         choices.find((code) => !used.has(code))
       );
-      layout.set('reset', reset);
    }
    const next: unknown = Object.fromEntries(layout);
    if (valid(next)) return next;

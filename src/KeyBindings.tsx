@@ -33,6 +33,7 @@ const labels: Record<Action, string> = {
    jump: 'Saltar / Subir en vuelo',
    crouch: 'Agacharse / Bajar en vuelo',
    run: 'Correr',
+   interact: 'Interactuar',
    reset: 'Restablecer posición',
 };
 
@@ -200,6 +201,7 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
                {row('run')}
                {row('jump')}
                {row('crouch')}
+               {row('interact')}
                {row('reset')}
                <label className="row auto-jump">
                   <span className="grow">Salto automático</span>

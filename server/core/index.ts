@@ -42,7 +42,8 @@ export function create(
    seed: Blueprint = { palette: [], blocks: [] }
 ): Project {
    dataVersion(version);
-   return insert(name, version, resolveBuild(version, initial(version, seed)));
+   const build = resolveBuild(version, initial(version, seed));
+   return insert(name, version, { ...build, entities: seed.entities });
 }
 
 /**
@@ -55,7 +56,7 @@ export function create(
 export function importLitematic(name: string, version: string, bytes: Buffer): Project {
    const seed = parseSchematic(bytes, dataVersion(version));
    const build = new Grid(seed, version).compact();
-   return insert(name, version, { ...build, inputs: build.palette });
+   return insert(name, version, { ...build, inputs: build.palette, entities: seed.entities });
 }
 
 /**

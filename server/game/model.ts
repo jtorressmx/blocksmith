@@ -55,6 +55,11 @@ function append(
             uv: mapping(surface, side, points).map((coord) => texel(coord, side, part)),
             texture: key,
          };
+         if (
+            (state.id.endsWith('chest') && element.from[1] >= 7) ||
+            (state.id === 'bell' && key === 'gold_block')
+         )
+            face.moving = true;
          if (state.id === 'water' || state.id === 'bubble_column') face.fluid = 'water';
          if (state.id === 'lava') face.fluid = 'lava';
          if (surface.cullface) face.cull = spin(normals[surface.cullface], part);
@@ -118,7 +123,13 @@ export function model(version: string, input: string): Model {
    };
    for (const part of variants(state)) {
       const source = shape(assets, part.model);
-      append(result, assets, state, part, source.elements.length ? source : special(state, source));
+      append(
+         result,
+         assets,
+         state,
+         part,
+         source.elements.length && state.id !== 'bell' ? source : special(state, source)
+      );
    }
    if (result.opaque) result.filter = 15;
    else {

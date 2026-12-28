@@ -1,16 +1,17 @@
-import { Scene, WebGLRenderer } from 'three';
+import { Scene, Vector3, WebGLRenderer } from 'three';
 
-import type { Build } from '../../shared/types.ts';
+import type { Build, Point } from '../../shared/types.ts';
 import { loadAtlas } from './atlas.ts';
 import { chunkGroup } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
+import { action, pressure } from './interactions.ts';
 import { loadModels } from './models.ts';
-import { bakePalette } from './palette.ts';
-import { indexSpace } from './space.ts';
+import { bakePalette, type Shape } from './palette.ts';
+import { type Block, indexSpace } from './space.ts';
 
 const palettes = new WeakMap<Build, ReturnType<typeof preparePalette>>();
 
-/** Bake project textures and complete chest models for isolated inventory swatches.
+/** Bake interaction variants and complete chest models for isolated inventory swatches.
  * @param build Immutable project snapshot.
  * @returns Shared atlas, original project shapes and a separate preview lookup.
  */
@@ -31,12 +32,20 @@ async function preparePalette(build: Build) {
       if (!indices.has(id)) indices.set(id, preview);
       indices.set(state, preview);
    }
+   for (const state of palette) {
+      const { next } = pressure(state) ?? action(state);
+      if (next && !indices.has(next)) indices.set(next, palette.push(next) - 1);
+   }
+   for (const entity of build.entities ?? []) {
+      const key = 'entity:' + entity.id;
+      if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
+   }
    const models = await loadModels({ version: build.version, palette });
    const atlas = await loadAtlas(build.version, models);
    const previews = bakePalette(models, atlas, palette);
    const shapes =
       palette.length === build.palette.length ? previews : previews.slice(0, build.palette.length);
-   return { atlas, shapes, previews, indices };
+   return { atlas, shapes, previews, indices, states: palette };
 }
 
 /** Share one pending palette load across consumers of the same snapshot.
@@ -66,6 +75,24 @@ export function createRenderer() {
    }
 }
 
+/** Rotate a decorative model around its feet without changing its shared swatch.
+ * @param shape South-facing species model.
+ * @param yaw Clockwise placement angle in degrees.
+ * @returns A pose with local corners ready for the chunk and inspection buffers.
+ */
+function pose(shape: Shape, yaw: number): Shape {
+   const radians = (yaw * Math.PI) / 180;
+   const c = Math.cos(radians),
+      s = Math.sin(radians);
+   return {
+      ...shape,
+      faces: shape.faces.map((face) => ({
+         ...face,
+         corners: face.corners.map(([x, y, z]): Point => [x * c - z * s, y, z * c + x * s]),
+      })),
+   };
+}
+
 /**
  * Load local assets and prepare project geometry for a viewer or gallery preview.
  * @param build Complete project snapshot.
@@ -73,17 +100,40 @@ export function createRenderer() {
  * @returns The scene, occupancy index, chunk and lighting controls and a disposer.
  */
 export async function loadWorld(build: Build, display: DisplayMode) {
-   const { atlas, shapes } = await loadPalette(build);
-   const space = indexSpace(build.blocks);
+   const { atlas, previews, indices, states: palette } = await loadPalette(build);
+   const space = indexSpace(build.blocks, previews.length);
+   const bounds = space.bounds.clone();
+   const shapes = previews.slice();
+   const states = palette.slice();
+   const figures: Block[] = [];
+   const point = new Vector3();
+   for (const {
+      id,
+      position: [x, y, z],
+      yaw,
+   } of build.entities ?? []) {
+      const key = 'entity:' + id;
+      const model = indices.get(key);
+      if (model === undefined) continue;
+      const shape = pose(previews[model], yaw);
+      figures.push([x, y, z, shapes.push(shape) - 1]);
+      states.push(key);
+      for (const face of shape.faces)
+         for (const [a, b, c] of face.corners) bounds.expandByPoint(point.set(x + a, y + b, z + c));
+   }
    const scene = new Scene();
-   const chunks = chunkGroup(space, shapes, atlas, display);
+   const chunks = chunkGroup(space, shapes, atlas, display, figures);
    scene.add(chunks.root);
    return {
       atlas,
+      bounds,
+      figures,
       scene,
       chunks,
       space,
       shapes,
+      indices,
+      states,
       layer: chunks.layer,
       appearance: chunks.appearance,
       dispose,

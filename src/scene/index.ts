@@ -6,9 +6,13 @@ import { controls } from './controls.ts';
 import type { DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
+import { hinges } from './hinges.ts';
 import { type Inspect, inspection } from './inspection.ts';
+import { interactions } from './interactions.ts';
 import { daylight } from './lightmap.ts';
+import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
+import { soundscape } from './sound.ts';
 import { createRenderer, loadWorld } from './world.ts';
 
 export { thumbnail } from './preview.ts';
@@ -45,18 +49,80 @@ export async function mountScene(
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
-   const navigation = controls(canvas, camera, world, refresh, onPause);
+   const audio = soundscape(build.version);
+   canvas.addEventListener('pointerdown', audio.unlock);
+   const navigation = controls(canvas, camera, world, refresh, pause, activate);
+   const motion = hinges(world);
+   const actions = interactions(world, audio, refresh);
    const picker = inspection(
       canvas,
       camera,
       world,
-      build.palette,
+      world.states,
       navigation,
       onInspect,
-      frames.inspect
+      frames.inspect,
+      (block) => {
+         if (navigation.paused) return;
+         actions.interact(block, navigation.walking()?.fits);
+         if (!reduced.matches) motion.start(block);
+      }
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
+   let ambient: number | undefined;
+
+   /** Interact once per keypress while the reticle is active. No inputs.
+    * @returns Nothing.
+    */
+   function activate() {
+      audio.unlock();
+      picker.activate();
+   }
+
+   /** Silence first-person effects before handing focus to the pause menu. No inputs.
+    * @returns Nothing.
+    */
+   function pause() {
+      audio.show(false);
+      onPause();
+   }
+
+   /** Enter or resume the chosen camera mode and restore audio for the visible scene.
+    * @param value Requested movement mode.
+    * @returns Nothing.
+    */
+   function mode(value: Mode) {
+      audio.show(visible);
+      if (value !== 'orbit') audio.unlock();
+      navigation.mode(value);
+   }
+
+   /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
+    * @returns Nothing. Leaves the render scheduler asleep.
+    */
+   function call() {
+      const nearby = world.figures.filter(
+         ([x, y, z]) =>
+            (maxY >= world.space.bounds.max.y - 1 || Math.floor(y) <= maxY) &&
+            Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z) < 24
+      );
+      const figure = nearby[Math.floor(Math.random() * nearby.length)];
+      if (figure) {
+         const [x, y, z, index] = figure;
+         const distance = Math.hypot(
+            x - camera.position.x,
+            y - camera.position.y,
+            z - camera.position.z
+         );
+         void audio.play(
+            'entity.' + world.states[index].slice(7) + '.ambient',
+            0.36 * (1 - distance / 24),
+            0.96 + Math.random() * 0.08
+         );
+      }
+      ambient = window.setTimeout(call, 5500 + Math.random() * 10500);
+   }
 
    /** Schedule navigation and picking for a changed view. Takes no inputs.
     * @returns Nothing.
@@ -81,9 +147,11 @@ export async function mountScene(
          world.layer(maxY);
          navigation.layer(maxY);
       }
+      const moving = motion.animate();
       const checkSelection = viewChanged || inspect;
       if (viewChanged) {
          viewChanged = navigation.step(seconds);
+         if (!navigation.paused) actions.walk(navigation.walking()?.footing, maxY);
          camera.updateMatrixWorld();
       }
       const selectionChanged = checkSelection && picker.update();
@@ -99,8 +167,9 @@ export async function mountScene(
       );
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
+      const feedback = picker.animate(seconds);
       renderer.render(world.scene, camera);
-      return viewChanged || conditions.playing || falling;
+      return moving || feedback || viewChanged || conditions.playing || falling;
    }
 
    let lastWidth = 0,
@@ -115,6 +184,11 @@ export async function mountScene(
       const height = host.clientHeight;
       const wasVisible = visible;
       visible = !document.hidden && width > 0 && height > 0;
+      audio.show(visible && !navigation.paused);
+      if (visible !== wasVisible && world.figures.length) {
+         if (visible) ambient = window.setTimeout(call, 3500 + Math.random() * 5000);
+         else window.clearTimeout(ambient);
+      }
       if (!visible) {
          frames.pause();
          return;
@@ -171,6 +245,10 @@ export async function mountScene(
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);
       canvas.removeEventListener('webglcontextrestored', refresh);
+      canvas.removeEventListener('pointerdown', audio.unlock);
+      window.clearTimeout(ambient);
+      actions.dispose();
+      audio.dispose();
       picker.dispose();
       navigation.dispose();
       particles.dispose();
@@ -195,7 +273,8 @@ export async function mountScene(
       layer,
       dispose,
       reset: navigation.reset,
-      mode: navigation.mode,
+      mute: audio.mute,
+      mode,
       pause: navigation.pause,
       zoom: navigation.zoom,
    };

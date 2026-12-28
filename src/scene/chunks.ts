@@ -1,6 +1,6 @@
 import {
    Box3,
-   type BufferAttribute,
+   BufferAttribute,
    Group,
    type Intersection,
    Matrix4,
@@ -8,6 +8,7 @@ import {
    Ray,
    type Raycaster,
    type ShaderMaterial,
+   type Vector3,
 } from 'three';
 
 import type { Atlas } from './atlas.ts';
@@ -17,7 +18,7 @@ import { lightmap } from './lightmap.ts';
 import { blockMaterial } from './material.ts';
 import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
-import type { Region, Space } from './space.ts';
+import type { Block, Region, Space } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
 
 const batchFaces = 64;
@@ -48,6 +49,21 @@ export class ChunkMesh extends Mesh {
          for (let i = 0; i < positions.length; i += stride)
             this.batches.push(new Box3().setFromArray(positions.subarray(i, i + stride)));
       }
+   }
+
+   /** Update a hinged vertex, retaining conservative picking and frustum bounds.
+    * @param index Vertex index in this mesh.
+    * @param point Animated position in world coordinates.
+    * @returns Nothing.
+    */
+   moveVertex(index: number, point: Vector3) {
+      const position = this.geometry.getAttribute('position');
+      position.setXYZ(index, point.x, point.y, point.z);
+      if (position instanceof BufferAttribute) position.addUpdateRange(index * 3, 3);
+      position.needsUpdate = true;
+      this.geometry.boundingBox?.expandByPoint(point);
+      this.geometry.boundingSphere?.expandByPoint(point);
+      this.batches[Math.floor(index / (4 * batchFaces))]?.expandByPoint(point);
    }
 
    /** Test only intersected face batches while retaining Three's UVs and triangle indices.
@@ -84,17 +100,27 @@ export class ChunkMesh extends Mesh {
  * @param palette Preprocessed shapes.
  * @param atlas Shared texture atlas.
  * @param display Lighting mode used for all material passes and layer cuts.
+ * @param figures Decorative feet positions and pose indices, outside the collision grid.
  * @returns A scene group, visibility and lighting controls, preview data and resource cleanup.
  */
-export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display: DisplayMode) {
+export function chunkGroup(
+   space: Space,
+   palette: Shape[],
+   atlas: Atlas,
+   display: DisplayMode,
+   figures: Block[] = []
+) {
    const root = new Group();
    const table = lightmap();
    const unlit = { value: display === 'unlit' };
    const solid = blockMaterial(atlas.texture, table.texture, false, unlit);
    const blend = blockMaterial(atlas.texture, table.texture, true, unlit);
    const chunks = new Map<Region, ChunkMesh[]>();
+   const population: Region = { cells: figures, bottom: -Infinity, top: Infinity };
+   let figureCut = -Infinity;
    let previous = -Infinity;
    let illuminated = false;
+   let sampler: ReturnType<typeof cornerSampler> | undefined;
 
    /**
     * Free any existing geometry for a region.
@@ -111,14 +137,17 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
       chunks.delete(region);
    }
 
-   /** Refresh stale lighting after a cut, including regions below a removed roof. No inputs.
+   /** Refresh geometry lighting, reusing the field when only a local pose changed.
+    * @param affected Regions to resample when light transport is unchanged, otherwise all.
     * @returns Nothing.
     */
-   function relight() {
+   function relight(affected?: Set<Region>) {
       if (unlit.value || illuminated || !chunks.size) return;
-      const illuminate = cornerSampler(space, palette, previous);
-      for (const meshes of chunks.values())
-         for (const mesh of meshes) illuminate(mesh.surfaces, mesh.lighting);
+      if (!affected) sampler = undefined;
+      const illuminate = sampler ?? cornerSampler(space, palette, previous);
+      if (space.lighting.size(previous) <= 4_194_304) sampler = illuminate;
+      for (const region of affected ?? chunks.keys())
+         for (const mesh of chunks.get(region) ?? []) illuminate(mesh.surfaces, mesh.lighting);
       illuminated = true;
    }
 
@@ -133,30 +162,74 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
       relight();
    }
 
+   /** Rebuild the two material passes for one region at the current cut.
+    * @param region Occupied region affected by the cut or an interaction.
+    * @param maxY Highest visible block coordinate.
+    * @returns Nothing.
+    */
+   function rebuild(region: Region, maxY: number) {
+      remove(region);
+      if (region.bottom > maxY) return;
+      const surfaces = visibleSurfaces(region, space, palette, maxY);
+      const meshes: ChunkMesh[] = [];
+      if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
+      if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
+      if (meshes.length) {
+         root.add(...meshes);
+         chunks.set(region, meshes);
+      }
+   }
+
+   /** Swap local variants with unchanged neighbor culling, such as both halves of a door.
+    * @param changes Occupied positions and target palette indices.
+    * @returns Nothing. Hidden regions keep their changes until exposed.
+    */
+   function change(changes: Block[]) {
+      const affected = new Set<Region>();
+      let local = illuminated;
+      for (const block of changes) {
+         const [x, y, z, target] = block;
+         const before = palette[space.at(x, y, z)];
+         const region = space.replace(block);
+         if (!region || y > previous) continue;
+         affected.add(region);
+         const after = palette[target];
+         if (
+            before.filter !== after.filter ||
+            before.lightMask !== after.lightMask ||
+            before.emission !== after.emission
+         )
+            local = false;
+      }
+      if (!affected.size) return;
+      for (const region of affected) rebuild(region, previous);
+      illuminated = false;
+      relight(local ? affected : undefined);
+   }
+
    /**
     * Update surfaces and light only when a cut crosses an occupied layer.
     * @param maxY Highest visible block coordinate, inclusive.
     * @returns Nothing.
     */
    function layer(maxY: number) {
+      const cut = maxY >= space.bounds.max.y - 1 ? Infinity : maxY;
+      const changed = figures.length && cut !== figureCut;
+      if (changed) {
+         figureCut = cut;
+         population.cells = figures.filter(([, y]) => Math.floor(y) <= cut);
+         rebuild(population, Infinity);
+      }
       maxY = space.lighting.layer(maxY);
-      if (previous === maxY) return;
+      if (previous === maxY && !changed) return;
       const lower = Math.min(previous, maxY);
       const first = space.lighting.layer(lower + 1) === lower ? lower + 1 : lower;
       for (const region of space.regions) {
          if (region.top < first || region.bottom > Math.max(previous, maxY)) continue;
-         remove(region);
-         if (region.bottom > maxY) continue;
-         const surfaces = visibleSurfaces(region, space, palette, maxY);
-         const meshes: ChunkMesh[] = [];
-         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
-         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
-         if (meshes.length) {
-            root.add(...meshes);
-            chunks.set(region, meshes);
-         }
+         rebuild(region, maxY);
       }
       previous = maxY;
+      sampler = undefined;
       illuminated = false;
       relight();
    }
@@ -176,6 +249,7 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
     * @returns Nothing.
     */
    function dispose() {
+      sampler = undefined;
       for (const region of chunks.keys()) remove(region);
       solid.dispose();
       blend.dispose();
@@ -183,5 +257,5 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
    }
 
    layer(Infinity);
-   return { root, positions, layer, appearance, table, unlit, dispose };
+   return { root, positions, change, layer, appearance, table, unlit, dispose };
 }

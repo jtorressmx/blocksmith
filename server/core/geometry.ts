@@ -1,7 +1,9 @@
 import type { Build, Point } from '../../shared/types.ts';
 import { MAX_BLOCKS, UserError, volume } from './limits.ts';
 
-export type Blueprint = Pick<Build, 'palette' | 'blocks'> & { inputs?: string[] };
+export type Blueprint = Pick<Build, 'palette' | 'blocks' | 'entities' | 'guideRevision'> & {
+   inputs?: string[];
+};
 
 /**
  * Measure the tight enclosure of occupied positions.

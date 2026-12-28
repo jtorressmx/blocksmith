@@ -13,6 +13,7 @@ import {
 import type { Point } from '../../shared/types.ts';
 import { ChunkMesh } from './chunks.ts';
 import type { controls } from './controls.ts';
+import { action } from './interactions.ts';
 import { blockOffset } from './offset.ts';
 import type { Block } from './space.ts';
 import type { World } from './world.ts';
@@ -29,6 +30,7 @@ export type Inspect = (block: Inspection | null) => void;
  * @param navigation Camera control state.
  * @param onInspect Receives the identified state and position, or null on leaving the model.
  * @param inspect Schedules a selection check without arguments.
+ * @param interact Receives the visible block chosen by a click, tap or interaction key.
  * @returns A per-frame picker and cleanup function.
  */
 export function inspection(
@@ -38,7 +40,8 @@ export function inspection(
    states: string[],
    navigation: ReturnType<typeof controls>,
    onInspect: Inspect,
-   inspect: () => void
+   inspect: () => void,
+   interact: (block: Block) => void
 ) {
    const ray = new Raycaster();
    const pointer = new Vector2();
@@ -60,14 +63,27 @@ export function inspection(
    edges.renderOrder = 1;
    world.scene.add(edges);
    let inside = false;
+   let press: PointerEvent | undefined;
+   let focusTarget: Block | undefined;
+   let pulse = 0;
    let current: Block | undefined;
+
+   /** Check for a drag even if the pointer later returns to its starting position.
+    * @param down Initial pointer sample.
+    * @param event Subsequent motion or click.
+    * @returns Whether the pointer left the click tolerance in CSS pixels.
+    */
+   function dragged(down: PointerEvent, event: PointerEvent) {
+      return Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > 4;
+   }
 
    /**
     * Track the cursor while hovering and clear the selection once when dragging.
     * @param event Viewport pointer sample.
     * @returns Nothing.
     */
-   function track(event: MouseEvent) {
+   function track(event: PointerEvent) {
+      if (press && dragged(press, event)) cancel();
       if (!navigation.orbit.enabled) return;
       if (event.buttons) return leave();
       const bounds = canvas.getBoundingClientRect();
@@ -90,7 +106,7 @@ export function inspection(
    }
 
    /**
-    * Pick the closest visible geometry under the cursor or first-person reticle. Takes no inputs.
+    * Pick within the same range for inspection and interaction. Takes no inputs.
     * @returns The surface owner of the first visible texel intersecting the ray.
     */
    function pick() {
@@ -109,8 +125,77 @@ export function inspection(
       }
    }
 
+   /** Use the locked reticle immediately, otherwise wait for a click without dragging.
+    * @param event Initial pointer sample.
+    * @returns Nothing.
+    */
+   function start(event: PointerEvent) {
+      if (!event.isPrimary || (event.button !== 0 && event.button !== 2)) return cancel();
+      if (canvas.ownerDocument.pointerLockElement === canvas) {
+         cancel();
+         activate();
+         return;
+      }
+      press = event;
+   }
+
+   /** Discard a canceled gesture. Takes no inputs.
+    * @returns Nothing.
+    */
+   function cancel() {
+      press = undefined;
+      focusTarget = undefined;
+   }
+
+   /** Interact with the nearest visible surface and briefly highlight the outline. No inputs.
+    * @returns The original hit, even if the interaction moved it out of view.
+    */
+   function activate() {
+      const target = pick();
+      if (!target) return;
+      pulse = 0.2;
+      interact(target);
+      return target;
+   }
+
+   /** Use either mouse button and reserve the second orbit click for the original focus point.
+    * @param event Completed click or tap with the native click count.
+    * @returns Nothing.
+    */
+   function click(event: PointerEvent) {
+      const down = press;
+      const target = focusTarget;
+      cancel();
+      if (
+         !down ||
+         down.pointerId !== event.pointerId ||
+         down.button !== event.button ||
+         dragged(down, event)
+      )
+         return;
+      track(event);
+      const primary = navigation.orbit.enabled && event.button === 0;
+      if (primary && event.detail === 2 && target) {
+         navigation.focus([target[0], target[1], target[2]]);
+         return;
+      }
+      const hit = activate();
+      if (primary) focusTarget = hit;
+   }
+
+   /** Fade the use highlight back to the normal outline.
+    * @param seconds Elapsed frame time.
+    * @returns Whether more frames are needed.
+    */
+   function animate(seconds: number) {
+      if (!pulse) return false;
+      pulse = Math.max(0, pulse - seconds);
+      edges.material.opacity = 0.86 - 0.55 * (pulse / 0.2);
+      return pulse > 0;
+   }
+
    /**
-    * Fit the outline to the displaced model while reporting its owning cell. Takes no inputs.
+    * Outline the picked model and signal usable targets with the orbit cursor. Takes no inputs.
     * @returns Whether the outline changed and needs to be redrawn.
     */
    function update() {
@@ -118,6 +203,8 @@ export function inspection(
       if (current === selected) return false;
       current = selected;
       edges.visible = !!current;
+      if (navigation.orbit.enabled)
+         canvas.style.cursor = current && !action(states[current[3]]).passive ? 'pointer' : 'grab';
       if (!current) {
          onInspect(null);
          return true;
@@ -135,31 +222,26 @@ export function inspection(
    }
 
    /**
-    * Recenter the orbit on a chosen block.
-    * @param event Double click in the viewer.
-    * @returns Nothing.
-    */
-   function focus(event: MouseEvent) {
-      track(event);
-      const target = pick();
-      if (target) navigation.focus([target[0], target[1], target[2]]);
-   }
-
-   /**
     * Remove listeners, detach the outline and release its resources. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
+      canvas.removeEventListener('pointerdown', start);
+      canvas.removeEventListener('pointercancel', cancel);
       canvas.removeEventListener('pointermove', track);
       canvas.removeEventListener('pointerleave', leave);
-      canvas.removeEventListener('dblclick', focus);
+      canvas.removeEventListener('click', click);
+      canvas.removeEventListener('auxclick', click);
       world.scene.remove(edges);
       edges.geometry.dispose();
       edges.material.dispose();
    }
 
+   canvas.addEventListener('pointerdown', start);
+   canvas.addEventListener('pointercancel', cancel);
    canvas.addEventListener('pointermove', track);
    canvas.addEventListener('pointerleave', leave);
-   canvas.addEventListener('dblclick', focus);
-   return { update, dispose };
+   canvas.addEventListener('click', click);
+   canvas.addEventListener('auxclick', click);
+   return { update, animate, activate, dispose };
 }

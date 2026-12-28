@@ -35,6 +35,7 @@ function isFace(face: unknown): face is Face {
          face.fluid === 'lava' ||
          face.fluid === 'waterlogged') &&
       (!('tint' in face) || Number.isFinite(face.tint)) &&
+      (!('moving' in face) || typeof face.moving === 'boolean') &&
       (!('shade' in face) || typeof face.shade === 'boolean') &&
       (!('ambientOcclusion' in face) || typeof face.ambientOcclusion === 'boolean') &&
       (!('light' in face) || lightLevel(face.light)) &&

@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
+import { species } from '../shared/types.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
 import { reviewSupport } from './core/support.ts';
 import { exchange } from './exchange.ts';
+import { entityModel } from './game/entity.ts';
 import { blockNames, catalog, model, texture } from './game/index.ts';
+import { sound } from './game/sound.ts';
 import { json, payload } from './http.ts';
 import { starters } from './starters.ts';
 
@@ -46,7 +49,29 @@ export async function api(req: Request, url: URL): Promise<Response> {
          );
       case 'POST /api/models': {
          const data = batch.parse(await payload(req));
-         return json(data.states.map((state) => model(data.version, state)));
+         return json(
+            data.states.map((state) =>
+               state.startsWith('entity:')
+                  ? entityModel(data.version, z.enum(species).parse(state.slice(7)))
+                  : model(data.version, state)
+            )
+         );
+      }
+      case 'GET /api/sound': {
+         const clip = sound(
+            version.parse(q.get('version')),
+            z.string().max(96).parse(q.get('event')),
+            z.coerce.number().int().min(0).max(7).parse(q.get('variant'))
+         );
+         if (!clip) return new Response(null, { status: 204 });
+         return new Response(new Uint8Array(clip.bytes), {
+            headers: {
+               'Content-Type': 'audio/ogg',
+               'Cache-Control': 'private,max-age=3600',
+               'X-Sound-Pitch': String(clip.pitch),
+               'X-Sound-Volume': String(clip.volume),
+            },
+         });
       }
       case 'GET /api/texture': {
          const release = version.parse(q.get('version'));

@@ -70,6 +70,19 @@ export function cornerSampler(space: Space, shapes: Shape[], maxY: number) {
       for (let i = 0; i < surfaces.faces.length; i++) {
          const cell = surfaces.owners[i];
          const face = surfaces.faces[i];
+         if (shapes[cell[3]].entity) {
+            const x = Math.floor(cell[0]),
+               y = Math.floor(cell[1]),
+               z = Math.floor(cell[2]);
+            const { min, max } = space.bounds;
+            const inside =
+               x >= min.x && x < max.x && y >= min.y && y <= maxY && z >= min.z && z < max.z;
+            const index = inside ? offset(x, y, z) : -1;
+            const shade = Math.round(face.shade * 255);
+            for (let j = 0; j < 4; j++)
+               lighting.setXYZ(i * 4 + j, (block[index] ?? 0) * 16, (sky[index] ?? 15) * 16, shade);
+            continue;
+         }
          const owner = offset(cell[0], cell[1], cell[2]);
          const center = face.flush ? owner + strides[face.side] : owner;
          const minimum = face.light * 16;

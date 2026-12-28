@@ -16,7 +16,7 @@ function layout(models: Model[]) {
    for (const model of models) {
       for (const { texture } of model.faces) {
          if (tiles.has(texture)) continue;
-         const size = texture.startsWith('entity/chest/') ? 64 : pixels;
+         const size = texture.startsWith('entity/') ? 64 : pixels;
          area += (size + 2 * gutter) ** 2;
          tiles.set(texture, { x: 0, y: 0, size, translucent: false });
       }
@@ -42,7 +42,7 @@ function layout(models: Model[]) {
 }
 
 /**
- * Decode the first square frame of a local texture, extending edges into its mip gutter.
+ * Decode an entity sheet or first square block frame, extending edges into its mip gutter.
  * @param context Shared atlas drawing context.
  * @param version Installed Java version.
  * @param key Texture name from the model.
@@ -62,7 +62,18 @@ async function drawTile(
       const { x, y, size } = tile;
       const stride = size + 2 * gutter;
       const side = Math.min(bitmap.width, bitmap.height);
-      context.drawImage(bitmap, 0, 0, side, side, x, y, size, size);
+      const sheet = key.startsWith('entity/');
+      context.drawImage(
+         bitmap,
+         0,
+         0,
+         sheet ? bitmap.width : side,
+         sheet ? bitmap.height : side,
+         x,
+         y,
+         size,
+         size
+      );
       const atlas = context.canvas;
       context.drawImage(atlas, x, y, 1, size, x - gutter, y, gutter, size);
       context.drawImage(atlas, x + size - 1, y, 1, size, x + size, y, gutter, size);

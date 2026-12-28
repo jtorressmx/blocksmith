@@ -55,8 +55,6 @@ export function chest(state: State): Element[] | undefined {
    const lid = piece([start, 9, 1], [end, 14, 15], 0);
    const lock = type === 'left' ? 15 : type === 'right' ? 0 : 7;
    const latch = piece([lock, 8, 0], [lock + (paired ? 1 : 2), 12, 1], 0);
-   delete base.faces.up;
-   delete lid.faces.down;
    delete latch.faces.south;
    return [base, lid, latch];
 }

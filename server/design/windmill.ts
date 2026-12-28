@@ -27,7 +27,11 @@ export function windmill() {
             );
          }
    }
-   d.box([0, 1, 4], [0, 3, 4], '');
+   d.put(0, 0, 4, 'coarse_dirt');
+   d.put(0, 1, 4, 'oak_door[facing=north]');
+   d.put(0, 2, 4, '');
+   d.put(-2, 1, 5, 'bell[attachment=floor,facing=south]');
+   d.put(3, 1, 3, 'barrel[facing=up]');
    d.box([0, 12, 3], [0, 12, 6], 'dark_oak_log[axis=z]');
    for (const s of [-1, 1])
       for (let i = 1; i <= 10; i++) {
@@ -40,5 +44,9 @@ export function windmill() {
                d.put((w - k) * s, 12 + i * s, 6, 'white_wool');
             }
       }
-   return d.finish();
+   return d.finish([
+      { id: 'sheep', position: [5.5, 1, 6.5], yaw: 48 },
+      { id: 'sheep', position: [7, 1, 4.5], yaw: 15 },
+      { id: 'chicken', position: [-4.5, 1, 6.5], yaw: -32 },
+   ]);
 }

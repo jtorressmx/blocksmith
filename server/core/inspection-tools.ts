@@ -14,7 +14,7 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Get revision, min corner, size, total block count and up to 100 states with cell counts and placement item quantities. Use offset for more states.',
+            'Get revision, min corner, size, all static entities, total block count and up to 100 states with cell counts and placement item quantities. Use offset for more states.',
          annotations: query,
          inputSchema: { id, offset },
       },

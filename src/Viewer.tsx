@@ -68,8 +68,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
             <button
                className="icon"
-               title="Deshacer edición de bloques"
-               aria-label="Deshacer edición de bloques"
+               title="Deshacer última edición"
+               aria-label="Deshacer última edición"
                disabled={!project.canUndo}
                onClick={() => app.show({ kind: 'undo', project })}
             >

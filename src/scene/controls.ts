@@ -17,6 +17,7 @@ type PointerMode = 'drag' | 'look' | 'locked';
  * @param world Project geometry and occupancy.
  * @param redraw Callback receiving no inputs when the camera changes.
  * @param onPause Called without arguments when first-person navigation pauses.
+ * @param activate Uses the current reticle target without arguments.
  * @returns Camera controls, including a resumable pause, and an event cleanup function.
  */
 export function controls(
@@ -24,7 +25,8 @@ export function controls(
    camera: PerspectiveCamera,
    world: World,
    redraw: () => void,
-   onPause: () => void
+   onPause: () => void,
+   activate: () => void
 ) {
    const orbit = new OrbitControls(camera, canvas);
    const travel = motion(camera, world);
@@ -230,7 +232,7 @@ export function controls(
    }
 
    /**
-    * Handle the active viewer's reset and movement keys, leaving menus their own input.
+    * Handle reset, interaction and movement keys, leaving menus their own input.
     * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
@@ -289,7 +291,11 @@ export function controls(
          return;
       event.preventDefault();
       if (needsGesture && down && !event.repeat) void capture();
-      for (const action of actions) travel.key(action, down);
+      for (const action of actions) {
+         if (action === 'interact') {
+            if (down && !event.repeat) activate();
+         } else travel.key(action, down);
+      }
       redraw();
    }
 
@@ -299,7 +305,7 @@ export function controls(
     */
    function reset() {
       if (active === 'orbit') {
-         orbit.target.copy(frameOrbit(camera, world.space.bounds));
+         orbit.target.copy(frameOrbit(camera, world.bounds));
          orbit.maxDistance = camera.far * 0.65;
          orbit.update();
          fitted = true;
@@ -366,6 +372,7 @@ export function controls(
    orbit.addEventListener('start', interact);
    document.addEventListener('pointerlockchange', pointerLock, { signal });
    document.addEventListener('mousemove', mouse, { signal });
+   canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
    canvas.addEventListener('pointerdown', start, { signal });
    canvas.addEventListener('pointermove', movePointer, { signal });
    canvas.addEventListener('click', retryCapture, { signal });
@@ -386,6 +393,13 @@ export function controls(
       dispose,
       orbit,
       step,
+      /** Report whether the menu has suspended first-person input. No inputs.
+       * @returns True until navigation resumes or returns to orbit.
+       */
+      get paused() {
+         return paused;
+      },
+      walking: travel.walking,
       layer: travel.layer,
    };
 }

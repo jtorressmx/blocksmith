@@ -14,6 +14,8 @@ import {
    Plus,
    RotateCcw,
    Send,
+   Volume2,
+   VolumeX,
 } from 'lucide-react';
 import {
    useEffect,
@@ -72,6 +74,7 @@ export function Viewport({
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
    const [panel, setPanel] = useState<Panel | null>(null);
+   const [muted, setMuted] = useState(false);
    const [grid, toggle] = useState(true);
    const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
    const [error, fail] = useState('');
@@ -96,6 +99,7 @@ export function Viewport({
     * @returns Nothing.
     */
    const attach = useEffectEvent((instance: Scene) => {
+      if (muted) instance.mute(true);
       if (!grid) instance.grid(false);
       if (layer !== top) instance.layer(layer);
       select('orbit');
@@ -265,6 +269,17 @@ export function Viewport({
                            {appearanceOpen && appearance}
                         </div>
                         <button
+                           title={muted ? 'Activar sonidos' : 'Silenciar sonidos'}
+                           aria-label="Silenciar sonidos"
+                           aria-pressed={muted}
+                           onClick={() => {
+                              scene.mute(!muted);
+                              setMuted(!muted);
+                           }}
+                        >
+                           {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+                        </button>
+                        <button
                            title="Controles"
                            aria-label="Controles"
                            onClick={() => setPanel('controls')}
@@ -344,6 +359,9 @@ export function Viewport({
          {panel === 'controls' && (
             <Dialog variant="back" title="Controles de la vista" close={back}>
                <KeyBindings />
+               <p className="muted">
+                  Usa el clic izquierdo o derecho para interactuar con el bloque resaltado.
+               </p>
             </Dialog>
          )}
       </section>

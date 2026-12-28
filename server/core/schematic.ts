@@ -65,7 +65,11 @@ export function schematic(build: Build, dataVersion: number): Buffer {
                BlockStatePalette: ['minecraft:air', ...build.palette].map(paletteEntry),
                BlockStates: words,
                TileEntities: [],
-               Entities: [],
+               Entities: (build.entities ?? []).map(({ id, position, yaw }) => ({
+                  id: 'minecraft:' + id,
+                  Pos: new Float64Array(position.map((value, axis) => value - min[axis])),
+                  Rotation: new Float32Array([yaw, 0]),
+               })),
                PendingBlockTicks: [],
                PendingFluidTicks: [],
             },

@@ -11,6 +11,7 @@ export type Face = {
    texture: string;
    cull?: Point;
    tint?: number;
+   moving?: boolean;
    shade?: boolean;
    ambientOcclusion?: boolean;
    light?: number;
@@ -57,7 +58,12 @@ export type Project = {
    canUndo: boolean;
 };
 
+export const species = ['cow', 'pig', 'sheep', 'chicken', 'cat', 'villager'] as const;
+export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
+
 export type Build = Project & {
+   entities?: Entity[];
+   guideRevision?: number;
    support?: SupportReview;
    palette: string[];
    blocks: [number, number, number, number][];
