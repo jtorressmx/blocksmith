@@ -2,7 +2,12 @@ import { materialSound, type soundscape } from './sound.ts';
 import type { Block } from './space.ts';
 import type { World } from './world.ts';
 
-type Action = { next?: string; event: string; pitch?: number };
+type Action = {
+   next?: string;
+   event: string;
+   pitch?: number;
+   release?: { after: number; event: string };
+};
 
 /** Resolve an installed hardware sound family by material.
  * @param id Unqualified block identifier.
@@ -64,6 +69,29 @@ export function action(state: string): Action {
    if (/(^|_)candle(_cake)?$/.test(id) && state.includes('lit=true')) {
       return { next: state.replace('lit=true', 'lit=false'), event: 'block.candle.extinguish' };
    }
+   if (id.endsWith('_button') && state.includes('powered=false')) {
+      const stone = id === 'stone_button' || id === 'polished_blackstone_button';
+      const prefix = 'block.' + (stone ? 'stone_button' : hardware(id, 'button'));
+      return {
+         next: state.replace('powered=false', 'powered=true'),
+         event: prefix + '.click_on',
+         release: { after: stone ? 1000 : 1500, event: prefix + '.click_off' },
+      };
+   }
+   if (id === 'barrel' || id.endsWith('chest') || id.endsWith('shulker_box')) {
+      const type = id.endsWith('shulker_box')
+         ? 'shulker_box'
+         : id === 'ender_chest' || id === 'barrel'
+           ? id
+           : 'chest';
+      const prefix = 'block.' + type;
+      return {
+         next: state.includes('open=false') ? state.replace('open=false', 'open=true') : undefined,
+         event: prefix + '.open',
+         release: { after: 800, event: prefix + '.close' },
+      };
+   }
+   if (id === 'decorated_pot') return { event: 'block.decorated_pot.insert_fail' };
    if (id === 'bell') return { event: 'block.bell.use' };
    if (id === 'note_block') {
       const instrument = /instrument=(\w+)/.exec(state)?.[1] ?? 'harp';
@@ -85,6 +113,7 @@ export function interactions(
    refresh: () => void
 ) {
    const { states, indices, space } = world;
+   const pending = new Map<string, number>();
 
    /** Apply a variant and synchronize the matching half of a door across layer cuts.
     * @param block Current hit tuple.
@@ -93,7 +122,9 @@ export function interactions(
    function interact(block: Block) {
       const [x, y, z, index] = block;
       const state = states[index];
-      const { next, event, pitch } = action(state);
+      const key = [x, y, z].join(',');
+      if (pending.has(key)) return;
+      const { next, event, pitch, release } = action(state);
       const id = next && indices.get(next);
       if (typeof id === 'number') {
          const changes: Block[] = [[x, y, z, id]];
@@ -111,9 +142,26 @@ export function interactions(
          }
          world.chunks.change(changes);
       }
+      if (release) {
+         const timer = window.setTimeout(() => {
+            pending.delete(key);
+            if (id !== undefined && space.at(x, y, z) === id) world.chunks.change([block]);
+            void audio.play(release.event);
+            refresh();
+         }, release.after);
+         pending.set(key, timer);
+      }
       void audio.play(event, event.endsWith('.hit') ? 0.35 : 0.6, pitch);
       refresh();
    }
 
-   return { interact };
+   /** Cancel scheduled releases when discarding the scene. No inputs.
+    * @returns Nothing.
+    */
+   function dispose() {
+      for (const timer of pending.values()) window.clearTimeout(timer);
+      pending.clear();
+   }
+
+   return { interact, dispose };
 }

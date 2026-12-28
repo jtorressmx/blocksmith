@@ -180,6 +180,7 @@ export async function mountScene(
       document.removeEventListener('visibilitychange', resize);
       canvas.removeEventListener('webglcontextrestored', refresh);
       canvas.removeEventListener('pointerdown', audio.unlock);
+      actions.dispose();
       audio.dispose();
       picker.dispose();
       navigation.dispose();
