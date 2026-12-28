@@ -8,6 +8,7 @@ import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
 
 const unlockCooldownMs = 1400;
+type PointerMode = 'drag' | 'look' | 'locked';
 
 /**
  * Combine drag, touch and wheel orbiting with pointer-locked first-person navigation.
@@ -32,7 +33,7 @@ export function controls(
    const bookmark = new Vector3();
    let active: Mode = 'orbit';
    let paused = false;
-   let locked = false;
+   let pointer: PointerMode = 'drag';
    let retryAfter = 0;
    let retryTimer: number | undefined;
    let needsGesture = false;
@@ -48,6 +49,16 @@ export function controls(
       fitted = false;
    }
 
+   /** Keep the scene cursor and viewport controls aligned with mouse handling.
+    * @param value Drag fallback, immediate viewport look or unrestricted pointer lock.
+    * @returns Nothing.
+    */
+   function setPointer(value: PointerMode) {
+      pointer = value;
+      canvas.dataset.pointer = value;
+      canvas.style.cursor = value === 'drag' ? 'grab' : 'none';
+   }
+
    /** Cancel recovery when input leaves the scene or capture succeeds. No inputs.
     * @returns Nothing.
     */
@@ -57,12 +68,21 @@ export function controls(
       needsGesture = false;
    }
 
+   /** Stop tracking an uncaptured mouse when the viewport loses focus. No inputs.
+    * @returns Nothing.
+    */
+   function blur() {
+      travel.clear();
+      cancelRetry();
+      if (pointer === 'look') setPointer('drag');
+   }
+
    /** Cancel pending recovery and release only this viewport's pointer lock. No inputs.
     * @returns Nothing.
     */
    function release() {
       cancelRetry();
-      locked = false;
+      setPointer('drag');
       if (document.pointerLockElement === canvas) document.exitPointerLock();
    }
 
@@ -80,12 +100,13 @@ export function controls(
    }
 
    /**
-    * Request mouse rotation and retry a temporary denial once after native Escape. No inputs.
+    * Allow immediate mouse look while restoring unrestricted rotation after Escape. No inputs.
     * @returns Completion after capture, fallback to drag or scheduling a retry.
     */
    async function capture() {
       cancelRetry();
       if (!canCapture() || document.pointerLockElement === canvas) return;
+      setPointer('look');
       try {
          await canvas.requestPointerLock();
          if (!canCapture()) release();
@@ -100,7 +121,7 @@ export function controls(
             !navigator.userActivation.isActive
          ) {
             needsGesture = true;
-         } else canvas.style.cursor = 'grab';
+         } else setPointer('drag');
       }
    }
 
@@ -120,7 +141,6 @@ export function controls(
       }
       if (orbit.enabled) {
          release();
-         canvas.style.cursor = 'grab';
          camera.position.copy(bookmark);
          camera.fov = 38;
          camera.updateProjectionMatrix();
@@ -157,10 +177,10 @@ export function controls(
     * @returns Nothing.
     */
    function pointerLock() {
-      const previous = locked;
-      locked = document.pointerLockElement === canvas;
-      if (locked) cancelRetry();
-      else if (previous) {
+      if (document.pointerLockElement === canvas) {
+         cancelRetry();
+         setPointer('locked');
+      } else if (pointer === 'locked') {
          retryAfter = performance.now() + unlockCooldownMs;
          pause();
       }
@@ -172,7 +192,7 @@ export function controls(
     * @returns Nothing.
     */
    function mouse(event: MouseEvent) {
-      if (active === 'orbit' || paused || !locked) return;
+      if (active === 'orbit' || paused || pointer !== 'locked') return;
       travel.look(event.movementX, event.movementY);
       redraw();
    }
@@ -183,7 +203,8 @@ export function controls(
     * @returns Nothing.
     */
    function start(event: PointerEvent) {
-      if (active !== 'orbit' && !paused && !locked) canvas.setPointerCapture(event.pointerId);
+      if (active !== 'orbit' && !paused && pointer !== 'locked')
+         canvas.setPointerCapture(event.pointerId);
    }
 
    /** Retry an unavailable capture on a direct click outside the native cooldown.
@@ -191,17 +212,19 @@ export function controls(
     * @returns Nothing.
     */
    function retryCapture(event: PointerEvent) {
-      if (event.pointerType === 'mouse' && !locked && retryTimer === undefined) void capture();
+      if (event.pointerType === 'mouse' && pointer !== 'locked' && retryTimer === undefined)
+         void capture();
    }
 
    /**
-    * Provide drag-to-look when pointer lock is unavailable.
-    * @param event Captured pointer motion.
+    * Follow the mouse during lock recovery and retain drag controls for touch and denials.
+    * @param event Pointer movement over the scene or captured by a drag.
     * @returns Nothing.
     */
-   function drag(event: PointerEvent) {
-      if (active === 'orbit' || paused || locked || !canvas.hasPointerCapture(event.pointerId))
-         return;
+   function movePointer(event: PointerEvent) {
+      if (active === 'orbit' || paused || pointer === 'locked') return;
+      const look = pointer === 'look' && event.pointerType === 'mouse';
+      if (!look && !canvas.hasPointerCapture(event.pointerId)) return;
       travel.look(event.movementX, event.movementY);
       redraw();
    }
@@ -319,15 +342,13 @@ export function controls(
    document.addEventListener('pointerlockchange', pointerLock, { signal });
    document.addEventListener('mousemove', mouse, { signal });
    canvas.addEventListener('pointerdown', start, { signal });
-   canvas.addEventListener('pointermove', drag, { signal });
+   canvas.addEventListener('pointermove', movePointer, { signal });
    canvas.addEventListener('click', retryCapture, { signal });
-   canvas.addEventListener('blur', travel.clear, { signal });
-   canvas.addEventListener('blur', cancelRetry, { signal });
-   window.addEventListener('blur', travel.clear, { signal });
-   window.addEventListener('blur', cancelRetry, { signal });
+   canvas.addEventListener('blur', blur, { signal });
+   window.addEventListener('blur', blur, { signal });
    window.addEventListener('keydown', keyboard, { signal });
    window.addEventListener('keyup', keyboard, { signal });
-   canvas.style.cursor = 'grab';
+   setPointer('drag');
    reset();
 
    return {
