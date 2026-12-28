@@ -1,6 +1,7 @@
 import { PerspectiveCamera } from 'three';
 
 import type { Build } from '../../shared/types.ts';
+import { createClimate } from './climate.ts';
 import { controls } from './controls.ts';
 import type { DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
@@ -18,7 +19,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onExit Called without arguments when the user escapes an immersive view.
- * @returns Camera, lighting and visibility controls plus a disposer for the host lifecycle.
+ * @returns Camera, climate, lighting and visibility controls plus a disposer for the host lifecycle.
  */
 export async function mountScene(
    host: HTMLElement,
@@ -37,6 +38,10 @@ export async function mountScene(
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    const backdrop = environment(world.scene, world.space.bounds);
    const frames = frameScheduler(paint);
+   const climate = createClimate(
+      frames.request,
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+   );
    let visible = false;
    let viewChanged = true;
    const navigation = controls(canvas, camera, world, build.palette, refresh, onExit);
@@ -55,9 +60,10 @@ export async function mountScene(
    /**
     * Apply the latest slice once per animation frame and draw the current camera.
     * @param seconds Bounded interval since the preceding frame.
-    * @returns Whether navigation is still in motion.
+    * @param elapsed Active viewing seconds since the preceding frame.
+    * @returns Whether navigation or the environment needs another frame.
     */
-   function paint(seconds: number) {
+   function paint(seconds: number, elapsed: number) {
       if (!visible) return false;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
@@ -69,8 +75,11 @@ export async function mountScene(
          camera.updateMatrixWorld();
          picker.update();
       }
+      const minute = climate.advance(elapsed);
+      const conditions = climate.read();
+      backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       renderer.render(world.scene, camera);
-      return viewChanged;
+      return viewChanged || conditions.playing;
    }
 
    /**
@@ -159,6 +168,7 @@ export async function mountScene(
 
    return {
       appearance,
+      climate,
       grid,
       layer,
       dispose,

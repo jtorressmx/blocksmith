@@ -2,12 +2,37 @@ import {
    Box3,
    Color,
    DoubleSide,
+   MathUtils,
    Mesh,
+   type PerspectiveCamera,
    PlaneGeometry,
    Scene,
    ShaderMaterial,
    Vector3,
 } from 'three';
+
+import type { Climate } from './climate.ts';
+
+const night = [0x080f28, 0x213156, 0x10192c, 0x7994bd];
+const twilight = [0x232952, 0xa16f9b, 0x373452, 0xb4a1c0];
+const phases = [
+   [0, night],
+   [4.5, night],
+   [5.3, twilight],
+   [6, [0x797ec0, 0xffc398, 0xa68f9e, 0x514263]],
+   [7.5, [0x80b1f1, 0xdde8f4, 0xbfcdd7, 0x546b78]],
+   [12, [0x78a7ff, 0xc0d8ff, 0xb7cbdc, 0x48647c]],
+   [16.5, [0x79aae8, 0xffedd2, 0xcbbeb4, 0x655965]],
+   [18, [0x665a9e, 0xff935d, 0x976677, 0x412e52]],
+   [18.7, twilight],
+   [19.5, night],
+   [24, night],
+] as const;
+const colors = phases.map(([hour, palette]) => ({
+   hour,
+   palette: palette.map((color) => new Color(color)),
+}));
+const shade = { clear: 0, rain: 0.52, thunder: 0.82, snow: -0.1 };
 
 const skyVertex = `
    varying vec3 direction;
@@ -21,11 +46,17 @@ const skyFragment = `
    uniform vec3 zenith;
    uniform vec3 haze;
    uniform vec3 floorColor;
+   uniform float lift;
+   uniform float overcast;
+   uniform float brightness;
    varying vec3 direction;
    void main() {
-      float altitude = normalize(direction).y;
-      vec3 sky = mix(haze, zenith, smoothstep(0.0, 0.7, altitude));
-      gl_FragColor = vec4(mix(sky, floorColor, smoothstep(0.0, 0.8, -altitude)), 1.0);
+      float altitude = normalize(direction).y + lift;
+      vec3 sky = mix(haze, zenith, smoothstep(0.0, 0.36, altitude));
+      sky = mix(sky, floorColor, smoothstep(0.0, 0.48, -altitude));
+      float grey = dot(sky, vec3(0.21, 0.72, 0.07));
+      vec3 tint = grey * vec3(0.76, 0.88, 1.0);
+      gl_FragColor = vec4(mix(sky, tint, overcast) * brightness, 1.0);
       #include <colorspace_fragment>
    }
 `;
@@ -59,19 +90,25 @@ const gridFragment = `
  * Add a view-relative sky and an antialiased, fading unit grid at the build base.
  * @param scene Main viewport scene.
  * @param bounds Project bounds used to center and scale the grid.
- * @returns Visibility and GPU cleanup controls.
+ * @returns Sky animation, grid visibility and GPU cleanup controls.
  */
 export function environment(scene: Scene, bounds: Box3) {
+   const palette = night.map(() => new Color());
+   const [zenith, haze, floorColor, ink] = palette;
+   const uniforms = {
+      zenith: { value: zenith },
+      haze: { value: haze },
+      floorColor: { value: floorColor },
+      lift: { value: 0 },
+      overcast: { value: 0 },
+      brightness: { value: 1 },
+   };
    const sky = new Mesh(
       new PlaneGeometry(2, 2),
       new ShaderMaterial({
          vertexShader: skyVertex,
          fragmentShader: skyFragment,
-         uniforms: {
-            zenith: { value: new Color(0x85bbdf) },
-            haze: { value: new Color(0xe8f1f4) },
-            floorColor: { value: new Color(0xc0d0d7) },
-         },
+         uniforms,
          depthWrite: false,
          depthTest: false,
       })
@@ -86,7 +123,7 @@ export function environment(scene: Scene, bounds: Box3) {
          vertexShader: gridVertex,
          fragmentShader: gridFragment,
          uniforms: {
-            ink: { value: new Color(0x546b78) },
+            ink: { value: ink },
             radius: { value: radius },
             origin: { value: center },
          },
@@ -100,6 +137,31 @@ export function environment(scene: Scene, bounds: Box3) {
    plane.position.set(center.x, bounds.min.y - 0.01, center.z);
    scene.add(sky, plane);
 
+   /** Blend the backdrop and grid without modifying materials or lights on the model.
+    * @param camera Updated camera used to keep the horizon visible in a downward orbit.
+    * @param orbit Whether the viewer is inspecting the build from outside.
+    * @param minute Fractional minutes since midnight in the repeating day.
+    * @param climate Current weather and intensity settings.
+    * @returns Nothing.
+    */
+   function update(camera: PerspectiveCamera, orbit: boolean, minute: number, climate: Climate) {
+      const hour = minute / 60;
+      const index = colors.findIndex((phase) => phase.hour > hour);
+      const from = colors[index - 1];
+      const to = colors[index];
+      const mix = MathUtils.smoothstep(hour, from.hour, to.hour);
+      for (let i = 0; i < palette.length; i++)
+         palette[i].lerpColors(from.palette[i], to.palette[i], mix);
+
+      const { weather, intensity } = climate;
+      const cover = weather === 'clear' ? 0 : 0.5 + 0.5 * intensity;
+      uniforms.lift.value = orbit
+         ? MathUtils.clamp(camera.matrixWorld.elements[9] * 0.8, 0, 0.4)
+         : 0;
+      uniforms.overcast.value = cover;
+      uniforms.brightness.value = 1 - shade[weather] * cover;
+   }
+
    /**
     * Release static backdrop resources. Takes no inputs.
     * @returns Nothing.
@@ -111,5 +173,5 @@ export function environment(scene: Scene, bounds: Box3) {
       plane.material.dispose();
    }
 
-   return { plane, dispose };
+   return { plane, update, dispose };
 }
