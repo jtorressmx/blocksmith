@@ -1,4 +1,14 @@
 export type Point = [number, number, number];
+export type Corners = { from: Point; to: Point };
+type Place = { id: string; name: string; note?: string };
+export type Zone = Place & Corners;
+export type Waypoint = Place & { at: Point };
+export type ProjectMap = {
+   format: 'blocksmith.map';
+   version: 1;
+   zones: Zone[];
+   points: Waypoint[];
+};
 
 export type SupportReview = {
    count: number;
@@ -62,6 +72,7 @@ export const species = ['cow', 'pig', 'sheep', 'chicken', 'cat', 'villager'] as 
 export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
 
 export type Build = Project & {
+   map?: ProjectMap;
    entities?: Entity[];
    guideRevision?: number;
    support?: SupportReview;

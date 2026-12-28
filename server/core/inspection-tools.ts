@@ -2,15 +2,16 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { crop } from '../../shared/map.ts';
 import { creationGuide } from './design.ts';
 import { inspectBuild, reviewProject } from './edit.ts';
-import { type Blueprint, bounds } from './geometry.ts';
+import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
 import { render, view } from './render.ts';
 import { guidance } from './review.ts';
-import { box, point } from './selection.ts';
+import { corners, point } from './selection.ts';
 
 /**
  * Include a top cut through the most relevant floor without hiding diagnostics if rendering fails.
@@ -168,8 +169,7 @@ export function registerInspection(server: McpServer): void {
                .describe(
                   'Camera location looking inward. Default southeast (+X,+Z). Top has north up.'
                ),
-            region: z
-               .strictObject({ from: point, to: point })
+            region: corners
                .optional()
                .describe('Frame only these inclusive corners. Set a low upper Y to see inside.'),
          }),
@@ -177,18 +177,7 @@ export function registerInspection(server: McpServer): void {
       ({ id, previewId, view = 'southeast', region }) => {
          try {
             const build = inspectBuild(id, previewId);
-            let selection: Blueprint = build;
-            if (region) {
-               const { x0, x1, y0, y1, z0, z1 } = box(region.from, region.to);
-               const blocks = build.blocks.filter(
-                  ([x, y, z]) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1
-               );
-               selection = new Grid({ blocks, palette: build.palette }).compact();
-               selection.entities = build.entities?.filter(
-                  ({ position: [x, y, z] }) =>
-                     x >= x0 && x < x1 + 1 && y >= y0 && y < y1 + 1 && z >= z0 && z < z1 + 1
-               );
-            }
+            const selection = region ? crop(build, region) : build;
             const details = {
                id,
                revision: build.revision,

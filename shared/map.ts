@@ -1,0 +1,95 @@
+import type { Build, Corners, Point, ProjectMap } from './types.ts';
+
+export const MIN_COORD = -32_768;
+export const MAX_COORD = 32_767;
+export const emptyMap: ProjectMap = { format: 'blocksmith.map', version: 1, zones: [], points: [] };
+
+/**
+ * Normalize two inclusive corners in either order.
+ * @param from First corner.
+ * @param to Opposite corner.
+ * @returns Sorted minimum and maximum coordinates plus total cell count.
+ */
+export function box(from: Point, to: Point) {
+   const x0 = Math.min(from[0], to[0]);
+   const x1 = Math.max(from[0], to[0]);
+   const y0 = Math.min(from[1], to[1]);
+   const y1 = Math.max(from[1], to[1]);
+   const z0 = Math.min(from[2], to[2]);
+   const z1 = Math.max(from[2], to[2]);
+   return { x0, x1, y0, y1, z0, z1, total: (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) };
+}
+
+/** Test block cells and fractional entity positions against the same voxel boundaries.
+ * @param area Normalized inclusive limits.
+ * @param x East coordinate.
+ * @param y Height.
+ * @param z South coordinate.
+ * @returns Whether the position belongs to the selection.
+ */
+export function inside(area: ReturnType<typeof box>, x: number, y: number, z: number) {
+   return (
+      x >= area.x0 &&
+      x < area.x1 + 1 &&
+      y >= area.y0 &&
+      y < area.y1 + 1 &&
+      z >= area.z0 &&
+      z < area.z1 + 1
+   );
+}
+
+/** Measure the tight enclosure of occupied positions.
+ * @param blocks Sparse positions with palette references.
+ * @returns The smallest corner and inclusive dimensions, all zero for an empty project.
+ */
+export function extent(blocks: Build['blocks']): { min: Point; size: Point } {
+   if (!blocks.length) return { min: [0, 0, 0], size: [0, 0, 0] };
+   let x0 = Infinity;
+   let y0 = Infinity;
+   let z0 = Infinity;
+   let x1 = -Infinity;
+   let y1 = -Infinity;
+   let z1 = -Infinity;
+   for (const [x, y, z] of blocks) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      z0 = Math.min(z0, z);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+      z1 = Math.max(z1, z);
+   }
+   return { min: [x0, y0, z0], size: [x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1] };
+}
+
+/** Isolate an inclusive selection, retaining absolute positions and resolved block states.
+ * @param build Complete snapshot, never mutated.
+ * @param corners Selection in either order.
+ * @param corners.from First corner.
+ * @param corners.to Opposite corner.
+ * @returns A compact view with its own palette, dimensions and population.
+ */
+export function crop(build: Build, { from, to }: Corners): Build {
+   const area = box(from, to);
+   const blocks: Build['blocks'] = [];
+   const indices = new Map<number, number>();
+   for (const [x, y, z, index] of build.blocks) {
+      if (!inside(area, x, y, z)) continue;
+      let local = indices.get(index);
+      if (local === undefined) {
+         local = indices.size;
+         indices.set(index, local);
+      }
+      blocks.push([x, y, z, local]);
+   }
+   const entities = build.entities?.filter(({ position }) => inside(area, ...position));
+   const palette = Array.from(indices.keys(), (index) => build.palette[index]);
+   return {
+      ...build,
+      palette,
+      blocks,
+      entities,
+      count: blocks.length,
+      size: extent(blocks).size,
+      support: undefined,
+   };
+}

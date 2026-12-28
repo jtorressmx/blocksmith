@@ -1,3 +1,4 @@
+import { box } from '../../shared/map.ts';
 import { quantity } from '../../shared/materials.ts';
 import type { Point } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
@@ -5,7 +6,6 @@ import { inspectBuild } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { flatSpans } from './review.ts';
-import { box } from './selection.ts';
 import { reviewSupport } from './support.ts';
 
 /**

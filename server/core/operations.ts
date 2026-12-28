@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
+import { box } from '../../shared/map.ts';
 import { type Grid, placement } from './grid.ts';
 import { position, UserError } from './limits.ts';
-import { box, point } from './selection.ts';
+import { point } from './selection.ts';
 import { writer } from './write.ts';
 
 const state = z.string().min(1).max(512);
