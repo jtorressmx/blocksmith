@@ -45,7 +45,7 @@ export async function mountScene(
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const climate = createClimate(frames.request, reduced.matches);
-   const audio = createAudio(build, frames.request, onSoundIssue);
+   const audio = createAudio(build, world.space, frames.request, onSoundIssue);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
@@ -103,7 +103,7 @@ export async function mountScene(
       );
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
-      audio.update(conditions, particles.sheltered(camera.position, maxY));
+      audio.update(conditions, particles.sheltered(camera.position, maxY), camera, maxY);
       renderer.render(world.scene, camera);
       return viewChanged || conditions.playing || falling;
    }
