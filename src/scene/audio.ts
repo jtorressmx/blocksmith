@@ -1,34 +1,16 @@
+import { effects } from '../../shared/sounds.ts';
 import clearing from '../art/clearing.ogg';
 import { type Channel, channels, subscribeVolume, volume } from '../volume.ts';
-
-/** Smooth transitions without queuing a new ramp on every render.
- * @param context Clock for this audio graph.
- * @param target Audio parameter to adjust.
- * @param initial Initial parameter value.
- * @param seconds Time constant of the exponential transition.
- * @returns A setter receiving the next target value.
- */
-export function smooth(
-   context: BaseAudioContext,
-   target: AudioParam,
-   initial: number,
-   seconds: number
-) {
-   let current = initial;
-   target.value = initial;
-   return (next: number) => {
-      if (next === current || (Math.abs(next - current) < 0.001 && next !== 0)) return;
-      current = next;
-      target.setTargetAtTime(next, context.currentTime, seconds);
-   };
-}
+import { type Climate, dayMinutes } from './climate.ts';
+import { sampler, smooth } from './samples.ts';
 
 /** Connect a quiet, continuous outdoor recording to the background bus.
  * @param output Scene's background volume control.
+ * @param wind Weather channel for the slower snowfall layer.
  * @param signal Aborted when this viewer closes.
  * @returns Completion after the loop starts or the request is cancelled.
  */
-async function background(output: GainNode, signal: AbortSignal) {
+async function background(output: AudioNode, wind: AudioNode, signal: AbortSignal) {
    const context = output.context;
    const response = await fetch(clearing, { signal });
    const buffer = await context.decodeAudioData(await response.arrayBuffer());
@@ -41,13 +23,27 @@ async function background(output: GainNode, signal: AbortSignal) {
    source.connect(fade).connect(output);
    source.start(0, Math.random() * buffer.duration);
    level(1);
+   const breeze = context.createBufferSource();
+   breeze.buffer = buffer;
+   breeze.playbackRate.value = 0.54;
+   breeze.loop = true;
+   breeze.connect(wind);
+   breeze.start();
 }
 
 /** Route independent category gains through one master and a soft peak limiter.
  * @param context Activated playback context owned by this view.
- * @returns The channel inputs and a callback that applies the latest saved levels.
+ * @param version Java release used by this project.
+ * @param signal Aborted when the view closes.
+ * @param warn Receives localized file availability messages.
+ * @returns Controls for the current mix and weather.
  */
-function mixer(context: AudioContext) {
+function mixer(
+   context: AudioContext,
+   version: string,
+   signal: AbortSignal,
+   warn: (message: string) => void
+) {
    const limiter = context.createDynamicsCompressor();
    limiter.threshold.value = -8;
    limiter.knee.value = 6;
@@ -61,6 +57,40 @@ function mixer(context: AudioContext) {
       steps: context.createGain(),
    } satisfies Record<Channel, GainNode>;
    for (const node of Object.values(inputs)) node.connect(master);
+   const samples = sampler(context, version, signal, warn);
+   const outdoors = context.createBiquadFilter();
+   const cutoff = smooth(context, outdoors.frequency, 10000, 0.5);
+   outdoors.connect(inputs.ambience);
+   const gusts = context.createGain();
+   gusts.connect(inputs.weather);
+   const snow = smooth(context, gusts.gain, 0, 0.4);
+   void background(outdoors, gusts, signal).catch(() => {
+      if (!signal.aborted) warn('No se pudo cargar el sonido de ambiente.');
+   });
+   const rain = samples.repeat(effects.rain, inputs.weather, 8, (seconds) => seconds * 0.82);
+   const thunder = samples.repeat(
+      effects.thunder,
+      inputs.weather,
+      3,
+      () => 12 + Math.random() * 24
+   );
+
+   /** Follow the sky and soften outdoor sounds beneath the visible roof.
+    * @param climate Current time and precipitation settings.
+    * @param sheltered Whether the camera is below a roof.
+    * @returns Nothing.
+    */
+   function update(climate: Climate, sheltered: boolean) {
+      const { minute, weather, intensity } = climate;
+      const daylight = 0.5 - 0.5 * Math.cos((minute * 2 * Math.PI) / dayMinutes);
+      cutoff(sheltered ? 1200 : 2600 + 7400 * daylight);
+      const mix = volume();
+      const amount =
+         mix.muted || !mix.master || !mix.weather ? 0 : intensity * (sheltered ? 0.32 : 1);
+      rain(weather === 'rain' ? amount : weather === 'thunder' ? amount * 1.25 : 0);
+      thunder(weather === 'thunder' ? amount * 0.85 : 0);
+      snow(weather === 'snow' ? amount : 0);
+   }
 
    /** Apply perceptual volume curves and keep the saved mix intact while muted. No inputs.
     * @returns Nothing.
@@ -75,14 +105,16 @@ function mixer(context: AudioContext) {
    }
 
    apply();
-   return { inputs, apply };
+   return { update, apply };
 }
 
 /** Start audio on user activation and follow the lifetime of the live viewport.
+ * @param version Installed Java release for local effects.
+ * @param redraw Requests one frame without arguments to refresh active sources.
  * @param warn Receives a localized issue if the device or recording is unavailable.
  * @returns Visibility and cleanup controls independent of the WebGL frame loop.
  */
-export function createAudio(warn: (message: string) => void) {
+export function createAudio(version: string, redraw: () => void, warn: (message: string) => void) {
    const events = new AbortController();
    const { signal } = events;
    let visible = false;
@@ -109,10 +141,8 @@ export function createAudio(warn: (message: string) => void) {
       try {
          if (!context) {
             context = new AudioContext();
-            mix = mixer(context);
-            void background(mix.inputs.ambience, signal).catch(() => {
-               if (!signal.aborted) warn('No se pudo cargar el sonido de ambiente.');
-            });
+            mix = mixer(context, version, signal, warn);
+            redraw();
          }
          void context.resume().catch(unavailable);
       } catch {
@@ -135,6 +165,7 @@ export function createAudio(warn: (message: string) => void) {
    const unsubscribe = subscribeVolume(() => {
       mix?.apply();
       activate();
+      redraw();
    });
    window.addEventListener('pointerdown', activate, { signal });
    window.addEventListener('keydown', activate, { signal });
@@ -149,5 +180,14 @@ export function createAudio(warn: (message: string) => void) {
       void context?.close().catch(unavailable);
    }
 
-   return { visibility, dispose };
+   /** Forward sky changes once the browser has granted playback.
+    * @param climate Current scene clock and weather.
+    * @param sheltered Whether precipitation is blocked at the camera.
+    * @returns Nothing.
+    */
+   function update(climate: Climate, sheltered: boolean) {
+      mix?.update(climate, sheltered);
+   }
+
+   return { visibility, update, dispose };
 }
