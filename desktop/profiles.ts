@@ -7,6 +7,7 @@ import { dirname, join, normalize } from 'node:path';
 import type { AgentId } from '../shared/agents.ts';
 
 const profileLimit = 2 * 1024 * 1024;
+export class AmbiguousOpenCodeProfile extends Error {}
 
 /** Resolve only supported user profiles, including the packaged Claude application.
  * @param id Validated client identifier.
@@ -26,6 +27,13 @@ export function profile(id: AgentId): string {
          return join(process.env.CLAUDE_CONFIG_DIR || home, '.claude.json');
       case 'gemini':
          return join(home, '.gemini', 'settings.json');
+      case 'opencode': {
+         const dir = join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
+         const json = join(dir, 'opencode.json');
+         const jsonc = join(dir, 'opencode.jsonc');
+         if (existsSync(json) && existsSync(jsonc)) throw new AmbiguousOpenCodeProfile();
+         return existsSync(json) ? json : jsonc;
+      }
       case 'claude': {
          const local = process.env.LOCALAPPDATA || join(home, 'AppData', 'Local');
          const packaged = join(

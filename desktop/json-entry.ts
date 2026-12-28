@@ -28,14 +28,15 @@ function fields(node: Node): Map<string, Node> {
  */
 function matches(entry: Node, settings: Record<string, unknown>): boolean {
    if (entry.type !== 'object') return false;
-   const env = fields(entry).get('env');
+   const local = settings.type === 'local';
+   const env = fields(entry).get(local ? 'environment' : 'env');
    if (env?.type === 'object') fields(env);
    const value: unknown = getNodeValue(entry);
    if (!record(value)) return false;
    const { disabled = false, enabled = true } = value;
    const launch: Record<string, unknown> = { type: 'stdio', ...value };
    return (
-      launch.type === 'stdio' &&
+      launch.type === (local ? 'local' : 'stdio') &&
       disabled === false &&
       enabled === true &&
       !('url' in value || 'httpUrl' in value || 'serverUrl' in value) &&
@@ -54,7 +55,7 @@ function matches(entry: Node, settings: Record<string, unknown>): boolean {
  */
 export function jsonEntry(
    source: string,
-   key: 'mcpServers' | 'servers',
+   key: 'mcpServers' | 'servers' | 'mcp',
    settings: Record<string, unknown>,
    comments: boolean
 ): { state: 'installed' | 'conflict' | 'available'; next?: string } {
@@ -64,17 +65,25 @@ export function jsonEntry(
       allowTrailingComma: comments,
    });
    if (!root || errors.length) throw new Error('La configuración JSON no es válida.');
-   const collection = fields(root).get(key);
+   const section = fields(root).get(key);
+   const options = key === 'mcp' && section ? fields(section) : undefined;
+   const nested = options?.get('servers');
+   if (nested && options?.has('blocksmith')) return { state: 'conflict' };
+   const collection = nested ?? section;
    const entry = collection && fields(collection).get('blocksmith');
    if (entry) return { state: matches(entry, settings) ? 'installed' : 'conflict' };
 
    const target = collection ?? root;
    const start = target.offset + 1;
    const indent = source.match(/^[ \t]{1,10}(?=")/m)?.[0] ?? '  ';
-   const base = collection ? indent : '';
+   const base = nested ? indent.repeat(2) : collection ? indent : '';
    const newline = source.includes('\r\n') ? '\r\n' : '\n';
    const server = { blocksmith: settings };
-   const addition = JSON.stringify(collection ? server : { [key]: server }, null, indent)
+   const legacy =
+      options &&
+      [...options.values()].some((item) => item.type === 'object' && fields(item).has('type'));
+   const wrapped = key === 'mcp' && !nested && !legacy ? { servers: server } : server;
+   const addition = JSON.stringify(collection ? wrapped : { [key]: wrapped }, null, indent)
       .slice(1, -2)
       .replaceAll('\n', newline + base);
    const comma = target.children?.length ? ',' : '';
