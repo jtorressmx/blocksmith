@@ -9,6 +9,7 @@ import {
    RedFormat,
    type Scene,
    ShaderMaterial,
+   type Texture,
    Vector2,
    Vector3,
 } from 'three';
@@ -64,30 +65,34 @@ const vertexShader = `
 `;
 const fragmentShader = `
    uniform bool snow;
+   uniform sampler2D lightTable;
    varying float opacity;
    varying vec2 corner;
-   /** Shape a snowflake or a rain streak at the current quad coordinates. Takes no arguments.
-    * @returns Nothing. Writes the particle color and opacity or discards an empty corner.
+   /** Shade exposed precipitation with the current open-sky light. Takes no arguments.
+    * @returns Nothing. Writes the lit particle and opacity or discards an empty corner.
     */
    void main() {
       if (snow && min(abs(corner.x), abs(corner.y)) > 0.4) discard;
       gl_FragColor = snow ? vec4(0.95, 0.98, 1.0, opacity * 0.88)
                           : vec4(0.32, 0.58, 1.0, opacity * (0.44 - 0.2 * corner.y));
       #include <colorspace_fragment>
+      gl_FragColor.rgb *= texelFetch(lightTable, ivec2(0, 15), 0).rgb;
    }
 `;
 
 /** Render one repeating volume of world-anchored rain or snow around the viewer.
  * @param scene Main viewport scene receiving the transparent particle pass.
  * @param space Occupied cells used to shelter columns below the visible roof.
+ * @param table Borrowed lightmap with the current daylight and brightness settings.
  * @returns Per-frame weather controls and resource cleanup.
  */
-export function precipitation(scene: Scene, space: Space) {
+export function precipitation(scene: Scene, space: Space, table: Texture) {
    const heights = new Float32Array(tile * tile);
    const roof = new DataTexture(heights, tile, tile, RedFormat, FloatType);
    const origin = new Vector2();
    let layer: number | undefined;
    const uniforms = {
+      lightTable: { value: table },
       roof: { value: roof },
       origin: { value: origin },
       velocity: { value: new Vector3() },

@@ -21,7 +21,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onExit Called without arguments when the user escapes an immersive view.
- * @returns Camera, climate, lighting and visibility controls plus a disposer for the host lifecycle.
+ * @returns View controls with synchronized terrain and weather lighting and a host disposer.
  */
 export async function mountScene(
    host: HTMLElement,
@@ -38,7 +38,7 @@ export async function mountScene(
    canvas.setAttribute('aria-label', 'Vista 3D de ' + build.name);
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    const backdrop = environment(world.scene, world.space.bounds);
-   const particles = precipitation(world.scene, world.space);
+   const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const frames = frameScheduler(paint);
    const climate = createClimate(
       frames.request,
