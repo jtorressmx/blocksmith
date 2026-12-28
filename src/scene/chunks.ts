@@ -323,7 +323,7 @@ export function* chunkSteps(
       return result;
    }
 
-   /** Mark new and replaced surfaces without overwriting highlights in a retained view.
+   /** Skip unchanged passes unless a previous batch left highlights to clear.
     * @param before Occupancy of the most recently rendered view.
     * @param original Canonical states of the previous occupancy.
     * @param current Canonical states of the incoming occupancy.
@@ -335,6 +335,7 @@ export function* chunkSteps(
       for (const [region, meshes] of chunks) {
          if (region === population) continue;
          for (const mesh of meshes) {
+            if (mesh.shared && !mesh.placed.array.includes(1)) continue;
             const { owners } = mesh.surfaces;
             let placed = mesh.placed.array;
             let changed = false;
