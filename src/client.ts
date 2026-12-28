@@ -1,6 +1,6 @@
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { Setup } from '../shared/api.ts';
-import type { Build, Project } from '../shared/types.ts';
+import type { Build, Project, ProjectMap } from '../shared/types.ts';
 
 type Command =
    | { action: 'language'; locale: string }
@@ -8,6 +8,7 @@ type Command =
    | { action: 'rename'; id: string; name: string }
    | { action: 'remove' | 'duplicate'; id: string }
    | { action: 'undo'; id: string; revision: number }
+   | { action: 'map'; id: string; revision: number; file: unknown }
    | { action: 'settings'; path: string };
 
 /** Execute a request and translate transport failures.
@@ -149,18 +150,37 @@ export function exportName(name: string) {
    return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(base) ? '_' + base : base;
 }
 
-/** Download one project without exposing a writable folder.
+/** Offer a local download without exposing a writable folder.
+ * @param file Binary or JSON contents.
+ * @param name Suggested base filename.
+ * @param extension File type to append.
+ * @returns Nothing.
+ */
+function offer(file: Blob, name: string, extension: string) {
+   const anchor = document.createElement('a');
+   anchor.href = URL.createObjectURL(file);
+   anchor.download = (exportName(name) || 'Blocksmith') + extension;
+   anchor.click();
+   setTimeout(() => URL.revokeObjectURL(anchor.href), 10000);
+}
+
+/** Download the navigation file without block data or local progress.
+ * @param map Full validated project map.
+ * @param name Project name used as the file basename.
+ * @returns Nothing.
+ */
+export function downloadMap(map: ProjectMap, name: string) {
+   offer(new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' }), name, '.bsmap');
+}
+
+/** Download a schematic in its original coordinates.
  * @param project Project with its name and identifier.
  * @param name Suggested filename, defaulting to the project title.
  * @returns Completion after triggering the browser download.
  */
 export async function download(project: Project, name = project.name) {
-   const file = await (await request('litematic?id=' + encodeURIComponent(project.id))).blob();
-   const anchor = document.createElement('a');
-   anchor.href = URL.createObjectURL(file);
-   anchor.download = (exportName(name) || 'Blocksmith') + '.litematic';
-   anchor.click();
-   setTimeout(() => URL.revokeObjectURL(anchor.href), 10000);
+   const query = new URLSearchParams({ id: project.id });
+   offer(await (await request('litematic?' + query)).blob(), name, '.litematic');
 }
 
 /** Format a workflow failure for display.

@@ -4,13 +4,31 @@ import { join } from 'node:path';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
+import { emptyMap } from '../../shared/map.ts';
 import { dataDir } from './database.ts';
 import { litematic, UserError } from './index.ts';
 import { addition, id, reply } from './protocol.ts';
+import { stored } from './queries.ts';
+
+/** Write a new export in the managed directory without overwriting existing files.
+ * @param id Validated project UUID.
+ * @param extension File type selected by the tool.
+ * @param bytes Encoded file contents.
+ * @returns Project identifier, full path and byte count.
+ */
+function publish(id: string, extension: '.bsmap' | '.litematic', bytes: Buffer) {
+   if (dataDir === ':memory:')
+      throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
+   const directory = join(dataDir, 'exports');
+   const path = join(directory, id + '-' + randomUUID() + extension);
+   mkdirSync(directory, { recursive: true });
+   writeFileSync(path, bytes, { flag: 'wx' });
+   return { id, path, bytes: bytes.length };
+}
 
 /**
  * Register export to a new file in the application's managed output folder.
- * @param server Host for a handler receiving only the project id.
+ * @param server Host for handlers receiving a project ID.
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
@@ -22,16 +40,19 @@ export function registerExport(server: McpServer): void {
          annotations: addition,
          inputSchema: { id },
       },
+      ({ id }) => reply(() => publish(id, '.litematic', litematic(id)))
+   );
+   server.registerTool(
+      'export_map',
+      {
+         description:
+            'Write the complete navigation map as a portable .bsmap JSON file without blocks or progress. Returns its local path.',
+         annotations: addition,
+         inputSchema: { id },
+      },
       ({ id }) =>
-         reply(() => {
-            if (dataDir === ':memory:')
-               throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
-            const bytes = litematic(id);
-            const directory = join(dataDir, 'exports');
-            const path = join(directory, id + '-' + randomUUID() + '.litematic');
-            mkdirSync(directory, { recursive: true });
-            writeFileSync(path, bytes, { flag: 'wx' });
-            return { id, path, bytes: bytes.length };
-         })
+         reply(() =>
+            publish(id, '.bsmap', Buffer.from(JSON.stringify(stored(id).map ?? emptyMap, null, 2)))
+         )
    );
 }
