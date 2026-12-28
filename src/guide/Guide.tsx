@@ -1,11 +1,12 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 
-import type { Build } from '../../shared/types.ts';
+import type { Build, Point, Zone } from '../../shared/types.ts';
 import { blockLabel, BlockNames } from '../blockNames.ts';
+import { Select } from '../Controls.tsx';
 import { Swatch } from '../Swatch.tsx';
 import { number } from '../workspace.ts';
-import { progress, sections } from './levels.ts';
+import { guideVersion, progress, sections } from './levels.ts';
 import { Plan } from './Plan.tsx';
 import './guide.css';
 
@@ -13,22 +14,47 @@ import './guide.css';
  * @param props Guide context.
  * @param props.build Nonempty project snapshot.
  * @param props.cut Optional viewer cutoff to open at the highest visible occupied layer.
+ * @param props.zone Optional isolated zone with its own instructions and progress.
+ * @param props.visit Switches to the selected zone or the full map when passed undefined.
+ * @param props.target Optional destination column and desired height.
+ * @param props.pick Receives the selected cell when choosing a map coordinate.
  * @returns Interactive plans, filters for required items and included parts, and local progress.
  */
-export function Guide({ build, cut }: { build: Build; cut?: number }) {
+export function Guide({
+   build,
+   cut,
+   zone,
+   visit,
+   target,
+   pick,
+}: {
+   build: Build;
+   cut?: number;
+   zone?: Zone;
+   visit: (zone?: Zone) => void;
+   target?: Point;
+   pick?: (at: Point) => void;
+}) {
    const grid = useMemo(() => sections(build), [build]);
+   const zones = build.map?.zones;
    const { levels, heights } = grid;
-   const key = 'guide:' + build.id;
-   const revision = build.guideRevision ?? build.snapshot;
+   const key = 'guide:' + build.id + (zone ? ':zone:' + zone.id : '');
+   const revision = useMemo(() => guideVersion(build, zone), [build, zone]);
    const [done, set] = useState(() => progress(key, levels, revision));
-   const [index, choose] = useState(() =>
-      Math.max(
+   const [index, choose] = useState(() => {
+      if (target)
+         return heights.reduce(
+            (best, y, i) =>
+               Math.abs(y - target[1]) < Math.abs(heights[best] - target[1]) ? i : best,
+            0
+         );
+      return Math.max(
          0,
          cut === undefined
             ? heights.findIndex((y) => !done.has(y))
             : heights.findLastIndex((y) => y <= cut)
-      )
-   );
+      );
+   });
    const [highlight, filter] = useState('');
    const titles = useContext(BlockNames);
    const [error, fail] = useState(false);
@@ -63,10 +89,32 @@ export function Guide({ build, cut }: { build: Build; cut?: number }) {
    if (!level) return null;
    return (
       <section className="guide">
-         <Plan build={build} grid={grid} height={height} highlight={highlight} />
+         <Plan
+            build={build}
+            grid={grid}
+            height={height}
+            highlight={highlight}
+            target={target}
+            pick={pick}
+         />
          <aside>
             <div className="steps stack">
                <h2>Guía por capas</h2>
+               {!!zones?.length && !pick && (
+                  <Select
+                     label="Zona de construcción"
+                     value={zone?.id ?? ''}
+                     change={(id) => visit(zones.find((item) => item.id === id))}
+                  >
+                     <option value="">Mapa completo</option>
+                     {zones.map((item) => (
+                        <option key={item.id} value={item.id}>
+                           {item.name}
+                        </option>
+                     ))}
+                  </Select>
+               )}
+               {zone?.note && <p className="zone-note muted">{zone.note}</p>}
                <div className="row">
                   <span className="grow muted">
                      {number(done.size)} de {number(heights.length)} completadas
@@ -120,6 +168,7 @@ export function Guide({ build, cut }: { build: Build; cut?: number }) {
                <button
                   className={'btn ' + (done.has(height) ? '' : 'primary')}
                   aria-pressed={done.has(height)}
+                  disabled={!!pick}
                   onClick={mark}
                >
                   <Check size={17} />

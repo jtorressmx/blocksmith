@@ -218,9 +218,12 @@
       padding: 10px 8px;
       gap: 5px;
    }
-   .viewer header .btn,
+   .viewer header > .btn,
    .viewer header .icon {
       width: 34px;
+      height: 36px;
+   }
+   .viewer header .btn {
       height: 36px;
    }
    .viewer h1 {

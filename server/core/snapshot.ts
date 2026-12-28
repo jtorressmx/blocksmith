@@ -6,6 +6,7 @@ import { SEA_LEVEL } from '../../shared/layers.ts';
 import { entities } from './entity-schema.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { MAX_BLOCKS, MAX_COORD, MIN_COORD, UserError } from './limits.ts';
+import { mapFile } from './map-schema.ts';
 
 const recordSize = 10;
 const maxBytes = 32 * 1024 * 1024;
@@ -24,21 +25,22 @@ const palettes = z.union([
             })
             .optional(),
          entities: entities.optional(),
+         map: mapFile.optional(),
          guideRevision: z.int().positive().optional(),
       })
       .refine((data) => data.inputs.length === data.palette.length),
 ]);
 
 /**
- * Store optional world layers and placement instructions alongside signed block coordinates.
+ * Store optional maps, world layers and placement instructions alongside signed block coordinates.
  * @param build A validated sparse project.
  * @returns Deflated bytes suitable for a SQLite BLOB.
  */
 export function encode(build: Blueprint): Buffer {
-   const { palette: states, inputs, layers, entities, guideRevision } = build;
+   const { palette: states, inputs, layers, entities, guideRevision, map } = build;
    const table =
-      inputs || layers || entities?.length || guideRevision
-         ? { palette: states, inputs: inputs ?? states, layers, entities, guideRevision }
+      inputs || layers || entities?.length || guideRevision || map
+         ? { palette: states, inputs: inputs ?? states, layers, entities, guideRevision, map }
          : states;
    const palette = Buffer.from(JSON.stringify(table));
    const length = 4 + palette.length + build.blocks.length * recordSize;

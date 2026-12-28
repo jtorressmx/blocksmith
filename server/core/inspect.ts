@@ -1,11 +1,13 @@
+import { box, crop, inside } from '../../shared/map.ts';
 import { quantity } from '../../shared/materials.ts';
 import type { Point } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
 import { inspectBuild } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
+import { UserError } from './limits.ts';
+import { findZone } from './map-schema.ts';
 import { flatSpans } from './review.ts';
-import { box } from './selection.ts';
 import { reviewSupport } from './support.ts';
 
 /**
@@ -13,10 +15,13 @@ import { reviewSupport } from './support.ts';
  * @param id Project identifier.
  * @param offset First state in descending frequency order.
  * @param previewId Optional identifier of the draft to inspect.
+ * @param zoneId Optional ID to scope quantities and bounds to a saved zone.
  * @returns Summary, layer reference, first-page occupied heights and up to 100 states with quantities.
  */
-export function inspect(id: string, offset: number, previewId?: string) {
-   const { blocks, palette, entities = [], ...details } = inspectBuild(id, previewId);
+export function inspect(id: string, offset: number, previewId?: string, zoneId?: string) {
+   const build = inspectBuild(id, previewId);
+   const zone = zoneId === undefined ? undefined : findZone(build.map, zoneId);
+   const { blocks, palette, entities = [], map, ...details } = zone ? crop(build, zone) : build;
    const counts = new Uint32Array(palette.length);
    const heights = offset === 0 ? new Set<number>() : undefined;
    for (const [, y, , index] of blocks) {
@@ -28,11 +33,14 @@ export function inspect(id: string, offset: number, previewId?: string) {
       .sort((a, b) => b.count - a.count);
    return {
       ...details,
+      zone,
+      map: map && { zones: map.zones.length, points: map.points.length },
       previewId,
       entities,
-      support: installations().some((client) => client.id === details.version)
-         ? reviewSupport(details.version, { blocks, palette, layers: details.layers })
-         : undefined,
+      support:
+         !zone && installations().some((client) => client.id === details.version)
+            ? reviewSupport(details.version, { blocks, palette, layers: details.layers })
+            : undefined,
       min: bounds(blocks).min,
       occupiedY: heights && heights.size <= 384 ? [...heights].sort((a, b) => a - b) : undefined,
       occupiedLayerCount: heights?.size,
@@ -45,20 +53,33 @@ export function inspect(id: string, offset: number, previewId?: string) {
 /**
  * Read only occupied cells inside an inclusive selection, with a local palette.
  * @param id Project identifier.
- * @param from First selection corner.
- * @param to Opposite selection corner.
+ * @param from First selection corner unless using a zone.
+ * @param to Opposite selection corner unless using a zone.
  * @param offset Number of matching cells already fetched.
  * @param previewId Optional identifier of the draft to inspect.
- * @returns Up to 512 placements with their layer reference, total matches and revision.
+ * @param zone Optional zone ID instead of explicit corners.
+ * @returns Up to 512 block placements, layer reference, total matches and revision for consistency.
  */
-export function region(id: string, from: Point, to: Point, offset: number, previewId?: string) {
-   const { revision, layers, blocks, palette } = inspectBuild(id, previewId);
-   const { x0, x1, y0, y1, z0, z1 } = box(from, to);
+export function region(
+   id: string,
+   from: Point | undefined,
+   to: Point | undefined,
+   offset: number,
+   previewId?: string,
+   zone?: string
+) {
+   const { revision, layers, blocks, palette, map } = inspectBuild(id, previewId);
+   if (zone !== undefined && !from && !to) {
+      ({ from, to } = findZone(map, zone));
+   } else if (!from || !to || zone !== undefined) {
+      throw new UserError('Indica una zona o las dos esquinas de la selección.');
+   }
+   const area = box(from, to);
    const page: typeof blocks = [];
    let total = 0;
    for (const block of blocks) {
       const [x, y, z] = block;
-      if (x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1) continue;
+      if (!inside(area, x, y, z)) continue;
       if (total >= offset && page.length < 512) page.push(block);
       total++;
    }

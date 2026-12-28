@@ -1,0 +1,134 @@
+.map-trigger,
+.map-directory .row,
+.map-coordinates .row {
+   gap: 8px;
+}
+.map-trigger .btn {
+   max-width: min(32vw, 360px);
+}
+.map-trigger:has(.icon) .btn,
+.map-pick > svg {
+   color: var(--green);
+}
+.map-pick {
+   font-size: 13px;
+}
+.map-directory .search {
+   width: 100%;
+   background: var(--bg);
+}
+.map-actions .btn {
+   flex: 1;
+   padding: 0 8px;
+}
+.map-places {
+   max-height: min(42dvh, 390px);
+   overflow-y: auto;
+   overscroll-behavior: contain;
+   padding: 4px;
+   margin: -4px;
+}
+.map-places .row + .row {
+   margin-top: 4px;
+}
+.map-place {
+   text-align: left;
+   padding: 10px;
+   border-radius: var(--small);
+   gap: 12px;
+   white-space: normal;
+   overflow-wrap: anywhere;
+}
+.map-place:hover,
+.map-place[aria-current] {
+   background: var(--surface);
+}
+.map-place[aria-current] {
+   color: var(--green);
+}
+.map-place .muted {
+   display: block;
+   font-size: 13px;
+   font-weight: 400;
+   font-variant-numeric: tabular-nums;
+   white-space: pre-line;
+}
+.map-files {
+   border-top: 1px solid var(--line);
+   padding-top: 12px;
+   justify-content: space-between;
+   flex-wrap: wrap;
+}
+.map-files button {
+   color: var(--muted);
+   min-height: 32px;
+   font-size: 13px;
+}
+.map-files button:hover {
+   color: var(--ink);
+}
+.map-file {
+   overflow-wrap: anywhere;
+}
+.map-coordinates {
+   padding: 0;
+   border: none;
+   min-width: 0;
+   margin: 0;
+}
+.map-coordinates legend {
+   font-weight: 600;
+   padding: 0 0 6px;
+}
+.map-coordinates .row {
+   align-items: end;
+}
+.map-coordinates label {
+   color: var(--muted);
+   font-size: 13px;
+   gap: 4px;
+}
+.map-coordinates input {
+   padding-inline: 7px;
+   font-variant-numeric: tabular-nums;
+   color: var(--ink);
+}
+.map-form textarea {
+   resize: vertical;
+   font-weight: 400;
+}
+@media (max-width: 680px) {
+   .map-pick {
+      max-width: 52vw;
+      line-height: 1.25;
+   }
+   .map-pick > svg {
+      display: none;
+   }
+   .map-coordinates .btn {
+      padding-inline: 10px;
+   }
+   .map-actions .btn {
+      font-size: 13px;
+      gap: 4px;
+   }
+}
+@media (max-width: 620px) {
+   .map-trigger .btn {
+      max-width: 31vw;
+   }
+   .viewer .map-pick {
+      flex: 1;
+      max-width: none;
+   }
+}
+@media (max-width: 780px) {
+   .viewer:has(.map-pick) header > :is(.export-trigger, button.icon) {
+      display: none;
+   }
+}
+@media (max-width: 360px) {
+   .map-trigger .btn span {
+      display: none;
+   }
+}

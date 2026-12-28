@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { Build } from '../shared/types.ts';
+import type { Build, Point } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
@@ -45,6 +45,8 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.cut Current inclusive layer cutoff, absent for the complete model.
  * @param props.slice Receives a cutoff or undefined to restore the full model.
  * @param props.openGuide Show the guide at the shared cutoff or resume saved progress. No inputs.
+ * @param props.target Optional destination to frame and use for first-person navigation.
+ * @param props.pick Receives a clicked voxel while editing map coordinates.
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
@@ -55,6 +57,8 @@ export function Viewport({
    cut,
    slice,
    openGuide,
+   target,
+   pick: choose,
 }: {
    build: Build;
    display: DisplayMode;
@@ -63,6 +67,8 @@ export function Viewport({
    cut?: number;
    slice: (cut?: number) => void;
    openGuide: () => void;
+   target?: Point;
+   pick?: (at: Point) => void;
 }) {
    const host = useRef<HTMLDivElement>(null);
    const { reset: resetKey } = useBindings();
@@ -81,6 +87,16 @@ export function Viewport({
       [build.blocks]
    );
    const layer = cut ?? top;
+   const choosing = !!choose;
+   /** Capture a cell on request and leave ordinary interactions unchanged.
+    * @param at Clicked voxel in absolute project coordinates.
+    * @returns Whether the map editor consumed the click.
+    */
+   const capture = useEffectEvent((at: Point) => {
+      if (!choose) return false;
+      choose(at);
+      return true;
+   });
    useEffect(() => {
       /** Reflect fullscreen changes, including leaving with Escape. No inputs.
        * @returns Nothing.
@@ -98,7 +114,6 @@ export function Viewport({
    const attach = useEffectEvent((instance: Scene) => {
       setSoundIssue('');
       if (!grid) instance.grid(false);
-      if (layer !== top) instance.layer(layer);
       select('orbit');
       setPanel(null);
       pick(null);
@@ -119,7 +134,8 @@ export function Viewport({
                pick,
                () => setPanel('pause'),
                setSoundIssue,
-               setElevation
+               setElevation,
+               capture
             )
          )
          .then((instance) => {
@@ -141,6 +157,18 @@ export function Viewport({
    useEffect(() => {
       scene?.appearance(display);
    }, [scene, display]);
+   useEffect(() => {
+      if (!scene) return;
+      scene.mode('orbit');
+      select('orbit');
+      scene.locate(target);
+   }, [scene, target]);
+   useEffect(() => {
+      scene?.layer(layer);
+   }, [scene, layer]);
+   useEffect(() => {
+      if (choosing) select('orbit');
+   }, [choosing]);
    useLayoutEffect(() => {
       if (!panel) scene?.mode(mode);
    }, [mode, panel, scene]);
@@ -215,25 +243,27 @@ export function Viewport({
             <>
                {mode === 'orbit' ? (
                   <>
-                     <div className="mode float row" role="group" aria-label="Movimiento">
-                        {(
-                           [
-                              ['orbit', 'Órbita', Orbit],
-                              ['walk', 'Caminar', Footprints],
-                              ['fly', 'Vuelo libre', Send],
-                           ] as const
-                        ).map(([value, label, Icon]) => (
-                           <button
-                              key={value}
-                              aria-pressed={mode === value}
-                              onClick={() => select(value)}
-                           >
-                              <Icon size={17} />
-                              {label}
-                           </button>
-                        ))}
-                        {resetPosition}
-                     </div>
+                     {!choose && (
+                        <div className="mode float row" role="group" aria-label="Movimiento">
+                           {(
+                              [
+                                 ['orbit', 'Órbita', Orbit],
+                                 ['walk', 'Caminar', Footprints],
+                                 ['fly', 'Vuelo libre', Send],
+                              ] as const
+                           ).map(([value, label, Icon]) => (
+                              <button
+                                 key={value}
+                                 aria-pressed={mode === value}
+                                 onClick={() => select(value)}
+                              >
+                                 <Icon size={17} />
+                                 {label}
+                              </button>
+                           ))}
+                           {resetPosition}
+                        </div>
+                     )}
                      <div className="camera float" role="group" aria-label="Zoom">
                         <button
                            title="Acercar"
@@ -247,7 +277,7 @@ export function Viewport({
                         </button>
                      </div>
                      <div className="view-tools float row" role="group" aria-label="Vista">
-                        {document.fullscreenEnabled && (
+                        {document.fullscreenEnabled && !choosing && (
                            <button
                               title={
                                  fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'
@@ -282,7 +312,6 @@ export function Viewport({
                         seaLevel={build.layers?.seaLevel}
                         layer={layer}
                         change={(y) => {
-                           scene.layer(y);
                            slice(y < top ? y : undefined);
                         }}
                      />

@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 
 import type { z } from 'zod';
 
-import type { Build } from '../../shared/types.ts';
+import type { Build, Point } from '../../shared/types.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { save } from './history.ts';
 import { dataVersion } from './index.ts';
 import { UserError } from './limits.ts';
+import { findZone, resolvePoint } from './map-schema.ts';
 import { apply, type operations } from './operations.ts';
 import { project, read, stored } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
@@ -57,18 +58,26 @@ export function inspectBuild(id: string, token?: string): Build {
  * Inspect a saved project or record a final check against the exact active draft.
  * @param id Project identifier.
  * @param token Optional identifier of the draft to check.
- * @param route Optional walking requirements, retained through subsequent refinements.
- * @param route.entrance Foot position at the entry.
- * @param route.destinations Foot positions to reach from the entrance.
+ * @param stops Optional walking requirements, retained through subsequent refinements.
+ * @param stops.entrance Foot position or point ID at the entry.
+ * @param stops.destinations Foot positions or point IDs to reach from the entrance.
  * @returns Geometry for the cutaway and the matching diagnostic report.
  */
-export function reviewProject(id: string, token?: string, route?: Route) {
-   if (!token) {
-      const build = inspectBuild(id);
+export function reviewProject(
+   id: string,
+   token?: string,
+   stops?: { entrance: Point | string; destinations: (Point | string)[] }
+) {
+   const draft = token ? preview(id, token) : undefined;
+   const build = draft?.build ?? read(id);
+   const route = stops && {
+      entrance: resolvePoint(build.map, stops.entrance),
+      destinations: stops.destinations.map((stop) => resolvePoint(build.map, stop)),
+   };
+   if (!draft) {
       bounds(build.blocks);
       return { build, support: reviewSupport(build.version, build), report: review(build, route) };
    }
-   const draft = preview(id, token);
    if (route) {
       draft.report = review(draft.build, route);
       draft.route = route;
@@ -120,6 +129,8 @@ export function commitPreview(id: string, revision: number, token: string) {
  * @param edits Ordered operations to validate and apply.
  * @param dryRun Return the proposed dimensions without writing a snapshot.
  * @param token Optional preview to refine in another dry run.
+ * @param zone Optional saved zone restricting all authored writes in this batch.
+ * @param origin Optional point ID or zone ID for relative edit coordinates.
  * @returns Edit statistics, geometry checks and a saved or proposed summary with the same layer reference.
  */
 export function edit(
@@ -127,32 +138,39 @@ export function edit(
    revision: number,
    edits: z.infer<typeof operations>,
    dryRun: boolean,
-   token?: string
+   token?: string,
+   zone?: string,
+   origin?: string
 ) {
    if (token !== undefined && !dryRun)
       throw new UserError(
          'Usa dryRun para refinar la vista previa o commit_preview para guardarla.'
       );
    const base = token === undefined ? undefined : preview(id, token);
-   const { blocks, palette, inputs, layers, entities, guideRevision, ...info } = base
+   const { blocks, palette, inputs, layers, entities, guideRevision, map, ...info } = base
       ? { ...base.build, ...base.seed }
       : stored(id);
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    dataVersion(info.version);
-   const grid = new Grid({ blocks, palette, inputs, layers });
-   const writes = apply(grid, info.version, edits);
+   const area = zone === undefined ? undefined : findZone(map, zone);
+   const anchor =
+      origin === undefined
+         ? undefined
+         : (map?.zones.find((entry) => entry.id === origin)?.from ?? resolvePoint(map, origin));
+   const grid = new Grid({ blocks, palette, inputs, layers }, undefined, area);
+   const writes = apply(grid, info.version, edits, anchor);
    const updated = writes
       ? resolveBuild(info.version, grid.compact(true))
       : { blocks, palette, inputs, guideRevision };
    const { min, size } = bounds(updated.blocks);
-   const seed = { ...updated, entities, layers };
+   const seed = { ...updated, entities, layers, map };
    const proposed = { ...info, layers, count: updated.blocks.length, size };
    const effective =
       new Set(updated.palette).size === updated.palette.length
          ? { blocks: updated.blocks, palette: updated.palette }
          : new Grid(updated).compact();
-   const build = { ...proposed, ...effective, entities, guideRevision: updated.guideRevision };
+   const build = { ...proposed, ...effective, entities, map, guideRevision: updated.guideRevision };
    const support = reviewSupport(build.version, build);
    const report = review(build, base?.route);
    if (dryRun) {

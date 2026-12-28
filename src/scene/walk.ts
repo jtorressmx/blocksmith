@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 
+import type { Point } from '../../shared/types.ts';
 import type { Footstep } from './footsteps.ts';
 import { gait } from './gait.ts';
 import { blockOffset } from './offset.ts';
@@ -133,16 +134,26 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Start near the southern entrance at grade or frame the visible elevations for flight.
-    * @param grounded Whether to search for a walkable entrance instead of flying.
+    * Start at a waypoint, on its surface or at the default entrance if obstructed.
+    * @param grounded Whether to search for a walkable entrance.
+    * @param at Optional target voxel in absolute coordinates.
     * @returns Nothing.
     */
-   function place(grounded = true) {
+   function place(grounded = true, at?: Point) {
       const { min, max } = space.visibleBounds(ceiling);
       const ground = terrain.level(ceiling);
       const start = ground > max.y ? min.y : Math.min(max.y - 1, Math.max(min.y, ground));
       const center = (min.x + max.x) / 2;
       position.set(center, ground + standing.eye, max.z + 3);
+      if (at) {
+         const [x, y, z] = at;
+         const top = contact(x + 0.5, y, z + 0.5, 1) ?? y;
+         if (!grounded || !blocked(x + 0.5, top, z + 0.5)) {
+            position.set(x + 0.5, top + standing.eye, z + 0.5);
+            stand();
+            return;
+         }
+      }
       if (!grounded) {
          const height = max.y - start;
          position.y = start + standing.eye + Math.max(1, height * 0.4);

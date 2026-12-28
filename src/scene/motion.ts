@@ -1,5 +1,6 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 
+import type { Point } from '../../shared/types.ts';
 import { type Action, getAutoJump } from '../bindings.ts';
 import type { Footstep } from './footsteps.ts';
 import { walker } from './walk.ts';
@@ -50,17 +51,18 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    }
 
    /**
-    * Approach the first-person entrance from orbit or cede control back to orbit.
+    * Place a first-person camera at the current destination or cede control to orbit.
     * @param value Requested camera mode.
+    * @param at Optional destination voxel.
     * @returns Nothing.
     */
-   function enter(value: Mode) {
+   function enter(value: Mode, at?: Point) {
       const previous = mode;
       entry = undefined;
       mode = value;
       if (previous === 'orbit' && mode !== 'orbit') {
          const from = reduced.matches ? undefined : camera.clone();
-         reset();
+         reset(at);
          if (from) entry = { from, to: camera.clone(), elapsed: 0 };
          return;
       }
@@ -72,16 +74,17 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       if (mode === 'walk') walk.stand();
    }
 
-   /** Restore the entrance or flight pose for the current cut and clear momentum. No inputs.
+   /** Place the walker or flight camera and clear momentum.
+    * @param at Optional destination, defaulting to the southern approach.
     * @returns Nothing.
     */
-   function reset() {
+   function reset(at?: Point) {
       entry = undefined;
       clear();
       camera.fov = 72;
       camera.updateProjectionMatrix();
-      walk.place(mode === 'walk');
-      camera.rotation.set(mode === 'fly' ? -0.24 : 0, 0, 0, 'YXZ');
+      walk.place(mode === 'walk', at);
+      camera.rotation.set(mode === 'fly' && !at ? -0.24 : 0, 0, 0, 'YXZ');
    }
 
    /**

@@ -23,6 +23,16 @@
    margin-top: 8px;
    text-align: center;
 }
+.zone-note {
+   overflow-wrap: anywhere;
+   white-space: pre-line;
+   max-height: 110px;
+   overflow-y: auto;
+}
+.guide .steps select {
+   background: var(--bg);
+   text-overflow: ellipsis;
+}
 .level .btn {
    width: 40px;
 }

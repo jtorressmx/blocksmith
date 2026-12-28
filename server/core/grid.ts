@@ -1,4 +1,6 @@
 import type { Layers } from '../../shared/layers.ts';
+import { box, inside } from '../../shared/map.ts';
+import type { Zone } from '../../shared/types.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse } from '../game/state.ts';
 import type { Blueprint } from './geometry.ts';
@@ -20,14 +22,16 @@ export function placement(version: string, state: string): [string, string] {
 export class Grid {
    private readonly cells = new Map<number, [number, number, number, string, string]>();
    private readonly layers?: Layers;
+   private readonly area?: ReturnType<typeof box>;
 
    /**
     * Load a project with its optional Overworld limits, resolving palette entries once.
     * @param source Build to load, with later placements winning overlaps and legacy coordinates preserved.
     * @param version Installation to validate against, omitted only for stored snapshots.
+    * @param zone Optional restriction on subsequent writes including paired blocks.
     * @returns A mutable copy.
     */
-   constructor(source: Blueprint, version?: string) {
+   constructor(source: Blueprint, version?: string, zone?: Zone) {
       this.layers = source.layers;
       const cache = new Map<number, [string, string]>();
       for (const [x, y, z, index] of source.blocks) {
@@ -41,6 +45,7 @@ export class Grid {
          }
          this.place(x, y, z, ...state);
       }
+      if (zone) this.area = box(zone.from, zone.to);
    }
 
    /** Check an absolute layer without constraining relative offsets or legacy schematics.
@@ -66,7 +71,7 @@ export class Grid {
    }
 
    /**
-    * Set or clear one position, checking generated companion blocks as well as direct writes.
+    * Set or clear one position, checking layer and zone limits for generated companion blocks as well as direct writes.
     * @param x Eastward position.
     * @param y Height.
     * @param z Southward position.
@@ -76,6 +81,8 @@ export class Grid {
     */
    place(x: number, y: number, z: number, state: string, input: string): boolean {
       this.checkLayer(y);
+      if (this.area && !inside(this.area, x, y, z))
+         throw new UserError('La edición sale de la zona en [' + [x, y, z].join(', ') + '].');
       const key = position(x, y, z);
       const current = this.cells.get(key);
       if (!state) return this.cells.delete(key);

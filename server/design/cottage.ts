@@ -1,8 +1,9 @@
+import { SEA_LEVEL } from '../../shared/layers.ts';
 import { Draft } from './draft.ts';
 import { meadow, pine } from './garden.ts';
 
 /** Build a walkable half-timbered lodge with a working door and an audible hearth. No inputs.
- * @returns The completed palette and block positions.
+ * @returns The completed palette, block positions, resident cat and construction stages.
  */
 export function cottage() {
    const d = new Draft();
@@ -60,5 +61,38 @@ export function cottage() {
    d.box([-4, 6, -4], [4, 6, 2], 'spruce_planks');
    d.box([-4, 2, -4], [-3, 2, -2], 'bookshelf');
    d.box([-3, 2, -1], [-2, 2, 1], 'red_carpet');
-   return d.finish([{ id: 'cat', position: [1.5, 2, 6.5], yaw: 30 }]);
+   const seed = d.finish([{ id: 'cat', position: [1.5, 2, 6.5], yaw: 30 }]);
+   seed.map = {
+      format: 'blocksmith.map',
+      version: 1,
+      zones: [
+         {
+            id: 'base',
+            name: 'Cimientos y acceso',
+            from: [-5, SEA_LEVEL + 1, -5],
+            to: [5, SEA_LEVEL + 1, 8],
+            note: 'Forma la base de 11 × 11. En el lado sur, prolonga el porche con tablones y coloca los tres escalones.',
+         },
+         {
+            id: 'planta',
+            name: 'Planta baja',
+            from: [-7, SEA_LEVEL + 2, -7],
+            to: [7, SEA_LEVEL + 6, 8],
+            note: 'Levanta los postes de roble oscuro y deja el hueco de la puerta al centro del muro sur. Instala los cofres y la chimenea antes de cerrar el techo.',
+         },
+         {
+            id: 'tejado',
+            name: 'Tejado y chimenea',
+            from: [-7, SEA_LEVEL + 7, -7],
+            to: [7, SEA_LEVEL + 13, 7],
+            note: 'Sube los dos faldones con escaleras de abeto. Une las vertientes con troncos en la cumbrera y remata la chimenea con losas de ladrillo.',
+         },
+      ],
+      points: [
+         { id: 'entrada', name: 'Entrada del porche', at: [0, SEA_LEVEL + 2, 7] },
+         { id: 'cofres', name: 'Almacén', at: [-2, SEA_LEVEL + 2, 3] },
+         { id: 'hogar', name: 'Junto a la chimenea', at: [2, SEA_LEVEL + 2, -2] },
+      ],
+   };
+   return seed;
 }

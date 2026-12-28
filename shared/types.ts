@@ -1,6 +1,17 @@
 import type { Layers } from './layers.ts';
 
 export type Point = [number, number, number];
+export type Corners = { from: Point; to: Point };
+type Place = { id: string; name: string; note?: string };
+export type Zone = Place & Corners;
+export type Waypoint = Place & { at: Point };
+export type ProjectMap = {
+   format: 'blocksmith.map';
+   version: 1;
+   minAppVersion?: string;
+   zones: Zone[];
+   points: Waypoint[];
+};
 
 export type SupportReview = {
    count: number;
@@ -65,6 +76,7 @@ export type Entity = { id: (typeof species)[number]; position: Point; yaw: numbe
 
 export type Build = Project & {
    layers?: Layers;
+   map?: ProjectMap;
    entities?: Entity[];
    guideRevision?: number;
    support?: SupportReview;

@@ -1,4 +1,5 @@
 import { type Layers, overworld } from '../../shared/layers.ts';
+import { crop } from '../../shared/map.ts';
 import type { Project } from '../../shared/types.ts';
 import { installations } from '../game/index.ts';
 import { insert } from './create.ts';
@@ -6,6 +7,7 @@ import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { parseSchematic } from './import.ts';
 import { UserError } from './limits.ts';
+import { findZone, parseMap } from './map-schema.ts';
 import { read } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { schematic } from './schematic.ts';
@@ -34,7 +36,7 @@ export function dataVersion(version: string): number {
  * Create a project in the selected release's Overworld.
  * @param name Project display name.
  * @param version Installed Java release.
- * @param seed Optional palette and absolute sparse placements.
+ * @param seed Optional initial palette, sparse coordinates, entities and map.
  * @returns The new project summary with inclusive world layers.
  */
 export function create(
@@ -44,7 +46,12 @@ export function create(
 ): Project & { layers: Layers } {
    const layers = overworld(dataVersion(version));
    const build = resolveBuild(version, initial(version, { ...seed, layers }));
-   const project = insert(name, version, { ...build, layers, entities: seed.entities });
+   const project = insert(name, version, {
+      ...build,
+      layers,
+      entities: seed.entities,
+      map: seed.map && parseMap(seed.map),
+   });
    return { ...project, layers };
 }
 
@@ -69,9 +76,11 @@ export function importLitematic(name: string, version: string, bytes: Buffer): P
 /**
  * Export the latest stored geometry for the project's installed client.
  * @param id Project identifier.
+ * @param zone Optional zone ID to export with the original project coordinates.
  * @returns A .litematic download.
  */
-export function litematic(id: string): Buffer {
+export function litematic(id: string, zone?: string): Buffer {
    const build = read(id);
-   return schematic(build, dataVersion(build.version));
+   const selection = zone === undefined ? build : crop(build, findZone(build.map, zone));
+   return schematic(selection, dataVersion(build.version));
 }

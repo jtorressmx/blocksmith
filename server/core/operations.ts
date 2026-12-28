@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+import { box } from '../../shared/map.ts';
+import type { Point } from '../../shared/types.ts';
 import { type Grid, placement } from './grid.ts';
 import { position, UserError } from './limits.ts';
-import { box, point } from './selection.ts';
+import { point } from './selection.ts';
 import { writer } from './write.ts';
 
 const state = z.string().min(1).max(512);
@@ -118,9 +120,15 @@ function contains(
  * @param grid Mutable work area. Discard on failure.
  * @param version Installed client for block validation.
  * @param edits Inclusive selections, optional masks, sampling fractions, translations and target states.
+ * @param origin Absolute coordinates added to every operation, zero by default.
  * @returns Number of changed cell writes including repeated edits.
  */
-export function apply(grid: Grid, version: string, edits: z.infer<typeof operations>): number {
+export function apply(
+   grid: Grid,
+   version: string,
+   edits: z.infer<typeof operations>,
+   origin: Point = [0, 0, 0]
+): number {
    let touches = 0;
    let remaining = 1_000_000;
    for (const {
@@ -161,9 +169,9 @@ export function apply(grid: Grid, version: string, edits: z.infer<typeof operati
             'Divide el lote en operaciones que recorran hasta 1 000 000 de posiciones por llamada.'
          );
       for (let copy = 0; copy < count; copy++) {
-         const ox = copy * dx;
-         const oy = copy * dy;
-         const oz = copy * dz;
+         const ox = origin[0] + copy * dx;
+         const oy = origin[1] + copy * dy;
+         const oz = origin[2] + copy * dz;
          grid.checkLayer(y0 + oy);
          grid.checkLayer(y1 + oy);
          position(x0 + ox, y0 + oy, z0 + oz);

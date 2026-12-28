@@ -1,7 +1,7 @@
 import { Download, LoaderCircle, X } from 'lucide-react';
 import { useContext, useId, useRef, useState } from 'react';
 
-import type { Project, SupportReview } from '../shared/types.ts';
+import type { Project, SupportReview, Zone } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { download, exportName, message } from './client.ts';
 import { number } from './workspace.ts';
@@ -13,6 +13,7 @@ import './export.css';
  * @param props.disabled Whether the viewer is missing a usable snapshot.
  * @param props.support Nonblocking placement issues in the displayed revision.
  * @param props.seaLevel Y origin of a world-aware schematic, absent for local coordinates.
+ * @param props.zone Active zone, if the user has isolated a part of the build.
  * @returns An export trigger and its dismissible, nonmodal popover.
  */
 export function Export({
@@ -20,22 +21,24 @@ export function Export({
    disabled,
    support,
    seaLevel,
+   zone,
 }: {
    project: Project;
    disabled: boolean;
    support?: SupportReview;
    seaLevel?: number;
+   zone?: Zone;
 }) {
    const id = useId();
    const titles = useContext(BlockNames);
    const panel = useRef<HTMLDivElement>(null);
    const field = useRef<HTMLInputElement>(null);
-   const [name, rename] = useState(() => exportName(project.name) || 'Blocksmith');
+   const [name, rename] = useState(() => exportName(zone?.name ?? project.name) || 'Blocksmith');
    const [busy, setBusy] = useState(false);
    const [error, fail] = useState('');
    const base = exportName(name);
 
-   /** Start one download and retain the form on failure. No inputs.
+   /** Start one full or partial download and retain the form on failure. No inputs.
     * @returns Completion after requesting the download or reporting an error.
     */
    async function submit() {
@@ -43,7 +46,7 @@ export function Export({
       setBusy(true);
       fail('');
       try {
-         await download(project, base);
+         await download(project, base, zone?.id);
          panel.current?.hidePopover();
       } catch (e) {
          fail(message(e));
@@ -81,7 +84,7 @@ export function Export({
             }}
          >
             <div className="row">
-               <h2 id={id + '-title'}>Exportar construcción</h2>
+               <h2 id={id + '-title'}>{zone ? 'Exportar zona' : 'Exportar construcción'}</h2>
                <button
                   type="button"
                   className="icon"
@@ -98,6 +101,7 @@ export function Export({
                   Coloca el origen en Y {seaLevel} para conservar las alturas del proyecto.
                </p>
             )}
+            {zone && <p>Solo se incluirá la zona «{zone.name}» en sus coordenadas originales.</p>}
             {support && support.count > 0 && (
                <details className="export-checks">
                   <summary>

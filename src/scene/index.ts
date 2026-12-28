@@ -1,6 +1,6 @@
-import { PerspectiveCamera } from 'three';
+import { Box3, Box3Helper, PerspectiveCamera } from 'three';
 
-import type { Build } from '../../shared/types.ts';
+import type { Build, Point } from '../../shared/types.ts';
 import { createAudio } from './audio.ts';
 import { createClimate } from './climate.ts';
 import { controls } from './controls.ts';
@@ -27,6 +27,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param onSoundIssue Receives a localized audio availability warning.
  * @param onElevation Receives the feet layer on foot or camera layer in flight when it changes.
+ * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
 export async function mountScene(
@@ -36,7 +37,8 @@ export async function mountScene(
    onInspect: Inspect,
    onPause: () => void,
    onSoundIssue: (message: string) => void,
-   onElevation: (y: number) => void
+   onElevation: (y: number) => void,
+   onSelect: (at: Point) => boolean
 ) {
    const world = await loadWorld(build, display);
    const renderer = createRenderer();
@@ -55,6 +57,18 @@ export async function mountScene(
    let viewChanged = true;
    const audio = createAudio(build, world, frames.request, onSoundIssue);
    const navigation = controls(canvas, camera, world, refresh, pause, activate, audio.step);
+   const marker = new Box3Helper(
+      new Box3(),
+      getComputedStyle(host).getPropertyValue('--green').trim()
+   );
+   marker.visible = false;
+   for (const material of [marker.material].flat()) {
+      material.depthTest = false;
+      material.depthWrite = false;
+   }
+   marker.renderOrder = 2;
+   world.scene.add(marker);
+   let target: Point | undefined;
    const motion = hinges(world);
    const actions = interactions(world, audio, refresh);
    const picker = inspection(
@@ -69,7 +83,8 @@ export async function mountScene(
          if (navigation.paused) return;
          actions.interact(block, navigation.walking()?.fits);
          if (!reduced.matches) motion.start(block);
-      }
+      },
+      onSelect
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
@@ -110,8 +125,22 @@ export async function mountScene(
     * @returns Nothing.
     */
    function mode(value: Mode) {
-      navigation.mode(value);
+      navigation.mode(value, target);
+      marker.visible = !!target && value === 'orbit';
       syncAudio();
+   }
+
+   /** Frame and outline a map destination, or restore the complete orbit.
+    * @param at Optional voxel in project coordinates.
+    * @returns Nothing.
+    */
+   function locate(at?: Point) {
+      target = at;
+      marker.visible = !!at;
+      if (!at) return navigation.reset();
+      marker.box.min.fromArray(at);
+      marker.box.max.fromArray(at).addScalar(1);
+      navigation.focus(at);
    }
 
    /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
@@ -273,6 +302,7 @@ export async function mountScene(
       actions.dispose();
       audio.dispose();
       picker.dispose();
+      marker.dispose();
       navigation.dispose();
       particles.dispose();
       backdrop.dispose();
@@ -294,6 +324,7 @@ export async function mountScene(
       climate,
       grid,
       layer,
+      locate,
       dispose,
       reset: navigation.reset,
       mode,

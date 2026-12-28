@@ -2,16 +2,23 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { box } from '../../shared/map.ts';
 import { creationGuide } from './design.ts';
 import { inspectBuild, reviewProject } from './edit.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
 import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
+import { findZone, placeId } from './map-schema.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
 import { render, view } from './render.ts';
 import { guidance } from './review.ts';
-import { box, point } from './selection.ts';
+import { corners, point } from './selection.ts';
+
+const stop = z.union([point, placeId]);
+const zoneId = placeId
+   .optional()
+   .describe('Zone ID from get_map. Limits the result to that zone in absolute coordinates.');
 
 /**
  * Crop resolved blocks and decorative feet together, retaining project coordinates.
@@ -122,15 +129,15 @@ export function registerInspection(server: McpServer): void {
             previewId: previewId.optional(),
             route: z
                .strictObject({
-                  entrance: point.describe(
-                     'Standing cell at the actual entrance, one block above the supporting floor.'
+                  entrance: stop.describe(
+                     'Standing cell or point ID at the actual entrance, one block above the supporting floor.'
                   ),
                   destinations: z
-                     .array(point)
+                     .array(stop)
                      .min(1)
                      .max(32)
                      .describe(
-                        'Standing cells on each intended floor, inside rooms and beside important furniture.'
+                        'Standing cells or point IDs on each intended floor, inside rooms and beside important furniture.'
                      ),
                })
                .optional()
@@ -157,14 +164,14 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Inspect a saved project or draft. Returns revision, bounds, world layers (minY, seaLevel, maxY), entities, support, item quantities and up to 100 states per page. Without layers, keep local coordinates. Page one includes occupiedLayerCount, sorted occupiedY for up to 384 distinct block heights, flatSpans and the guide for an empty saved project.',
+            'Inspect a saved project or draft. Use zone for isolated materials and bounds, or omit it for support checks. Use get_map for place IDs. Returns revision, bounds, world layers (minY, seaLevel, maxY), entities, support, item quantities and up to 100 states per page. Without layers, keep local coordinates. Page one includes occupiedLayerCount, sorted occupiedY for up to 384 distinct block heights, flatSpans and the guide for an empty saved project.',
          annotations: query,
-         inputSchema: { id, offset, previewId: previewId.optional() },
+         inputSchema: { id, offset, previewId: previewId.optional(), zone: zoneId },
       },
-      ({ id, offset = 0, previewId }) =>
+      ({ id, offset = 0, previewId, zone }) =>
          reply(() => {
-            const summary = inspect(id, offset, previewId);
-            if (offset || previewId) return summary;
+            const summary = inspect(id, offset, previewId, zone);
+            if (offset || previewId || zone) return summary;
             const next = summary.count
                ? 'For a substantial redesign read get_design_guide. Use review_project to check the current layout.'
                : creationGuide;
@@ -175,12 +182,19 @@ export function registerInspection(server: McpServer): void {
       'read_region',
       {
          description:
-            'Read up to 512 occupied cells from inclusive corners as [x,y,z,paletteIndex]. Indices are zero-based and local to the page. Other cells are air after reading all pages of the same revision.',
+            'Read up to 512 occupied cells from a zone ID or two inclusive corners as [x,y,z,paletteIndex]. Indices are zero-based and local to the page. Other cells are air after reading all pages of the same revision.',
          annotations: query,
-         inputSchema: { id, from: point, to: point, offset, previewId: previewId.optional() },
+         inputSchema: {
+            id,
+            zone: zoneId,
+            from: point.optional(),
+            to: point.optional(),
+            offset,
+            previewId: previewId.optional(),
+         },
       },
-      ({ id, from, to, offset = 0, previewId }) =>
-         reply(() => region(id, from, to, offset, previewId))
+      ({ id, from, to, offset = 0, previewId, zone }) =>
+         reply(() => region(id, from, to, offset, previewId, zone))
    );
    server.registerTool(
       'render_project',
@@ -202,15 +216,15 @@ export function registerInspection(server: McpServer): void {
                .max(MAX_COORD)
                .optional()
                .describe(
-                  'Show everything up to and including this Y, intersected with region if supplied.'
+                  'Show everything up to and including this Y, intersected with a region or zone if supplied.'
                ),
-            region: z
-               .strictObject({ from: point, to: point })
+            zone: zoneId,
+            region: corners
                .optional()
                .describe('Frame only these inclusive corners. Set a low upper Y to see inside.'),
          }),
       },
-      ({ id, previewId, view = 'southeast', throughY, region }) => {
+      ({ id, previewId, view = 'southeast', throughY, region, zone }) => {
          try {
             const build = inspectBuild(id, previewId);
             const { layers } = build;
@@ -222,12 +236,15 @@ export function registerInspection(server: McpServer): void {
                throw new UserError(
                   `El corte debe estar entre Y ${layers.minY} y Y ${layers.maxY}.`
                );
-            const selection = section(build, throughY, region && box(region.from, region.to));
+            if (zone && region) throw new UserError('Elige una zona o una región para la vista.');
+            const area = zone ? findZone(build.map, zone) : region;
+            const selection = section(build, throughY, area && box(area.from, area.to));
             const details = {
                id,
                revision: build.revision,
                layers: build.layers,
                previewId,
+               zone,
                view,
                throughY,
                count: selection.blocks.length,

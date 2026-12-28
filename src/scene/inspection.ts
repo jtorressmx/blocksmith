@@ -31,6 +31,7 @@ export type Inspect = (block: Inspection | null) => void;
  * @param onInspect Receives the identified state and position, or null on leaving the model.
  * @param inspect Schedules a selection check without arguments.
  * @param interact Receives the visible block chosen by a click, tap or interaction key.
+ * @param select Receives an orbit click's voxel and returns whether it was used for map placement.
  * @returns A per-frame picker and cleanup function.
  */
 export function inspection(
@@ -41,7 +42,8 @@ export function inspection(
    navigation: ReturnType<typeof controls>,
    onInspect: Inspect,
    inspect: () => void,
-   interact: (block: Block) => void
+   interact: (block: Block) => void,
+   select: (at: Point) => boolean
 ) {
    const ray = new Raycaster();
    const pointer = new Vector2();
@@ -147,18 +149,18 @@ export function inspection(
       focusTarget = undefined;
    }
 
-   /** Interact with the nearest visible surface and briefly highlight the outline. No inputs.
+   /** Interact with the nearest visible surface and briefly highlight the outline.
+    * @param target Already picked surface, or use the current reticle when omitted.
     * @returns The original hit, even if the interaction moved it out of view.
     */
-   function activate() {
-      const target = pick();
+   function activate(target = pick()) {
       if (!target) return;
       pulse = 0.2;
       interact(target);
       return target;
    }
 
-   /** Use either mouse button and reserve the second orbit click for the original focus point.
+   /** Give map selection priority over block interaction and double-click orbit focus.
     * @param event Completed click or tap with the native click count.
     * @returns Nothing.
     */
@@ -175,11 +177,14 @@ export function inspection(
          return;
       track(event);
       const primary = navigation.orbit.enabled && event.button === 0;
+      const hit = pick();
+      if (primary && hit && select([Math.floor(hit[0]), Math.floor(hit[1]), Math.floor(hit[2])]))
+         return;
       if (primary && event.detail === 2 && target) {
          navigation.focus([target[0], target[1], target[2]]);
          return;
       }
-      const hit = activate();
+      if (hit) activate(hit);
       if (primary) focusTarget = hit;
    }
 

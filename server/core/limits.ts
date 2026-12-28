@@ -1,3 +1,4 @@
+import { MAX_COORD, MIN_COORD } from '../../shared/map.ts';
 import type { Point } from '../../shared/types.ts';
 import type { Neighbor } from '../game/neighbors.ts';
 import type { State } from '../game/state.ts';
@@ -6,8 +7,7 @@ export class UserError extends Error {}
 
 export const MAX_BLOCKS = 250_000;
 export const MAX_VOLUME = 16_777_216;
-export const MIN_COORD = -32_768;
-export const MAX_COORD = 32_767;
+export { MAX_COORD, MIN_COORD };
 
 /**
  * Scope sparse lookups to a block, treating neighbors outside the signed range as air.

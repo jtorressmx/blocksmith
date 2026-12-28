@@ -3,14 +3,34 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { compareVersions } from 'compare-versions';
 
+import { emptyMap, mapHeader, serializeMap } from '../../shared/map.ts';
 import { dataDir } from './database.ts';
 import { litematic, UserError } from './index.ts';
+import { appVersion, placeId } from './map-schema.ts';
 import { addition, id, reply } from './protocol.ts';
+import { stored } from './queries.ts';
+
+/** Write a new export in the managed directory without overwriting existing files.
+ * @param id Validated project UUID.
+ * @param extension File type selected by the tool.
+ * @param bytes Encoded file contents.
+ * @returns Project identifier, full path and byte count.
+ */
+function publish(id: string, extension: '.bsmap' | '.litematic', bytes: Buffer) {
+   if (dataDir === ':memory:')
+      throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
+   const directory = join(dataDir, 'exports');
+   const path = join(directory, id + '-' + randomUUID() + extension);
+   mkdirSync(directory, { recursive: true });
+   writeFileSync(path, bytes, { flag: 'wx' });
+   return { id, path, bytes: bytes.length };
+}
 
 /**
- * Register export to a new file in the application's managed output folder.
- * @param server Host for a handler receiving only the project id.
+ * Register schematic and versioned map exports in the application's managed output folder.
+ * @param server Host for handlers receiving a project ID and optional zone or map requirement.
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
@@ -18,20 +38,38 @@ export function registerExport(server: McpServer): void {
       'export_litematic',
       {
          description:
-            'Write a new .litematic file to the local application exports folder and return its absolute path. World projects anchor layers.seaLevel at the placement origin automatically. Local plans keep their original offsets. Existing files and game worlds are untouched.',
+            'Write a new .litematic file for the full project or a named zone to the local application exports folder and return its absolute path. World projects anchor layers.seaLevel at the placement origin automatically. Local plans keep their original offsets. Existing files and game worlds are untouched.',
          annotations: addition,
-         inputSchema: { id },
+         inputSchema: { id, zone: placeId.optional() },
       },
-      ({ id }) =>
+      ({ id, zone }) => reply(() => publish(id, '.litematic', litematic(id, zone)))
+   );
+   server.registerTool(
+      'export_map',
+      {
+         description:
+            'Write the complete navigation map as a portable .bsmap JSON file with the minimum Blocksmith version, without blocks or progress. Returns its local path.',
+         annotations: addition,
+         inputSchema: {
+            id,
+            minAppVersion: appVersion
+               .optional()
+               .describe(
+                  'Require a newer Blocksmith release for this file only. Use an exact semantic version at least as high as minAppVersion from get_map.'
+               ),
+         },
+      },
+      ({ id, minAppVersion }) =>
          reply(() => {
-            if (dataDir === ':memory:')
-               throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
-            const bytes = litematic(id);
-            const directory = join(dataDir, 'exports');
-            const path = join(directory, id + '-' + randomUUID() + '.litematic');
-            mkdirSync(directory, { recursive: true });
-            writeFileSync(path, bytes, { flag: 'wx' });
-            return { id, path, bytes: bytes.length };
+            const map = stored(id).map ?? emptyMap;
+            const minimum = mapHeader(map).minAppVersion;
+            if (minAppVersion && compareVersions(minAppVersion, minimum) < 0)
+               throw new UserError(`El archivo debe requerir Blocksmith ${minimum} o posterior.`);
+            const file = { ...map, minAppVersion: minAppVersion ?? minimum };
+            return {
+               ...publish(id, '.bsmap', Buffer.from(serializeMap(file))),
+               minAppVersion: file.minAppVersion,
+            };
          })
    );
 }
