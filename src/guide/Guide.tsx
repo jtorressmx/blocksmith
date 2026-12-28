@@ -1,7 +1,7 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 
-import type { Build } from '../../shared/types.ts';
+import type { Build, Point } from '../../shared/types.ts';
 import { blockLabel, BlockNames } from '../blockNames.ts';
 import { Swatch } from '../Swatch.tsx';
 import { number } from '../workspace.ts';
@@ -12,20 +12,36 @@ import './guide.css';
 /** Follow occupied heights without modifying the source structure.
  * @param props Guide context.
  * @param props.build Nonempty project snapshot.
+ * @param props.target Optional destination column and desired height.
+ * @param props.pick Receives the selected cell when choosing a map coordinate.
  * @returns Interactive plans, filters for required items and included parts, and local progress.
  */
-export function Guide({ build }: { build: Build }) {
+export function Guide({
+   build,
+   target,
+   pick,
+}: {
+   build: Build;
+   target?: Point;
+   pick?: (at: Point) => void;
+}) {
    const grid = useMemo(() => sections(build), [build]);
    const { levels, heights } = grid;
    const key = 'guide:' + build.id;
    const revision = build.guideRevision ?? build.snapshot;
    const [done, set] = useState(() => progress(key, levels, revision));
-   const [index, choose] = useState(() =>
-      Math.max(
+   const [index, choose] = useState(() => {
+      if (target)
+         return heights.reduce(
+            (best, y, i) =>
+               Math.abs(y - target[1]) < Math.abs(heights[best] - target[1]) ? i : best,
+            0
+         );
+      return Math.max(
          0,
          heights.findIndex((y) => !done.has(y))
-      )
-   );
+      );
+   });
    const [highlight, filter] = useState('');
    const titles = useContext(BlockNames);
    const [error, fail] = useState(false);
@@ -59,7 +75,14 @@ export function Guide({ build }: { build: Build }) {
    if (!level) return null;
    return (
       <section className="guide">
-         <Plan build={build} grid={grid} height={height} highlight={highlight} />
+         <Plan
+            build={build}
+            grid={grid}
+            height={height}
+            highlight={highlight}
+            target={target}
+            pick={pick}
+         />
          <aside>
             <div className="steps stack">
                <h2>Guía por capas</h2>
@@ -107,6 +130,7 @@ export function Guide({ build }: { build: Build }) {
                <button
                   className={'btn ' + (done.has(height) ? '' : 'primary')}
                   aria-pressed={done.has(height)}
+                  disabled={!!pick}
                   onClick={mark}
                >
                   <Check size={17} />

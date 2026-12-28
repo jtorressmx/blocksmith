@@ -9,7 +9,7 @@ import {
    useState,
 } from 'react';
 
-import type { Build } from '../../shared/types.ts';
+import type { Build, Point } from '../../shared/types.ts';
 import { blockLabel, BlockNames } from '../blockNames.ts';
 import { message } from '../client.ts';
 import { Swatch } from '../Swatch.tsx';
@@ -35,6 +35,8 @@ type Drag = { id: number; x: number; y: number; start: Camera; moved: boolean };
  * @param props.grid Precomputed project index.
  * @param props.height Selected Y coordinate.
  * @param props.highlight Optional block ID to isolate.
+ * @param props.target Optional cell to center and select when opening the guide.
+ * @param props.pick Receives the clicked or keyboard-confirmed map coordinates.
  * @returns A navigable layer map with orientation, height and the selected block.
  */
 export function Plan({
@@ -42,11 +44,15 @@ export function Plan({
    grid,
    height,
    highlight,
+   target,
+   pick,
 }: {
    build: Build;
    grid: Grid;
    height: number;
    highlight: string;
+   target?: Point;
+   pick?: (at: Point) => void;
 }) {
    const canvas = useRef<HTMLCanvasElement>(null);
    const drag = useRef<Drag | null>(null);
@@ -54,8 +60,12 @@ export function Plan({
    const [images, load] = useState<Awaited<ReturnType<typeof sprites>>>();
    const [error, fail] = useState('');
    const [frame, resize] = useState({ width: 0, height: 0 });
-   const [camera, pan] = useState(() => fit(grid));
+   const [camera, pan] = useState(() => {
+      const zoom = Math.max(grid.width, grid.depth) / 18;
+      return target && zoom > 1 ? focus(grid, target[0] + 0.5, target[2] + 0.5, zoom) : fit(grid);
+   });
    const [cursor, select] = useState<Cell>(() => {
+      if (target) return { x: target[0], z: target[2] };
       const [x, , z] = build.blocks.find((block) => block[1] === height) ?? build.blocks[0];
       return { x, z };
    });
@@ -173,6 +183,9 @@ export function Plan({
                {!error && index !== undefined && (
                   <Swatch build={build} state={build.palette[index]} />
                )}
+               <span>
+                  X {cursor.x} · Z {cursor.z}
+               </span>
                <bdi className={'ellipsis ' + (error ? 'error' : 'muted')} title={error || block}>
                   {error || block}
                </bdi>
@@ -250,10 +263,18 @@ export function Plan({
                   if (action.moved) return;
                   const box = e.currentTarget.getBoundingClientRect();
                   const point = hit(view, e.clientX - box.left, e.clientY - box.top);
-                  if (point) select(point);
+                  if (point) {
+                     select(point);
+                     pick?.([point.x, height, point.z]);
+                  }
                }}
                onKeyDown={(e) => {
                   if (e.ctrlKey || e.altKey || e.metaKey) return;
+                  if (e.key === 'Enter' && pick) {
+                     e.preventDefault();
+                     pick([cursor.x, height, cursor.z]);
+                     return;
+                  }
                   if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0') {
                      e.preventDefault();
                      if (e.key === '0') pan(fit(grid));
