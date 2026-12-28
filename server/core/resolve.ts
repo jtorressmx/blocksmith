@@ -16,21 +16,30 @@ type Block = Blueprint['blocks'][number];
  * Apply derived properties only where the local installation and the original instruction allow it.
  * @param state Initial block with defaults and explicit properties.
  * @param changes Proposed neighbor-dependent properties.
- * @param cache Equivalent resolved states shared across this build.
+ * @param cache Equivalent results for the same placement and rule in this build.
  * @returns A state suitable for both further support checks and export.
  */
 function derive(state: State, changes: State['fields'], cache: Map<string, State>): State {
-   const fields = { ...state.fields };
-   for (const [key, value] of Object.entries(changes)) {
-      if (!Object.hasOwn(state.explicit, key) && state.entry.info.properties[key]?.includes(value))
-         fields[key] = value;
+   let key = '';
+   const accepted: State['fields'] = {};
+   for (const property in changes) {
+      const value = changes[property];
+      if (
+         value === state.fields[property] ||
+         Object.hasOwn(state.explicit, property) ||
+         !state.entry.info.properties[property]?.includes(value)
+      )
+         continue;
+      key += property + '=' + value + ',';
+      accepted[property] = value;
    }
-   const canonical = formatState(state.entry.info.id, fields);
-   if (canonical === state.canonical) return state;
-   const known = cache.get(canonical);
+   if (!key) return state;
+   const known = cache.get(key);
    if (known) return known;
+   const fields = { ...state.fields, ...accepted };
+   const canonical = formatState(state.entry.info.id, fields);
    const resolved = { ...state, fields, canonical };
-   cache.set(canonical, resolved);
+   cache.set(key, resolved);
    return resolved;
 }
 
@@ -100,14 +109,20 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
     * Resolve one family after its dependencies, treating out-of-range neighbors as air.
     * @param cells Placements in dependency order.
     * @param rule Receives the placement and a lookup by relative east, height and south offsets.
-    * @returns Nothing.
+    * @returns Whether any position changed since the preceding pass.
     */
    function update(cells: Block[], rule: (state: State, near: Neighbor) => State['fields']) {
+      let changed = false;
       for (const [x, y, z, index] of cells) {
          const state = states[index];
          const next = rule(state, neighbors(world, x, y, z));
-         world.set(position(x, y, z), derive(state, next, caches[index]));
+         const result = derive(state, next, caches[index]);
+         const key = position(x, y, z);
+         if (world.get(key) === result) continue;
+         world.set(key, result);
+         changed = true;
       }
+      return changed;
    }
 
    update(stairs, (state, near) => ({ shape: stairShape(state, near) }));
@@ -127,7 +142,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       surfaces
    );
    distances.sort((a, b) => a[1] - b[1]);
-   for (let step = 0; step < 7 && distances.length; step++) update(distances, distance);
+   for (let step = 0; step < 7 && distances.length; step++) if (!update(distances, distance)) break;
    const palette: string[] = [];
    const inputs: string[] = [];
    const keys = new Map<State, number>();

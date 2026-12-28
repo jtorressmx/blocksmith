@@ -32,12 +32,12 @@ export function distance(state: State, near: Neighbor): State['fields'] {
    for (const side of sides) {
       const neighbor = near(...normals[side]);
       if (!neighbor) continue;
-      if (tagged(neighbor, 'logs', trunk.test(neighbor.id))) {
+      if (neighbor.id.endsWith('_leaves') && neighbor.fields.distance)
+         value = Math.min(value, Number(neighbor.fields.distance) + 1);
+      else if (tagged(neighbor, 'logs', trunk.test(neighbor.id))) {
          value = 1;
          break;
       }
-      if (neighbor.id.endsWith('_leaves') && neighbor.fields.distance)
-         value = Math.min(value, Number(neighbor.fields.distance) + 1);
    }
    return { distance: String(value), persistent: 'true' };
 }
