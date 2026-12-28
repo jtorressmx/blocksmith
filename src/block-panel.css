@@ -1,8 +1,8 @@
 .block-panel {
-   display: grid;
+   display: flex;
+   flex-direction: column;
    width: min(248px, 100vw - 48px);
    max-height: calc(100% - 108px);
-   align-items: center;
    top: 20px;
    left: 20px;
    pointer-events: none;
@@ -32,6 +32,7 @@
    transform: rotate(180deg);
 }
 .block-panel .search {
+   flex-shrink: 0;
    pointer-events: auto;
    width: auto;
    margin-inline: 5px;
@@ -71,6 +72,7 @@
    height: 34px;
 }
 .block-hit {
+   flex-shrink: 0;
    display: grid;
    grid-template-columns: auto minmax(0, 1fr);
    align-items: center;
