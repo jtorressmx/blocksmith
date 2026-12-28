@@ -123,7 +123,7 @@ export function BlockPanel({
          {expanded && (
             <Dialog title="Materiales" close={() => setExpanded(false)}>
                <div className="inventory-expanded stack">
-                  <MaterialList build={build} />
+                  <MaterialList build={build} showStacks />
                </div>
             </Dialog>
          )}

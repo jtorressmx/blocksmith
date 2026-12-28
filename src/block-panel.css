@@ -40,6 +40,17 @@ dialog:has(.inventory-expanded) {
    width: 40px;
    height: 40px;
 }
+.material-total {
+   white-space: nowrap;
+}
+.material-total span {
+   font-size: 13px;
+}
+.stack-count {
+   margin-top: 4px;
+   font-size: 12px;
+   line-height: 1.4;
+}
 .block-count {
    min-height: 36px;
    gap: 9px;

@@ -29,12 +29,29 @@ function counts(build: Build) {
    return sorted;
 }
 
+/** Count occupied stacks, rounding partial stacks up.
+ * @param qty Total placement items.
+ * @param size Maximum items per stack.
+ * @returns Localized whole stack count.
+ */
+function stackLabel(qty: number, size: number) {
+   const stacks = Math.ceil(qty / size);
+   return stacks === 1 ? '1 stack' : number(stacks) + ' stacks';
+}
+
 /** Filter the panel inventory by localized name or block identifier.
  * @param props Inventory options.
  * @param props.build Project snapshot.
+ * @param props.showStacks Include stack capacity and occupied slots in the expanded view.
  * @returns A search field and material rows ordered by usage.
  */
-export const MaterialList = memo(function MaterialList({ build }: { build: Build }) {
+export const MaterialList = memo(function MaterialList({
+   build,
+   showStacks = false,
+}: {
+   build: Build;
+   showStacks?: boolean;
+}) {
    const [query, search] = useState('');
    const titles = useContext(BlockNames);
    const term = fold(query);
@@ -54,13 +71,26 @@ export const MaterialList = memo(function MaterialList({ build }: { build: Build
                   {totals.length ? 'Sin resultados' : 'Sin materiales adicionales'}
                </li>
             )}
-            {matches.map(([id, qty]) => (
-               <li key={id} className="row">
-                  <Swatch build={build} state={id} />
-                  <bdi className="grow material-name">{blockLabel(titles, id)}</bdi>
-                  <strong>{number(qty)}</strong>
-               </li>
-            ))}
+            {matches.map(([id, qty]) => {
+               const size = showStacks ? build.stackSizes?.[id] : undefined;
+               return (
+                  <li key={id} className="row">
+                     <Swatch build={build} state={id} />
+                     <div className="grow material-name">
+                        <bdi>{blockLabel(titles, id)}</bdi>
+                        {showStacks && (
+                           <div className="stack-count muted">
+                              {size ? `${size} por stack` : 'Sin equivalencia de stack'}
+                           </div>
+                        )}
+                     </div>
+                     <div className="material-total">
+                        <strong>{number(qty)}</strong>
+                        {size && <span className="muted"> · {stackLabel(qty, size)}</span>}
+                     </div>
+                  </li>
+               );
+            })}
          </ul>
       </>
    );
