@@ -1,6 +1,7 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 
 import { type Action, getAutoJump } from '../bindings.ts';
+import type { Footstep } from './footsteps.ts';
 import { walker } from './walk.ts';
 import type { World } from './world.ts';
 
@@ -10,10 +11,11 @@ export type Mode = 'orbit' | 'walk' | 'fly';
  * Simulate keyboard navigation independently of input events and render rate.
  * @param camera Viewpoint moved in place.
  * @param world Loaded project geometry.
+ * @param onStep Receives supporting material index, force and water flag after ground travel.
  * @returns Entry, motion, pitch and clipping controls.
  */
-export function motion(camera: PerspectiveCamera, world: World) {
-   const walk = walker(camera.position, world.space, world.shapes);
+export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep) {
+   const walk = walker(camera.position, world.space, world.shapes, onStep);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const direction = new Vector3();
    const flight = new Vector3();

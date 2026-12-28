@@ -1,6 +1,7 @@
 import { PerspectiveCamera } from 'three';
 
 import type { Build } from '../../shared/types.ts';
+import { createAudio } from './audio.ts';
 import { createClimate } from './climate.ts';
 import { controls } from './controls.ts';
 import type { DisplayMode } from './display.ts';
@@ -12,7 +13,6 @@ import { interactions } from './interactions.ts';
 import { daylight } from './lightmap.ts';
 import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
-import { soundscape } from './sound.ts';
 import { createRenderer, loadWorld } from './world.ts';
 
 export { thumbnail } from './preview.ts';
@@ -25,6 +25,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onPause Called without arguments when first-person navigation pauses.
+ * @param onSoundIssue Receives a localized audio availability warning.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
 export async function mountScene(
@@ -32,7 +33,8 @@ export async function mountScene(
    build: Build,
    display: DisplayMode,
    onInspect: Inspect,
-   onPause: () => void
+   onPause: () => void,
+   onSoundIssue: (message: string) => void
 ) {
    const world = await loadWorld(build, display);
    const renderer = createRenderer();
@@ -49,9 +51,8 @@ export async function mountScene(
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
-   const audio = soundscape(build.version);
-   canvas.addEventListener('pointerdown', audio.unlock);
-   const navigation = controls(canvas, camera, world, refresh, pause, activate);
+   const audio = createAudio(build, world, frames.request, onSoundIssue);
+   const navigation = controls(canvas, camera, world, refresh, pause, activate, audio.step);
    const motion = hinges(world);
    const actions = interactions(world, audio, refresh);
    const picker = inspection(
@@ -76,15 +77,28 @@ export async function mountScene(
     * @returns Nothing.
     */
    function activate() {
-      audio.unlock();
       picker.activate();
+   }
+
+   /** Keep figure calls and playback active only while the scene can be heard. No inputs.
+    * @returns Nothing.
+    */
+   function syncAudio() {
+      const active = visible && !navigation.paused;
+      audio.visibility(active);
+      if (!active) {
+         window.clearTimeout(ambient);
+         ambient = undefined;
+      } else if (ambient === undefined && world.figures.length) {
+         ambient = window.setTimeout(call, 3500 + Math.random() * 5000);
+      }
    }
 
    /** Silence first-person effects before handing focus to the pause menu. No inputs.
     * @returns Nothing.
     */
    function pause() {
-      audio.show(false);
+      syncAudio();
       onPause();
    }
 
@@ -93,9 +107,8 @@ export async function mountScene(
     * @returns Nothing.
     */
    function mode(value: Mode) {
-      audio.show(visible);
-      if (value !== 'orbit') audio.unlock();
       navigation.mode(value);
+      syncAudio();
    }
 
    /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
@@ -115,8 +128,8 @@ export async function mountScene(
             y - camera.position.y,
             z - camera.position.z
          );
-         void audio.play(
-            'entity.' + world.states[index].slice(7) + '.ambient',
+         audio.play(
+            `entity.${world.states[index].slice(7)}.ambient`,
             0.36 * (1 - distance / 24),
             0.96 + Math.random() * 0.08
          );
@@ -167,6 +180,7 @@ export async function mountScene(
       );
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
+      audio.update(conditions, particles.sheltered(camera.position, maxY), camera, maxY);
       const feedback = picker.animate(seconds);
       renderer.render(world.scene, camera);
       return moving || feedback || viewChanged || conditions.playing || falling;
@@ -184,11 +198,7 @@ export async function mountScene(
       const height = host.clientHeight;
       const wasVisible = visible;
       visible = !document.hidden && width > 0 && height > 0;
-      audio.show(visible && !navigation.paused);
-      if (visible !== wasVisible && world.figures.length) {
-         if (visible) ambient = window.setTimeout(call, 3500 + Math.random() * 5000);
-         else window.clearTimeout(ambient);
-      }
+      syncAudio();
       if (!visible) {
          frames.pause();
          return;
@@ -245,7 +255,6 @@ export async function mountScene(
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);
       canvas.removeEventListener('webglcontextrestored', refresh);
-      canvas.removeEventListener('pointerdown', audio.unlock);
       window.clearTimeout(ambient);
       actions.dispose();
       audio.dispose();
@@ -273,7 +282,6 @@ export async function mountScene(
       layer,
       dispose,
       reset: navigation.reset,
-      mute: audio.mute,
       mode,
       pause: navigation.pause,
       zoom: navigation.zoom,

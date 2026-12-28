@@ -84,7 +84,7 @@ const fragmentShader = `
  * @param scene Main viewport scene receiving the transparent particle pass.
  * @param space Occupied cells used to shelter columns below the visible roof.
  * @param table Borrowed lightmap with the current daylight and brightness settings.
- * @returns Per-frame weather controls and resource cleanup.
+ * @returns Per-frame weather controls, roof coverage and resource cleanup.
  */
 export function precipitation(scene: Scene, space: Space, table: Texture) {
    const heights = new Float32Array(tile * tile);
@@ -181,5 +181,18 @@ export function precipitation(scene: Scene, space: Space, table: Texture) {
       roof.dispose();
    }
 
-   return { update, dispose };
+   /** Read the same roof used for the precipitation pass.
+    * @param position Camera location after a weather update.
+    * @param maxY Highest visible block or Infinity for the full model.
+    * @returns Whether a visible block shelters this position.
+    */
+   function sheltered(position: Vector3, maxY: number) {
+      if (!space.bounds.containsPoint(position) || position.y >= maxY + 1) return false;
+      shelter(position, maxY);
+      const u = Math.floor(position.x) - origin.x;
+      const v = Math.floor(position.z) - origin.y;
+      return heights[v * tile + u] > position.y;
+   }
+
+   return { update, sheltered, dispose };
 }

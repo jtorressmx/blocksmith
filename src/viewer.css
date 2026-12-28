@@ -27,7 +27,7 @@
    user-select: all;
 }
 .viewport {
-   --appearance-width: 356px;
+   --view-panel-width: 356px;
    position: relative;
    isolation: isolate;
    overflow: hidden;
@@ -78,17 +78,17 @@
    right: 20px;
    top: 20px;
 }
-.view-tools:has(:popover-open) .appearance-trigger {
+.view-tools > button:has(+ :popover-open) {
    color: var(--green);
    background: #94db6821;
 }
-.appearance.float {
+.view-panel.float {
    position: fixed;
    position-anchor: --view-tools;
    inset: auto 20px auto auto;
    top: calc(anchor(bottom) + 8px);
    right: anchor(right);
-   width: min(var(--appearance-width), 100vw - 24px);
+   width: min(var(--view-panel-width), 100vw - 24px);
    max-height: calc(var(--workspace-height) - 170px);
    overflow-y: auto;
    overscroll-behavior: contain;
@@ -96,7 +96,7 @@
    padding: 16px;
    color: var(--ink);
 }
-.appearance .display-options {
+.view-panel .display-options {
    margin-top: 12px;
 }
 .camera {
@@ -104,6 +104,9 @@
    top: 50%;
    transform: translateY(-50%);
    display: grid;
+}
+.viewport:has(.view-panel:popover-open) .camera {
+   visibility: hidden;
 }
 .immersive-tools {
    top: 20px;
@@ -131,13 +134,13 @@
    filter: drop-shadow(0 0 1px #000);
 }
 @media (max-width: 1120px), (max-aspect-ratio: 7/5) {
-   .viewport:has(.appearance:popover-open) :is(.mode, .camera, .block-panel, .layers) {
+   .viewport:has(.view-panel:popover-open) :is(.mode, .block-panel, .layers) {
       visibility: hidden;
    }
-   .viewport:has(.appearance:popover-open) .canvas {
-      right: calc(var(--appearance-width) + 20px);
+   .viewport:has(.view-panel:popover-open) .canvas {
+      right: calc(var(--view-panel-width) + 20px);
    }
-   .appearance.float {
+   .view-panel.float {
       right: 10px;
    }
 }
@@ -190,19 +193,22 @@
       top: 76px;
    }
    .viewport {
-      --appearance-space: min(52dvh, 540px);
+      --view-panel-space: min(52dvh, 540px);
    }
-   .viewport:has(.appearance:popover-open) .canvas {
+   .viewport:has(.view-panel:popover-open .sound-controls) {
+      --view-panel-space: min(52dvh, 400px);
+   }
+   .viewport:has(.view-panel:popover-open) .canvas {
       right: 0;
-      bottom: var(--appearance-space);
+      bottom: var(--view-panel-space);
    }
-   .view-tools:has(.appearance:popover-open) {
+   .view-tools:has(.view-panel:popover-open) {
       top: 10px;
    }
-   .appearance.float {
+   .view-panel.float {
       inset: auto 0 0;
       width: 100%;
-      height: var(--appearance-space);
+      height: var(--view-panel-space);
       max-height: none;
       border-radius: 0;
    }

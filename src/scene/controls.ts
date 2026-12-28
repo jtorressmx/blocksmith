@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import type { Point } from '../../shared/types.ts';
 import { actionsFor, getBindings, keyCode } from '../bindings.ts';
+import type { Footstep } from './footsteps.ts';
 import { frameOrbit } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
@@ -18,6 +19,7 @@ type PointerMode = 'drag' | 'look' | 'locked';
  * @param redraw Callback receiving no inputs when the camera changes.
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param activate Uses the current reticle target without arguments.
+ * @param onStep Receives the supporting block index, stride force and water contact.
  * @returns Camera controls, including a resumable pause, and an event cleanup function.
  */
 export function controls(
@@ -26,10 +28,11 @@ export function controls(
    world: World,
    redraw: () => void,
    onPause: () => void,
-   activate: () => void
+   activate: () => void,
+   onStep: Footstep
 ) {
    const orbit = new OrbitControls(camera, canvas);
-   const travel = motion(camera, world);
+   const travel = motion(camera, world, onStep);
    const events = new AbortController();
    const { signal } = events;
    const bookmark = new Vector3();

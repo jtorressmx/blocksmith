@@ -7,8 +7,7 @@ import { list, read, UserError } from './core/index.ts';
 import { reviewSupport } from './core/support.ts';
 import { exchange } from './exchange.ts';
 import { entityModel } from './game/entity.ts';
-import { blockNames, catalog, model, texture } from './game/index.ts';
-import { sound } from './game/sound.ts';
+import { blockNames, catalog, model, sound, texture } from './game/index.ts';
 import { json, payload } from './http.ts';
 import { starters } from './starters.ts';
 
@@ -58,10 +57,10 @@ export async function api(req: Request, url: URL): Promise<Response> {
          );
       }
       case 'GET /api/sound': {
-         const clip = sound(
+         const clip = await sound(
             version.parse(q.get('version')),
-            z.string().max(96).parse(q.get('event')),
-            z.coerce.number().int().min(0).max(7).parse(q.get('variant'))
+            z.string().min(1).max(96).parse(q.get('event')),
+            z.coerce.number().int().min(0).max(31).parse(q.get('variant'))
          );
          if (!clip) return new Response(null, { status: 204 });
          return new Response(new Uint8Array(clip.bytes), {

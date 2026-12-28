@@ -264,6 +264,40 @@ export function SearchSelect({
    );
 }
 
+/** Adjust a normalized setting with a visible percentage.
+ * @param props Percentage control.
+ * @param props.label Name of the slider.
+ * @param props.value Current fraction from zero to one.
+ * @param props.change Receives the selected fraction.
+ * @returns A labeled slider in one-percent increments.
+ */
+export function Percentage({
+   label,
+   value,
+   change,
+}: {
+   label: string;
+   value: number;
+   change: (value: number) => void;
+}) {
+   const percent = Math.round(value * 100);
+   return (
+      <label className="percentage">
+         {label}
+         <input
+            type="range"
+            min={0}
+            max={100}
+            value={percent}
+            aria-label={label}
+            aria-valuetext={percent + ' %'}
+            onChange={(event) => change(event.target.valueAsNumber / 100)}
+         />
+         <span className="muted">{percent} %</span>
+      </label>
+   );
+}
+
 /** Style a native select without replacing its keyboard behavior.
  * @param props Selection controls.
  * @param props.label Accessible purpose.

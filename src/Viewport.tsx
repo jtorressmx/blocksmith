@@ -15,7 +15,6 @@ import {
    RotateCcw,
    Send,
    Volume2,
-   VolumeX,
 } from 'lucide-react';
 import {
    useEffect,
@@ -40,9 +39,10 @@ import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
+import { SoundControls, SoundPanel } from './SoundControls.tsx';
 import { useBindings } from './useBindings.ts';
 
-type Panel = 'pause' | 'controls' | 'appearance';
+type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
 /** Mount the interactive model and display camera, environment, grid and layer controls.
  * @param props View context.
@@ -74,7 +74,7 @@ export function Viewport({
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
    const [panel, setPanel] = useState<Panel | null>(null);
-   const [muted, setMuted] = useState(false);
+   const [soundIssue, setSoundIssue] = useState('');
    const [grid, toggle] = useState(true);
    const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
    const [error, fail] = useState('');
@@ -99,7 +99,7 @@ export function Viewport({
     * @returns Nothing.
     */
    const attach = useEffectEvent((instance: Scene) => {
-      if (muted) instance.mute(true);
+      setSoundIssue('');
       if (!grid) instance.grid(false);
       if (layer !== top) instance.layer(layer);
       select('orbit');
@@ -115,7 +115,14 @@ export function Viewport({
          view: Scene | undefined;
       void import('./scene/index.ts')
          .then(({ mountScene }) =>
-            mountScene(node, build, initialDisplay.current, pick, () => setPanel('pause'))
+            mountScene(
+               node,
+               build,
+               initialDisplay.current,
+               pick,
+               () => setPanel('pause'),
+               setSoundIssue
+            )
          )
          .then((instance) => {
             if (!active) {
@@ -250,7 +257,6 @@ export function Viewport({
                            </button>
                         )}
                         <button
-                           className="appearance-trigger"
                            title="Apariencia"
                            aria-label="Apariencia"
                            popoverTarget={appearanceId}
@@ -258,7 +264,7 @@ export function Viewport({
                            <Palette size={19} />
                         </button>
                         <div
-                           className="appearance float"
+                           className="view-panel float"
                            id={appearanceId}
                            popover="auto"
                            role="group"
@@ -268,17 +274,7 @@ export function Viewport({
                            <strong>Apariencia</strong>
                            {appearanceOpen && appearance}
                         </div>
-                        <button
-                           title={muted ? 'Activar sonidos' : 'Silenciar sonidos'}
-                           aria-label="Silenciar sonidos"
-                           aria-pressed={muted}
-                           onClick={() => {
-                              scene.mute(!muted);
-                              setMuted(!muted);
-                           }}
-                        >
-                           {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
-                        </button>
+                        <SoundPanel issue={soundIssue} />
                         <button
                            title="Controles"
                            aria-label="Controles"
@@ -340,6 +336,10 @@ export function Viewport({
                      Apariencia
                   </button>
                </div>
+               <button className="btn" onClick={() => setPanel('sound')}>
+                  <Volume2 size={18} />
+                  Sonido
+               </button>
                <button className="btn" onClick={scene?.reset}>
                   <RotateCcw size={18} />
                   Restablecer posición
@@ -353,6 +353,17 @@ export function Viewport({
          {panel === 'appearance' && (
             <Dialog title="Apariencia" close={back}>
                <div>{appearance}</div>
+               {returnToMenu}
+            </Dialog>
+         )}
+         {panel === 'sound' && (
+            <Dialog title="Sonido" close={back}>
+               <SoundControls />
+               {soundIssue && (
+                  <p className="muted" role="status">
+                     {soundIssue}
+                  </p>
+               )}
                {returnToMenu}
             </Dialog>
          )}

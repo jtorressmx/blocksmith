@@ -3,6 +3,35 @@ import type { Block, Region, Space } from './space.ts';
 
 export type Surfaces = { faces: Quad[]; owners: Block[]; shapes: Shape[] };
 
+/** Test a point against the rendered water surface, including stacked and clipped columns.
+ * @param space Indexed cells of the current build.
+ * @param shapes Rendered states and fluid faces.
+ * @param x East coordinate in blocks.
+ * @param y Vertical coordinate in blocks.
+ * @param z South coordinate in blocks.
+ * @param maxY Highest visible block layer, inclusive.
+ * @returns Whether the given point is in visible water.
+ */
+export function inWater(
+   space: Space,
+   shapes: Shape[],
+   x: number,
+   y: number,
+   z: number,
+   maxY: number
+) {
+   const cx = Math.floor(x);
+   const cy = Math.floor(y);
+   const cz = Math.floor(z);
+   if (cy > maxY) return false;
+   const liquid = shapes[space.at(cx, cy, cz)]?.liquid;
+   if (liquid?.type !== 'water') return false;
+   if (cy < maxY && shapes[space.at(cx, cy + 1, cz)]?.liquid?.type === 'water') return true;
+   return liquid.surface.some(
+      (face) => face.fluid === 'water' && face.cull?.[1] === 1 && face.corners[0][1] > y - cy
+   );
+}
+
 /**
  * Cull internal boundaries across regions and connect liquid layers below the visible cut.
  * @param region Chunk under construction.

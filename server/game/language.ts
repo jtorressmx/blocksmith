@@ -1,6 +1,4 @@
-import { lstatSync } from 'node:fs';
-
-import { assetPaths } from './assets.ts';
+import { assetFile, assetIndexes } from './assets.ts';
 import { clients, type Client } from './installations.ts';
 import { json, manifest, record } from './json.ts';
 
@@ -11,14 +9,13 @@ import { json, manifest, record } from './json.ts';
  */
 function paths(client: Client, codes?: string[]) {
    const result = new Map<string, string>();
-   for (const [key, file] of assetPaths(client)) {
-      const code =
-         key === 'pack.mcmeta' ? key : /^minecraft\/lang\/([a-z0-9_]+)\.json$/.exec(key)?.[1];
-      if (!code || (codes && !codes.includes(code))) continue;
-      try {
-         if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) result.set(code, file);
-      } catch {
-         continue;
+   for (const objects of assetIndexes(client)) {
+      for (const [key, asset] of Object.entries(objects)) {
+         const code =
+            key === 'pack.mcmeta' ? key : /^minecraft\/lang\/([a-z0-9_]+)\.json$/.exec(key)?.[1];
+         if (!code || result.has(code) || (codes && !codes.includes(code))) continue;
+         const file = assetFile(client, asset);
+         if (file) result.set(code, file);
       }
    }
    return result;

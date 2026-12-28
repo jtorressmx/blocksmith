@@ -1,14 +1,16 @@
-import { materialSound, type soundscape } from './sound.ts';
+import type { InteractionEvent } from '../../shared/sounds.ts';
+import type { createAudio } from './audio.ts';
+import { materialSound } from './footsteps.ts';
 import type { Block } from './space.ts';
 import type { walker } from './walk.ts';
 import type { World } from './world.ts';
 
 type Action = {
    next?: string;
-   event: string;
+   event: InteractionEvent;
    passive?: boolean;
    pitch?: number;
-   release?: { after: number; event: string };
+   release?: { after: number; event: InteractionEvent };
 };
 
 /** Resolve an installed hardware sound family by material.
@@ -49,14 +51,14 @@ export function pressure(state: string) {
  * @returns A local state transition or a material tap for passive blocks.
  */
 export function action(state: string): Action {
-   if (state.startsWith('entity:')) return { event: 'entity.' + state.slice(7) + '.ambient' };
+   if (state.startsWith('entity:')) return { event: `entity.${state.slice(7)}.ambient` };
    const id = state.split('[')[0].replace(/^minecraft:/, '');
    const kind = /_(door|trapdoor|fence_gate)$/.exec(id)?.[1];
    if (kind && !id.startsWith('iron_') && state.includes('open=')) {
       const closed = state.includes('open=false');
       return {
          next: state.replace(/open=\w+/, 'open=' + closed),
-         event: 'block.' + hardware(id, kind) + (closed ? '.open' : '.close'),
+         event: `block.${hardware(id, kind)}.${closed ? 'open' : 'close'}`,
       };
    }
    if (id === 'lever' && state.includes('powered=')) {
@@ -95,11 +97,11 @@ export function action(state: string): Action {
    }
    if (id.endsWith('_button') && state.includes('powered=false')) {
       const stone = id === 'stone_button' || id === 'polished_blackstone_button';
-      const prefix = 'block.' + (stone ? 'stone_button' : hardware(id, 'button'));
+      const family = stone ? 'stone_button' : hardware(id, 'button');
       return {
          next: state.replace('powered=false', 'powered=true'),
-         event: prefix + '.click_on',
-         release: { after: stone ? 1000 : 1500, event: prefix + '.click_off' },
+         event: `block.${family}.click_on`,
+         release: { after: stone ? 1000 : 1500, event: `block.${family}.click_off` },
       };
    }
    if (id === 'barrel' || id.endsWith('chest') || id.endsWith('shulker_box')) {
@@ -108,11 +110,11 @@ export function action(state: string): Action {
          : id === 'ender_chest' || id === 'barrel'
            ? id
            : 'chest';
-      const prefix = 'block.' + type;
+
       return {
          next: state.includes('open=false') ? state.replace('open=false', 'open=true') : undefined,
-         event: prefix + '.open',
-         release: { after: 800, event: prefix + '.close' },
+         event: `block.${type}.open`,
+         release: { after: 800, event: `block.${type}.close` },
       };
    }
    if (id === 'decorated_pot') return { event: 'block.decorated_pot.insert_fail' };
@@ -120,9 +122,9 @@ export function action(state: string): Action {
    if (id === 'note_block') {
       const instrument = /instrument=(\w+)/.exec(state)?.[1] ?? 'harp';
       const note = Number(/note=(\d+)/.exec(state)?.[1] ?? 12);
-      return { event: 'block.note_block.' + instrument, pitch: 2 ** ((note - 12) / 12) };
+      return { event: `block.note_block.${instrument}`, pitch: 2 ** ((note - 12) / 12) };
    }
-   return { event: 'block.' + materialSound(state) + '.hit', passive: true };
+   return { event: `block.${materialSound(state)}.hit`, passive: true };
 }
 
 /** Bind local state transitions to the rendered world.
@@ -133,16 +135,15 @@ export function action(state: string): Action {
  */
 export function interactions(
    world: World,
-   audio: ReturnType<typeof soundscape>,
+   audio: Pick<ReturnType<typeof createAudio>, 'play'>,
    refresh: () => void
 ) {
    const { states, indices, space } = world;
    const pending = new Map<string, number>();
 
    let pressed: { block: Block; family: string } | undefined;
-   let stride = 0;
 
-   /** Depress a visible plate while standing on it and play steps based on actual displacement.
+   /** Depress a visible plate while standing on it and release it when moving away.
     * @param foot Ground contact from the latest walking step, absent in other modes.
     * @param maxY Highest visible solid layer.
     * @returns Nothing.
@@ -159,7 +160,7 @@ export function interactions(
             foot.z !== pressed.block[2])
       ) {
          changes.push(pressed.block);
-         void audio.play('block.' + pressed.family + '.click_off');
+         audio.play(`block.${pressed.family}.click_off`);
          pressed = undefined;
       }
       if (onFloor && !pressed) {
@@ -169,26 +170,10 @@ export function interactions(
          if (plate && target !== undefined) {
             pressed = { block: [foot.x, y, foot.z, index], family: plate.family };
             changes.push([foot.x, y, foot.z, target]);
-            void audio.play('block.' + plate.family + '.click_on');
+            audio.play(`block.${plate.family}.click_on`);
          }
       }
       if (changes.length) world.chunks.change(changes);
-      if (!foot?.supported || foot.low) {
-         stride = 0;
-         return;
-      }
-      stride += foot.distance;
-      if (stride < 1.55 && foot.impact < 3) return;
-      stride = 0;
-      const below = Math.floor(foot.y - 0.005);
-      const ground = space.at(foot.x, below, foot.z);
-      if (ground < 0 || below > maxY) return;
-      const family = materialSound(states[ground]);
-      void audio.play(
-         'block.' + family + '.step',
-         foot.impact >= 3 ? 0.45 : 0.24,
-         0.94 + Math.random() * 0.12
-      );
    }
 
    /** Apply a variant and synchronize the matching half of a door across layer cuts.
@@ -218,7 +203,7 @@ export function interactions(
             }
          }
          if (fits && !changes.every(fits)) {
-            void audio.play('block.' + materialSound(state) + '.hit', 0.35);
+            audio.play(`block.${materialSound(state)}.hit`, 0.35);
             refresh();
             return;
          }
@@ -228,12 +213,12 @@ export function interactions(
          const timer = window.setTimeout(() => {
             pending.delete(key);
             if (id !== undefined && space.at(x, y, z) === id) world.chunks.change([block]);
-            void audio.play(release.event);
+            audio.play(release.event);
             refresh();
          }, release.after);
          pending.set(key, timer);
       }
-      void audio.play(event, passive ? 0.35 : 0.6, pitch);
+      audio.play(event, passive ? 0.35 : 0.6, pitch);
       refresh();
    }
 
