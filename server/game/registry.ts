@@ -42,13 +42,55 @@ export type Metadata = Pick<BlockInfo, 'defaults' | 'properties'> & {
  * @param key Registry file distributed alongside the application.
  * @returns Unvalidated JSON, or undefined if the release has no matching dictionary.
  */
-export function dataFile(version: string, key: 'blocks' | 'blockCollisionShapes'): unknown {
+export function dataFile(
+   version: string,
+   key: 'blocks' | 'items' | 'blockCollisionShapes'
+): unknown {
    const paths: unknown = load(registryRoot + '/dataPaths.json');
    if (!record(paths) || !record(paths.pc)) return;
    const row = paths.pc[version];
    const path = record(row) ? row[key] : undefined;
    if (typeof path === 'string' && /^pc\/[\w.-]+$/.test(path) && !path.endsWith('/..'))
       return load(registryRoot + '/' + path + '/' + key + '.json');
+}
+
+/** Resolve inventory capacity for each material with a corresponding placement item.
+ * @param version Exact Java release.
+ * @param palette Canonical project states.
+ * @returns Stack sizes keyed by base block ID, omitting unknown or composite materials.
+ */
+export function stackSizes(version: string, palette: string[]) {
+   const items = dataFile(version, 'items');
+   const sizes: Record<string, number> = {};
+   if (!Array.isArray(items)) return sizes;
+   const capacities = new Map<string, number>();
+   for (const item of items) {
+      if (
+         record(item) &&
+         typeof item.name === 'string' &&
+         typeof item.stackSize === 'number' &&
+         Number.isInteger(item.stackSize) &&
+         item.stackSize > 0
+      )
+         capacities.set(item.name, item.stackSize);
+   }
+   const crops = new Map([
+      ['carrots', 'carrot'],
+      ['potatoes', 'potato'],
+      ['wheat', 'wheat_seeds'],
+      ['beetroots', 'beetroot_seeds'],
+      ['cocoa', 'cocoa_beans'],
+   ]);
+   for (const state of palette) {
+      const id = state.split('[')[0];
+      const name = id.replace(/^minecraft:/, '');
+      const item =
+         crops.get(name) ??
+         name.replace(/(^|_)wall_(?=torch|sign|banner|hanging_sign|head|skull)/, '$1');
+      const size = capacities.get(item);
+      if (size) sizes[id] = size;
+   }
+   return sizes;
 }
 
 /**

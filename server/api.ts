@@ -8,6 +8,7 @@ import { reviewSupport } from './core/support.ts';
 import { exchange } from './exchange.ts';
 import { entityModel } from './game/entity.ts';
 import { blockNames, catalog, model, sound, texture } from './game/index.ts';
+import { stackSizes } from './game/registry.ts';
 import { json, payload } from './http.ts';
 import { starters } from './starters.ts';
 
@@ -32,7 +33,10 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(list());
       case 'GET /api/build': {
          const build = read(z.uuid().parse(q.get('id')));
-         if (q.get('support') === '1') build.support = reviewSupport(build.version, build);
+         if (q.get('support') === '1') {
+            build.support = reviewSupport(build.version, build);
+            build.stackSizes = stackSizes(build.version, build.palette);
+         }
          return json(build);
       }
       case 'POST /api/command':

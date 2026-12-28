@@ -61,7 +61,12 @@ try {
             {
                from: join(root, 'node_modules/minecraft-data/minecraft-data/data'),
                to: 'registry',
-               filter: ['dataPaths.json', 'pc/*/blocks.json', 'pc/*/blockCollisionShapes.json'],
+               filter: [
+                  'dataPaths.json',
+                  'pc/*/blocks.json',
+                  'pc/*/items.json',
+                  'pc/*/blockCollisionShapes.json',
+               ],
             },
             ...Object.keys(pkg.dependencies).map((name) => ({
                from: join(root, 'node_modules', name),

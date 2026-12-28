@@ -65,6 +65,7 @@ export type Build = Project & {
    entities?: Entity[];
    guideRevision?: number;
    support?: SupportReview;
+   stackSizes?: Record<string, number>;
    palette: string[];
    blocks: [number, number, number, number][];
 };
