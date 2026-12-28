@@ -26,7 +26,6 @@ import {
 } from 'react';
 
 import type { Build } from '../shared/types.ts';
-import { keyLabel, movement } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
@@ -38,48 +37,8 @@ import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
-import { useBindings } from './useBindings.ts';
 
 type Panel = 'pause' | 'controls' | 'appearance';
-
-/** Describe the active movement keys and how to look around when the pointer is free.
- * @param props Immersive view state.
- * @param props.mode Active first-person camera mode.
- * @returns Mode-specific shortcuts and a mouse hint when capture is unavailable.
- */
-function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
-   const keys = useBindings();
-   const [free, setFree] = useState(false);
-   useEffect(() => {
-      /** Reflect the browser's current capture state. No inputs.
-       * @returns Nothing.
-       */
-      function sync() {
-         setFree(!document.pointerLockElement);
-      }
-      sync();
-      document.addEventListener('pointerlockchange', sync);
-      return () => document.removeEventListener('pointerlockchange', sync);
-   }, []);
-   return (
-      <div className="instructions float">
-         {free && <span>Haz clic para capturar el ratón o arrastra para mirar</span>}
-         <span>{movement.map((action) => keyLabel(keys[action])).join(' ')} para moverte</span>
-         {mode === 'walk' ? (
-            <>
-               <span>{keyLabel(keys.jump)} para saltar</span>
-               <span>{keyLabel(keys.crouch)} para agacharte</span>
-               <span>{keyLabel(keys.run)} para correr</span>
-            </>
-         ) : (
-            <>
-               <span>{keyLabel(keys.jump)} para subir</span>
-               <span>{keyLabel(keys.crouch)} para bajar</span>
-            </>
-         )}
-      </div>
-   );
-}
 
 /** Mount the interactive model and display camera, environment, grid and layer controls.
  * @param props View context.
@@ -88,7 +47,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
- * @returns A 3D view with controls and appearance settings accessible from orbit and pause.
+ * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
    build,
@@ -328,13 +287,13 @@ export function Viewport({
                         <button
                            className="escape float"
                            onClick={scene.pause}
+                           aria-label="Pausar"
+                           title="Pausar"
                            aria-keyshortcuts="Escape"
                         >
-                           <Pause size={16} />
-                           Pausa · Esc
+                           <Pause size={18} />
                         </button>
                         <div className="crosshair" aria-hidden="true" />
-                        <MovementHints mode={mode} />
                      </>
                   )
                )}

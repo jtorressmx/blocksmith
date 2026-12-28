@@ -64,8 +64,7 @@
    color: var(--green);
    background: #94db6821;
 }
-.mode,
-.instructions {
+.mode {
    top: 20px;
    left: 50%;
    transform: translateX(-50%);
@@ -109,24 +108,16 @@
 .escape {
    top: 20px;
    left: 20px;
-   padding: 10px 14px;
+   width: 44px;
+   height: 44px;
+}
+.canvas:has(canvas[data-pointer='look'], canvas[data-pointer='locked']) ~ .escape {
+   display: none;
 }
 .pause-settings {
    display: grid;
    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
    gap: 12px;
-}
-.instructions {
-   display: flex;
-   flex-wrap: wrap;
-   justify-content: center;
-   gap: 6px 18px;
-   width: max-content;
-   max-width: calc(100% - 320px);
-   padding: 12px 18px;
-   font-size: 13px;
-   text-align: center;
-   pointer-events: none;
 }
 .view-help summary {
    cursor: pointer;
@@ -167,11 +158,6 @@
    }
    .viewer header .btn {
       padding: 0 11px;
-   }
-   .instructions {
-      top: auto;
-      bottom: 18px;
-      max-width: 95%;
    }
 }
 @media (max-width: 940px) {
