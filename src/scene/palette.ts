@@ -10,7 +10,8 @@ export type Quad = {
    shade: number;
    smooth: boolean;
    light: number;
-   boundary?: Point;
+   side: number;
+   flush: boolean;
    cull?: Point;
    translucent: boolean;
 };
@@ -19,26 +20,20 @@ export type Shape = Omit<Model, 'faces'> & {
    faces: Quad[];
 };
 
-/** Identify flush faces that receive the neighboring cell's light, independently of culling.
+/** Identify the light sampling plane independently of the culling direction.
  * @param normal Unit vector pointing out of the quad.
- * @param corners Four vertices relative to the owning cell.
- * @returns An outward step, or undefined for inset and tilted faces.
+ * @returns Side in west, east, down, up, north, south order, or -1 for tilted faces.
  */
-function boundary(normal: Vector3, corners: Point[]): Point | undefined {
+function sideOf(normal: Vector3) {
    for (let axis = 0; axis < 3; axis++) {
       const value = normal.getComponent(axis);
-      if (Math.abs(value) < 0.99999) continue;
-      const edge = value > 0 ? 1 : 0;
-      if (corners.every((point) => Math.abs(point[axis] - edge) < 0.00001)) {
-         const step: Point = [0, 0, 0];
-         step[axis] = Math.sign(value);
-         return step;
-      }
+      if (Math.abs(value) >= 0.99999) return 2 * axis + Number(value > 0);
    }
+   return -1;
 }
 
 /**
- * Resolve atlas coordinates, face lighting and display-space tints once per palette state.
+ * Resolve atlas coordinates, sampling planes and display-space tints once per palette state.
  * @param models Version-specific geometry in local voxel coordinates.
  * @param atlas Packed texture locations and relative tile width.
  * @returns Reusable surface descriptions indexed by palette ID.
@@ -59,17 +54,22 @@ export function bakePalette(models: Model[], atlas: Atlas) {
          normal.fromArray(b).sub(origin).cross(edge).normalize();
          const { x, y, z } = normal;
          const shade = x * x * 0.6 + z * z * 0.8 + y * y * (y < 0 ? 0.5 : 1);
+         const side = sideOf(normal);
+         const flush =
+            side >= 0 &&
+            face.vertices.every((point) => Math.abs(point[side >> 1] - (side & 1)) < 0.00001);
          const uv: number[] = [];
          for (const [u, v] of face.uv) {
             uv.push(tile.x + u * atlas.scale, tile.y + v * atlas.scale);
          }
          faces.push({
             corners: face.vertices,
-            boundary: boundary(normal, face.vertices),
+            side,
+            flush,
             uv,
             tint: face.tint ?? 0xffffff,
             shade: face.shade === false ? 1 : shade,
-            smooth: face.ambientOcclusion !== false && !model.emission,
+            smooth: side >= 0 && face.ambientOcclusion !== false && !model.emission,
             light: Math.max(model.emission, face.light ?? 0),
             cull: face.cull,
             translucent: tile.translucent,

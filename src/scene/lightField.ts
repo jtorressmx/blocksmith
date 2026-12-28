@@ -20,7 +20,7 @@ const west = 1,
  * @param space Indexed project including every render region.
  * @param shapes State-specific emission, filters and partial light barriers.
  * @param maxY Last visible block coordinate, inclusive.
- * @returns A sampler of independent sky and block levels at integer voxel positions.
+ * @returns Padded light and occlusion arrays, coordinate lookup and signed neighbor strides.
  */
 export function lightField(space: Space, shapes: Shape[], maxY: number) {
    const { min, max } = space.bounds;
@@ -140,18 +140,5 @@ export function lightField(space: Space, shapes: Shape[], maxY: number) {
    }
    propagate(sky);
 
-   /** Read both channels without wrapping across exterior rows or layers.
-    * @param x East coordinate.
-    * @param y Height coordinate.
-    * @param z South coordinate.
-    * @returns Sky level in the high byte and block level in the low byte.
-    */
-   function at(x: number, y: number, z: number) {
-      if (x < min.x - 1 || x > max.x || z < min.z - 1 || z > max.z || y < min.y - 1 || y > top)
-         return 15 << 8;
-      const index = offset(x, y, z);
-      return (sky[index] << 8) | block[index];
-   }
-
-   return at;
+   return { offset, strides, sky, block, filter, barriers };
 }
