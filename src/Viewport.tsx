@@ -329,7 +329,7 @@ export function Viewport({
             </>
          )}
          {panel === 'pause' && (
-            <Dialog title="Pausa" close={back}>
+            <Dialog variant="menu" title="Pausa" close={back}>
                <button className="btn primary" onClick={back}>
                   <Play size={18} />
                   Reanudar

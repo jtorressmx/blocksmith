@@ -21,9 +21,7 @@
    color: inherit;
 }
 .brand {
-   font:
-      700 25px 'Chakra Petch',
-      var(--display);
+   font: 700 25px var(--brand);
    letter-spacing: -0.04em;
 }
 .top nav {

@@ -7,16 +7,19 @@ import { fold } from './workspace.ts';
  * @param props Dialog content and actions.
  * @param props.title Heading read on opening.
  * @param props.close Dismiss callback taking no arguments.
+ * @param props.variant Use a centered menu when the first action also dismisses the dialog.
  * @param props.children Content below the heading.
  * @returns Accessible modal surface.
  */
 export function Dialog({
    title,
    close,
+   variant = 'panel',
    children,
 }: {
    title: string;
    close: () => void;
+   variant?: 'panel' | 'menu';
    children: ReactNode;
 }) {
    const ref = useRef<HTMLDialogElement>(null);
@@ -29,6 +32,7 @@ export function Dialog({
    return (
       <dialog
          aria-labelledby={label}
+         className={variant === 'menu' ? 'dialog-menu' : undefined}
          ref={ref}
          onCancel={close}
          onClick={(e) => {
@@ -40,9 +44,11 @@ export function Dialog({
                <h2 id={label} className="grow">
                   {title}
                </h2>
-               <button aria-label="Cerrar" className="icon" onClick={close}>
-                  <X size={20} />
-               </button>
+               {variant === 'panel' && (
+                  <button aria-label="Cerrar" className="icon" onClick={close}>
+                     <X size={20} />
+                  </button>
+               )}
             </div>
             {children}
          </div>

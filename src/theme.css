@@ -34,6 +34,7 @@
    --gap: 22px;
    --pad: clamp(22px, 5.6vw, 108px);
    --display: Space, Inter, sans-serif;
+   --brand: 'Chakra Petch', var(--display);
    --caption-height: env(titlebar-area-height, 0px);
    --workspace-height: calc(100dvh - var(--caption-height));
    font:

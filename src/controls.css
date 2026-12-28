@@ -36,6 +36,48 @@ dialog::backdrop {
 .dialog-body form {
    gap: 20px;
 }
+.dialog-menu {
+   width: min(94vw, 420px);
+   max-width: none;
+   background: transparent;
+   border: 0;
+   box-shadow: none;
+}
+.dialog-menu::backdrop {
+   backdrop-filter: blur(3px);
+}
+.dialog-menu .dialog-body {
+   padding: 10px;
+   gap: 12px;
+}
+.dialog-menu .row:first-child {
+   margin: 0 0 12px;
+   text-align: center;
+}
+.dialog-menu h2 {
+   font: 700 36px/1.1 var(--brand);
+}
+.dialog-menu .btn {
+   --face: var(--line);
+   height: 52px;
+   border-radius: calc(var(--small) / 2);
+   border: 2px solid var(--bg);
+   border-top-color: color-mix(in srgb, var(--face) 75%, var(--ink));
+   border-bottom: 5px solid color-mix(in srgb, var(--face) 45%, var(--bg));
+   background: var(--face);
+   font: 700 17px var(--display);
+}
+.dialog-menu .primary {
+   --face: var(--green);
+}
+.dialog-menu .btn:is(:hover, :focus-visible) {
+   outline: 2px solid var(--ink);
+   outline-offset: 1px;
+}
+.dialog-menu .btn:active {
+   border-bottom-width: 2px;
+   padding-top: 3px;
+}
 label,
 .version-field {
    display: grid;
