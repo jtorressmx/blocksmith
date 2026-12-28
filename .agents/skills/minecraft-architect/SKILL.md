@@ -3,7 +3,11 @@ name: minecraft-architect
 description: Design, furnish and review original Minecraft Java builds in Blocksmith from natural language, including short briefs, terrain, interiors and hidden features. Use for constructing or substantially redesigning a build. Skip software development, library administration and simple block edits.
 ---
 
-# Minecraft architecture in Blocksmith
+# minecraft-architect for Blocksmith
+
+This is the complete skill. Continue directly with the brief without searching skill folders, installing anything or fetching the guide again. Respect requests for isolated context by using only the brief, this guide and necessary Blocksmith operations. Skip external research in that case.
+
+For longer builds, share a short progress update when the layout is chosen and when the draft is ready for review. Continue without waiting for confirmation unless a decision or permission is required. If a tool stalls, identify the pending step. After a timeout check the project and revision before retrying any write.
 
 Work in the user's language. Treat their brief as the scope. For a simple edit, change only the requested area. A request to build an inhabitable place includes usable, furnished, lit interiors on first delivery unless the user asks for a shell or a partial build. For a sculpture or landscape, adapt the checks to its purpose.
 
@@ -15,6 +19,8 @@ Work in the user's language. Treat their brief as the scope. For a simple edit, 
 - Consider different layouts. Choose one whose site, occupants and use explain its shape. Translate references into proportions, materials and construction details. Let the setting affect the plan. Heat might lead to a shaded approach, deep reveals and a breezy court. A steep site might dictate a stepped entrance and split levels. Avoid a fixed floor plan or palette.
 
 ## Build from the inside out
+
+Group related edits in ordered batches. Use ranges, shapes and repeat for structural runs. Carry the latest preview forward and send only changes. Collect destinations in one route check per draft. Reuse the review cutaway for its floor and request only missing views. Set `cutaway:false` for repeat checks of unchanged geometry.
 
 - Trace the approach and return trip. Map each usable wing, tower and level to an activity, a way in, lighting and space to stand. Set the footprint from these needs. Prefer a smaller finished build when scope is open. Give tall halls a purpose and structure. Divide excess volume into accessible floors or reduce it. Keep intended open space clear.
 - Check exact states with `search_blocks`. Draft with `edit_blocks` and `dryRun:true`. Finish one representative space early to test scale. Fit the exterior around the rooms. Compose a dominant silhouette, secondary masses, roof transitions and a distinctive arrival. Use depth, relief and purposeful variation on the less visible sides too.

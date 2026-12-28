@@ -28,7 +28,7 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start a new Minecraft Java build in the Blocksmith library. Returns an empty project and its built-in design guide in next. Follow it before placing blocks. Use inspect_project for an existing target.',
+            'Start a new Minecraft Java build in the Blocksmith library. Returns an empty project and the full minecraft-architect skill in next. Follow it directly. Use inspect_project for an existing target.',
          annotations: addition,
          inputSchema: { name, version },
       },
