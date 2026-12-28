@@ -48,6 +48,7 @@ export type Project = {
 };
 
 export type Build = Project & {
+   support?: SupportReview;
    palette: string[];
    blocks: [number, number, number, number][];
 };
