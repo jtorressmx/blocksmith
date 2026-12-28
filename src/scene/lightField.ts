@@ -16,34 +16,21 @@ const west = 1,
    north = 16,
    south = 32;
 
-/** Solve light transport over the visible volume and one layer of exterior air.
+/** Solve light transport over the compact visible volume and one layer of exterior air.
  * @param space Indexed project including every render region.
  * @param shapes State-specific emission, filters and partial light barriers.
  * @param maxY Last visible block coordinate, inclusive.
  * @returns Padded light and occlusion arrays, coordinate lookup and signed neighbor strides.
  */
 export function lightField(space: Space, shapes: Shape[], maxY: number) {
-   const { min, max } = space.bounds;
-   const width = max.x - min.x + 2;
-   const plane = width * (max.z - min.z + 2);
-   const top = Math.max(min.y, Math.min(maxY + 1, max.y));
-   const size = plane * (top - min.y + 2);
+   const { width, plane, offset } = space.lighting;
+   const size = space.lighting.size(maxY);
    const filter = new Uint8Array(size);
    const barriers = new Uint8Array(size);
    const strides = [-1, 1, -plane, plane, -width, width];
    const block = new Uint8Array(size);
    const sky = new Uint8Array(size).fill(15);
    const buckets: number[][] = Array.from({ length: 16 }, () => []);
-
-   /** Flatten a cell inside the padded volume.
-    * @param x East coordinate.
-    * @param y Height coordinate.
-    * @param z South coordinate.
-    * @returns X-fastest cell offset.
-    */
-   function offset(x: number, y: number, z: number) {
-      return (y - min.y + 1) * plane + (z - min.z + 1) * width + x - min.x + 1;
-   }
 
    /** Close a shared boundary when the two opposing shapes cover all four quadrants.
     * @param index Padded cell offset.

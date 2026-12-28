@@ -47,6 +47,7 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
    const blend = blockMaterial(atlas.texture, table.texture, true, unlit);
    const chunks = new Map<Region, ChunkMesh[]>();
    let previous = -Infinity;
+   let illuminated = false;
 
    /**
     * Free any existing geometry for a region.
@@ -63,14 +64,15 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
       chunks.delete(region);
    }
 
-   /** Refresh light even below a distant removed roof or hidden light source. No inputs.
+   /** Refresh stale lighting after a cut, including regions below a removed roof. No inputs.
     * @returns Nothing.
     */
    function relight() {
-      if (unlit.value) return;
+      if (unlit.value || illuminated || !chunks.size) return;
       const illuminate = cornerSampler(space, palette, previous);
       for (const meshes of chunks.values())
          for (const mesh of meshes) illuminate(mesh.surfaces, mesh.lighting);
+      illuminated = true;
    }
 
    /** Switch lighting without replacing mesh and picking buffers.
@@ -85,15 +87,17 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
    }
 
    /**
-    * Update the clipping level, newly exposed surfaces and light in retained regions.
+    * Update surfaces and light only when a cut crosses an occupied layer.
     * @param maxY Highest visible block coordinate, inclusive.
     * @returns Nothing.
     */
    function layer(maxY: number) {
+      maxY = space.lighting.layer(maxY);
       if (previous === maxY) return;
+      const lower = Math.min(previous, maxY);
+      const first = space.lighting.layer(lower + 1) === lower ? lower + 1 : lower;
       for (const region of space.regions) {
-         if (region.top < Math.min(previous, maxY) || region.bottom > Math.max(previous, maxY))
-            continue;
+         if (region.top < first || region.bottom > Math.max(previous, maxY)) continue;
          remove(region);
          if (region.bottom > maxY) continue;
          const surfaces = visibleSurfaces(region, space, palette, maxY);
@@ -106,6 +110,7 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
          }
       }
       previous = maxY;
+      illuminated = false;
       relight();
    }
 

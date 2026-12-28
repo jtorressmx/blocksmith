@@ -1,6 +1,7 @@
 import { Box3, Vector3 } from 'three';
 
 import type { Build } from '../../shared/types.ts';
+import { lightGrid } from './lightGrid.ts';
 
 export type Block = Build['blocks'][number];
 
@@ -15,7 +16,7 @@ const chunkSize = 16;
 /**
  * Group sparse cells by render region and index the compact export volume for lookups.
  * @param blocks Occupied coordinates and palette indices in a validated build.
- * @returns Occupancy queries, regions and bounds including a work area for blank projects.
+ * @returns Occupancy queries, regions, a light grid and bounds including a blank work area.
  */
 export function indexSpace(blocks: Block[]) {
    const bounds = new Box3();
@@ -78,7 +79,7 @@ export function indexSpace(blocks: Block[]) {
       return ids instanceof Map ? (ids.get(index) ?? -1) : ids[index] - 1;
    }
 
-   return { at, bounds, regions: Array.from(chunks.values()) };
+   return { at, bounds, regions: Array.from(chunks.values()), lighting: lightGrid(blocks, bounds) };
 }
 
 export type Space = ReturnType<typeof indexSpace>;
