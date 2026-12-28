@@ -1,3 +1,4 @@
+import { distance } from '../game/distance.ts';
 import { fixture, orientFixture } from '../game/fixtures.ts';
 import { joins, stairShape } from '../game/joins.ts';
 import type { Neighbor } from '../game/neighbors.ts';
@@ -40,16 +41,17 @@ function derive(state: State, changes: State['fields'], cache: Map<string, State
  */
 function legacyInput(state: State): string {
    const { id, entry, fields } = state;
-   const keys =
-      id.endsWith('_stairs') || id === 'rail' || id.endsWith('_rail')
-         ? ['shape']
-         : id.endsWith('_fence_gate')
-           ? ['in_wall']
-           : /_(?:wall|fence|pane|bars)$/.test(id)
-             ? ['north', 'east', 'south', 'west', 'up']
-             : ['redstone_wire', 'tripwire', 'tripwire_hook'].includes(id)
-               ? ['north', 'east', 'south', 'west', 'attached']
-               : [];
+   let keys: string[] = [];
+   if (id.endsWith('_stairs') || id === 'rail' || id.endsWith('_rail')) keys = ['shape'];
+   else if (id.endsWith('_fence_gate')) keys = ['in_wall'];
+   else if (/_(?:wall|fence|pane|bars)$/.test(id)) keys = ['north', 'east', 'south', 'west', 'up'];
+   else if (['redstone_wire', 'tripwire', 'tripwire_hook'].includes(id))
+      keys = ['north', 'east', 'south', 'west', 'attached'];
+   else if (id === 'scaffolding') keys = ['distance', 'bottom'];
+   else if (id.endsWith('_leaves')) keys = ['distance'];
+   else if (id === 'chest' || id === 'trapped_chest') keys = ['type'];
+   else if (surfaceIds.has(id))
+      keys = ['north', 'east', 'south', 'west', 'up', 'down', 'snowy', 'signal_fire', 'thickness'];
    if (keys.some((key) => fields[key] !== entry.info.defaults[key])) return state.canonical;
    const explicit = { ...fields };
    for (const key of keys) delete explicit[key];
@@ -79,6 +81,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    const walls: Block[] = [];
    const plants: Block[] = [];
    const fixtures: Block[] = [];
+   const distances: Block[] = [];
    for (const block of seed.blocks) {
       const [x, y, z, index] = block;
       const state = states[index];
@@ -90,6 +93,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       else if (/_(?:pane|bars|fence|fence_gate)$/.test(state.id)) links.push(block);
       else if (surfaceIds.has(state.id)) plants.push(block);
       else if (fixture(state.id)) fixtures.push(block);
+      else if (state.id === 'scaffolding' || state.id.endsWith('_leaves')) distances.push(block);
    }
 
    /**
@@ -136,6 +140,8 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       plants.sort((a, b) => b[1] - a[1]),
       surfaces
    );
+   distances.sort((a, b) => a[1] - b[1]);
+   for (let step = 0; step < 7 && distances.length; step++) update(distances, distance);
    const palette: string[] = [];
    const inputs: string[] = [];
    const keys = new Map<State, number>();
