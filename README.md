@@ -15,17 +15,17 @@
 </p>
 
 <p align="center">
-  <strong>Windows x64</strong> · <a href="https://github.com/jtorressmx/blocksmith/releases/download/v0.3.0/Blocksmith-Setup-0.3.0-x64.exe">Descargar instalador</a> · <a href="https://github.com/jtorressmx/blocksmith/releases/tag/v0.3.0">v0.3.0</a>
+  <strong>Windows x64</strong> · <a href="https://github.com/jtorressmx/blocksmith/releases/download/v1.0.0/Blocksmith-Setup-1.0.0-x64.exe">Descargar instalador</a> · <a href="https://github.com/jtorressmx/blocksmith/releases/tag/v1.0.0">v1.0.0</a>
 </p>
 
 ## Interfaz
 
-| Sección                         | Qué puedes hacer                                                                         |
-| ------------------------------- | ---------------------------------------------------------------------------------------- |
-| **Proyectos y Favoritos**       | Crea una construcción, importa un archivo `.litematic` o guarda tus proyectos favoritos. |
-| **Bloques**                     | Busca bloques por nombre o ID en la versión de Minecraft que elijas.                     |
-| **Conectar MCP**                | Copia la configuración para que tu agente pueda crear y modificar construcciones.        |
-| **Vista 3D**                    | Gira el modelo, camina por su interior o atraviesa paredes en vuelo libre.               |
-| **Guía por capas y Materiales** | Sigue el plano nivel a nivel y consulta cuántos bloques de cada tipo necesitas.          |
+| Sección                   | Qué puedes hacer                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| **Proyectos y Favoritos** | Crea una construcción, importa un archivo `.litematic` o guarda tus proyectos favoritos. |
+| **Materiales**            | Busca los bloques del proyecto por nombre o ID y consulta cuántos necesitas.             |
+| **Ajustes**               | Personaliza los controles, el idioma de los bloques y los conectores MCP de tus agentes. |
+| **Vista 3D**              | Gira el modelo, camina por su interior o atraviesa paredes en vuelo libre.               |
+| **Guía por capas**        | Sigue el plano nivel a nivel y marca cada capa al completarla.                           |
 
 Para cargar los bloques y las texturas originales, inicia al menos una vez la versión de Minecraft Java que quieras usar desde el Launcher.
