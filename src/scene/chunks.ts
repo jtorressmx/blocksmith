@@ -1,6 +1,6 @@
 import {
    Box3,
-   type BufferAttribute,
+   BufferAttribute,
    Group,
    type Intersection,
    Matrix4,
@@ -59,6 +59,7 @@ export class ChunkMesh extends Mesh {
    moveVertex(index: number, point: Vector3) {
       const position = this.geometry.getAttribute('position');
       position.setXYZ(index, point.x, point.y, point.z);
+      if (position instanceof BufferAttribute) position.addUpdateRange(index * 3, 3);
       position.needsUpdate = true;
       this.geometry.boundingBox?.expandByPoint(point);
       this.geometry.boundingSphere?.expandByPoint(point);
@@ -119,6 +120,7 @@ export function chunkGroup(
    let figureCut = -Infinity;
    let previous = -Infinity;
    let illuminated = false;
+   let sampler: ReturnType<typeof cornerSampler> | undefined;
 
    /**
     * Free any existing geometry for a region.
@@ -135,14 +137,17 @@ export function chunkGroup(
       chunks.delete(region);
    }
 
-   /** Refresh stale lighting after a cut, including regions below a removed roof. No inputs.
+   /** Refresh geometry lighting, reusing the field when only a local pose changed.
+    * @param affected Regions to resample when light transport is unchanged, otherwise all.
     * @returns Nothing.
     */
-   function relight() {
+   function relight(affected?: Set<Region>) {
       if (unlit.value || illuminated || !chunks.size) return;
-      const illuminate = cornerSampler(space, palette, previous);
-      for (const meshes of chunks.values())
-         for (const mesh of meshes) illuminate(mesh.surfaces, mesh.lighting);
+      if (!affected) sampler = undefined;
+      const illuminate = sampler ?? cornerSampler(space, palette, previous);
+      if (space.lighting.size(previous) <= 4_194_304) sampler = illuminate;
+      for (const region of affected ?? chunks.keys())
+         for (const mesh of chunks.get(region) ?? []) illuminate(mesh.surfaces, mesh.lighting);
       illuminated = true;
    }
 
@@ -181,14 +186,25 @@ export function chunkGroup(
     */
    function change(changes: Block[]) {
       const affected = new Set<Region>();
+      let local = illuminated;
       for (const block of changes) {
+         const [x, y, z, target] = block;
+         const before = palette[space.at(x, y, z)];
          const region = space.replace(block);
-         if (region && block[1] <= previous) affected.add(region);
+         if (!region || y > previous) continue;
+         affected.add(region);
+         const after = palette[target];
+         if (
+            before.filter !== after.filter ||
+            before.lightMask !== after.lightMask ||
+            before.emission !== after.emission
+         )
+            local = false;
       }
       if (!affected.size) return;
       for (const region of affected) rebuild(region, previous);
       illuminated = false;
-      relight();
+      relight(local ? affected : undefined);
    }
 
    /**
@@ -213,6 +229,7 @@ export function chunkGroup(
          rebuild(region, maxY);
       }
       previous = maxY;
+      sampler = undefined;
       illuminated = false;
       relight();
    }
@@ -232,6 +249,7 @@ export function chunkGroup(
     * @returns Nothing.
     */
    function dispose() {
+      sampler = undefined;
       for (const region of chunks.keys()) remove(region);
       solid.dispose();
       blend.dispose();
