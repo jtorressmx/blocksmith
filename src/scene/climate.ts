@@ -14,6 +14,22 @@ export const dayMinutes = 24 * 60;
 export const cycleSeconds = 20 * 60;
 const cloudCover = { clear: 0.3, rain: 0.75, thunder: 1, snow: 0.6 };
 
+const night = ['#080f28', '#213156', '#10192c', '#7994bd'];
+const twilight = ['#232952', '#a16f9b', '#373452', '#b4a1c0'];
+export const skyColors = [
+   [0, night],
+   [4.5, night],
+   [5.3, twilight],
+   [6, ['#797ec0', '#ffc398', '#a68f9e', '#514263']],
+   [7.5, ['#80b1f1', '#dde8f4', '#bfcdd7', '#546b78']],
+   [12, ['#78a7ff', '#c0d8ff', '#b7cbdc', '#48647c']],
+   [16.5, ['#79aae8', '#ffedd2', '#cbbeb4', '#655965']],
+   [18, ['#665a9e', '#ff935d', '#976677', '#412e52']],
+   [18.7, twilight],
+   [19.5, night],
+   [24, night],
+] as const;
+
 /**
  * Keep one clock and weather selection for the lifetime of a 3D view.
  * @param redraw Request a frame without arguments after a manual edit.

@@ -19,6 +19,7 @@ import type { Build } from '../shared/types.ts';
 import { keyLabel, movement } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
+import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
@@ -55,7 +56,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
    );
 }
 
-/** Mount the interactive model and display camera, grid and layer controls.
+/** Mount the interactive model and display camera, environment, grid and layer controls.
  * @param props View context.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
@@ -79,6 +80,7 @@ export function Viewport({
 }) {
    const host = useRef<HTMLDivElement>(null);
    const appearanceId = useId();
+   const [appearanceOpen, setAppearanceOpen] = useState(false);
    const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
@@ -239,9 +241,17 @@ export function Viewport({
                         >
                            <Palette size={19} />
                         </button>
-                        <div className="appearance float" id={appearanceId} popover="auto">
+                        <div
+                           className="appearance float"
+                           id={appearanceId}
+                           popover="auto"
+                           role="group"
+                           aria-label="Apariencia"
+                           onBeforeToggle={(event) => setAppearanceOpen(event.newState === 'open')}
+                        >
                            <strong>Apariencia</strong>
                            <DisplayOptions display={display} setDisplay={setDisplay} />
+                           {appearanceOpen && <ClimateControls climate={scene.climate} />}
                         </div>
                         <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
                            <Keyboard size={19} />

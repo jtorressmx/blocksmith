@@ -11,24 +11,9 @@ import {
    Vector3,
 } from 'three';
 
-import { type Climate, dayMinutes } from './climate.ts';
+import { type Climate, dayMinutes, skyColors } from './climate.ts';
 
-const night = [0x080f28, 0x213156, 0x10192c, 0x7994bd];
-const twilight = [0x232952, 0xa16f9b, 0x373452, 0xb4a1c0];
-const phases = [
-   [0, night],
-   [4.5, night],
-   [5.3, twilight],
-   [6, [0x797ec0, 0xffc398, 0xa68f9e, 0x514263]],
-   [7.5, [0x80b1f1, 0xdde8f4, 0xbfcdd7, 0x546b78]],
-   [12, [0x78a7ff, 0xc0d8ff, 0xb7cbdc, 0x48647c]],
-   [16.5, [0x79aae8, 0xffedd2, 0xcbbeb4, 0x655965]],
-   [18, [0x665a9e, 0xff935d, 0x976677, 0x412e52]],
-   [18.7, twilight],
-   [19.5, night],
-   [24, night],
-] as const;
-const colors = phases.map(([hour, palette]) => ({
+const colors = skyColors.map(([hour, palette]) => ({
    hour,
    palette: palette.map((color) => new Color(color)),
 }));
@@ -141,7 +126,7 @@ const gridFragment = `
  * @returns Sky animation, grid visibility and GPU cleanup controls.
  */
 export function environment(scene: Scene, bounds: Box3) {
-   const palette = night.map(() => new Color());
+   const palette = colors[0].palette.map(() => new Color());
    const [zenith, haze, floorColor, ink] = palette;
    const uniforms = {
       zenith: { value: zenith },

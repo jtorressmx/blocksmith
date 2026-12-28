@@ -89,9 +89,10 @@
    inset: auto 20px auto auto;
    top: calc(anchor(bottom) + 8px);
    right: anchor(right);
-   width: min(310px, 100vw - 24px);
-   max-height: calc(100dvh - 170px);
+   width: min(356px, 100vw - 24px);
+   max-height: calc(var(--workspace-height) - 170px);
    overflow-y: auto;
+   overscroll-behavior: contain;
    margin: 0;
    padding: 16px;
    color: var(--ink);
@@ -195,6 +196,10 @@
 @media (max-width: 650px) {
    .view-tools {
       top: 76px;
+   }
+   .appearance.float {
+      inset: auto 10px 10px auto;
+      max-height: min(55dvh, var(--workspace-height) - 24px);
    }
 }
 @media (max-width: 520px) {
