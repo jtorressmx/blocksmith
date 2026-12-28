@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 
 import type { Build, Point } from '../../shared/types.ts';
+import { committed, presence, reviewed as showReview, showBatch } from '../live/session.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -61,7 +62,7 @@ export function inspectBuild(id: string, token?: string): Build {
  * @param stops Optional walking requirements, retained through subsequent refinements.
  * @param stops.entrance Foot position or point ID at the entry.
  * @param stops.destinations Foot positions or point IDs to reach from the entrance.
- * @returns Geometry for the cutaway and the matching diagnostic report.
+ * @returns Geometry and diagnostics, announcing a completed review for the active draft.
  */
 export function reviewProject(
    id: string,
@@ -83,6 +84,7 @@ export function reviewProject(
       draft.route = route;
    }
    draft.reviewed = true;
+   showReview(draft.build);
    return { build: draft.build, support: draft.support, report: draft.report };
 }
 
@@ -91,7 +93,7 @@ export function reviewProject(
  * @param id Target project identifier.
  * @param revision Expected base revision, checked again inside the write transaction.
  * @param token Identifier of the reviewed preview.
- * @returns The saved summary with its layer reference, cumulative writes and diagnostics.
+ * @returns The saved summary with its layer reference, cumulative writes, diagnostics and presence.
  */
 export function commitPreview(id: string, revision: number, token: string) {
    const { build, seed, writes, support, report, reviewed } = preview(id, token);
@@ -112,7 +114,9 @@ export function commitPreview(id: string, revision: number, token: string) {
    dataVersion(build.version);
    const result = writes ? save(id, revision, seed) : project(id);
    latest = undefined;
+   committed(writes ? result : undefined);
    return {
+      live: presence(id, result.revision),
       saved: writes > 0,
       writes,
       project: { ...result, layers: build.layers },
@@ -131,7 +135,7 @@ export function commitPreview(id: string, revision: number, token: string) {
  * @param token Optional preview to refine in another dry run.
  * @param zone Optional saved zone restricting all authored writes in this batch.
  * @param origin Optional point ID or zone ID for relative edit coordinates.
- * @returns Whole-project diagnostics and summary, plus the resolved scope of this batch when supplied.
+ * @returns Whole-project diagnostics and summary, presence and any resolved batch scope.
  */
 export function edit(
    id: string,
@@ -185,7 +189,9 @@ export function edit(
          reviewed: false,
          writes: (base?.writes ?? 0) + writes,
       };
+      showBatch({ blocks, palette }, build, !!base, zone, origin);
       return {
+         live: presence(id, revision),
          saved: false,
          writes,
          batch,
@@ -202,11 +208,13 @@ export function edit(
          review: report,
       };
    }
+   const result = writes ? { ...save(id, revision, seed), layers } : proposed;
    return {
+      live: presence(id, result.revision),
       saved: !!writes,
       writes,
       batch,
-      project: writes ? { ...save(id, revision, seed), layers } : proposed,
+      project: result,
       support,
       next: guidance(report, 'saved'),
       review: report,

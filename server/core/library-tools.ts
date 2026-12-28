@@ -1,12 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
+import { presence } from '../live/session.ts';
 import { creationGuide } from './design.ts';
 import { create, duplicate, list, rename } from './index.ts';
 import { mapInput } from './map-schema.ts';
 import { addition, id, modification, name, offset, query, reply, version } from './protocol.ts';
 
 /**
- * Register library tools, returning the absolute layer range when creating a world project.
+ * Register library tools, returning world layers and current presence on creation.
  * @param server Host for handlers receiving a project id, name, version, optional map or page offset.
  * @returns Nothing.
  */
@@ -34,10 +35,14 @@ export function registerLibrary(server: McpServer): void {
          inputSchema: { name, version, map: mapInput.optional() },
       },
       ({ name, version, map }) =>
-         reply(() => ({
-            ...create(name, version, { palette: [], blocks: [], map }),
-            next: creationGuide,
-         }))
+         reply(() => {
+            const project = create(name, version, { palette: [], blocks: [], map });
+            return {
+               ...project,
+               live: presence(project.id, project.revision),
+               next: creationGuide,
+            };
+         })
    );
    server.registerTool(
       'duplicate_project',
