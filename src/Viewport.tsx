@@ -180,6 +180,7 @@ export function Viewport({
    );
    const resetPosition = (
       <button
+         className="reset-position"
          type="button"
          title={'Restablecer posición (' + keyLabel(resetKey) + ')'}
          aria-label="Restablecer posición"
@@ -225,6 +226,7 @@ export function Viewport({
                               {label}
                            </button>
                         ))}
+                        {resetPosition}
                      </div>
                      <div className="camera float" role="group" aria-label="Zoom">
                         <button
@@ -239,7 +241,6 @@ export function Viewport({
                         </button>
                      </div>
                      <div className="view-tools float row" role="group" aria-label="Vista">
-                        {resetPosition}
                         {document.fullscreenEnabled && (
                            <button
                               title={
