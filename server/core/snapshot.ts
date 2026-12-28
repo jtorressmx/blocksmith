@@ -3,7 +3,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { z } from 'zod';
 
 import { entities } from './entity-schema.ts';
-import type { Blueprint } from './geometry.ts';
+import { type Blueprint, bounds } from './geometry.ts';
 import { MAX_BLOCKS, UserError } from './limits.ts';
 
 const recordSize = 10;
@@ -50,7 +50,7 @@ export function encode(build: Blueprint): Buffer {
 }
 
 /**
- * Decode current and original snapshots and verify palette references and block counts.
+ * Decode current and original snapshots and verify palette references, block counts and volume.
  * @param data Deflated project bytes.
  * @param count Expected number of occupied positions.
  * @returns The palette and sparse block tuples.
@@ -76,5 +76,6 @@ export function decode(data: Uint8Array, count: number): Blueprint {
       ]);
       offset += recordSize;
    }
+   bounds(blocks);
    return { ...tables, blocks };
 }
