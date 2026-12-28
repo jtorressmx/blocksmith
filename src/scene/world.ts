@@ -11,21 +11,33 @@ import { indexSpace } from './space.ts';
 
 const palettes = new WeakMap<Build, ReturnType<typeof preparePalette>>();
 
-/** Bake textures and index both exact states and representative material variants.
+/** Bake project textures and complete chest models for isolated inventory swatches.
  * @param build Immutable project snapshot.
- * @returns Shared atlas, shapes and state lookup for the viewer and block previews.
+ * @returns Shared atlas, original project shapes and a separate preview lookup.
  */
 async function preparePalette(build: Build) {
-   const models = await loadModels(build);
-   const atlas = await loadAtlas(build.version, models);
-   const shapes = bakePalette(models, atlas, build.palette);
+   const palette = build.palette.slice();
    const indices = new Map<string, number>();
    for (const [index, state] of build.palette.entries()) {
       const id = state.split('[')[0];
-      if (!indices.has(id)) indices.set(id, index);
-      indices.set(state, index);
+      let preview = index;
+      if (/(?:^|:|_)chest$/.test(id)) {
+         const single = state
+            .replace(/type=(left|right)/, 'type=single')
+            .replace(/facing=\w+/, 'facing=south')
+            .replace('waterlogged=true', 'waterlogged=false');
+         preview = indices.get(id) ?? palette.indexOf(single);
+         if (preview < 0) preview = palette.push(single) - 1;
+      }
+      if (!indices.has(id)) indices.set(id, preview);
+      indices.set(state, preview);
    }
-   return { atlas, shapes, indices };
+   const models = await loadModels({ version: build.version, palette });
+   const atlas = await loadAtlas(build.version, models);
+   const previews = bakePalette(models, atlas, palette);
+   const shapes =
+      palette.length === build.palette.length ? previews : previews.slice(0, build.palette.length);
+   return { atlas, shapes, previews, indices };
 }
 
 /** Share one pending palette load across consumers of the same snapshot.

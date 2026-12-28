@@ -7,13 +7,13 @@ import { loadPalette } from './world.ts';
 
 const previews = new WeakMap<Build, Map<number, string>>();
 
-/** Render an isolated, shaded model without opening another WebGL context.
+/** Render a complete inventory item without opening another WebGL context.
  * @param build Project supplying the shared models and textures.
  * @param state Exact block state or base ID for an aggregated material.
  * @returns Cached isometric PNG or an empty string for missing or invisible geometry.
  */
 export async function blockPreview(build: Build, state: string) {
-   const { atlas, shapes, indices } = await loadPalette(build);
+   const { atlas, previews: shapes, indices } = await loadPalette(build);
    const index = indices.get(state);
    if (index === undefined || !shapes[index].faces.length) return '';
    const cache = previews.get(build) ?? new Map<number, string>();

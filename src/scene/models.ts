@@ -71,10 +71,12 @@ function isModel(model: unknown): model is Model {
 
 /**
  * Resolve palette states in bounded batches, preserving the original indices.
- * @param build Project containing the installation version and palette.
+ * @param build Palette request including any isolated material previews.
+ * @param build.version Installed Java release.
+ * @param build.palette Ordered states to resolve.
  * @returns The version-specific models in palette order.
  */
-export async function loadModels(build: Build) {
+export async function loadModels(build: Pick<Build, 'version' | 'palette'>) {
    const models: Model[] = [];
    for (let start = 0; start < build.palette.length; start += 512) {
       const states = build.palette.slice(start, start + 512);
