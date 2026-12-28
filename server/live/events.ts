@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { cellKey, type LiveEvent, phases } from '../../shared/live.ts';
+import { cellKey, type LiveEvent, type LiveSegment, phases } from '../../shared/live.ts';
 import { extent } from '../../shared/map.ts';
 import { entities } from '../core/entity-schema.ts';
 import { MAX_BLOCKS, MAX_COORD, MAX_VOLUME, MIN_COORD } from '../core/limits.ts';
@@ -42,10 +42,31 @@ const state = z
    .string()
    .max(512)
    .regex(/^(?:minecraft:)?[a-z0-9_]+(?:\[[a-z0-9_=,]+\])?$/);
+
+/** Validate packed coordinates in place on a freshly decoded transport message.
+ * @param value Unknown list from the local channel.
+ * @param width Three for removals, four for placements with a palette index.
+ * @returns Whether the list is bounded and every tuple has valid integer fields.
+ */
+function validPositions(value: unknown, width: 3 | 4): boolean {
+   if (!Array.isArray(value) || value.length > MAX_BLOCKS) return false;
+   for (const cell of value) {
+      if (!Array.isArray(cell) || cell.length !== width) return false;
+      for (let axis = 0; axis < 3; axis++) {
+         const coordinate = cell[axis];
+         if (!Number.isInteger(coordinate) || coordinate < MIN_COORD || coordinate > MAX_COORD)
+            return false;
+      }
+      if (width === 4 && (!Number.isInteger(cell[3]) || cell[3] < 0 || cell[3] >= MAX_BLOCKS))
+         return false;
+   }
+   return true;
+}
+
 const cells = {
    size: z.tuple([length, length, length]),
    palette: z.array(state).max(MAX_BLOCKS),
-   blocks: z.array(z.tuple([coord, coord, coord, z.int().min(0).lt(MAX_BLOCKS)])).max(MAX_BLOCKS),
+   blocks: z.custom<LiveSegment['blocks']>((value) => validPositions(value, 4)),
 };
 const geometry = z.strictObject({
    ...cells,
@@ -87,7 +108,7 @@ export const eventSchema = z
       cursor.extend({
          type: z.literal('segment'),
          ...cells,
-         removed: z.array(z.tuple([coord, coord, coord])).max(MAX_BLOCKS),
+         removed: z.custom<LiveSegment['removed']>((value) => validPositions(value, 3)),
          zone: placeId.optional(),
          origin: placeId.optional(),
          activity: activity.optional(),
