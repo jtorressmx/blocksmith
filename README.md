@@ -40,6 +40,16 @@ En la vista 3D, abre **Capa superior** y escribe la altura que quieres dejar vis
 
 Los proyectos anteriores con bloques y los planos importados sin la referencia de Blocksmith conservan sus coordenadas. Al exportar un proyecto nuevo a Litematica, el punto de colocación corresponde a Y 64 del plano. Los sótanos quedan debajo de ese punto.
 
+## Organizar una construcción por zonas
+
+En la rama de mapas, puedes pedirle a la IA «Divide el castillo en murallas, patio y torre. Marca la entrada y el acceso a la torre. Construye solo el patio y deja espacio para conectar las otras zonas». Después puedes referirte a cada lugar por su nombre.
+
+En **Zonas y puntos**, selecciona una zona para aislarla o un punto para visitar esa posición. La guía registra por separado las capas completadas de cada zona. La plantilla **Cabaña del bosque** incluye tres etapas y puntos junto al porche, los cofres y la chimenea.
+
+Para compartir la distribución, exporta el mapa `.bsmap`. Incluye los nombres, las coordenadas y las notas de todos los lugares. Revisa las anotaciones si quieres mantener alguna ubicación en secreto. Para compartir los bloques de una zona o de todo el proyecto, exporta un `.litematic`.
+
+Los mapas nuevos requieren **Blocksmith 2.1.0** como mínimo para importarlos. Puedes crear un proyecto vacío a partir de un mapa compatible o reemplazar los lugares de un proyecto existente. Los bloques y las entidades se conservan. El archivo de mapa no incluye el progreso de la guía.
+
 ## Desarrollo
 
 Con Node.js 24.12 o posterior, ejecuta `npm ci` y `npm run dev` desde la raíz. Usa `npm run dev:desktop` para abrir la versión de Electron en desarrollo y `npm run mcp` para iniciar el servidor MCP por stdio.
