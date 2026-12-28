@@ -1,3 +1,4 @@
+import { fixture, orientFixture } from '../game/fixtures.ts';
 import { joins, stairShape } from '../game/joins.ts';
 import type { Neighbor } from '../game/neighbors.ts';
 import { resources } from '../game/resources.ts';
@@ -77,6 +78,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    const links: Block[] = [];
    const walls: Block[] = [];
    const plants: Block[] = [];
+   const fixtures: Block[] = [];
    for (const block of seed.blocks) {
       const [x, y, z, index] = block;
       const state = states[index];
@@ -87,6 +89,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       else if (state.id.endsWith('_wall')) walls.push(block);
       else if (/_(?:pane|bars|fence|fence_gate)$/.test(state.id)) links.push(block);
       else if (surfaceIds.has(state.id)) plants.push(block);
+      else if (fixture(state.id)) fixtures.push(block);
    }
 
    /**
@@ -118,6 +121,10 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    }
 
    update(stairs, (state, near) => ({ shape: stairShape(state, near) }));
+   update(
+      fixtures.sort((a, b) => a[1] - b[1] || a[0] - b[0] || a[2] - b[2]),
+      orientFixture
+   );
    update(rails, tracks);
    update(wires, wiring);
    update(links, joins);

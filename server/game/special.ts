@@ -78,8 +78,8 @@ function furniture(state: State): Element[] {
       return orient(state, pieces);
    }
    if (state.id.endsWith('shulker_box')) return [box([0, 0, 0], [16, 16, 16])];
-   const left = state.fields.type === 'left' ? 0 : 1;
-   const right = state.fields.type === 'right' ? 16 : 15;
+   const left = state.fields.type === 'right' ? 0 : 1;
+   const right = state.fields.type === 'left' ? 16 : 15;
    const lock = right === 16 ? 14 : left === 0 ? 0 : 7;
    return orient(state, [
       box([left, 0, 1], [right, 9, 15]),
