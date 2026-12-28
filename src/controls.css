@@ -49,6 +49,23 @@ label select {
    font-weight: 400;
    width: 100%;
 }
+.percentage {
+   grid-template-columns: 76px 1fr 46px;
+   align-items: center;
+   font-size: 13px;
+   font-variant-numeric: tabular-nums;
+}
+.percentage span {
+   text-align: right;
+}
+.percentage input,
+.time-slider {
+   width: 100%;
+   margin: 0;
+   min-height: 0;
+   height: 26px;
+   padding: 0;
+}
 .version-field .row {
    gap: 4px;
    anchor-name: --version-heading;

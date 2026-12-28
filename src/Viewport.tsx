@@ -234,7 +234,6 @@ export function Viewport({
                            </button>
                         )}
                         <button
-                           className="appearance-trigger"
                            title="Apariencia"
                            aria-label="Apariencia"
                            popoverTarget={appearanceId}
@@ -242,7 +241,7 @@ export function Viewport({
                            <Palette size={19} />
                         </button>
                         <div
-                           className="appearance float"
+                           className="view-panel float"
                            id={appearanceId}
                            popover="auto"
                            role="group"

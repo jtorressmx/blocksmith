@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 
-import { Select } from './Controls.tsx';
+import { Percentage, Select } from './Controls.tsx';
 import { cycleSeconds, dayMinutes, skyColors } from './scene/climate.ts';
 import type { Scene } from './scene/index.ts';
 import './climate-controls.css';
@@ -51,40 +51,6 @@ function phaseAt(minute: number) {
 function clock(minute: number) {
    return (
       String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
-   );
-}
-
-/** Adjust a normalized appearance setting with a visible percentage.
- * @param props Appearance parameter.
- * @param props.label Name of the slider.
- * @param props.value Current fraction from zero to one.
- * @param props.change Receives the selected fraction.
- * @returns A labeled slider in one-percent increments.
- */
-function Percentage({
-   label,
-   value,
-   change,
-}: {
-   label: string;
-   value: number;
-   change: (value: number) => void;
-}) {
-   const percent = Math.round(value * 100);
-   return (
-      <label className="climate-level">
-         {label}
-         <input
-            type="range"
-            min={0}
-            max={100}
-            value={percent}
-            aria-label={label}
-            aria-valuetext={percent + ' %'}
-            onChange={(event) => change(event.target.valueAsNumber / 100)}
-         />
-         <span className="muted">{percent} %</span>
-      </label>
    );
 }
 
