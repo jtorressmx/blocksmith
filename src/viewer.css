@@ -146,6 +146,17 @@
 .view-panel > p {
    font-size: 13px;
 }
+@media (min-width: 781px) {
+   .view-panel:popover-open {
+      animation-name: slide-panel;
+   }
+}
+@keyframes slide-panel {
+   from {
+      opacity: 0;
+      translate: 8px 0;
+   }
+}
 .camera {
    right: 20px;
    bottom: 20px;

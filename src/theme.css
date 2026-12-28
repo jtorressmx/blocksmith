@@ -29,6 +29,7 @@
    --error: #ff9797;
    --shadow: 0 12px 40px #0005;
    --motion: 180ms ease;
+   --panel-motion: 220ms ease-out;
    --radius: 12px;
    --small: 8px;
    --gap: 22px;

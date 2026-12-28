@@ -19,9 +19,6 @@
    color: var(--ink);
    box-shadow: var(--shadow);
 }
-.export-panel:popover-open {
-   animation: appear 220ms ease-out;
-}
 .export-panel > .row {
    justify-content: space-between;
    margin: -6px -8px 0 0;

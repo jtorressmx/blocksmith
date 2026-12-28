@@ -10,13 +10,21 @@ dialog {
    border-radius: 16px;
    box-shadow: var(--shadow);
 }
-dialog[open] {
-   animation: appear 0.22s ease-out;
+dialog[open],
+:popover-open,
+.actions-menu .menu,
+.guide aside,
+.settings-panel,
+.toast,
+.viewport > .float,
+.block-details > .search,
+.block-details > .material-list {
+   animation: appear var(--panel-motion);
 }
 @keyframes appear {
    from {
       opacity: 0;
-      transform: translateY(6px);
+      translate: 0 8px;
    }
 }
 dialog::backdrop {
