@@ -47,6 +47,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
 /** Mount the interactive model and display camera, environment, grid and layer controls.
  * @param props View context.
+ * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.mapPanel Navigation tools displayed below the minimized inventory in orbit mode.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
@@ -62,6 +63,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
+   surroundings,
    mapPanel,
    mapAction,
    build,
@@ -75,6 +77,7 @@ export function Viewport({
    leavePlace,
    pick: choose,
 }: {
+   surroundings?: Build;
    mapPanel: ReactNode;
    mapAction: ReactNode;
    build: Build;
@@ -154,7 +157,8 @@ export function Viewport({
                () => setPanel('pause'),
                setSoundIssue,
                setElevation,
-               capture
+               capture,
+               surroundings
             )
          )
          .then((instance) => {
@@ -170,7 +174,7 @@ export function Viewport({
       return () => {
          active = false;
       };
-   }, [build]);
+   }, [build, surroundings]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useEffect(() => {
       scene?.appearance(display);

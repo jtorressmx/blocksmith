@@ -10,6 +10,7 @@ import {
    PlaneGeometry,
    Scene,
    ShaderMaterial,
+   type Texture,
    Vector3,
 } from 'three';
 
@@ -31,6 +32,28 @@ const skyVertex = `
    }
 `;
 const skyFragment = `
+   #ifdef ZONE_CONTEXT
+      uniform sampler2D surroundings;
+      uniform float isolation;
+      uniform float pixelRatio;
+
+      /** Filter the exterior alone to preserve the selected geometry's edges. No inputs.
+       * @returns Premultiplied surroundings at this screen pixel.
+       */
+      vec4 softExterior() {
+         vec2 pixel = 1.0 / vec2(textureSize(surroundings, 0));
+         vec2 uv = gl_FragCoord.xy * pixel;
+         vec2 stepSize = pixel * isolation * pixelRatio * 1.45;
+         vec4 sum = vec4(0.0);
+         for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+               float weight = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
+               sum += texture2D(surroundings, uv + vec2(x, y) * stepSize) * weight;
+            }
+         }
+         return sum / 16.0;
+      }
+   #endif
    uniform vec3 zenith;
    uniform vec3 haze;
    uniform vec3 floorColor;
@@ -107,6 +130,11 @@ const skyFragment = `
       vec3 tint = grey * vec3(0.76, 0.88, 1.0);
       gl_FragColor = vec4(mix(sky, tint, overcast) * brightness, 1.0);
       #include <colorspace_fragment>
+      #ifdef ZONE_CONTEXT
+         vec4 outside = softExterior();
+         float opacity = mix(1.0, 0.17, isolation);
+         gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - opacity * outside.a) + opacity * outside.rgb;
+      #endif
    }
 `;
 const gridVertex = `
@@ -210,14 +238,18 @@ function gridGeometry({ surface, rows }: Space['terrain'], center: Vector3, radi
 /**
  * Shade the sky behind opaque geometry and add a fading grid matching the walking surface.
  * @param scene Main viewport scene.
+ * @param surroundings Rendered exterior, composited once behind the active zone.
  * @param space Project bounds and sparse terrain used to position the grid.
  * @returns Sky animation, grid visibility, layer and GPU cleanup controls.
  */
-export function environment(scene: Scene, space: Space) {
+export function environment(scene: Scene, space: Space, surroundings?: Texture) {
    const { bounds, terrain } = space;
    const palette = colors[0].palette.map(() => new Color());
    const [zenith, haze, floorColor, ink] = palette;
    const uniforms = {
+      surroundings: { value: surroundings },
+      isolation: { value: 0 },
+      pixelRatio: { value: 1 },
       zenith: { value: zenith },
       haze: { value: haze },
       floorColor: { value: floorColor },
@@ -231,6 +263,7 @@ export function environment(scene: Scene, space: Space) {
    const sky = new Mesh(
       new PlaneGeometry(2, 2),
       new ShaderMaterial({
+         defines: surroundings ? { ZONE_CONTEXT: 1 } : {},
          vertexShader: skyVertex,
          fragmentShader: skyFragment,
          uniforms,
@@ -314,5 +347,15 @@ export function environment(scene: Scene, space: Space) {
       plane.material.dispose();
    }
 
-   return { plane, update, layer, dispose };
+   /** Fade the exterior once per zone, retaining it on subsequent camera moves.
+    * @param progress Smoothed journey fraction, one with reduced motion.
+    * @param ratio Rendered pixels per CSS pixel.
+    * @returns Nothing.
+    */
+   function isolate(progress: number, ratio: number) {
+      uniforms.isolation.value = Math.max(uniforms.isolation.value, progress);
+      uniforms.pixelRatio.value = ratio;
+   }
+
+   return { plane, update, layer, isolate, dispose };
 }

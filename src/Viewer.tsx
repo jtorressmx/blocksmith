@@ -59,6 +59,18 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       return { ...current, at };
    }, [map, pin]);
    const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
+   const surroundings = useMemo(() => {
+      if (!build || !zone || !view?.count || view.count === build.count) return;
+      const area = box(zone.from, zone.to);
+      const blocks = build.blocks.filter(([x, y, z]) => !inside(area, x, y, z));
+      return {
+         ...build,
+         blocks,
+         count: blocks.length,
+         size: extent(blocks).size,
+         entities: build.entities?.filter(({ position }) => !inside(area, ...position)),
+      };
+   }, [build, zone, view]);
    const focus = useMemo(
       () => (point && view && onPlan(view, point.at) ? point.at : undefined),
       [point, view]
@@ -289,6 +301,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <Viewport
                   key={project.snapshot}
                   build={view}
+                  surroundings={surroundings}
                   mapPanel={!guide && mapPanel}
                   mapAction={mapAction}
                   target={point?.at}

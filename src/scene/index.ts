@@ -1,4 +1,4 @@
-import { PerspectiveCamera } from 'three';
+import { PerspectiveCamera, Vector3, WebGLRenderTarget } from 'three';
 
 import type { Build, Point } from '../../shared/types.ts';
 import { createAudio } from './audio.ts';
@@ -27,6 +27,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param onSoundIssue Receives a localized audio availability warning.
  * @param onElevation Receives the feet layer on foot or camera layer in flight when it changes.
+ * @param surroundings Optional exterior blocks drawn behind the selected zone.
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
@@ -38,16 +39,27 @@ export async function mountScene(
    onPause: () => void,
    onSoundIssue: (message: string) => void,
    onElevation: (y: number) => void,
-   onSelect: (at: Point) => boolean
+   onSelect: (at: Point) => boolean,
+   surroundings?: Build
 ) {
-   const world = await loadWorld(build, display);
+   const [world, exterior] = await Promise.all([
+      loadWorld(build, display),
+      surroundings && loadWorld(surroundings, 'unlit'),
+   ]);
+   const reference = exterior && new WebGLRenderTarget(1, 1);
    const renderer = createRenderer();
    const canvas = renderer.domElement;
+   const lens = document.createElement('div');
+   lens.className = 'focus-lens';
+   lens.hidden = true;
+   const center = new Vector3();
+   let leavingZone: Vector3 | undefined;
+   let located = false;
    canvas.style.cssText = 'display:block;width:100%;height:100%;';
    canvas.tabIndex = 0;
    canvas.setAttribute('aria-label', 'Vista 3D de ' + build.name);
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
-   const backdrop = environment(world.scene, world.space);
+   const backdrop = environment(world.scene, world.space, reference?.texture);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -117,13 +129,42 @@ export async function mountScene(
       syncAudio();
    }
 
+   /** Capture the orbit and the center of an isolated zone before changing scenes. No inputs.
+    * @returns The starting pose for the next journey.
+    */
+   function pose() {
+      return { ...navigation.pose(), zone: exterior && world.bounds.getCenter(new Vector3()) };
+   }
+
    /** Jump to a waypoint or reframe the orbit when changing zones.
-    * @param from Orbit captured before changing scenes.
     * @param at Optional map destination in project coordinates.
+    * @param from Orbit captured before replacing a zone or the complete scene.
     * @returns Nothing.
     */
-   function locate(at?: Point, from?: ReturnType<typeof navigation.pose>) {
+   function locate(at?: Point, from?: ReturnType<typeof pose>) {
+      located = true;
+      leavingZone = !at && !exterior ? from?.zone : undefined;
       navigation.visit(at, from);
+   }
+
+   /** Fade the zone surroundings during entry and exit without filtering the controls.
+    * @returns Nothing. Removes the effect when the subject leaves the frame.
+    */
+   function updateFocus() {
+      const progress = navigation.progress();
+      if (exterior) backdrop.isolate(progress, renderer.getPixelRatio());
+      if (progress === 1) leavingZone = undefined;
+      lens.hidden = true;
+      if (!leavingZone) return;
+      center.copy(leavingZone);
+      center.applyMatrix4(camera.matrixWorldInverse);
+      if (center.z >= -camera.near) return;
+      const radius = lastHeight * 0.36;
+      center.applyMatrix4(camera.projectionMatrix);
+      if (Math.abs(center.x) > 1 || Math.abs(center.y) > 1) return;
+      lens.style.maskImage = `radial-gradient(circle at ${(1 + center.x) * 50}% ${(1 - center.y) * 50}%, transparent ${radius}px, black ${radius + lastHeight * 0.23}px)`;
+      lens.style.opacity = String(1 - progress);
+      lens.hidden = false;
    }
 
    /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
@@ -169,10 +210,12 @@ export async function mountScene(
     * @returns Whether navigation or the environment needs another frame.
     */
    function paint(seconds: number, elapsed: number, dirty: boolean, inspect: boolean) {
-      if (!visible) return false;
+      if (!visible || !located) return false;
+      const cameraChanged = viewChanged || requestedLayer !== maxY;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
          world.layer(maxY);
+         exterior?.layer(maxY);
          backdrop.layer(maxY);
          navigation.layer(maxY);
       }
@@ -208,6 +251,12 @@ export async function mountScene(
       const falling = particles.update(camera, conditions, seconds, maxY);
       audio.update(conditions, particles.sheltered(camera.position, maxY), camera, maxY);
       const feedback = picker.animate(seconds);
+      if (cameraChanged) updateFocus();
+      if (reference && exterior && cameraChanged) {
+         renderer.setRenderTarget(reference);
+         renderer.render(exterior.scene, camera);
+         renderer.setRenderTarget(null);
+      }
       renderer.render(world.scene, camera);
       return moving || feedback || viewChanged || conditions.playing || falling;
    }
@@ -237,6 +286,7 @@ export async function mountScene(
       lastWidth = width;
       lastHeight = height;
       renderer.setDrawingBufferSize(width, height, ratio);
+      reference?.setSize(canvas.width, canvas.height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       navigation.resize();
@@ -288,14 +338,17 @@ export async function mountScene(
       navigation.dispose();
       particles.dispose();
       backdrop.dispose();
+      reference?.dispose();
+      exterior?.dispose();
       world.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
+      lens.remove();
    }
 
    const observer = new ResizeObserver(resize);
-   host.append(canvas);
+   host.append(canvas, lens);
    document.addEventListener('visibilitychange', resize);
    canvas.addEventListener('webglcontextrestored', refresh);
    observer.observe(host);
@@ -303,7 +356,7 @@ export async function mountScene(
 
    return {
       build,
-      pose: navigation.pose,
+      pose,
       appearance,
       climate,
       grid,
