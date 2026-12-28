@@ -162,7 +162,7 @@ export function controls(
    }
 
    /**
-    * Pause on a fresh Escape press and route movement keys only during navigation.
+    * Let open dialogs and popovers handle Escape before pausing navigation.
     * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
@@ -171,9 +171,11 @@ export function controls(
       const code = keyCode(event.code, event.key);
       const down = event.type === 'keydown';
       if (code === 'Escape') {
-         if (!down || (paused && !event.repeat)) return;
+         if (!down) return;
+         if (event.repeat) return event.preventDefault();
+         if (paused || document.querySelector('dialog[open], :popover-open')) return;
          event.preventDefault();
-         if (!event.repeat) pause();
+         pause();
          return;
       }
       if (paused) return;
