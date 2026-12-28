@@ -1,5 +1,6 @@
 import type { Face, Model } from '../../shared/types.ts';
 import { corners, mapping, normals } from './faces.ts';
+import { emission } from './light.ts';
 import { resources, type Resources } from './resources.ts';
 import { shape, sides, type Element, type Shape } from './shapes.ts';
 import { special } from './special.ts';
@@ -66,7 +67,7 @@ function append(
  * Turn one validated palette state into a viewer-ready local mesh.
  * @param version Exact installed release.
  * @param input Vanilla block id and optional property overrides.
- * @returns Renderable quads, even for invisible light sources, plus occlusion and light levels.
+ * @returns Renderable quads, empty for invisible blocks, plus occlusion and light levels.
  */
 export function model(version: string, input: string): Model {
    const assets = resources(version);
@@ -77,7 +78,7 @@ export function model(version: string, input: string): Model {
    const result: Model = {
       faces: [],
       opaque: false,
-      emission: state.entry.emission ?? 0,
+      emission: emission(state),
       filter: state.entry.filter ?? 0,
    };
    for (const part of variants(state)) {

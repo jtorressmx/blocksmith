@@ -73,6 +73,11 @@ export function infer(id: string, definition: Record<string, unknown>): Metadata
       defaults[key] = preferred.find((option) => values.has(option)) ?? properties[key][0];
    }
    if (id.endsWith('_wall') && choices.get('up')?.has('true')) defaults.up = 'true';
+   if (
+      properties.lit &&
+      ['campfire', 'soul_campfire', 'redstone_torch', 'redstone_wall_torch'].includes(id)
+   )
+      defaults.lit = 'true';
    const transparent =
       /(?:^|_)(?:glass|leaves|grate|spawner)$/.test(id) ||
       [
@@ -86,5 +91,20 @@ export function infer(id: string, definition: Record<string, unknown>): Metadata
          'lava',
          'bubble_column',
       ].includes(id);
-   return { properties, defaults, transparent };
+   const filter =
+      id === 'tinted_glass'
+         ? 15
+         : id.endsWith('_leaves') ||
+             [
+                'ice',
+                'frosted_ice',
+                'water',
+                'bubble_column',
+                'lava',
+                'honey_block',
+                'slime_block',
+             ].includes(id)
+           ? 1
+           : 0;
+   return { properties, defaults, transparent, filter };
 }
