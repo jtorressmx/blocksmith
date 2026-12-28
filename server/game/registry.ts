@@ -15,6 +15,8 @@ const schema = z.array(
    z.object({
       name: z.string(),
       transparent: z.boolean(),
+      emitLight: z.int().min(0).max(15),
+      filterLight: z.int().min(0).max(15),
       minStateId: z.number().int(),
       defaultState: z.number().int(),
       states: z.array(
@@ -28,12 +30,16 @@ const schema = z.array(
    })
 );
 
-export type Metadata = Pick<BlockInfo, 'defaults' | 'properties'> & { transparent: boolean };
+export type Metadata = Pick<BlockInfo, 'defaults' | 'properties'> & {
+   transparent: boolean;
+   emission?: number;
+   filter?: number;
+};
 
 /**
  * Read only the matching physical-state dictionary, never another version's defaults.
  * @param version Base Java release from the local client.
- * @returns State domains and defaults indexed by bare id, empty for unknown releases.
+ * @returns State domains, defaults and light levels by bare id, empty for unknown releases.
  */
 export function registry(version: string): Map<string, Metadata> {
    const meta = new Map<string, Metadata>();
@@ -57,7 +63,13 @@ export function registry(version: string): Map<string, Metadata> {
          defaults[state.name] = values[index % values.length];
          index = Math.floor(index / values.length);
       }
-      meta.set(block.name, { defaults, properties, transparent: block.transparent });
+      meta.set(block.name, {
+         defaults,
+         properties,
+         transparent: block.transparent,
+         emission: block.emitLight,
+         filter: block.filterLight,
+      });
    }
    return meta;
 }

@@ -66,7 +66,7 @@ function append(
  * Turn one validated palette state into a viewer-ready local mesh.
  * @param version Exact installed release.
  * @param input Vanilla block id and optional property overrides.
- * @returns Renderable quads, empty for invisible blocks, and conservative occlusion metadata.
+ * @returns Renderable quads, even for invisible light sources, plus occlusion and light levels.
  */
 export function model(version: string, input: string): Model {
    const assets = resources(version);
@@ -74,11 +74,18 @@ export function model(version: string, input: string): Model {
    const cache = meshes.get(assets) ?? new Map<string, Model>();
    const known = cache.get(state.canonical);
    if (known) return known;
-   const result: Model = { faces: [], opaque: false };
+   const result: Model = {
+      faces: [],
+      opaque: false,
+      emission: state.entry.emission ?? 0,
+      filter: state.entry.filter ?? 0,
+   };
    for (const part of variants(state)) {
       const source = shape(assets, part.model);
       append(result, assets, state, part, source.elements.length ? source : special(state, source));
    }
+   if (result.opaque) result.filter = 15;
+   else if (state.fields.waterlogged === 'true') result.filter = Math.max(1, result.filter);
    const oldest = cache.keys().next().value;
    if (cache.size >= 512 && oldest !== undefined) cache.delete(oldest);
    cache.set(state.canonical, result);

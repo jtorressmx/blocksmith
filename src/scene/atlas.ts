@@ -52,10 +52,10 @@ async function drawTile(
 /**
  * Pack unique local textures into a shared nearest-filtered, mipmapped atlas.
  * @param version Java installation identifier.
- * @param models Resolved palette entries.
+ * @param models Resolved face lists for the scene or guide.
  * @returns The GPU texture, source texels, tile locations and normalized tile width.
  */
-export async function loadAtlas(version: string, models: Model[]) {
+export async function loadAtlas(version: string, models: Pick<Model, 'faces'>[]) {
    const keys = new Set<string>();
    for (const model of models) for (const face of model.faces) keys.add(face.texture);
    const columns = Math.max(1, Math.ceil(Math.sqrt(keys.size)));

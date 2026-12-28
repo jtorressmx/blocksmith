@@ -8,7 +8,7 @@ export type Face = {
    tint?: number;
 };
 
-export type Model = { faces: Face[]; opaque: boolean };
+export type Model = { faces: Face[]; opaque: boolean; emission: number; filter: number };
 
 export type Installation = { id: string; dataVersion: number; source: string; count: number };
 

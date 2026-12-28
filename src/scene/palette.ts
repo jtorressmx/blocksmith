@@ -12,13 +12,12 @@ export type Quad = {
    translucent: boolean;
 };
 
-export type Shape = {
-   opaque: boolean;
+export type Shape = Omit<Model, 'faces'> & {
    faces: Quad[];
 };
 
 /**
- * Resolve atlas coordinates, linear colors and flat normals once per palette state.
+ * Resolve atlas coordinates, lighting, linear colors and flat normals once per palette state.
  * @param models Version-specific geometry in local voxel coordinates.
  * @param atlas Packed texture locations and relative tile width.
  * @returns Reusable surface descriptions indexed by palette ID.
@@ -49,7 +48,7 @@ export function bakePalette(models: Model[], atlas: Atlas) {
             translucent: tile.translucent,
          });
       }
-      shapes.push({ opaque: model.opaque, faces });
+      shapes.push({ ...model, faces });
    }
    return shapes;
 }

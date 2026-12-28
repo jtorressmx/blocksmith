@@ -36,8 +36,16 @@ function isFace(face: unknown): face is Face {
    );
 }
 
+/** Check a discrete Java light level.
+ * @param value Untrusted palette field.
+ * @returns Whether the value fits one four-bit channel.
+ */
+function lightLevel(value: unknown): value is number {
+   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 15;
+}
+
 /**
- * Validate a palette entry including empty models.
+ * Validate a palette entry including empty models and their independent light properties.
  * @param model Parsed service response.
  * @returns Whether the model can be rendered.
  */
@@ -47,6 +55,10 @@ function isModel(model: unknown): model is Model {
       model !== null &&
       'opaque' in model &&
       typeof model.opaque === 'boolean' &&
+      'emission' in model &&
+      lightLevel(model.emission) &&
+      'filter' in model &&
+      lightLevel(model.filter) &&
       'faces' in model &&
       Array.isArray(model.faces) &&
       model.faces.every(isFace)

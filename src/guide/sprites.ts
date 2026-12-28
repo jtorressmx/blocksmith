@@ -11,7 +11,7 @@ export async function sprites(build: Build) {
    const faces = models.map((m) => m.faces.find((f) => f.cull?.[1] === 1) ?? m.faces[0]);
    const { texture, tiles, scale } = await loadAtlas(
       build.version,
-      faces.map((f) => ({ opaque: false, faces: f ? [f] : [] }))
+      faces.map((f) => ({ faces: f ? [f] : [] }))
    );
    const image = texture.image;
    const side = image.width * scale;

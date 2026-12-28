@@ -2,12 +2,11 @@ import type { BlockInfo } from '../../shared/types.ts';
 import { infer } from './infer.ts';
 import { json } from './json.ts';
 import { language } from './language.ts';
-import { registry } from './registry.ts';
+import { type Metadata, registry } from './registry.ts';
 import { resources, type Resources } from './resources.ts';
 
-export type Entry = {
+export type Entry = Omit<Metadata, 'defaults' | 'properties'> & {
    info: BlockInfo;
-   transparent: boolean;
    definition: Record<string, unknown>;
 };
 
@@ -39,11 +38,11 @@ export function index(assets: Resources): Map<string, Entry> {
    const dictionary = registry(client.installation.id);
    for (const key of ids) {
       const definition = json(files.get('assets/minecraft/blockstates/' + key + '.json'));
-      const { properties, defaults, transparent } = dictionary.get(key) ?? infer(key, definition);
+      const { properties, defaults, ...physical } = dictionary.get(key) ?? infer(key, definition);
       const name = blockName(words, key);
       map.set(key, {
          definition,
-         transparent,
+         ...physical,
          info: { id: 'minecraft:' + key, name, properties, defaults },
       });
    }
