@@ -20,10 +20,11 @@ export type Shape = {
 /**
  * Resolve atlas coordinates, linear colors and flat normals once per palette state.
  * @param models Version-specific geometry in local voxel coordinates.
- * @param atlas Packed texture locations and relative tile width.
+ * @param atlas Packed texture layout.
+ * @param atlas.tiles Normalized tile origins, widths and transparency by texture key.
  * @returns Reusable surface descriptions indexed by palette ID.
  */
-export function bakePalette(models: Model[], atlas: Atlas) {
+export function bakePalette(models: Model[], atlas: Pick<Atlas, 'tiles'>) {
    const shapes: Shape[] = [];
    const edge = new Vector3();
    const origin = new Vector3();
@@ -38,7 +39,7 @@ export function bakePalette(models: Model[], atlas: Atlas) {
          const normal = new Vector3().fromArray(b).sub(origin).cross(edge).normalize();
          const uv: number[] = [];
          for (const [u, v] of face.uv) {
-            uv.push(tile.x + u * atlas.scale, tile.y + v * atlas.scale);
+            uv.push(tile.x + u * tile.size, tile.y + v * tile.size);
          }
          faces.push({
             corners: face.vertices,

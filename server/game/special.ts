@@ -1,4 +1,6 @@
 import type { Point } from '../../shared/types.ts';
+import { bed } from './bed.ts';
+import type { Resources } from './resources.ts';
 import { sides, type Element, type Shape } from './shapes.ts';
 import type { State } from './state.ts';
 
@@ -61,21 +63,24 @@ function display(state: State): Element[] {
 /**
  * Build the selected half of a bed or the closed silhouette of a storage block.
  * @param state Block material, facing and multi-block placement.
- * @returns Static preview using corresponding vanilla block sprites.
+ * @param assets Installed client supplying the matching entity texture when available.
+ * @returns Oriented geometry using local sprites, with a wool fallback for missing bed artwork.
  */
-function furniture(state: State): Element[] {
+function furniture(state: State, assets: Resources): Element[] {
    if (state.id.endsWith('_bed')) {
-      const fabric = 'block/' + state.id.replace(/_bed$/, '_wool');
       const head = state.fields.part === 'head';
+      const pieces = bed(assets, state.id.slice(0, -4), head);
+      if (pieces) return orient(state, pieces);
+      const fabric = 'block/' + state.id.replace(/_bed$/, '_wool');
       const z = head ? 0 : 13;
-      const pieces = [
+      const fallback = [
          box([0, 3, 0], [16, 5, 16]),
          box([0, 5, 0], [16, 9, 16], fabric),
          box([0, 0, z], [3, 3, z + 3]),
          box([13, 0, z], [16, 3, z + 3]),
       ];
-      if (head) pieces.push(box([2, 9, 1], [14, 10, 6], 'block/white_wool'));
-      return orient(state, pieces);
+      if (head) fallback.push(box([2, 9, 1], [14, 10, 6], 'block/white_wool'));
+      return orient(state, fallback);
    }
    if (state.id.endsWith('shulker_box')) return [box([0, 0, 0], [16, 16, 16])];
    const left = state.fields.type === 'left' ? 0 : 1;
@@ -107,15 +112,16 @@ function fluid(state: State): Element {
  * Provide static geometry when the client model delegates rendering to Java code.
  * @param state Validated block state.
  * @param source Game model containing particle texture bindings.
+ * @param assets Local resources used by entity-backed models.
  * @returns Static preview geometry, preserving intentionally invisible blocks.
  */
-export function special(state: State, source: Shape): Shape {
+export function special(state: State, source: Shape, assets: Resources): Shape {
    const { id } = state;
    const elements: Element[] = [];
    if (['water', 'bubble_column', 'lava'].includes(id)) elements.push(fluid(state));
    if (id.endsWith('_sign') || id.endsWith('_banner')) elements.push(...display(state));
    if (id.endsWith('_bed') || id.endsWith('chest') || id.endsWith('shulker_box'))
-      elements.push(...furniture(state));
+      elements.push(...furniture(state, assets));
    if (id === 'conduit') elements.push(box([5, 5, 5], [11, 11, 11]));
    if (id === 'decorated_pot')
       elements.push(box([1, 0, 1], [15, 13, 15]), box([5, 13, 5], [11, 16, 11]));
