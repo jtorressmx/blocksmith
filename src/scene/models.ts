@@ -16,7 +16,7 @@ function corners(points: unknown, size: number) {
 }
 
 /**
- * Validate the renderer-facing fields of a resolved quad.
+ * Validate the geometry and optional shading properties of a resolved quad.
  * @param face JSON value from the local model resolver.
  * @returns Whether the value can be meshed.
  */
@@ -31,6 +31,9 @@ function isFace(face: unknown): face is Face {
       'texture' in face &&
       typeof face.texture === 'string' &&
       (!('tint' in face) || Number.isFinite(face.tint)) &&
+      (!('shade' in face) || typeof face.shade === 'boolean') &&
+      (!('ambientOcclusion' in face) || typeof face.ambientOcclusion === 'boolean') &&
+      (!('light' in face) || lightLevel(face.light)) &&
       (!('cull' in face) ||
          (Array.isArray(face.cull) && face.cull.length === 3 && face.cull.every(Number.isFinite)))
    );

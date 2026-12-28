@@ -26,7 +26,7 @@ function fillsCell(element: Element): boolean {
 }
 
 /**
- * Append renderable element faces while preserving layered materials.
+ * Append renderable faces with their material layers and Java shading hints.
  * @param result Mutable block mesh receiving the quads.
  * @param assets Client archive used to resolve texture references.
  * @param state Block and effective property values.
@@ -56,6 +56,9 @@ function append(
          };
          if (surface.cullface) face.cull = spin(normals[surface.cullface], part);
          if (surface.tintindex !== undefined && surface.tintindex >= 0) face.tint = tint(state);
+         if (element.shade === false) face.shade = false;
+         if (source.ambientOcclusion === false) face.ambientOcclusion = false;
+         if (element.light_emission) face.light = element.light_emission;
          result.faces.push(face);
       }
       if (!state.entry.transparent && result.faces.length - offset === 6 && fillsCell(element))

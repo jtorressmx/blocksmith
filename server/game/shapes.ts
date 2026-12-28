@@ -16,6 +16,8 @@ const surface = z.object({
 const element = z.object({
    from: point,
    to: point,
+   shade: z.boolean().optional(),
+   light_emission: z.int().min(0).max(15).optional(),
    rotation: z
       .object({
          angle: z.number().min(-90).max(90),
@@ -30,7 +32,11 @@ const element = z.object({
 export type Side = z.infer<typeof side>;
 export type Surface = z.infer<typeof surface>;
 export type Element = z.infer<typeof element>;
-export type Shape = { elements: Element[]; textures: Record<string, unknown> };
+export type Shape = {
+   elements: Element[];
+   textures: Record<string, unknown>;
+   ambientOcclusion?: boolean;
+};
 const cache = new WeakMap<Resources, Map<string, Shape>>();
 
 /**
@@ -38,7 +44,7 @@ const cache = new WeakMap<Resources, Map<string, Shape>>();
  * @param assets Currently loaded client.
  * @param name Namespaceless model path, relative to models.
  * @param depth Number of links followed, bounded to prevent recursive parent cycles.
- * @returns Flattened shape with validated elements.
+ * @returns Flattened shape with validated elements and inherited ambient occlusion.
  */
 export function shape(assets: Resources, name: string, depth = 0): Shape {
    const shapes = cache.get(assets) ?? new Map<string, Shape>();
@@ -59,7 +65,9 @@ export function shape(assets: Resources, name: string, depth = 0): Shape {
       }
    }
    const textures = { ...base?.textures, ...(record(data.textures) ? data.textures : {}) };
-   const result = { elements, textures };
+   const ambientOcclusion =
+      typeof data.ambientocclusion === 'boolean' ? data.ambientocclusion : base?.ambientOcclusion;
+   const result = { elements, textures, ambientOcclusion };
    shapes.set(name, result);
    return result;
 }

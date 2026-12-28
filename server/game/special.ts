@@ -107,7 +107,7 @@ function fluid(state: State): Element {
  * Provide static geometry when the client model delegates rendering to Java code.
  * @param state Validated block state.
  * @param source Game model containing particle texture bindings.
- * @returns Static preview geometry, preserving intentionally invisible blocks.
+ * @returns Static preview geometry, preserving shading and intentionally invisible blocks.
  */
 export function special(state: State, source: Shape): Shape {
    const { id } = state;
@@ -132,5 +132,5 @@ export function special(state: State, source: Shape): Shape {
          : box([4, 0, 4], [12, 8, 12], sprite);
       elements.push(...orient(state, [head]));
    }
-   return { elements, textures: source.textures };
+   return { ...source, elements };
 }

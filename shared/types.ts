@@ -6,6 +6,9 @@ export type Face = {
    texture: string;
    cull?: Point;
    tint?: number;
+   shade?: boolean;
+   ambientOcclusion?: boolean;
+   light?: number;
 };
 
 export type Model = { faces: Face[]; opaque: boolean; emission: number; filter: number };
