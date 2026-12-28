@@ -130,8 +130,10 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                      />
                   </label>
                   <p className="muted">
-                     Hasta 16 MB. Elige la versión exacta del archivo. Solo se admiten bloques sin
-                     entidades, datos adicionales ni actualizaciones pendientes.
+                     Hasta 16 MB. Elige la versión exacta. Se conservan la especie, la posición y la
+                     orientación de hasta 128 vacas, cerdos, ovejas, gallinas, gatos o aldeanos. Se
+                     omiten los demás atributos de las entidades. El archivo no debe incluir datos
+                     adicionales de bloques ni actualizaciones pendientes.
                   </p>
                </>
             )}

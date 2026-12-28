@@ -1,5 +1,13 @@
 interface Compound {
-   [key: string]: string | number | bigint | BigUint64Array | Compound | Compound[];
+   [key: string]:
+      | string
+      | number
+      | bigint
+      | BigUint64Array
+      | Float32Array
+      | Float64Array
+      | Compound
+      | Compound[];
 }
 
 /**
@@ -62,6 +70,20 @@ function encode(parts: Buffer[], fields: Compound): void {
             bytes.writeBigUInt64BE(value[i], i * 8);
          }
          parts.push(Buffer.from([12]), name, int(value.length), bytes);
+      } else if (value instanceof Float32Array || value instanceof Float64Array) {
+         const double = value instanceof Float64Array;
+         const bytes = Buffer.allocUnsafe(value.byteLength);
+         for (const [index, item] of value.entries()) {
+            if (double) bytes.writeDoubleBE(item, index * 8);
+            else bytes.writeFloatBE(item, index * 4);
+         }
+         parts.push(
+            Buffer.from([9]),
+            name,
+            Buffer.from([double ? 6 : 5]),
+            int(value.length),
+            bytes
+         );
       } else if (Array.isArray(value)) {
          parts.push(Buffer.from([9]), name, Buffer.from([10]), int(value.length));
          for (const entry of value) encode(parts, entry);
@@ -75,7 +97,7 @@ function encode(parts: Buffer[], fields: Compound): void {
 
 /**
  * Serialize a Java NBT document with an unnamed compound root.
- * @param fields Schematic tags using integers, longs, strings, compounds and arrays.
+ * @param fields Schematic tags including numeric position and rotation lists.
  * @returns Uncompressed big-endian bytes.
  */
 export function nbt(fields: Compound): Buffer {

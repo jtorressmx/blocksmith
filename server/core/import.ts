@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { Point } from '../../shared/types.ts';
+import { entities } from './entity-schema.ts';
 import type { Blueprint } from './geometry.ts';
 import { MAX_VOLUME, UserError, volume } from './limits.ts';
 import { readNbt } from './reader.ts';
@@ -18,12 +19,17 @@ const state = z.object({
    Name: z.string().regex(/^minecraft:[a-z0-9_]+$/),
    Properties: z.record(word, word).optional(),
 });
+const figure = z.object({
+   id: z.string().regex(/^minecraft:[a-z0-9_]+$/),
+   Pos: z.tuple([z.number(), z.number(), z.number()]),
+   Rotation: z.tuple([z.number(), z.number()]).optional(),
+});
 const region = z.object({
    Position: vector,
    Size: vector,
    BlockStatePalette: z.array(state).nonempty(),
    BlockStates: z.instanceof(Buffer),
-   Entities: z.array(z.unknown()).optional(),
+   Entities: z.array(figure).max(128).optional(),
    TileEntities: z.array(z.unknown()).optional(),
    PendingBlockTicks: z.array(z.unknown()).optional(),
    PendingFluidTicks: z.array(z.unknown()).optional(),
@@ -40,7 +46,7 @@ function commandState(entry: z.infer<typeof state>): string {
 }
 
 /**
- * Convert all compatible regions into one sparse build without losing non-block data silently.
+ * Recover blocks and decorative poses from compatible regions, excluding gameplay data.
  * @param bytes Gzipped Litematica document.
  * @param dataVersion World version required by the destination installation.
  * @returns Block placements and their as-yet unvalidated palette.
@@ -56,6 +62,7 @@ export function parseSchematic(bytes: Buffer, dataVersion: number): Blueprint {
       );
    }
    const build: Blueprint = { palette: [], blocks: [] };
+   const placements: unknown[] = [];
    let total = 0;
    for (const item of Object.values(parsed.data.Regions)) {
       const result = region.safeParse(item);
@@ -71,15 +78,19 @@ export function parseSchematic(bytes: Buffer, dataVersion: number): Blueprint {
          PendingBlockTicks,
          PendingFluidTicks,
       } = result.data;
-      if (
-         Entities?.length ||
-         TileEntities?.length ||
-         PendingBlockTicks?.length ||
-         PendingFluidTicks?.length
-      ) {
+      if (TileEntities?.length || PendingBlockTicks?.length || PendingFluidTicks?.length) {
          throw new UserError(
-            'Solo se importan bloques. El archivo contiene entidades, datos de bloques o actualizaciones pendientes.'
+            'El archivo contiene datos adicionales de bloques o actualizaciones pendientes.'
          );
+      }
+      for (const { id, Pos, Rotation } of Entities ?? []) {
+         if (placements.length >= 128)
+            throw new UserError('Cada proyecto admite hasta 128 entidades.');
+         placements.push({
+            id: id.slice('minecraft:'.length),
+            position: [Position.x + Pos[0], Position.y + Pos[1], Position.z + Pos[2]],
+            yaw: (Rotation?.[0] ?? 0) % 360,
+         });
       }
       const size: Point = [Size.x, Size.y, Size.z];
       total += volume([Math.abs(Size.x), Math.abs(Size.y), Math.abs(Size.z)]);
@@ -93,5 +104,13 @@ export function parseSchematic(bytes: Buffer, dataVersion: number): Blueprint {
       );
    }
    if (!build.blocks.length) throw new UserError('El archivo no contiene bloques.');
+   if (placements.length) {
+      const population = entities.safeParse(placements);
+      if (!population.success)
+         throw new UserError(
+            'El archivo contiene especies no compatibles o entidades fuera de los límites.'
+         );
+      build.entities = population.data;
+   }
    return build;
 }

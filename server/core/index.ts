@@ -56,7 +56,7 @@ export function create(
 export function importLitematic(name: string, version: string, bytes: Buffer): Project {
    const seed = parseSchematic(bytes, dataVersion(version));
    const build = new Grid(seed, version).compact();
-   return insert(name, version, { ...build, inputs: build.palette });
+   return insert(name, version, { ...build, inputs: build.palette, entities: seed.entities });
 }
 
 /**
