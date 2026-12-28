@@ -2,6 +2,7 @@ import { joins, stairShape } from '../game/joins.ts';
 import type { Neighbor } from '../game/neighbors.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse, type State } from '../game/state.ts';
+import { tracks } from '../game/tracks.ts';
 import type { Blueprint } from './geometry.ts';
 import { MAX_COORD, MIN_COORD, position } from './limits.ts';
 
@@ -36,13 +37,14 @@ function derive(state: State, changes: State['fields'], cache: Map<string, State
  */
 function legacyInput(state: State): string {
    const { id, entry, fields } = state;
-   const keys = id.endsWith('_stairs')
-      ? ['shape']
-      : id.endsWith('_fence_gate')
-        ? ['in_wall']
-        : /_(?:wall|fence|pane|bars)$/.test(id)
-          ? ['north', 'east', 'south', 'west', 'up']
-          : [];
+   const keys =
+      id.endsWith('_stairs') || id === 'rail' || id.endsWith('_rail')
+         ? ['shape']
+         : id.endsWith('_fence_gate')
+           ? ['in_wall']
+           : /_(?:wall|fence|pane|bars)$/.test(id)
+             ? ['north', 'east', 'south', 'west', 'up']
+             : [];
    if (keys.some((key) => fields[key] !== entry.info.defaults[key])) return state.canonical;
    const explicit = { ...fields };
    for (const key of keys) delete explicit[key];
@@ -66,6 +68,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    const caches = states.map(() => new Map<string, State>());
    const world = new Map<number, State>();
    const stairs: Block[] = [];
+   const rails: Block[] = [];
    const links: Block[] = [];
    const walls: Block[] = [];
    for (const block of seed.blocks) {
@@ -73,6 +76,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       const state = states[index];
       world.set(position(x, y, z), state);
       if (state.id.endsWith('_stairs')) stairs.push(block);
+      else if (state.id === 'rail' || state.id.endsWith('_rail')) rails.push(block);
       else if (state.id.endsWith('_wall')) walls.push(block);
       else if (/_(?:pane|bars|fence|fence_gate)$/.test(state.id)) links.push(block);
    }
@@ -106,6 +110,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    }
 
    update(stairs, (state, near) => ({ shape: stairShape(state, near) }));
+   update(rails, tracks);
    update(links, joins);
    update(
       walls.sort((a, b) => b[1] - a[1]),
