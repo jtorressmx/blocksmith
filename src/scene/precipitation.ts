@@ -17,7 +17,7 @@ import {
 import type { Climate } from './climate.ts';
 import type { Space } from './space.ts';
 
-const storms = {
+export const storms = {
    rain: { count: 8400, velocity: new Vector3(0.9, -11, 0.2) },
    thunder: { count: 14000, velocity: new Vector3(4, -16, -1) },
    snow: { count: 7200, velocity: new Vector3(0.4, -1.6, 0.1) },

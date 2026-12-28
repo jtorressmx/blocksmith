@@ -1,15 +1,18 @@
 import { PNG } from 'pngjs';
-import { Box3, Vector3 } from 'three';
+import { Box3, Color, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { z } from 'zod';
 
-import type { Model } from '../../shared/types.ts';
+import type { Model, Point } from '../../shared/types.ts';
 import { layout, normalizeTiles } from '../../src/scene/atlas.ts';
+import { dayMinutes, defaultBrightness } from '../../src/scene/climate.ts';
+import { skyPalette } from '../../src/scene/environment.ts';
 import { frameThumbnail } from '../../src/scene/framing.ts';
 import { meshSurfaces } from '../../src/scene/geometry.ts';
-import { lightmap } from '../../src/scene/lightmap.ts';
+import { daylight, lightmap } from '../../src/scene/lightmap.ts';
 import { cornerSampler } from '../../src/scene/occlusion.ts';
 import { blockOffset } from '../../src/scene/offset.ts';
 import { bakePalette, type Shape } from '../../src/scene/palette.ts';
+import { storms } from '../../src/scene/precipitation.ts';
 import { rasterize } from '../../src/scene/raster.ts';
 import { type Block, indexSpace, type Region, type Space } from '../../src/scene/space.ts';
 import { visibleSurfaces } from '../../src/scene/visibility.ts';
@@ -18,6 +21,20 @@ import { entityModel } from '../game/entity.ts';
 import { model, texture } from '../game/index.ts';
 import type { Blueprint } from './geometry.ts';
 import { UserError } from './limits.ts';
+
+export const climate = z.strictObject({
+   minute: z
+      .int()
+      .min(0)
+      .lt(dayMinutes)
+      .default(720)
+      .describe('Minutes after midnight. 0 midnight, 360 dawn, 720 noon, 1080 dusk.'),
+   weather: z.enum(['clear', 'rain', 'thunder', 'snow']).default('clear'),
+   intensity: z.number().min(0).max(1).default(0.7),
+   brightness: z.number().min(0).max(1).default(defaultBrightness),
+});
+type Conditions = z.infer<typeof climate>;
+type Camera = { from: Point; target: Point; fov?: number };
 
 export const view = z.enum([
    'southeast',
@@ -135,14 +152,85 @@ function* meshes(space: Space, shapes: Shape[], regions: Region[]) {
    }
 }
 
+/** Project a deterministic sample of nearby snow or rain, clipped by roofs and opaque surfaces.
+ * @param png Shaded perspective frame.
+ * @param depth Opaque camera-space depths for each pixel.
+ * @param camera Player camera for the still image.
+ * @param space Occupied cells of the current selection.
+ * @param weather Precipitation style.
+ * @param intensity Density from zero to one.
+ * @returns Nothing. Only visible precipitation modifies the output.
+ */
+function precipitation(
+   png: PNG,
+   depth: Float32Array,
+   camera: PerspectiveCamera,
+   space: Space,
+   weather: keyof typeof storms,
+   intensity: number
+) {
+   const { width, height, data } = png;
+   const roofs = new Map<number, number>();
+   const { x, y, z } = camera.position;
+   for (const region of space.regions)
+      for (const [a, b, c] of region.cells) {
+         if (Math.abs(a - x) > 21 || Math.abs(c - z) > 21) continue;
+         const key = a * 65536 + c;
+         roofs.set(key, Math.max(b + 1, roofs.get(key) ?? -Infinity));
+      }
+   const { count, velocity } = storms[weather];
+   const position = new Vector3(),
+      screen = new Vector3();
+   const snow = weather === 'snow';
+   let seed = 17;
+   /** Advance a local deterministic sequence. No inputs.
+    * @returns A unit fraction for particle placement.
+    */
+   function random() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+   }
+   for (let i = 0; i < count * intensity; i++) {
+      position.set(x + 40 * random() - 20, y + 24 * random() - 12, z + 40 * random() - 20);
+      const floor = roofs.get(Math.floor(position.x) * 65536 + Math.floor(position.z)) ?? -Infinity;
+      for (let j = 0; j < (snow ? 2 : 12); j++) {
+         if (position.y < floor) break;
+         screen.copy(position).applyMatrix4(camera.matrixWorldInverse);
+         const distance = -screen.z;
+         if (distance < 1) break;
+         screen.applyMatrix4(camera.projectionMatrix);
+         const u = Math.floor(((screen.x + 1) * width) / 2) + (snow ? j : 0),
+            v = Math.floor(((1 - screen.y) * height) / 2);
+         if (u >= 0 && v >= 0 && u < width && v < height && distance < depth[v * width + u]) {
+            const off = (v * width + u) * 4;
+            for (let k = 0; k < 3; k++)
+               data[off + k] = MathUtils.lerp(
+                  data[off + k],
+                  snow ? 245 : 135 + k * 46,
+                  snow ? 0.8 : 0.36
+               );
+         }
+         position.addScaledVector(velocity, 0.002);
+      }
+   }
+}
+
 /**
  * Render a local project or cutaway using the same block models and shading as gallery previews.
  * @param build Nonempty compact selection with a local palette.
  * @param version Java installation used to resolve block states and textures.
  * @param angle Camera position relative to the selection.
+ * @param conditions Optional local time, weather, intensity and brightness for this image only.
+ * @param eye Player camera with feet coordinates, target cell and optional vertical field of view.
  * @returns A base64 PNG suitable for an MCP image response.
  */
-export function render(build: Blueprint, version: string, angle: z.infer<typeof view>): string {
+export function render(
+   build: Blueprint,
+   version: string,
+   angle: z.infer<typeof view>,
+   conditions?: Conditions,
+   eye?: Camera
+): string {
    if (!build.blocks.length && !build.entities?.length)
       throw new UserError('No hay bloques en la selección.');
    if (build.palette.length > 4096)
@@ -168,22 +256,46 @@ export function render(build: Blueprint, version: string, angle: z.infer<typeof 
       regions.push({ cells, bottom: -Infinity, top: Infinity });
    }
    const width = 896;
-   const height = 768;
-   const camera = frameThumbnail(
-      outline(regions, shapes),
-      space.bounds,
-      width / height,
-      directions[angle].clone().normalize()
-   );
+   const height = eye ? 560 : 768;
+   const camera = eye
+      ? new PerspectiveCamera(eye.fov ?? 70, width / height, 0.05, 100000)
+      : frameThumbnail(
+           outline(regions, shapes),
+           space.bounds,
+           width / height,
+           directions[angle].clone().normalize()
+        );
+   if (eye) {
+      const [x, y, z] = eye.from;
+      const head = shapes[space.at(x, y + 1, z)];
+      if (
+         head?.collision.some(
+            ([x0, y0, z0, x1, y1, z1]) =>
+               x0 < 0.5 && x1 > 0.5 && y0 < 0.62 && y1 > 0.62 && z0 < 0.5 && z1 > 0.5
+         )
+      )
+         throw new UserError(
+            'La cámara queda dentro de un bloque. Elige otra posición para los pies.'
+         );
+      camera.position.set(x + 0.5, y + 1.62, z + 0.5);
+      camera.lookAt(new Vector3(...eye.target).addScalar(0.5));
+      camera.updateMatrixWorld();
+   }
    const png = new PNG({ width, height });
+   const depth =
+      eye && conditions?.weather && conditions.weather !== 'clear'
+         ? new Float32Array(width * height)
+         : undefined;
    const data = new Uint8ClampedArray(png.data.buffer, png.data.byteOffset, png.data.byteLength);
    const lighting = lightmap();
+   const { minute, weather, intensity, brightness } = conditions ?? climate.parse({});
+   lighting.update(daylight(minute, weather, intensity), brightness);
    try {
       const complete = rasterize(
          meshes(space, shapes, regions),
          camera,
          atlas,
-         { width, height, data },
+         { width, height, data, depth },
          lighting.pixels,
          150_000_000
       );
@@ -198,6 +310,29 @@ export function render(build: Blueprint, version: string, angle: z.infer<typeof 
       throw new UserError(
          'No se ven superficies. Cambia la vista o selecciona una región más pequeña.'
       );
+   if (conditions || eye) {
+      const colors = [new Color(), new Color()];
+      const { cover, brightness: skyLight } = skyPalette(minute, weather, intensity, colors);
+      const color = new Color();
+      for (let row = 0; row < height; row++) {
+         color.lerpColors(colors[0], colors[1], MathUtils.smoothstep(row / height, 0, 0.65));
+         const grey = color.r * 0.21 + color.g * 0.72 + color.b * 0.07;
+         color
+            .lerp(new Color(0.76 * grey, 0.88 * grey, grey), cover)
+            .multiplyScalar(skyLight)
+            .convertLinearToSRGB();
+         for (let i = row * width * 4; i < (row + 1) * width * 4; i += 4) {
+            const alpha = data[i + 3] / 255;
+            if (alpha === 1) continue;
+            data[i] = MathUtils.lerp(255 * color.r, data[i], alpha);
+            data[i + 1] = MathUtils.lerp(255 * color.g, data[i + 1], alpha);
+            data[i + 2] = MathUtils.lerp(255 * color.b, data[i + 2], alpha);
+            data[i + 3] = 255;
+         }
+      }
+      if (depth && camera instanceof PerspectiveCamera && weather !== 'clear')
+         precipitation(png, depth, camera, space, weather, intensity);
+   }
    return PNG.sync
       .write(png, { filterType: 0, deflateStrategy: 0, deflateLevel: 6 })
       .toString('base64');

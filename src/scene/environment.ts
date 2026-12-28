@@ -23,6 +23,30 @@ const colors = skyColors.map(([hour, palette]) => ({
 }));
 const shade = { clear: 0, rain: 0.52, thunder: 0.82, snow: -0.1 };
 
+/** Evaluate the viewer's sky colors and weather attenuation for a frame or still image.
+ * @param minute Local time in minutes since midnight, below 1440.
+ * @param weather Current precipitation preset.
+ * @param intensity Weather strength from zero to one.
+ * @param palette Reusable linear colors for zenith, horizon, floor and grid.
+ * @returns Cloud tint weight and sky brightness.
+ */
+export function skyPalette(
+   minute: number,
+   weather: Climate['weather'],
+   intensity: number,
+   palette: Color[]
+) {
+   const hour = minute / 60;
+   const index = colors.findIndex((phase) => phase.hour > hour);
+   const from = colors[index - 1];
+   const to = colors[index];
+   const mix = MathUtils.smoothstep(hour, from.hour, to.hour);
+   for (let i = 0; i < palette.length; i++)
+      palette[i].lerpColors(from.palette[i], to.palette[i], mix);
+   const cover = weather === 'clear' ? 0 : 0.5 + 0.5 * intensity;
+   return { cover, brightness: 1 - shade[weather] * cover };
+}
+
 const skyVertex = `
    varying vec3 direction;
    void main() {
@@ -318,19 +342,12 @@ export function environment(scene: Scene, space: Space, surroundings?: Texture) 
       climate: Climate
    ) {
       const hour = minute / 60;
-      const index = colors.findIndex((phase) => phase.hour > hour);
-      const from = colors[index - 1];
-      const to = colors[index];
-      const mix = MathUtils.smoothstep(hour, from.hour, to.hour);
-      for (let i = 0; i < palette.length; i++)
-         palette[i].lerpColors(from.palette[i], to.palette[i], mix);
-
       const { weather, intensity } = climate;
-      const cover = weather === 'clear' ? 0 : 0.5 + 0.5 * intensity;
+      const { cover, brightness } = skyPalette(minute, weather, intensity, palette);
       uniforms.lift.value =
          orbitWeight * MathUtils.clamp(camera.matrixWorld.elements[9] * 0.8, 0, 0.4);
       uniforms.overcast.value = cover;
-      uniforms.brightness.value = 1 - shade[weather] * cover;
+      uniforms.brightness.value = brightness;
       uniforms.coverage.value = climate.clouds;
       uniforms.drift.value = (minute / dayMinutes) * 128;
       uniforms.stars.value = MathUtils.smoothstep(Math.abs(hour - 12), 5.5, 7.5) * (1 - cover);

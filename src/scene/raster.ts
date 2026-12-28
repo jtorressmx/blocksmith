@@ -1,10 +1,10 @@
-import { Color, MathUtils, type OrthographicCamera, Vector3 } from 'three';
+import { Color, MathUtils, type OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 
 import type { Atlas } from './atlas.ts';
 import { ChunkMesh } from './chunks.ts';
 import type { World } from './world.ts';
 
-type Pixels = { width: number; height: number; data: Uint8ClampedArray };
+type Pixels = { width: number; height: number; data: Uint8ClampedArray; depth?: Float32Array };
 type Sheet = Pick<Atlas, 'side' | 'rgba'>;
 type MeshData = Pick<ChunkMesh, 'positions' | 'geometry' | 'lighting'>;
 
@@ -38,22 +38,32 @@ function sample(pixels: Uint8Array, block: number, sky: number, target: Color) {
 /**
  * Share a depth buffer and the atlas between projected quads of one image.
  * @param atlas Packed block sprites with their decoded texels.
- * @param image Transparent destination in screen pixels.
+ * @param image Transparent destination in screen pixels with an optional depth output.
  * @param pixelBudget Maximum number of candidate pixel tests, unlimited for the gallery.
  * @param composite Whether to preserve opaque geometry behind the nearest translucent surface.
+ * @param near Positive near plane for perspective vertices in homogeneous screen coordinates.
  * @returns A painter with a final compositing step for three-dimensional previews.
  */
-export function rasterizer(atlas: Sheet, image: Pixels, pixelBudget = Infinity, composite = false) {
+export function rasterizer(
+   atlas: Sheet,
+   image: Pixels,
+   pixelBudget = Infinity,
+   composite = false,
+   near = 0
+) {
    const { width, height } = image;
    const source = atlas.rgba;
    let overlay: { depth: Float32Array; data: Uint8ClampedArray } | undefined;
-   const depth = new Float32Array(width * height).fill(Infinity);
+   const depth = (image.depth ?? new Float32Array(width * height)).fill(Infinity);
    const u = new Vector3();
    const v = new Vector3();
+   const fourth = new Vector3();
+   const edges: Vector3[] = [];
+   const normal = new Vector3();
 
    /**
-    * Paint an orthographic parallelogram while skipping hidden and transparent texels.
-    * @param a First vertex in pixels with depth increasing away from the viewer.
+    * Paint a quad using its original surface coordinates for texture and light interpolation.
+    * @param a First screen vertex. In perspective X and Y are multiplied by positive forward depth.
     * @param b Second vertex in the same frame.
     * @param d Fourth vertex in the same frame.
     * @param corners Four display-space color multipliers in quad order.
@@ -72,11 +82,49 @@ export function rasterizer(atlas: Sheet, image: Pixels, pixelBudget = Infinity, 
       u.subVectors(b, a);
       v.subVectors(d, a);
       const area = u.x * v.y - v.x * u.y;
-      if (area >= -1e-6) return true;
-      const left = Math.max(0, Math.floor(a.x + Math.min(0, u.x) + Math.min(0, v.x)));
-      const right = Math.min(width, Math.ceil(a.x + Math.max(0, u.x) + Math.max(0, v.x)));
-      const top = Math.max(0, Math.floor(a.y + Math.min(0, u.y) + Math.min(0, v.y)));
-      const bottom = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
+      if ((near ? normal.crossVectors(u, v).dot(a) : area) >= -1e-6) return true;
+      let left = width,
+         right = 0,
+         top = height,
+         bottom = 0;
+      if (near) {
+         fourth.addVectors(b, d).sub(a);
+         edges[0] = a;
+         edges[1] = b;
+         edges[2] = fourth;
+         edges[3] = d;
+         // Clip before dividing by depth so walls crossing the eye plane stay on screen.
+         for (let i = 0; i < 4; i++) {
+            const p = edges[i],
+               q = edges[(i + 1) % 4];
+            if (p.z >= near) {
+               const x = p.x / p.z,
+                  y = p.y / p.z;
+               left = Math.min(left, x);
+               right = Math.max(right, x);
+               top = Math.min(top, y);
+               bottom = Math.max(bottom, y);
+            }
+            const inFront = p.z >= near;
+            if (inFront === q.z >= near) continue;
+            const mix = (near - p.z) / (q.z - p.z);
+            const x = MathUtils.lerp(p.x, q.x, mix) / near,
+               y = MathUtils.lerp(p.y, q.y, mix) / near;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+         }
+      } else {
+         left = a.x + Math.min(0, u.x) + Math.min(0, v.x);
+         right = a.x + Math.max(0, u.x) + Math.max(0, v.x);
+         top = a.y + Math.min(0, u.y) + Math.min(0, v.y);
+         bottom = a.y + Math.max(0, u.y) + Math.max(0, v.y);
+      }
+      left = Math.max(0, Math.floor(left));
+      right = Math.min(width, Math.ceil(right));
+      top = Math.max(0, Math.floor(top));
+      bottom = Math.min(height, Math.ceil(bottom));
       if (left >= right || bottom <= top) return true;
       pixelBudget -= (right - left) * (bottom - top);
       if (pixelBudget < 0) return false;
@@ -88,12 +136,21 @@ export function rasterizer(atlas: Sheet, image: Pixels, pixelBudget = Infinity, 
       const vy = uv[offset + 7] - ty;
       for (let y = top; y < bottom; y++) {
          for (let x = left; x < right; x++) {
-            const dx = x + 0.5 - a.x;
-            const dy = y + 0.5 - a.y;
-            const s = (dx * v.y - dy * v.x) / area;
-            const t = (dy * u.x - dx * u.y) / area;
+            const px = x + 0.5,
+               py = y + 0.5;
+            const dx = px * (near ? a.z : 1) - a.x;
+            const dy = py * (near ? a.z : 1) - a.y;
+            const ax = near ? u.x - px * u.z : u.x,
+               ay = near ? u.y - py * u.z : u.y;
+            const bx = near ? v.x - px * v.z : v.x,
+               by = near ? v.y - py * v.z : v.y;
+            const determinant = near ? ax * by - ay * bx : area;
+            if (determinant >= -1e-6) continue;
+            const s = (dx * by - dy * bx) / determinant;
+            const t = (dy * ax - dx * ay) / determinant;
             if (s < 0 || t < 0 || s > 1 || t > 1) continue;
             const z = a.z + s * u.z + t * v.z;
+            if (near && z < near) continue;
             const pixel = y * width + x;
             if (z >= depth[pixel]) continue;
             const column = Math.floor((tx + s * ux + t * vx) * atlas.side);
@@ -172,7 +229,7 @@ export function rasterPreview(
 }
 
 /**
- * Draw shaded orthographic quads one chunk at a time into a shared depth buffer.
+ * Draw shaded orthographic or perspective quads into a shared depth buffer.
  * @param meshes Visible geometry in draw order.
  * @param camera Camera fitted to the selection.
  * @param atlas Decoded texture sheet and its side length.
@@ -183,14 +240,15 @@ export function rasterPreview(
  */
 export function rasterize(
    meshes: Iterable<MeshData>,
-   camera: OrthographicCamera,
+   camera: OrthographicCamera | PerspectiveCamera,
    atlas: Sheet,
    image: Pixels,
    pixels?: Uint8Array,
    pixelBudget = Infinity
 ) {
    const { width, height } = image;
-   const draw = rasterizer(atlas, image, pixelBudget, true);
+   const perspective = camera instanceof PerspectiveCamera;
+   const draw = rasterizer(atlas, image, pixelBudget, true, perspective ? camera.near : 0);
    const a = new Vector3();
    const u = new Vector3();
    const v = new Vector3();
@@ -206,7 +264,18 @@ export function rasterize(
     * @returns Nothing.
     */
    function project(mesh: MeshData, index: number, point: Vector3) {
-      point.fromArray(mesh.positions, index * 3).project(camera);
+      point.fromArray(mesh.positions, index * 3);
+      if (perspective) {
+         point.applyMatrix4(camera.matrixWorldInverse);
+         const depth = -point.z;
+         point.set(
+            (point.x * camera.projectionMatrix.elements[0] + depth) * width * 0.5,
+            (depth - point.y * camera.projectionMatrix.elements[5]) * height * 0.5,
+            depth
+         );
+         return;
+      }
+      point.project(camera);
       point.x = (point.x + 1) * width * 0.5;
       point.y = (1 - point.y) * height * 0.5;
    }

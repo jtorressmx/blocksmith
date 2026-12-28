@@ -208,7 +208,7 @@ export function guidance(
       checks.push('For buildings supply a route with the actual entrance and destinations.');
    if (stage === 'draft')
       checks.push(
-         'Run render_project and review_project on this previewId. Refine with dryRun:true and the same previewId.'
+         'Run render_project and review_project on this previewId. For buildings use view_first_person inside rooms and at stair landings. Check lighting with climate.minute=0. Refine with dryRun:true and the same previewId.'
       );
    if (stage === 'review') {
       if (report.designChecks.length)

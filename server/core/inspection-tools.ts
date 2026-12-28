@@ -10,13 +10,76 @@ import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
 import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
-import { findZone, placeId } from './map-schema.ts';
+import { findZone, placeId, resolvePoint } from './map-schema.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
-import { render, view } from './render.ts';
+import { climate as conditions, render, view } from './render.ts';
 import { guidance } from './review.ts';
 import { corners, point } from './selection.ts';
 
 const stop = z.union([point, placeId]);
+const perspective = z.strictObject({
+   from: stop.describe('Feet cell or waypoint ID. Eyes are 1.62 blocks above it.'),
+   target: stop.describe('Look at this block center or waypoint cell in project coordinates.'),
+   fov: z.number().min(35).max(100).default(70).describe('Vertical field of view in degrees.'),
+});
+
+/** Capture a player-height image without removing walls or touching a live viewer.
+ * @param id Saved project identifier.
+ * @param token Optional private preview identifier.
+ * @param camera Feet and focus references with a vertical field of view.
+ * @param climate Lighting and precipitation for this still only.
+ * @returns A labeled PNG or a controlled camera error.
+ */
+function firstPerson(
+   id: string,
+   token: string | undefined,
+   camera: z.infer<typeof perspective>,
+   climate: z.infer<typeof conditions>
+): CallToolResult {
+   try {
+      const build = inspectBuild(id, token);
+      const from = resolvePoint(build.map, camera.from);
+      const target = resolvePoint(build.map, camera.target);
+      if (from.every((value, i) => value === target[i]))
+         throw new UserError('Elige un objetivo distinto de la posición de la cámara.');
+      const eye = { from, target, fov: camera.fov };
+      const data = render(build, build.version, 'southeast', climate, eye);
+      if (token) {
+         const weather = {
+            clear: 'cielo despejado',
+            rain: 'lluvia',
+            thunder: 'tormenta',
+            snow: 'nieve',
+         };
+         const time = [Math.floor(climate.minute / 60), climate.minute % 60]
+            .map((n) => String(n).padStart(2, '0'))
+            .join(':');
+         progress(
+            id,
+            build.revision,
+            'Vista en primera persona a las ' + time + ' con ' + weather[climate.weather] + '.',
+            'review'
+         );
+      }
+      const details = {
+         id,
+         revision: build.revision,
+         previewId: token,
+         view: 'perspective',
+         camera: eye,
+         climate,
+         version: build.version,
+      };
+      return {
+         content: [
+            { type: 'text', text: JSON.stringify(details) },
+            { type: 'image', mimeType: 'image/png', data },
+         ],
+      };
+   } catch (error) {
+      return failure(error);
+   }
+}
 const zoneId = placeId
    .optional()
    .describe('Zone ID from get_map. Limits the result to that zone in absolute coordinates.');
@@ -219,14 +282,39 @@ export function registerInspection(server: McpServer): void {
          reply(() => region(id, from, to, offset, previewId, zone))
    );
    server.registerTool(
+      'view_first_person',
+      {
+         description:
+            'See inside the actual Minecraft build at player eye level. Returns a PNG with intact walls, roofs, stairs, windows and lighting. Use for interior views, stair landings, sightlines and weather checks. Pass feet and target coordinates or point IDs. Move or turn by calling again. No desktop control, open app or player movement needed.',
+         annotations: query,
+         inputSchema: perspective.extend({
+            id,
+            previewId: previewId.optional(),
+            climate: conditions.optional(),
+         }),
+      },
+      ({ id, previewId, climate, ...camera }) =>
+         firstPerson(id, previewId, camera, climate ?? conditions.parse({}))
+   );
+   server.registerTool(
       'render_project',
       {
          description:
-            'See a textured PNG of the saved project or a dry run. Choose zone or region, never both. Use view top and throughY for interiors. Omit both selectors to check the whole silhouette and connections.',
+            'Request a textured PNG of the saved project or draft. Choose view for an overview or camera for a player perspective from coordinates or waypoints. Compare the same camera across climate settings. Keep full geometry for accurate indoor light. Use top cuts for layout. No changes to the player or project.',
          annotations: query,
          inputSchema: z.strictObject({
             id,
             previewId: previewId.optional(),
+            camera: perspective
+               .optional()
+               .describe(
+                  'Full-world perspective as in view_first_person. Omit view, zone, region and throughY.'
+               ),
+            climate: conditions
+               .optional()
+               .describe(
+                  'Only for this image. Default clear noon, intensity 0.7, brightness 0.5. Perspective shows static precipitation.'
+               ),
             view: view
                .optional()
                .describe(
@@ -246,8 +334,15 @@ export function registerInspection(server: McpServer): void {
                .describe('Frame only these inclusive corners. Set a low upper Y to see inside.'),
          }),
       },
-      ({ id, previewId, view = 'southeast', throughY, region, zone }) => {
+      ({ id, previewId, view, camera, climate, throughY, region, zone }) => {
          try {
+            if (camera) {
+               if (view || region || zone || throughY !== undefined)
+                  throw new UserError(
+                     'Usa camera sin view, region, zone ni throughY para conservar el entorno completo.'
+                  );
+               return firstPerson(id, previewId, camera, climate ?? conditions.parse({}));
+            }
             const build = inspectBuild(id, previewId);
             const { layers } = build;
             if (
@@ -259,6 +354,7 @@ export function registerInspection(server: McpServer): void {
                   `El corte debe estar entre Y ${layers.minY} y Y ${layers.maxY}.`
                );
             if (zone && region) throw new UserError('Elige una zona o una región para la vista.');
+            const angle = view ?? 'southeast';
             const area = zone ? findZone(build.map, zone) : region;
             const scope = area && box(area.from, area.to);
             const selection = section(build, throughY, scope);
@@ -268,13 +364,14 @@ export function registerInspection(server: McpServer): void {
                layers: build.layers,
                previewId,
                zone,
-               view,
+               view: angle,
+               climate,
                throughY,
                count: selection.blocks.length,
                entities: selection.entities?.length ?? 0,
                ...bounds(selection.blocks),
             };
-            const data = render(selection, build.version, view);
+            const data = render(selection, build.version, angle, climate);
             if (previewId) {
                if (scope || throughY !== undefined) {
                   const frame =
