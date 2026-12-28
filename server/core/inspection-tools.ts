@@ -113,7 +113,7 @@ function reviewResult(
 }
 
 /**
- * Register read tools exposing project layers and the design workflow for blank projects.
+ * Register zone inspections, full-project route checks and guidance for mapped projects.
  * @param server Host for handlers receiving a project, optional preview, route, offset, view, cut and region.
  * @returns Nothing.
  */
@@ -122,7 +122,7 @@ export function registerInspection(server: McpServer): void {
       'review_project',
       {
          description:
-            'Check the latest draft before commit_preview and the saved revision before delivery. Tests walking routes without jumps, headroom, bed and door pairs, supports, covered night lighting and repeated or missing furnishings. Includes an interior cutaway. Use actual entry and destination feet coordinates for designed buildings. Automatic floor detection is approximate.',
+            'Check the full draft before commit_preview and the saved revision before delivery. Connect zones using waypoint IDs or project feet coordinates. Tests walking without jumps, headroom, bed and door pairs, supports, covered night lighting and repeated or missing furnishings. Includes an interior cutaway. Floor detection is approximate.',
          annotations: query,
          inputSchema: z.strictObject({
             id,
@@ -142,7 +142,7 @@ export function registerInspection(server: McpServer): void {
                })
                .optional()
                .describe(
-                  'Explicit required paths. These checks persist through draft refinements. Without them an origin is inferred for exploration.'
+                  'Each supplied route replaces the previous one and persists through draft refinements. Without any route an origin is inferred. Map points are checked only when supplied.'
                ),
             cutaway: z
                .boolean()
@@ -172,9 +172,14 @@ export function registerInspection(server: McpServer): void {
          reply(() => {
             const summary = inspect(id, offset, previewId, zone);
             if (offset || previewId || zone) return summary;
-            const next = summary.count
+            const guide = summary.count
                ? 'For a substantial redesign read get_design_guide. Use review_project to check the current layout.'
                : creationGuide;
+            const next =
+               summary.map?.zones || summary.map?.points
+                  ? 'Use get_map to match existing places before editing. Keep their IDs and project coordinates.\n' +
+                    guide
+                  : guide;
             return { ...summary, next };
          })
    );
@@ -200,7 +205,7 @@ export function registerInspection(server: McpServer): void {
       'render_project',
       {
          description:
-            'See a textured PNG of the saved project or a dry run. Check silhouette from opposite corners and interiors with view top and throughY in project coordinates. Fix visible problems before committing.',
+            'See a textured PNG of the saved project or a dry run. Choose zone or region, never both. Use view top and throughY for interiors. Omit both selectors to check the whole silhouette and connections.',
          annotations: query,
          inputSchema: z.strictObject({
             id,

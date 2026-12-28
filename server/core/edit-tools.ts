@@ -10,7 +10,7 @@ import { operations } from './operations.ts';
 import { id, modification, previewId, reply, revision } from './protocol.ts';
 
 /**
- * Register revision-aware edits and undo.
+ * Register scoped block edits, project-wide entity changes and revision-aware undo.
  * @param server Host for handlers receiving a project, revision, optional draft and block or entity operations.
  * @returns Nothing.
  */
@@ -33,7 +33,7 @@ export function registerEdits(server: McpServer): void {
             origin: placeId
                .optional()
                .describe(
-                  'Interpret from/to as offsets from this waypoint or the minimum corner of this zone. Repeat offsets are unchanged. Applies only to this batch.'
+                  'Translate from/to by this point or zone minimum corner for this batch only. This does not restrict writes. Set zone separately. repeat.offset stays relative.'
                ),
             previewId: previewId
                .optional()
@@ -65,7 +65,7 @@ export function registerEdits(server: McpServer): void {
       'set_entities',
       {
          description:
-            'Replace all static decorative entities in a nonempty build. No inventories or gameplay. Include existing entries to keep them, or pass [] to clear. Read inspect_project first. Maximum 128 placements.',
+            'Replace all static decorative entities across the saved project. Read inspect_project without zone and preserve all entries to keep. Pass [] only to clear. No inventories or gameplay. Maximum 128 placements. Saving changes invalidates block drafts.',
          annotations: modification,
          inputSchema: z.strictObject({ id, revision, entities, dryRun: z.boolean().optional() }),
       },

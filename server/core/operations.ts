@@ -12,8 +12,12 @@ const shape = z.enum(['solid', 'shell', 'walls', 'line', 'cylinder', 'ring', 'co
 export const operations = z
    .array(
       z.strictObject({
-         from: point,
-         to: point.optional().describe('Omit for a single cell. Both corners are inclusive.'),
+         from: point.describe(
+            'Project [x,y,z] or relative [dx,dy,dz] when this batch specifies origin.'
+         ),
+         to: point
+            .optional()
+            .describe('Inclusive opposite corner in the same frame as from. Omit for one cell.'),
          state: state.describe(
             'Java block with optional properties. Omit half or part to place both cells of tall plants, doors or beds. Specify it for single-cell edits. Use air to erase.'
          ),

@@ -131,7 +131,7 @@ export function commitPreview(id: string, revision: number, token: string) {
  * @param token Optional preview to refine in another dry run.
  * @param zone Optional saved zone restricting all authored writes in this batch.
  * @param origin Optional point ID or zone ID for relative edit coordinates.
- * @returns Edit statistics, geometry checks and a saved or proposed summary with the same layer reference.
+ * @returns Whole-project diagnostics and summary, plus the resolved scope of this batch when supplied.
  */
 export function edit(
    id: string,
@@ -173,6 +173,7 @@ export function edit(
    const build = { ...proposed, ...effective, entities, map, guideRevision: updated.guideRevision };
    const support = reviewSupport(build.version, build);
    const report = review(build, base?.route);
+   const batch = zone || origin ? { zone, origin, anchor } : undefined;
    if (dryRun) {
       latest = {
          token: randomUUID(),
@@ -187,18 +188,24 @@ export function edit(
       return {
          saved: false,
          writes,
+         batch,
          project: proposed,
          support,
          min,
          flatSpans: report.flatSpans.length ? report.flatSpans : undefined,
          previewId: latest.token,
-         next: guidance(report, 'draft'),
+         next:
+            guidance(report, 'draft') +
+            (batch
+               ? ' Resupply zone and origin as needed on each batch. Neither is inherited.'
+               : ''),
          review: report,
       };
    }
    return {
       saved: !!writes,
       writes,
+      batch,
       project: writes ? { ...save(id, revision, seed), layers } : proposed,
       support,
       next: guidance(report, 'saved'),

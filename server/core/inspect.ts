@@ -16,7 +16,7 @@ import { reviewSupport } from './support.ts';
  * @param offset First state in descending frequency order.
  * @param previewId Optional identifier of the draft to inspect.
  * @param zoneId Optional ID to scope quantities and bounds to a saved zone.
- * @returns Summary, layer reference, first-page occupied heights and up to 100 states with quantities.
+ * @returns Occupied bounds or the empty zone's origin, layer reference and paged material counts.
  */
 export function inspect(id: string, offset: number, previewId?: string, zoneId?: string) {
    const build = inspectBuild(id, previewId);
@@ -41,7 +41,7 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
          !zone && installations().some((client) => client.id === details.version)
             ? reviewSupport(details.version, { blocks, palette, layers: details.layers })
             : undefined,
-      min: bounds(blocks).min,
+      min: zone && !blocks.length ? zone.from : bounds(blocks).min,
       occupiedY: heights && heights.size <= 384 ? [...heights].sort((a, b) => a - b) : undefined,
       occupiedLayerCount: heights?.size,
       flatSpans: offset === 0 ? flatSpans({ blocks, palette }) : undefined,
