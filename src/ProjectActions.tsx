@@ -2,7 +2,7 @@ import { Copy, Download, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
-import { command, download, message } from './client.ts';
+import { command, download, downloadProjectMap, message } from './client.ts';
 import type { Workspace } from './workspace.ts';
 
 /** Show independent actions for a selected project.
@@ -55,7 +55,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
             aria-expanded={open}
             onClick={(event) => {
                placeBelow(
-                  event.currentTarget.getBoundingClientRect().top < Math.min(184, innerHeight * 0.5)
+                  event.currentTarget.getBoundingClientRect().top < Math.min(224, innerHeight * 0.5)
                );
                toggle(!open);
             }}
@@ -78,6 +78,14 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
                >
                   <Download size={16} />
                   Exportar .litematic
+               </button>
+               <button
+                  onClick={() =>
+                     void downloadProjectMap(project).catch((e) => app.notify(message(e)))
+                  }
+               >
+                  <Download size={16} />
+                  Exportar .bsmap
                </button>
                <button className="error" onClick={() => app.show({ kind: 'remove', project })}>
                   <Trash2 size={16} />

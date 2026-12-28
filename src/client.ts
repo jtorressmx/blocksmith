@@ -175,6 +175,15 @@ export function downloadMap(map: ProjectMap, name: string) {
    offer(new Blob([serializeMap(map)], { type: 'application/json' }), name, '.bsmap');
 }
 
+/** Export the latest saved map from the gallery without transferring block geometry.
+ * @param project Library entry whose map should be downloaded.
+ * @returns Completion once the local file is offered.
+ */
+export async function downloadProjectMap(project: Project) {
+   const response = await request('bsmap?' + new URLSearchParams({ id: project.id }));
+   downloadMap(await response.json(), project.name);
+}
+
 /** Download a schematic in its original coordinates.
  * @param project Project with its name and identifier.
  * @param name Suggested filename, defaulting to the project title.

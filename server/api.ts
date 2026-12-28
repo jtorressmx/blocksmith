@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
+import { emptyMap } from '../shared/map.ts';
 import { species } from '../shared/types.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
+import { stored } from './core/queries.ts';
 import { reviewSupport } from './core/support.ts';
 import { exchange } from './exchange.ts';
 import { entityModel } from './game/entity.ts';
@@ -31,6 +33,8 @@ export async function api(req: Request, url: URL): Promise<Response> {
       }
       case 'GET /api/projects':
          return json(list());
+      case 'GET /api/bsmap':
+         return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
       case 'GET /api/build': {
          const build = read(z.uuid().parse(q.get('id')));
          if (q.get('support') === '1') {
