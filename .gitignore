@@ -3,6 +3,7 @@ dist/
 .data/
 .desktop/
 release/
+/AGENTS.md
 .env
 .env.*
 *.tsbuildinfo
