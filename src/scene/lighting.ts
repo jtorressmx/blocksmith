@@ -10,7 +10,7 @@ export type LightRequest = {
 };
 export type Lighting = Uint8Array[][];
 
-/** Keep one lighting worker per viewer, with synchronous sampling as a compatibility path.
+/** Load a single lighting worker per viewer through the packaged asset handler.
  * No inputs.
  * @returns A cancellable lighting pass and a no-argument disposer.
  */
@@ -63,7 +63,7 @@ export function lightingWorker() {
             cells[offset++] = id;
          }
          const request: LightRequest = { cells, shapes, figures, cut };
-         const task = (worker ??= new Worker(new URL('./lighting.worker.ts', import.meta.url), {
+         const task = (worker ??= new Worker(new URL('./lightingWorker.ts', import.meta.url), {
             type: 'module',
          }));
          return await new Promise<Lighting | undefined>((resolve) => {

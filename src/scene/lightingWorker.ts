@@ -5,7 +5,7 @@ import { cornerSampler } from './occlusion.ts';
 import { type Block, indexSpace, type Region } from './space.ts';
 import { visibleSurfaces } from './visibility.ts';
 
-/** Solve both light channels across chunk seams and return only the visible vertex bytes.
+/** Solve both light channels for a complete view and transfer only the visible vertex bytes.
  * @param event Packed occupancy, palette, figure poses and the requested cutoff.
  * @returns Nothing. The final entry contains the separate figure pass.
  */
