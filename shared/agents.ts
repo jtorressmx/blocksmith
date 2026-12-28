@@ -1,4 +1,12 @@
-export const agents = ['codex', 'vscode', 'claude-code', 'claude', 'cursor', 'gemini'] as const;
+export const agents = [
+   'codex',
+   'vscode',
+   'claude-code',
+   'claude',
+   'cursor',
+   'gemini',
+   'opencode',
+] as const;
 export type AgentId = (typeof agents)[number];
 export type AgentStatus = {
    id: AgentId;
@@ -19,6 +27,17 @@ export function mcpSettings(node: string, mcp: string, desktop: boolean) {
       args: [mcp],
       env: desktop ? { ELECTRON_RUN_AS_NODE: '1' } : undefined,
    };
+}
+
+/** Format a local OpenCode server for automatic or manual registration.
+ * @param node Absolute executable path.
+ * @param mcp Absolute Blocksmith server path.
+ * @param desktop Whether to run Electron as Node.
+ * @returns Command vector and optional process environment.
+ */
+export function openCodeSettings(node: string, mcp: string, desktop: boolean) {
+   const { command, args, env } = mcpSettings(node, mcp, desktop);
+   return { type: 'local', command: [command, ...args], environment: env };
 }
 
 /** Format a single named Codex server table for the user configuration.

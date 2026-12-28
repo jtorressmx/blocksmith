@@ -41,7 +41,8 @@
    flex: none;
    object-fit: contain;
 }
-.agent-logo[data-agent='cursor'] {
+.agent-logo[data-agent='cursor'],
+img[data-agent='opencode'] {
    filter: invert(1);
 }
 .agent-list .btn {
@@ -88,19 +89,19 @@
    margin-top: 14px;
    overflow-wrap: anywhere;
 }
+.agent-manual .segment {
+   flex-wrap: wrap;
+}
 .agent-manual .segment button {
    flex: 1;
+   min-width: max-content;
    gap: 6px;
 }
 @media (max-width: 420px) {
    #connect-title + button span {
       display: none;
    }
-   .agent-manual .segment {
-      flex-wrap: wrap;
-   }
    .agent-manual .segment button {
-      min-width: max-content;
       padding-inline: 5px;
    }
 }

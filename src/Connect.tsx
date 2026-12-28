@@ -3,10 +3,17 @@ import claudeCode from '@lobehub/icons-static-svg/icons/claudecode-color.svg';
 import codex from '@lobehub/icons-static-svg/icons/codex-color.svg';
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg';
 import gemini from '@lobehub/icons-static-svg/icons/geminicli-color.svg';
+import opencode from '@lobehub/icons-static-svg/icons/opencode.svg';
 import { Braces, Check, ChevronDown, Copy, PlugZap, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { type AgentId, type AgentStatus, codexEntry, mcpSettings } from '../shared/agents.ts';
+import {
+   type AgentId,
+   type AgentStatus,
+   codexEntry,
+   mcpSettings,
+   openCodeSettings,
+} from '../shared/agents.ts';
 import vscode from './art/vscode.svg';
 import { agents, installAgent, message } from './client.ts';
 import type { Workspace } from './workspace.ts';
@@ -19,6 +26,7 @@ const logos: Record<AgentId, string> = {
    claude,
    cursor,
    gemini,
+   opencode,
 };
 
 /** Let the user copy a locally generated configuration.
@@ -76,6 +84,16 @@ export function Connect({ app }: { app: Workspace }) {
          logo: vscode,
          label: 'mcp.json',
          text: JSON.stringify({ servers: { blocksmith: { type: 'stdio', ...settings } } }, null, 2),
+      },
+      {
+         name: 'OpenCode',
+         logo: opencode,
+         label: '~/.config/opencode/opencode.jsonc',
+         text: JSON.stringify(
+            { mcp: { servers: { blocksmith: openCodeSettings(node, mcp, desktop) } } },
+            null,
+            2
+         ),
       },
       {
          name: 'JSON',
@@ -219,7 +237,13 @@ export function Connect({ app }: { app: Workspace }) {
                         onClick={() => select(index)}
                      >
                         {logo ? (
-                           <img src={logo} alt="" width={16} height={16} />
+                           <img
+                              src={logo}
+                              data-agent={name.toLowerCase()}
+                              alt=""
+                              width={16}
+                              height={16}
+                           />
                         ) : (
                            <Braces size={16} />
                         )}

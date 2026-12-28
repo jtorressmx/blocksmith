@@ -5,11 +5,17 @@ import { z } from 'zod';
 
 import { json, local, payload } from '../server/http.ts';
 import type { runtime } from '../server/runtime.ts';
-import { agents, type AgentId, type AgentStatus, mcpSettings } from '../shared/agents.ts';
+import {
+   agents,
+   type AgentId,
+   type AgentStatus,
+   mcpSettings,
+   openCodeSettings,
+} from '../shared/agents.ts';
 import { codexRegistration } from './codex-entry.ts';
 import { nativeAction } from './guard.ts';
 import { jsonEntry } from './json-entry.ts';
-import { profile, readProfile, updateProfile } from './profiles.ts';
+import { AmbiguousOpenCodeProfile, profile, readProfile, updateProfile } from './profiles.ts';
 
 const registration = z.strictObject({ id: z.enum(agents) });
 const names: Record<AgentId, string> = {
@@ -19,6 +25,7 @@ const names: Record<AgentId, string> = {
    cursor: 'Cursor',
    claude: 'Claude Desktop',
    gemini: 'Gemini CLI',
+   opencode: 'OpenCode',
 };
 
 /** Prepare one client-specific registration from the main process runtime.
@@ -29,6 +36,13 @@ const names: Record<AgentId, string> = {
  */
 function entry(id: AgentId, source: string, server: typeof runtime) {
    if (id === 'codex') return codexRegistration(source, server.node, server.mcp);
+   if (id === 'opencode')
+      return jsonEntry(
+         source.trim() ? source : '{}\n',
+         'mcp',
+         openCodeSettings(server.node, server.mcp, true),
+         true
+      );
    const settings = mcpSettings(server.node, server.mcp, true);
    const typed = id === 'vscode' || id === 'cursor' || id === 'claude-code';
    return jsonEntry(
@@ -74,7 +88,10 @@ async function inspect(id: AgentId, server: typeof runtime, install = false): Pr
       detail = 'No se pudo guardar. Cierra el agente, revisa los permisos y pulsa Actualizar.';
       await updateProfile(file, before, next);
       return { ...client, state: 'installed' };
-   } catch {
+   } catch (error) {
+      if (error instanceof AmbiguousOpenCodeProfile)
+         detail =
+            'Existen opencode.json y opencode.jsonc. Usa la configuración manual para elegir el archivo.';
       return { ...client, state: 'error', detail };
    }
 }
