@@ -53,6 +53,23 @@
    font-variant-numeric: tabular-nums;
    white-space: pre-line;
 }
+.map-files {
+   border-top: 1px solid var(--line);
+   padding-top: 12px;
+   justify-content: space-between;
+   flex-wrap: wrap;
+}
+.map-files button {
+   color: var(--muted);
+   min-height: 32px;
+   font-size: 13px;
+}
+.map-files button:hover {
+   color: var(--ink);
+}
+.map-file {
+   overflow-wrap: anywhere;
+}
 .map-coordinates {
    padding: 0;
    border: none;

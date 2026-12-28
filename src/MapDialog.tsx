@@ -1,8 +1,18 @@
-import { Box, Check, Crosshair, MapPin, Maximize, Pencil, Plus } from 'lucide-react';
-import { useState } from 'react';
+import {
+   Box,
+   Check,
+   Crosshair,
+   Download,
+   MapPin,
+   Maximize,
+   Pencil,
+   Plus,
+   Upload,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
 
 import type { Project, ProjectMap } from '../shared/types.ts';
-import { command, message } from './client.ts';
+import { command, downloadMap, message } from './client.ts';
 import { Dialog, SearchBox } from './Controls.tsx';
 import { type Editor, MapEditor, type Place, type Selection } from './MapEditor.tsx';
 import { fold } from './workspace.ts';
@@ -36,7 +46,7 @@ function update<T extends Place>(places: T[], entry: T) {
    return [...next.values()];
 }
 
-/** Browse and edit a project's navigation file.
+/** Browse, edit and exchange a project's navigation file.
  * @param props Map context.
  * @param props.project Active project and expected revision.
  * @param props.map Complete navigation file.
@@ -46,7 +56,7 @@ function update<T extends Place>(places: T[], entry: T) {
  * @param props.visit Receives the selected place, or no value to restore the full project.
  * @param props.refresh Reloads project metadata without arguments after a successful save.
  * @param props.close Dismisses the dialog without arguments.
- * @returns A searchable list or editor.
+ * @returns A searchable list, editor or import confirmation.
  */
 export function MapDialog({
    project,
@@ -69,8 +79,10 @@ export function MapDialog({
 }) {
    const [query, search] = useState('');
    const [editor, edit] = useState<Editor>();
+   const [file, choose] = useState<File>();
    const [busy, setBusy] = useState(false);
    const [error, fail] = useState('');
+   const input = useRef<HTMLInputElement>(null);
    const populated = !!(map.zones.length || map.points.length);
 
    /** Return to the directory without publishing changes. No inputs.
@@ -78,24 +90,32 @@ export function MapDialog({
     */
    function back() {
       edit(undefined);
+      choose(undefined);
       fail('');
    }
 
    /** Replace the map atomically using the revision shown to the user.
-    * @param data Edited map to validate and save.
-    * @param destination Place to open after saving, omitted after removal.
+    * @param data Edited map or a selected local file awaiting validation.
+    * @param destination Place to open after saving, omitted after import or removal.
     * @returns Completion after refreshing the project or reporting the failure.
     */
-   async function save(data: ProjectMap, destination?: Place) {
+   async function save(data: ProjectMap | File, destination?: Place) {
       if (busy) return;
       setBusy(true);
       fail('');
       try {
-         await command({ action: 'map', id: project.id, revision: project.revision, file: data });
+         if (data instanceof File && data.size > 512 * 1024)
+            throw new Error('El archivo supera los 512 KB.');
+         const file: unknown = data instanceof File ? JSON.parse(await data.text()) : data;
+         await command({ action: 'map', id: project.id, revision: project.revision, file });
          await refresh();
          visit(destination);
       } catch (error) {
-         fail(message(error));
+         fail(
+            error instanceof SyntaxError
+               ? 'No se pudo leer el archivo. Selecciona un mapa .bsmap con JSON válido.'
+               : message(error)
+         );
       } finally {
          setBusy(false);
       }
@@ -135,6 +155,32 @@ export function MapDialog({
             picking={picking}
             submit={submit}
          />
+      );
+   if (file)
+      return (
+         <Dialog key="import" title="Importar mapa" close={back} variant="back">
+            <p className="map-file">
+               Se aplicará <strong>{file.name}</strong> a «{project.name}» en sus coordenadas
+               originales.
+            </p>
+            <p className="muted">
+               {populated && 'Se sustituirán todas las zonas y puntos actuales. '}Los bloques se
+               conservarán.
+            </p>
+            {error && (
+               <p role="alert" className="error">
+                  {error}
+               </p>
+            )}
+            <div className="actions">
+               <button className="btn" onClick={back}>
+                  Cancelar
+               </button>
+               <button className="btn primary" disabled={busy} onClick={() => void save(file)}>
+                  {populated ? 'Reemplazar mapa' : 'Importar mapa'}
+               </button>
+            </div>
+         </Dialog>
       );
 
    const term = fold(query);
@@ -218,6 +264,29 @@ export function MapDialog({
                   })}
                </div>
             )}
+            <div className="row map-files">
+               <input
+                  type="file"
+                  hidden
+                  ref={input}
+                  accept=".bsmap"
+                  onChange={(e) => {
+                     choose(e.target.files?.[0]);
+                     e.target.value = '';
+                  }}
+               />
+               <button onClick={() => input.current?.click()}>
+                  <Upload size={16} />
+                  Importar .bsmap
+               </button>
+               <button
+                  onClick={() => downloadMap(map, project.name)}
+                  title="Descargar zonas y puntos sin los bloques ni el progreso local"
+               >
+                  <Download size={16} />
+                  Descargar .bsmap
+               </button>
+            </div>
          </div>
       </Dialog>
    );
