@@ -7,7 +7,7 @@ import { publish } from './channel.ts';
 import { difference, geometry } from './geometry.ts';
 
 const sessionId = randomUUID();
-let publication: { projectId: string; channel: ReturnType<typeof publish> } | undefined;
+const publications = new Map<string, ReturnType<typeof publish>>();
 let draft: { cursor: LiveCursor; build: Build } | undefined;
 
 /** Isolate the optional local transport from all editor and stdio responses.
@@ -18,8 +18,8 @@ function observe<T>(action: () => T): T | undefined {
    try {
       return action();
    } catch {
-      publication?.channel.close();
-      publication = undefined;
+      for (const channel of publications.values()) channel.close();
+      publications.clear();
       return undefined;
    }
 }
@@ -33,7 +33,7 @@ function retire(type: 'discarded' | 'stale', saved?: Project): void {
    if (!draft) return;
    const { cursor } = draft;
    draft = undefined;
-   const channel = publication?.channel;
+   const channel = publications.get(cursor.projectId);
    channel?.touch(false);
    if (!channel?.observed()) return;
    const end = { ...cursor, seq: cursor.seq + 1 };
@@ -44,11 +44,12 @@ function retire(type: 'discarded' | 'stale', saved?: Project): void {
    );
 }
 
-/** Recheck the saved reference before admitting a late subscriber. No inputs.
+/** Recheck the saved reference before admitting a late subscriber.
+ * @param id Project selected by this authenticated subscription.
  * @returns Current effective public geometry, absent when there is no valid proposal.
  */
-function snapshot(): LiveEvent | undefined {
-   if (!draft) return;
+function snapshot(id: string): LiveEvent | undefined {
+   if (draft?.build.id !== id) return;
    const { cursor, build } = draft;
    if (project(build.id).revision !== cursor.baseRevision) {
       retire('stale');
@@ -57,18 +58,22 @@ function snapshot(): LiveEvent | undefined {
    return { ...cursor, type: 'snapshot', geometry: geometry(build) };
 }
 
-/** Advertise one active project per stdio session, keeping a draft across unrelated reads.
+/** Keep the active draft discoverable while a second project awaits its first batch.
  * @param id Project receiving activity from this client.
  * @returns Its current publication when available.
  */
 function announce(id: string) {
-   if (publication?.projectId !== id) {
-      if (draft && draft.build.id !== id) return;
-      publication?.channel.close();
-      publication = { projectId: id, channel: publish(sessionId, id, snapshot) };
-      if (draft) publication.channel.touch(true);
+   const current = publications.get(id);
+   if (current) return current;
+   for (const [projectId, channel] of publications) {
+      if (draft?.build.id === projectId) continue;
+      publications.delete(projectId);
+      channel.close();
    }
-   return publication.channel;
+   const channel = publish(sessionId, id, () => snapshot(id));
+   publications.set(id, channel);
+   if (draft?.build.id === id) channel.touch(true);
+   return channel;
 }
 
 /** Report authenticated subscribers at the instant of a successful tool call.
@@ -79,7 +84,7 @@ function announce(id: string) {
 export function presence(id: string, revision: number) {
    const observed = observe(() => {
       if (draft?.build.id === id && draft.cursor.baseRevision !== revision) retire('stale');
-      return announce(id)?.observed();
+      return announce(id).observed();
    });
    return { observed: observed ?? false };
 }
@@ -109,8 +114,8 @@ export function showBatch(
          : { projectId, sessionId, draftId: randomUUID(), baseRevision, seq: 1 };
       draft = { cursor, build };
       const channel = announce(projectId);
-      channel?.touch(true);
-      if (!channel?.observed()) return;
+      channel.touch(true);
+      if (!channel.observed()) return;
       setImmediate(() => {
          observe(() => {
             if (draft?.cursor !== cursor || !channel.observed()) return;
@@ -133,10 +138,11 @@ export function showBatch(
  */
 export function reviewed(build: Build): void {
    observe(() => {
-      if (draft?.build !== build || !publication?.channel.observed()) return;
+      const channel = publications.get(build.id);
+      if (draft?.build !== build || !channel?.observed()) return;
       const cursor = { ...draft.cursor, seq: draft.cursor.seq + 1 };
       draft.cursor = cursor;
-      publication.channel.send({ ...cursor, type: 'activity', message: 'Revisión completada' });
+      channel.send({ ...cursor, type: 'activity', message: 'Revisión completada' });
    });
 }
 
