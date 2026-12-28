@@ -15,6 +15,7 @@ import {
    RotateCcw,
    Send,
    Volume2,
+   X,
 } from 'lucide-react';
 import {
    type ReactNode,
@@ -56,6 +57,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.slice Receives a cutoff or undefined to restore the full model.
  * @param props.openGuide Show the guide at the shared cutoff or resume saved progress. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
+ * @param props.leavePlace Return from the current zone to the complete project.
  * @param props.pick Receives a clicked voxel while editing map coordinates.
  * @returns A 3D view with first-person controls available through the pause menu.
  */
@@ -70,6 +72,7 @@ export function Viewport({
    slice,
    openGuide,
    target,
+   leavePlace,
    pick: choose,
 }: {
    mapPanel: ReactNode;
@@ -82,6 +85,7 @@ export function Viewport({
    slice: (cut?: number) => void;
    openGuide: () => void;
    target?: Point;
+   leavePlace?: () => void;
    pick?: (at: Point) => void;
 }) {
    const host = useRef<HTMLDivElement>(null);
@@ -186,6 +190,29 @@ export function Viewport({
    useLayoutEffect(() => {
       if (!panel) scene?.mode(mode);
    }, [mode, panel, scene]);
+   const canLeave = !hidden && mode === 'orbit' && !mapPanel && !choosing && !!leavePlace;
+   useEffect(() => {
+      if (!canLeave || !leavePlace) return;
+      /** Leave one level of focus after any open dialog or popover has been dismissed.
+       * @param event Keyboard input from the active window.
+       * @returns Nothing.
+       */
+      function escape(event: KeyboardEvent) {
+         if (
+            event.key !== 'Escape' ||
+            event.defaultPrevented ||
+            event.repeat ||
+            document.querySelector('dialog[open], :popover-open') ||
+            (event.target instanceof HTMLElement &&
+               event.target.closest('input,textarea,select,[contenteditable]'))
+         )
+            return;
+         event.preventDefault();
+         leavePlace?.();
+      }
+      window.addEventListener('keydown', escape);
+      return () => window.removeEventListener('keydown', escape);
+   }, [canLeave, leavePlace]);
    /** Dismiss settings to the originating view or resume from the pause menu. No inputs.
     * @returns Nothing.
     */
@@ -324,6 +351,15 @@ export function Viewport({
                            {controls}
                         </ViewPanel>
                      </div>
+                     {canLeave && (
+                        <div className="focus-exit float">
+                           <button onClick={leavePlace} aria-keyshortcuts="Escape">
+                              <X size={16} />
+                              Salir de la zona
+                              <kbd aria-hidden="true">Esc</kbd>
+                           </button>
+                        </div>
+                     )}
                      <LayerTools
                         mapAction={!choose && mapAction}
                         grid={grid}

@@ -292,6 +292,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   mapPanel={!guide && mapPanel}
                   mapAction={mapAction}
                   target={point?.at}
+                  leavePlace={zone ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}
                   setDisplay={app.setDisplay}

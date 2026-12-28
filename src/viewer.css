@@ -65,6 +65,26 @@
    position: absolute;
    inset: 0;
 }
+.focus-exit {
+   left: 50%;
+   bottom: 80px;
+   transform: translateX(-50%);
+}
+.focus-exit button {
+   padding: 0 10px;
+   font-size: 13px;
+}
+.focus-exit kbd {
+   border: 1px solid var(--line);
+   border-radius: 4px;
+   padding: 2px 5px;
+   color: var(--muted);
+   font-family: inherit;
+   font-size: 12px;
+}
+.viewport:has(:popover-open) .focus-exit {
+   visibility: hidden;
+}
 .canvas canvas {
    outline: none !important;
    touch-action: none;
