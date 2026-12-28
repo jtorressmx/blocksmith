@@ -141,6 +141,14 @@ export function controls(
       if (active !== 'orbit' && !paused && !locked) canvas.setPointerCapture(event.pointerId);
    }
 
+   /** Retry capture with a mouse gesture when keyboard resume left the cursor free.
+    * @param event Click on the scene after pointer release.
+    * @returns Nothing.
+    */
+   function retryCapture(event: PointerEvent) {
+      if (event.pointerType === 'mouse' && active !== 'orbit' && !paused && !locked) void capture();
+   }
+
    /**
     * Provide drag-to-look when pointer lock is unavailable.
     * @param event Captured pointer motion.
@@ -264,6 +272,7 @@ export function controls(
    document.addEventListener('mousemove', mouse, { signal });
    canvas.addEventListener('pointerdown', start, { signal });
    canvas.addEventListener('pointermove', drag, { signal });
+   canvas.addEventListener('click', retryCapture, { signal });
    canvas.addEventListener('blur', travel.clear, { signal });
    window.addEventListener('blur', travel.clear, { signal });
    window.addEventListener('keydown', keyboard, { signal });

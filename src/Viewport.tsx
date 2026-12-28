@@ -42,15 +42,28 @@ import { useBindings } from './useBindings.ts';
 
 type Panel = 'pause' | 'controls' | 'appearance';
 
-/** Describe the primary keys for each movement mode while the cursor is captured.
+/** Describe the active movement keys and how to look around when the pointer is free.
  * @param props Immersive view state.
  * @param props.mode Active first-person camera mode.
- * @returns The primary keyboard shortcuts for the selected mode.
+ * @returns Mode-specific shortcuts and a mouse hint when capture is unavailable.
  */
 function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
    const keys = useBindings();
+   const [free, setFree] = useState(false);
+   useEffect(() => {
+      /** Reflect the browser's current capture state. No inputs.
+       * @returns Nothing.
+       */
+      function sync() {
+         setFree(!document.pointerLockElement);
+      }
+      sync();
+      document.addEventListener('pointerlockchange', sync);
+      return () => document.removeEventListener('pointerlockchange', sync);
+   }, []);
    return (
       <div className="instructions float">
+         {free && <span>Haz clic para capturar el ratón o arrastra para mirar</span>}
          <span>{movement.map((action) => keyLabel(keys[action])).join(' ')} para moverte</span>
          {mode === 'walk' ? (
             <>
@@ -366,9 +379,10 @@ export function Viewport({
                      Usa la rueda para acercarte o haz doble clic en un bloque para centrarlo.
                   </p>
                   <p>
-                     Al caminar o volar, mueve el ratón para mirar. Si el cursor sigue visible,
-                     arrastra para mirar. En vuelo puedes atravesar los bloques. Pulsa Esc para
-                     pausar. Desde el menú puedes reanudar o salir a órbita.
+                     Al caminar o volar, mueve el ratón para mirar. Si el cursor sigue visible, haz
+                     clic en la escena para capturarlo o arrastra para mirar. En vuelo puedes
+                     atravesar los bloques. Pulsa Esc para pausar. Desde el menú puedes reanudar o
+                     salir a órbita.
                   </p>
                </details>
                {returnToMenu}
