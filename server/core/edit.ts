@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 
 import type { LiveActivity } from '../../shared/live.ts';
+import { emptyMap } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { committed, presence, reviewed as showReview, showBatch } from '../live/session.ts';
 import type { Route } from './access.ts';
@@ -11,13 +12,21 @@ import { Grid } from './grid.ts';
 import { save } from './history.ts';
 import { dataVersion } from './index.ts';
 import { UserError } from './limits.ts';
-import { findZone, resolvePoint } from './map-schema.ts';
+import {
+   findZone,
+   type mapChanges,
+   mapHeightWarnings,
+   parseMap,
+   resolvePoint,
+} from './map-schema.ts';
+import { agentPlaceIds, mergePlaces } from './maps.ts';
 import { apply, type operations } from './operations.ts';
 import { project, read, stored } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { guidance, review } from './review.ts';
 import { reviewSupport } from './support.ts';
 
+type Stops = { entrance: Point | string; destinations: (Point | string)[] };
 type Preview = {
    token: string;
    build: Build;
@@ -25,7 +34,8 @@ type Preview = {
    support: ReturnType<typeof reviewSupport>;
    writes: number;
    report: ReturnType<typeof review>;
-   route?: Route;
+   stops?: Stops;
+   pointsChanged?: boolean;
    reviewed: boolean;
 };
 let latest: Preview | undefined;
@@ -56,6 +66,69 @@ export function inspectBuild(id: string, token?: string): Build {
    return token === undefined ? read(id) : preview(id, token).build;
 }
 
+/** Resolve named stops against the current draft while keeping explicit coordinates fixed.
+ * @param map Effective project map, absent before the first waypoint.
+ * @param stops Original route references from the latest explicit review.
+ * @param stops.entrance Foot position or waypoint ID at the start.
+ * @param stops.destinations Foot positions or waypoint IDs to reach.
+ * @returns Current foot coordinates, or undefined for automatic route discovery.
+ */
+function routeFor(map: Build['map'], stops?: Stops): Route | undefined {
+   return (
+      stops && {
+         entrance: resolvePoint(map, stops.entrance),
+         destinations: stops.destinations.map((stop) => resolvePoint(map, stop)),
+      }
+   );
+}
+
+/** Stage waypoint additions and moves on the active block draft without publishing a revision.
+ * @param id Project holding the draft.
+ * @param revision Expected saved revision.
+ * @param token Latest private preview ID.
+ * @param points Ordered waypoint definitions or coordinate-only moves.
+ * @returns Effective counts, warnings and the token to use for subsequent draft calls.
+ */
+export function stagePoints(
+   id: string,
+   revision: number,
+   token: string,
+   points: NonNullable<z.infer<typeof mapChanges>['points']>
+) {
+   const draft = preview(id, token);
+   const { build, seed } = draft;
+   if (build.revision !== revision)
+      throw new UserError('La revisión no coincide con la vista previa.');
+   const current = seed.map ?? emptyMap;
+   const map = parseMap(mergePlaces(current, { points }));
+   const changed = JSON.stringify(map.points) !== JSON.stringify(current.points);
+   if (changed) {
+      const creators = agentPlaceIds(map, 'mcp', current, seed.agentPlaces);
+      const route = routeFor(map, draft.stops);
+      const report =
+         route && JSON.stringify(route) !== JSON.stringify(routeFor(current, draft.stops))
+            ? review({ ...build, map }, route)
+            : draft.report;
+      draft.token = randomUUID();
+      draft.report = report;
+      draft.reviewed = false;
+      draft.pointsChanged = true;
+      build.map = seed.map = map;
+      seed.agentPlaces = creators;
+   }
+   return {
+      saved: false,
+      changed,
+      revision,
+      previewId: draft.token,
+      points: map.points.length,
+      zones: map.zones.length,
+      heightWarnings: mapHeightWarnings(map, build.layers),
+      live: presence(id, revision),
+      next: 'Keep this previewId and base revision. Check get_map with previewId and review_project with point IDs before commit_preview.',
+   };
+}
+
 /**
  * Inspect a saved project or record a final check against the exact active draft.
  * @param id Project identifier.
@@ -65,24 +138,17 @@ export function inspectBuild(id: string, token?: string): Build {
  * @param stops.destinations Foot positions or point IDs to reach from the entrance.
  * @returns Geometry and diagnostics, announcing a completed review for the active draft.
  */
-export function reviewProject(
-   id: string,
-   token?: string,
-   stops?: { entrance: Point | string; destinations: (Point | string)[] }
-) {
+export function reviewProject(id: string, token?: string, stops?: Stops) {
    const draft = token ? preview(id, token) : undefined;
    const build = draft?.build ?? read(id);
-   const route = stops && {
-      entrance: resolvePoint(build.map, stops.entrance),
-      destinations: stops.destinations.map((stop) => resolvePoint(build.map, stop)),
-   };
+   const route = routeFor(build.map, stops);
    if (!draft) {
       bounds(build.blocks);
       return { build, support: reviewSupport(build.version, build), report: review(build, route) };
    }
    if (route) {
       draft.report = review(draft.build, route);
-      draft.route = route;
+      draft.stops = stops;
    }
    draft.reviewed = true;
    showReview(draft.build);
@@ -97,10 +163,14 @@ export function reviewProject(
  * @returns The saved summary with its layer reference, cumulative writes, diagnostics and presence.
  */
 export function commitPreview(id: string, revision: number, token: string) {
-   const { build, seed, writes, support, report, reviewed } = preview(id, token);
+   const { build, seed, writes, support, report, reviewed, pointsChanged } = preview(id, token);
    if (revision !== build.revision)
       throw new UserError('La revisión no coincide con la vista previa.');
-   if (writes && !reviewed)
+   const changed =
+      writes > 0 ||
+      (pointsChanged &&
+         JSON.stringify(seed.map?.points) !== JSON.stringify(stored(id).map?.points));
+   if (changed && !reviewed)
       throw new UserError(
          'Ejecuta review_project con el último previewId y revisa los recorridos y el interior antes de guardar.'
       );
@@ -113,12 +183,13 @@ export function commitPreview(id: string, revision: number, token: string) {
          'Corrige los errores de colocación de la construcción nueva indicados en placement.errors y repite review_project.'
       );
    dataVersion(build.version);
-   const result = writes ? save(id, revision, seed) : project(id);
+   if (changed && !writes) seed.guideRevision ??= build.snapshot;
+   const result = changed ? save(id, revision, seed) : project(id);
    latest = undefined;
-   committed(writes ? result : undefined);
+   committed(changed ? result : undefined);
    return {
       live: presence(id, result.revision),
-      saved: writes > 0,
+      saved: !!changed,
       writes,
       project: { ...result, layers: build.layers },
       support,
@@ -182,7 +253,7 @@ export function edit(
          : new Grid(updated).compact();
    const build = { ...proposed, ...effective, entities, map, guideRevision: updated.guideRevision };
    const support = reviewSupport(build.version, build);
-   const report = review(build, base?.route);
+   const report = review(build, routeFor(map, base?.stops));
    const batch = zone || origin ? { zone, origin, anchor } : undefined;
    if (dryRun) {
       latest = {
@@ -191,7 +262,8 @@ export function edit(
          seed,
          support,
          report,
-         route: base?.route,
+         stops: base?.stops,
+         pointsChanged: base?.pointsChanged,
          reviewed: false,
          writes: (base?.writes ?? 0) + writes,
       };

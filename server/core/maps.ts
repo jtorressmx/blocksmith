@@ -38,15 +38,15 @@ export function agentPlaceIds(
    );
 }
 
-/** Merge complete place definitions by ID while keeping the original construction order.
+/** Merge place definitions and coordinate-only moves while keeping the original order.
  * @param map Current navigation file.
  * @param changes Batch of additions, replacements and deletions.
  * @param changes.zones Complete definitions for the zones being added or replaced.
- * @param changes.points Complete definitions for the points being added or replaced.
+ * @param changes.points New or replacement points, or existing IDs with coordinates only.
  * @param changes.remove Existing IDs to delete.
  * @returns A candidate file without modifying the current snapshot.
  */
-function merge(
+export function mergePlaces(
    map: ProjectMap,
    { zones = [], points = [], remove = [] }: z.infer<typeof mapChanges>
 ) {
@@ -60,7 +60,18 @@ function merge(
          throw new UserError('No existe el lugar que quieres eliminar. Consulta get_map.');
    }
    for (const zone of zones) areas.set(zone.id, zone);
-   for (const point of points) pins.set(point.id, point);
+   for (const { id, at, name, note } of points) {
+      if (name !== undefined) {
+         pins.set(id, { id, name, note, at });
+         continue;
+      }
+      const previous = pins.get(id);
+      if (!previous || note !== undefined)
+         throw new UserError(
+            'Para crear un punto o cambiar su nota, incluye el nombre. Para moverlo, usa solo el ID existente y la posición.'
+         );
+      pins.set(id, { ...previous, at });
+   }
    return { ...map, zones: [...areas.values()], points: [...pins.values()] };
 }
 
@@ -96,7 +107,7 @@ export function editMap(
    } = stored(id);
    if (info.revision !== revision)
       throw new UserError('El proyecto cambió. Vuelve a abrir el mapa antes de guardar.');
-   const map = parseMap('file' in source ? source.file : merge(current, source.changes));
+   const map = parseMap('file' in source ? source.file : mergePlaces(current, source.changes));
    const creators = agentPlaceIds(
       map,
       'file' in source ? source.author : 'mcp',
