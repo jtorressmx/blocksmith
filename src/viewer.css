@@ -117,14 +117,6 @@
    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
    gap: 12px;
 }
-.view-help summary {
-   cursor: pointer;
-   font-weight: 550;
-}
-.view-help p {
-   margin-top: 10px;
-   color: var(--muted);
-}
 .crosshair {
    position: absolute;
    left: 50%;

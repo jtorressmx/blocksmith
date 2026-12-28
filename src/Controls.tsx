@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Search, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { fold } from './workspace.ts';
@@ -7,7 +7,7 @@ import { fold } from './workspace.ts';
  * @param props Dialog content and actions.
  * @param props.title Heading read on opening.
  * @param props.close Dismiss callback taking no arguments.
- * @param props.variant Use a centered menu when the first action also dismisses the dialog.
+ * @param props.variant Choose a trailing close button, a leading back button, or a centered menu.
  * @param props.children Content below the heading.
  * @returns Accessible modal surface.
  */
@@ -19,7 +19,7 @@ export function Dialog({
 }: {
    title: string;
    close: () => void;
-   variant?: 'panel' | 'menu';
+   variant?: 'panel' | 'back' | 'menu';
    children: ReactNode;
 }) {
    const ref = useRef<HTMLDialogElement>(null);
@@ -41,11 +41,22 @@ export function Dialog({
       >
          <div className="dialog-body stack">
             <div className="row">
+               {variant === 'back' && (
+                  <button
+                     type="button"
+                     aria-label="Regresar"
+                     title="Regresar"
+                     className="icon"
+                     onClick={close}
+                  >
+                     <ArrowLeft size={20} />
+                  </button>
+               )}
                <h2 id={label} className="grow">
                   {title}
                </h2>
                {variant === 'panel' && (
-                  <button aria-label="Cerrar" className="icon" onClick={close}>
+                  <button type="button" aria-label="Cerrar" className="icon" onClick={close}>
                      <X size={20} />
                   </button>
                )}

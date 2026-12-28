@@ -342,22 +342,8 @@ export function Viewport({
             </Dialog>
          )}
          {panel === 'controls' && (
-            <Dialog title="Controles de la vista" close={back}>
+            <Dialog variant="back" title="Controles de la vista" close={back}>
                <KeyBindings />
-               <details className="view-help">
-                  <summary>Ratón y cámara</summary>
-                  <p>
-                     En órbita, arrastra para girar y usa el botón derecho para desplazar la vista.
-                     Usa la rueda para acercarte o haz doble clic en un bloque para centrarlo.
-                  </p>
-                  <p>
-                     Al caminar o volar, mueve el ratón para mirar. Si el cursor sigue visible, haz
-                     clic en la escena para capturarlo o arrastra para mirar. En vuelo puedes
-                     atravesar los bloques. Pulsa Esc para pausar. Desde el menú puedes reanudar o
-                     salir a órbita.
-                  </p>
-               </details>
-               {returnToMenu}
             </Dialog>
          )}
       </section>

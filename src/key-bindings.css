@@ -68,11 +68,6 @@
    padding: 0;
    accent-color: var(--green);
 }
-.auto-jump small {
-   display: block;
-   margin-top: 2px;
-   font-size: 13px;
-}
 .binding-groups .btn[data-conflict='shared'] {
    border-color: var(--warning);
 }

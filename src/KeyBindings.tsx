@@ -44,7 +44,6 @@ const labels: Record<Action, string> = {
 export function KeyBindings({ heading }: { heading?: ReactNode }) {
    const keys = useBindings();
    const autoJump = useSyncExternalStore(subscribeBindings, getAutoJump);
-   const jumpHint = useId();
    const [jumpSaved, setJumpSaved] = useState(true);
    const hint = useId();
    const warning = useId();
@@ -203,16 +202,9 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
                {row('crouch')}
                {row('reset')}
                <label className="row auto-jump">
-                  <span className="grow">
-                     Salto automático
-                     <small className="muted" id={jumpHint}>
-                        Salta al caminar o correr hacia un bloque.
-                     </small>
-                  </span>
+                  <span className="grow">Salto automático</span>
                   <input
                      type="checkbox"
-                     aria-label="Salto automático"
-                     aria-describedby={jumpHint}
                      checked={autoJump}
                      onChange={(event) => setJumpSaved(setAutoJump(event.currentTarget.checked))}
                   />
