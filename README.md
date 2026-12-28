@@ -30,6 +30,16 @@
 
 Para cargar los bloques y las texturas originales, inicia al menos una vez la versión de Minecraft Java que quieras usar desde el Launcher.
 
+## Construir por alturas
+
+En la versión de desarrollo, abre **Ajustes → Crear con IA**, conecta tu aplicación y reiníciala. La conexión incluye la guía de arquitectura. Puedes pedirle algo como «Crea una casa junto al mar con una bodega seis bloques más abajo y una escalera desde la cocina».
+
+En los proyectos nuevos, Blocksmith propone **Y 64** para los bloques del terreno. Si la planta baja tiene el suelo en Y 64, los pies quedan en Y 65 y el suelo de esa bodega en Y 58. Puedes construir directamente por debajo del terreno. El suelo virtual evita caídas fuera de la construcción y queda fuera de la lista de materiales y de la exportación. Construye pisos y escaleras reales para recorrer el plano en Minecraft.
+
+En la vista 3D, abre **Capa superior** y escribe la altura que quieres dejar visible. Para ver la bodega desde arriba, corta justo debajo del techo. Al abrir la guía desde el corte, empezarás en la última capa ocupada visible. La guía omite las capas vacías.
+
+Los proyectos anteriores con bloques y los planos importados sin la referencia de Blocksmith conservan sus coordenadas. Al exportar un proyecto nuevo a Litematica, el punto de colocación corresponde a Y 64 del plano. Los sótanos quedan debajo de ese punto.
+
 ## Desarrollo
 
 Con Node.js 24.12 o posterior, ejecuta `npm ci` y `npm run dev` desde la raíz. Usa `npm run dev:desktop` para abrir la versión de Electron en desarrollo y `npm run mcp` para iniciar el servidor MCP por stdio.
