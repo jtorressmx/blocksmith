@@ -250,8 +250,8 @@ export function createAudio(
       mix?.update(climate, sheltered, camera, maxY);
    }
 
-   /** Select footsteps from the actual ground contact, using soft grass beyond the model.
-    * @param surface Palette index of the supporting block or -1 on the virtual floor.
+   /** Play only footsteps with a resolved surface or water at the feet.
+    * @param surface Palette index of the supporting block or -1 for water alone.
     * @param level Stride or landing force.
     * @param water Whether the feet touch water.
     * @returns Nothing.
@@ -259,8 +259,9 @@ export function createAudio(
    const step: Footstep = (surface, level, water) => {
       const settings = volume();
       if (!visible || !mix || settings.muted || !settings.master || !settings.steps) return;
-      const event = water ? effects.wade : stepEvent(build.palette[surface] ?? 'grass_block');
-      mix.step(event, level);
+      const state = build.palette[surface];
+      if (water) mix.step(effects.wade, level);
+      else if (state) mix.step(stepEvent(state), level);
    };
 
    return { visibility, update, step, dispose };

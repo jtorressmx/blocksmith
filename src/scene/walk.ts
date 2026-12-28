@@ -20,7 +20,7 @@ const barrierHeight = 1.5;
  * @param position Camera eye position updated in place.
  * @param space Indexed project volume.
  * @param shapes Palette entries with their state-specific collision geometry.
- * @param onStep Receives the supporting palette index (-1 on the virtual floor), force and water flag.
+ * @param onStep Receives the supporting palette index (-1 for water alone), force and water flag.
  * @returns Walk placement and time-based movement controls.
  */
 export function walker(position: Vector3, space: Space, shapes: Shape[], onStep: Footstep) {
@@ -172,7 +172,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Change stance without moving the feet, then advance and resolve collisions.
+    * Resolve stance and collisions, emitting footfalls only against real blocks or water.
     * @param delta Horizontal displacement in blocks.
     * @param seconds Elapsed time bounded by the frame scheduler.
     * @param jump Whether a jump was requested from rest.
@@ -246,7 +246,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       });
       if (pose.footfall && supported) {
          const wet = inWater(space, shapes, position.x, feet + 0.05, position.z, ceiling);
-         onStep(support.id, pose.footfall, wet);
+         if (support.id >= 0 || wet) onStep(support.id, pose.footfall, wet);
       }
       const clipped =
          pose.height + 0.05 > posture.height &&
