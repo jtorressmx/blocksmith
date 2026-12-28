@@ -14,6 +14,7 @@ import type { World } from './world.ts';
  * @param world Project geometry and occupancy.
  * @param redraw Callback receiving no inputs when the camera changes.
  * @param onExit Callback receiving no inputs when the user leaves immersive mode.
+ * @param activate Uses the current reticle target without arguments.
  * @returns Camera controls and an event cleanup function.
  */
 export function controls(
@@ -21,7 +22,8 @@ export function controls(
    camera: PerspectiveCamera,
    world: World,
    redraw: () => void,
-   onExit: () => void
+   onExit: () => void,
+   activate: () => void
 ) {
    const orbit = new OrbitControls(camera, canvas);
    const travel = motion(camera, world);
@@ -165,7 +167,11 @@ export function controls(
       )
          return;
       event.preventDefault();
-      for (const action of actions) travel.key(action, down);
+      for (const action of actions) {
+         if (action === 'interact') {
+            if (down && !event.repeat) activate();
+         } else travel.key(action, down);
+      }
       redraw();
    }
 
@@ -238,6 +244,7 @@ export function controls(
    orbit.addEventListener('start', interact);
    document.addEventListener('pointerlockchange', pointerLock, { signal });
    document.addEventListener('mousemove', mouse, { signal });
+   canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
    canvas.addEventListener('pointerdown', start, { signal });
    canvas.addEventListener('pointermove', drag, { signal });
    canvas.addEventListener('blur', travel.clear, { signal });

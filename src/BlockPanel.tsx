@@ -95,7 +95,9 @@ export function BlockPanel({
                </span>
             )}
             <strong dir="auto">
-               {block ? blockLabel(titles, block.state.split('[')[0]) : 'Apunta a un bloque'}
+               {block
+                  ? blockLabel(titles, block.state.split('[')[0])
+                  : 'Apunta a un bloque o entidad'}
             </strong>
             <div className="row">
                {['X', 'Y', 'Z'].map((axis, index) => (

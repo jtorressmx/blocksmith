@@ -42,7 +42,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
    return (
       <div className="instructions float">
          <span>{movement.map((action) => keyLabel(keys[action])).join(' ')} para moverte</span>
-         <span>Clic derecho para interactuar</span>
+         <span>Clic derecho o {keyLabel(keys.interact)} para interactuar</span>
          {mode === 'walk' ? (
             <>
                <span>{keyLabel(keys.jump)} para saltar</span>
@@ -154,7 +154,6 @@ export function Viewport({
     * @returns Nothing.
     */
    function switchMode(next: Mode) {
-      if (!muted) scene?.mute(false);
       scene?.mode(next);
       select(next);
    }

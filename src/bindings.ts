@@ -1,6 +1,6 @@
 export const movement = ['forward', 'left', 'back', 'right'] as const;
 const vertical = ['jump', 'crouch'] as const;
-export const actions = [...movement, ...vertical, 'run'] as const;
+export const actions = [...movement, ...vertical, 'run', 'interact'] as const;
 export type Action = (typeof actions)[number];
 export type Bindings = Readonly<Record<Action, string>>;
 
@@ -12,6 +12,7 @@ export const defaults: Bindings = {
    jump: 'Space',
    crouch: 'Shift',
    run: 'Control',
+   interact: 'KeyE',
 };
 
 const names = new Map([
@@ -52,8 +53,8 @@ const names = new Map([
    ['ArrowRight', 'Derecha'],
 ]);
 const modes: Record<'walk' | 'fly', Action[]> = {
-   walk: [...movement, ...vertical, 'run'],
-   fly: [...movement, ...vertical],
+   walk: [...actions],
+   fly: [...movement, ...vertical, 'interact'],
 };
 
 /** Normalize both sides of modifier keys and handle devices without scan codes.
@@ -170,6 +171,20 @@ function migrate(value: unknown): Bindings | undefined {
          (code) => !used.has(code)
       );
       layout.set('run', run);
+   }
+   if (!layout.has('interact')) {
+      const assigned = new Set(layout.values());
+      const free = [
+         defaults.interact,
+         'KeyF',
+         'KeyR',
+         'KeyG',
+         'KeyQ',
+         'KeyT',
+         'KeyV',
+         'Enter',
+      ].find((key) => !assigned.has(key));
+      layout.set('interact', free);
    }
    const next: unknown = Object.fromEntries(layout);
    if (valid(next)) return next;

@@ -10,6 +10,7 @@ import { hinges } from './hinges.ts';
 import { type Inspect, inspection } from './inspection.ts';
 import { interactions } from './interactions.ts';
 import { daylight } from './lightmap.ts';
+import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
 import { soundscape } from './sound.ts';
 import { createRenderer, loadWorld } from './world.ts';
@@ -50,7 +51,7 @@ export async function mountScene(
    let viewChanged = true;
    const audio = soundscape(build.version);
    canvas.addEventListener('pointerdown', audio.unlock);
-   const navigation = controls(canvas, camera, world, refresh, onExit);
+   const navigation = controls(canvas, camera, world, refresh, onExit, activate);
    const motion = hinges(world);
    const actions = interactions(world, audio, refresh);
    const picker = inspection(
@@ -69,6 +70,23 @@ export async function mountScene(
    let maxY = Infinity;
    let requestedLayer = maxY;
    let ambient: number | undefined;
+
+   /** Interact once per keypress while the reticle is active. No inputs.
+    * @returns Nothing.
+    */
+   function activate() {
+      audio.unlock();
+      picker.activate();
+   }
+
+   /** Enter the chosen camera mode from a viewer gesture.
+    * @param value Requested movement mode.
+    * @returns Nothing.
+    */
+   function mode(value: Mode) {
+      audio.unlock();
+      navigation.mode(value);
+   }
 
    /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
     * @returns Nothing. Leaves the render scheduler asleep.
@@ -246,7 +264,7 @@ export async function mountScene(
       dispose,
       reset: navigation.reset,
       mute: audio.mute,
-      mode: navigation.mode,
+      mode,
       zoom: navigation.zoom,
    };
 }
