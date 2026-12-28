@@ -127,7 +127,7 @@ async function prepare(
 }
 
 /**
- * Stage initial GPU uploads and retain at most one saved flight base and one full project view.
+ * Keep the displayed cut interactive while staging a new project, proposal or selection.
  * @param host Element sized by the application layout.
  * @param model Initial scene inputs.
  * @param model.build Project snapshot including palette and occupied cells.
@@ -216,6 +216,7 @@ export async function mountScene(
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
+   let incomingLayer = maxY;
    let elevation: number | undefined;
    let ambient: number | undefined;
 
@@ -282,7 +283,7 @@ export async function mountScene(
       navigation.visit(at, from);
    }
 
-   /** Restore a saved view or stage new geometry and GPU uploads while preserving the camera.
+   /** Prepare the destination at its own height without recutting the view being left.
     * @param next Complete incoming view.
     * @param next.build Project or selection in project coordinates.
     * @param next.zone Optional zone providing the frame for an empty selection.
@@ -311,7 +312,7 @@ export async function mountScene(
               );
          const source = travel && overview?.model.build === base ? overview : current;
          const ready =
-            restore ?? (await prepare(next, display, signal, worker, requestedLayer, source));
+            restore ?? (await prepare(next, display, signal, worker, incomingLayer, source));
          try {
             if (!restore) {
                if (next.draft && next.segment && flying && !reduced.matches && !travel)
@@ -343,6 +344,7 @@ export async function mountScene(
          backdrop.plane.visible = gridVisible;
          canvas.setAttribute('aria-label', 'Vista 3D de ' + next.build.name);
          world.appearance(display);
+         requestedLayer = incomingLayer;
          maxY = requestedLayer;
          world.layer(maxY);
          exterior?.layer(maxY);
@@ -540,13 +542,15 @@ export async function mountScene(
    }
 
    /**
-    * Slice the model horizontally, preserving the cutoff across changes in occupied height.
+    * Stage a cutoff for the incoming build, applying it directly only to the matching view.
     * @param height Highest visible Y coordinate, inclusive, or Infinity to show every layer.
+    * @param build Destination build, defaulting to the currently displayed model.
     * @returns Nothing.
     */
-   function layer(height: number) {
-      requestedLayer = Math.floor(height);
-      refresh();
+   function layer(height: number, build = current.model.build) {
+      incomingLayer = Math.floor(height);
+      requestedLayer = build === current.model.build ? incomingLayer : maxY;
+      if (requestedLayer !== maxY) refresh();
    }
 
    /**

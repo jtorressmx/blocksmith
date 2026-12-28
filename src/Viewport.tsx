@@ -45,7 +45,7 @@ import { useBindings } from './useBindings.ts';
 
 type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
-/** Mount the interactive model and display camera, environment, grid and layer controls.
+/** Bind the layer cutoff to its intended build and show the interactive model and controls.
  * @param props View context.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
@@ -159,6 +159,9 @@ export function Viewport({
       return () => document.removeEventListener('fullscreenchange', sync);
    }, []);
    useLayoutEffect(() => {
+      scene?.layer(cut ?? Infinity, build);
+   }, [scene, cut, build]);
+   useLayoutEffect(() => {
       const node = host.current;
       const controller = new AbortController();
       const { signal } = controller;
@@ -203,9 +206,6 @@ export function Viewport({
    useLayoutEffect(() => {
       scene?.appearance(display);
    }, [scene, display]);
-   useLayoutEffect(() => {
-      scene?.layer(cut ?? Infinity);
-   }, [scene, cut]);
    useEffect(() => {
       if (choosing) select('orbit');
    }, [choosing, select]);
