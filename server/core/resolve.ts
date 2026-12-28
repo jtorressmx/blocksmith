@@ -2,6 +2,7 @@ import { joins, stairShape } from '../game/joins.ts';
 import type { Neighbor } from '../game/neighbors.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse, type State } from '../game/state.ts';
+import { surfaceIds, surfaces } from '../game/surfaces.ts';
 import { tracks } from '../game/tracks.ts';
 import { wiring } from '../game/wiring.ts';
 import type { Blueprint } from './geometry.ts';
@@ -75,6 +76,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    const wires: Block[] = [];
    const links: Block[] = [];
    const walls: Block[] = [];
+   const plants: Block[] = [];
    for (const block of seed.blocks) {
       const [x, y, z, index] = block;
       const state = states[index];
@@ -84,6 +86,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       else if (['redstone_wire', 'tripwire', 'tripwire_hook'].includes(state.id)) wires.push(block);
       else if (state.id.endsWith('_wall')) walls.push(block);
       else if (/_(?:pane|bars|fence|fence_gate)$/.test(state.id)) links.push(block);
+      else if (surfaceIds.has(state.id)) plants.push(block);
    }
 
    /**
@@ -121,6 +124,10 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    update(
       walls.sort((a, b) => b[1] - a[1]),
       joins
+   );
+   update(
+      plants.sort((a, b) => b[1] - a[1]),
+      surfaces
    );
    const palette: string[] = [];
    const inputs: string[] = [];
