@@ -112,7 +112,8 @@ const gridFragment = `
    }
    void main() {
       float fade = 1.0 - smoothstep(0.35, 1.0, length(point.xz - origin.xz) / radius);
-      fade *= 1.0 - smoothstep(-0.1, 0.025, normalize(point - cameraPosition).y + lift);
+      float elevation = abs(normalize(point - cameraPosition).y);
+      fade *= smoothstep(-0.025, 0.1, elevation - lift);
       float strength = grid(point.xz) * 0.18 + grid(point.xz / 8.0) * 0.12;
       gl_FragColor = vec4(ink, fade * strength);
       #include <colorspace_fragment>
