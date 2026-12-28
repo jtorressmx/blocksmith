@@ -13,15 +13,15 @@ import type { World } from './world.ts';
  * @param camera Main perspective camera.
  * @param world Project geometry and occupancy.
  * @param redraw Callback receiving no inputs when the camera changes.
- * @param onExit Callback receiving no inputs when the user leaves immersive mode.
- * @returns Camera controls and an event cleanup function.
+ * @param onPause Called without arguments when first-person navigation pauses.
+ * @returns Camera controls, including a resumable pause, and an event cleanup function.
  */
 export function controls(
    canvas: HTMLCanvasElement,
    camera: PerspectiveCamera,
    world: World,
    redraw: () => void,
-   onExit: () => void
+   onPause: () => void
 ) {
    const orbit = new OrbitControls(camera, canvas);
    const travel = motion(camera, world);
@@ -29,6 +29,7 @@ export function controls(
    const { signal } = events;
    const bookmark = new Vector3();
    let active: Mode = 'orbit';
+   let paused = false;
    let locked = false;
    let fitted = true;
    orbit.minDistance = 0.1;
@@ -59,23 +60,26 @@ export function controls(
       if (document.pointerLockElement === canvas) return;
       try {
          await canvas.requestPointerLock();
-         if (signal.aborted || active === 'orbit') release();
+         if (signal.aborted || paused || active === 'orbit') release();
       } catch {
          canvas.style.cursor = 'grab';
       }
    }
 
    /**
-    * Switch between orbit and immersive controls without losing the orbit pose.
-    * @param value Requested control mode.
+    * Switch controls or resume an interrupted view without resetting its pose.
+    * @param value Requested mode, including the current one to resume navigation.
     * @returns Nothing.
     */
    function mode(value: Mode) {
-      if (active === value) return;
-      if (active === 'orbit') bookmark.copy(camera.position);
-      active = value;
-      orbit.enabled = value === 'orbit';
-      travel.enter(value);
+      if (active === value && !paused) return;
+      paused = false;
+      if (active !== value) {
+         if (active === 'orbit') bookmark.copy(camera.position);
+         active = value;
+         orbit.enabled = value === 'orbit';
+         travel.enter(value);
+      }
       if (orbit.enabled) {
          release();
          canvas.style.cursor = 'grab';
@@ -88,13 +92,23 @@ export function controls(
    }
 
    /**
-    * Restore orbital controls following an immersive escape. Takes no inputs.
+    * Freeze navigation and hand the pointer to the pause menu. Takes no inputs.
     * @returns Nothing.
     */
-   function leave() {
-      if (active === 'orbit') return;
-      mode('orbit');
-      onExit();
+   function pause() {
+      if (active === 'orbit' || paused) return;
+      paused = true;
+      travel.clear();
+      release();
+      onPause();
+   }
+
+   /** Advance navigation only while the menu is closed.
+    * @param seconds Simulation time since the previous frame.
+    * @returns Whether the camera needs another animation frame.
+    */
+   function step(seconds: number) {
+      return !paused && travel.step(seconds);
    }
 
    /**
@@ -104,7 +118,7 @@ export function controls(
    function pointerLock() {
       const previous = locked;
       locked = document.pointerLockElement === canvas;
-      if (previous && !locked) leave();
+      if (previous && !locked) pause();
    }
 
    /**
@@ -113,7 +127,7 @@ export function controls(
     * @returns Nothing.
     */
    function mouse(event: MouseEvent) {
-      if (active === 'orbit' || !locked) return;
+      if (active === 'orbit' || paused || !locked) return;
       travel.look(event.movementX, event.movementY);
       redraw();
    }
@@ -124,7 +138,7 @@ export function controls(
     * @returns Nothing.
     */
    function start(event: PointerEvent) {
-      if (active !== 'orbit' && !locked) canvas.setPointerCapture(event.pointerId);
+      if (active !== 'orbit' && !paused && !locked) canvas.setPointerCapture(event.pointerId);
    }
 
    /**
@@ -133,24 +147,28 @@ export function controls(
     * @returns Nothing.
     */
    function drag(event: PointerEvent) {
-      if (active === 'orbit' || locked || !canvas.hasPointerCapture(event.pointerId)) return;
+      if (active === 'orbit' || paused || locked || !canvas.hasPointerCapture(event.pointerId))
+         return;
       travel.look(event.movementX, event.movementY);
       redraw();
    }
 
    /**
-    * Dispatch movement including held Alt or Ctrl when bound in the active mode.
+    * Pause on a fresh Escape press and route movement keys only during navigation.
     * @param event Keyboard press or release with current modifier state.
     * @returns Nothing.
     */
    function keyboard(event: KeyboardEvent) {
-      if (active === 'orbit') return;
+      if (active === 'orbit' || event.defaultPrevented) return;
       const code = keyCode(event.code, event.key);
+      const down = event.type === 'keydown';
       if (code === 'Escape') {
-         leave();
+         if (!down || (paused && !event.repeat)) return;
+         event.preventDefault();
+         if (!event.repeat) pause();
          return;
       }
-      const down = event.type === 'keydown';
+      if (paused) return;
       const actions = actionsFor(active, code);
       if (!actions.length) return;
       if (
@@ -202,7 +220,7 @@ export function controls(
     * @returns Nothing.
     */
    function zoom(factor: number) {
-      if (!(factor > 0)) return;
+      if (paused || !(factor > 0)) return;
       if (active === 'orbit') {
          camera.position.sub(orbit.target).divideScalar(factor).add(orbit.target);
          fitted = false;
@@ -256,12 +274,13 @@ export function controls(
    return {
       reset,
       mode,
+      pause,
       resize,
       zoom,
       focus,
       dispose,
       orbit,
-      step: travel.step,
+      step,
       layer: travel.layer,
    };
 }

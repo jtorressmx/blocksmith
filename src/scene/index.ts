@@ -20,15 +20,15 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param build Project snapshot including palette and occupied cells.
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
- * @param onExit Called without arguments when the user escapes an immersive view.
- * @returns View controls with synchronized terrain and weather lighting and a host disposer.
+ * @param onPause Called without arguments when first-person navigation pauses.
+ * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
 export async function mountScene(
    host: HTMLElement,
    build: Build,
    display: DisplayMode,
    onInspect: Inspect,
-   onExit: () => void
+   onPause: () => void
 ) {
    const world = await loadWorld(build, display);
    const renderer = createRenderer();
@@ -45,7 +45,7 @@ export async function mountScene(
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
-   const navigation = controls(canvas, camera, world, refresh, onExit);
+   const navigation = controls(canvas, camera, world, refresh, onPause);
    const picker = inspection(
       canvas,
       camera,
@@ -196,6 +196,7 @@ export async function mountScene(
       dispose,
       reset: navigation.reset,
       mode: navigation.mode,
+      pause: navigation.pause,
       zoom: navigation.zoom,
    };
 }

@@ -9,11 +9,20 @@ import {
    Minus,
    Orbit,
    Palette,
+   Pause,
+   Play,
    Plus,
    Send,
-   X,
 } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
+import {
+   useEffect,
+   useEffectEvent,
+   useId,
+   useLayoutEffect,
+   useMemo,
+   useRef,
+   useState,
+} from 'react';
 
 import type { Build } from '../shared/types.ts';
 import { keyLabel, movement } from './bindings.ts';
@@ -63,7 +72,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
- * @returns A resizable 3D view with navigation help.
+ * @returns A resizable 3D view with navigation help and a first-person pause menu.
  */
 export function Viewport({
    build,
@@ -84,6 +93,7 @@ export function Viewport({
    const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
+   const [paused, setPaused] = useState(false);
    const [grid, toggle] = useState(true);
    const [help, show] = useState(false);
    const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
@@ -112,6 +122,7 @@ export function Viewport({
       if (!grid) instance.grid(false);
       if (layer !== top) instance.layer(layer);
       select('orbit');
+      setPaused(false);
       pick(null);
       fail('');
       set(instance);
@@ -123,7 +134,7 @@ export function Viewport({
          view: Scene | undefined;
       void import('./scene/index.ts')
          .then(({ mountScene }) =>
-            mountScene(node, build, initialDisplay.current, pick, () => select('orbit'))
+            mountScene(node, build, initialDisplay.current, pick, () => setPaused(true))
          )
          .then((instance) => {
             if (!active) {
@@ -144,13 +155,15 @@ export function Viewport({
    useEffect(() => {
       scene?.appearance(display);
    }, [scene, display]);
-   /** Enter navigation and request pointer lock on a direct click.
-    * @param next Desired mode.
+   useLayoutEffect(() => {
+      if (!paused) scene?.mode(mode);
+   }, [mode, paused, scene]);
+   /** Close the menu and return to the saved orbit position. No inputs.
     * @returns Nothing.
     */
-   function switchMode(next: Mode) {
-      scene?.mode(next);
-      select(next);
+   function exit() {
+      select('orbit');
+      setPaused(false);
    }
    /** Leave a fullscreen canvas before switching to the guide. No inputs.
     * @returns Completion once the guide can be displayed.
@@ -190,7 +203,7 @@ export function Viewport({
                            <button
                               key={value}
                               aria-pressed={mode === value}
-                              onClick={() => switchMode(value)}
+                              onClick={() => select(value)}
                            >
                               <Icon size={17} />
                               {label}
@@ -275,11 +288,26 @@ export function Viewport({
                         openGuide={guide}
                      />
                   </>
+               ) : paused ? (
+                  <Dialog title="Pausa" close={() => setPaused(false)}>
+                     <button className="btn primary" onClick={() => setPaused(false)}>
+                        <Play size={18} />
+                        Reanudar
+                     </button>
+                     <button className="btn" onClick={exit}>
+                        <Orbit size={18} />
+                        Salir a órbita
+                     </button>
+                  </Dialog>
                ) : (
                   <>
-                     <button className="escape float" onClick={() => switchMode('orbit')}>
-                        <X size={16} />
-                        Presiona ESC para salir
+                     <button
+                        className="escape float"
+                        onClick={scene.pause}
+                        aria-keyshortcuts="Escape"
+                     >
+                        <Pause size={16} />
+                        Pausa · Esc
                      </button>
                      <div className="crosshair" aria-hidden="true" />
                      <MovementHints mode={mode} />
@@ -300,7 +328,7 @@ export function Viewport({
                   <p>
                      Al caminar o volar, mueve el ratón para mirar. Si el cursor sigue visible,
                      arrastra para mirar. En vuelo puedes atravesar los bloques. Pulsa Esc para
-                     volver a la órbita.
+                     pausar. Desde el menú puedes reanudar o salir a órbita.
                   </p>
                </details>
             </Dialog>
