@@ -30,6 +30,7 @@ import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
 import type { Mode } from './scene/motion.ts';
+import { splitView } from './scene/scope.ts';
 import { useLive } from './useLive.ts';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
@@ -48,7 +49,7 @@ function onPlan(build: Build, [x, , z]: Point) {
    return x >= left && x < left + width && z >= north && z < north + depth;
 }
 
-/** Share the current snapshot's map selection and place permissions across viewer modes.
+/** Share the selected zone across viewer modes and compact only the saved layer guide.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
@@ -83,25 +84,17 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const target = useMemo<Point | undefined>(() => {
       if (pin && x !== undefined && y !== undefined && z !== undefined) return [x, y, z];
    }, [pin, x, y, z]);
-   const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
+   const saved = useMemo(() => build && splitView(build, zone), [build, zone]);
+   const view = saved?.build;
    const proposal = draft?.build;
-   const model = proposal ?? build;
    const visible = useMemo(
-      () => (proposal && zone ? crop(proposal, zone) : (proposal ?? view)),
-      [proposal, zone, view]
+      () => (proposal ? splitView(proposal, zone) : saved),
+      [proposal, zone, saved]
    );
-   const surroundings = useMemo(() => {
-      if (!model || !zone || !visible?.count || visible.count === model.count) return;
-      const area = box(zone.from, zone.to);
-      const blocks = model.blocks.filter(([x, y, z]) => !inside(area, x, y, z));
-      return {
-         ...model,
-         blocks,
-         count: blocks.length,
-         size: extent(blocks).size,
-         entities: model.entities?.filter(({ position }) => !inside(area, ...position)),
-      };
-   }, [model, zone, visible]);
+   const plan = useMemo(
+      () => (guide && build && zone ? crop(build, zone) : view),
+      [guide, build, zone, view]
+   );
    const focus = useMemo(
       () => (target && view && onPlan(view, target) ? target : undefined),
       [target, view]
@@ -349,7 +342,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   mode={mode}
                   select={select}
                   zone={zone}
-                  build={visible}
+                  build={visible.build}
                   draft={!!draft}
                   segment={draft?.segment}
                   liveOverlay={draft && <LiveStatus draft={draft} messages={messages} />}
@@ -361,7 +354,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                         showMessages={showMessages}
                      />
                   }
-                  surroundings={surroundings}
+                  surroundings={visible.surroundings}
                   mapPanel={!guide && !empty && mapPanel}
                   mapAction={mode === 'orbit' && !guide && !empty && mapAction}
                   target={target}
@@ -426,11 +419,11 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                      </div>
                   </div>
                )}
-               {guide && !!view.count && (
+               {guide && !!plan?.count && (
                   <Guide
                      key={key + ':' + pin?.visit}
-                     build={view}
-                     context={surroundings ? build : undefined}
+                     build={plan}
+                     context={saved?.surroundings ? build : undefined}
                      zones={zones}
                      zone={zone}
                      cut={cut}
