@@ -25,7 +25,47 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    const keys = new Set<Action>();
    let jump = false;
    let mode: Mode = 'orbit';
-   let entry: { from: PerspectiveCamera; to: PerspectiveCamera; elapsed: number } | undefined;
+   let entry:
+      | {
+           from: PerspectiveCamera;
+           to: PerspectiveCamera;
+           elapsed: number;
+           orbit?: { target: Vector3; from: Vector3; to: Vector3 };
+        }
+      | undefined;
+
+   /** Ease from a captured viewpoint to the camera pose already set by navigation.
+    * @param from Starting camera, independent of the live renderer.
+    * @param pivot Orbit center and its previous position for a map journey.
+    * @param pivot.target Mutable center owned by the orbit controls.
+    * @param pivot.from Previous center in project coordinates.
+    * @returns Nothing. Reduced motion keeps the destination immediately.
+    */
+   function approach(from: PerspectiveCamera, pivot?: { target: Vector3; from: Vector3 }) {
+      entry = undefined;
+      if (
+         reduced.matches ||
+         (pivot &&
+            pivot.from.equals(pivot.target) &&
+            camera.position.equals(from.position) &&
+            camera.quaternion.equals(from.quaternion))
+      )
+         return;
+      const orbit = pivot && { ...pivot, to: pivot.target.clone() };
+      entry = { from, to: camera.clone(), elapsed: 0, orbit };
+      camera.position.copy(from.position);
+      camera.quaternion.copy(from.quaternion);
+      camera.fov = from.fov;
+      camera.updateProjectionMatrix();
+      orbit?.target.copy(orbit.from);
+   }
+
+   /** Yield an unfinished orbit journey to manual camera input. No inputs.
+    * @returns Nothing. First-person entry keeps its movement controls.
+    */
+   function interrupt() {
+      if (mode === 'orbit') entry = undefined;
+   }
 
    /**
     * Clear input after a focus or control change. Takes no inputs.
@@ -63,7 +103,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       if (previous === 'orbit' && mode !== 'orbit') {
          const from = reduced.matches ? undefined : camera.clone();
          reset(at);
-         if (from) entry = { from, to: camera.clone(), elapsed: 0 };
+         if (from) approach(from);
          return;
       }
       clear();
@@ -105,11 +145,12 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
     * @returns Whether another frame is needed.
     */
    function step(seconds: number) {
-      if (mode === 'orbit') return false;
       if (entry) {
          const { from, to } = entry;
          entry.elapsed += seconds;
-         const t = 1 - orbitWeight();
+         const t = progress();
+         const orbit = entry.orbit;
+         orbit?.target.lerpVectors(orbit.from, orbit.to, t);
          camera.position.lerpVectors(from.position, to.position, t);
          camera.quaternion.slerpQuaternions(from.quaternion, to.quaternion, t);
          camera.fov = MathUtils.lerp(from.fov, to.fov, t * t);
@@ -117,6 +158,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
          if (t < 1) return true;
          entry = undefined;
       }
+      if (mode === 'orbit') return false;
       const flying = mode === 'fly';
       const crouch = keys.has('crouch');
       const speed = flying ? 7 : crouch ? 1.3 : keys.has('run') ? 7.4 : 4.3;
@@ -155,14 +197,33 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       return mode === 'walk' && !entry ? walk : undefined;
    }
 
-   /** Ease the camera and horizon together during the approach. No inputs.
-    * @returns One in orbit, decreasing to zero at the entrance.
+   /** Sample the shared walk, flight and orbit transition curve. No inputs.
+    * @returns Fraction of the camera journey completed.
     */
-   function orbitWeight() {
-      if (mode === 'orbit') return 1;
-      if (!entry || reduced.matches) return 0;
-      return 1 - MathUtils.smoothstep(entry.elapsed, 0, entrySeconds);
+   function progress() {
+      return !entry || reduced.matches ? 1 : MathUtils.smoothstep(entry.elapsed, 0, entrySeconds);
    }
 
-   return { enter, reset, clear, key, look, step, layer: walk.layer, walking, orbitWeight };
+   /** Ease the camera and horizon together during the approach. No inputs.
+    * @returns One during orbit travel and zero on arrival in first person.
+    */
+   function orbitWeight() {
+      if (mode === 'orbit') return entry?.orbit ? 1 : progress();
+      return 1 - progress();
+   }
+
+   return {
+      approach,
+      interrupt,
+      enter,
+      reset,
+      clear,
+      key,
+      look,
+      step,
+      layer: walk.layer,
+      walking,
+      orbitWeight,
+      progress,
+   };
 }

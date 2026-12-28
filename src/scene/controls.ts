@@ -52,6 +52,7 @@ export function controls(
     * @returns Nothing.
     */
    function interact() {
+      travel.interrupt();
       fitted = false;
    }
 
@@ -147,11 +148,13 @@ export function controls(
          travel.enter(value, at);
       }
       if (orbit.enabled) {
+         const from = camera.clone();
          release();
          camera.position.copy(bookmark);
          camera.fov = 38;
          camera.updateProjectionMatrix();
          orbit.update();
+         travel.approach(from);
       } else {
          canvas.focus({ preventScroll: true });
          void capture();
@@ -322,11 +325,11 @@ export function controls(
    }
 
    /**
-    * Refit the initial view after layout changes. Takes no inputs.
+    * Refit after layout changes unless the header is returning during a first-person exit. Takes no inputs.
     * @returns Nothing.
     */
    function resize() {
-      if (fitted && active === 'orbit') reset();
+      if (fitted && active === 'orbit' && travel.orbitWeight() === 1) reset();
    }
 
    /** Follow visible floors while preserving a hand-positioned orbit.
@@ -350,7 +353,7 @@ export function controls(
       if (paused || !(factor > 0)) return;
       if (active === 'orbit') {
          camera.position.sub(orbit.target).divideScalar(factor).add(orbit.target);
-         fitted = false;
+         interact();
          orbit.update();
       } else {
          camera.fov = MathUtils.clamp(camera.fov / factor, 20, 100);
