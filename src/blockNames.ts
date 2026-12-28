@@ -8,5 +8,5 @@ export const BlockNames = createContext<ReadonlyMap<string, string>>(new Map());
  * @returns Localized name or readable words without the registry prefix.
  */
 export function blockLabel(titles: ReadonlyMap<string, string>, id: string) {
-   return titles.get(id) ?? id.replace(/^minecraft:/, '').replaceAll('_', ' ');
+   return titles.get(id) ?? id.replace(/^(?:minecraft|entity):/, '').replaceAll('_', ' ');
 }

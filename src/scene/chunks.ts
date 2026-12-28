@@ -99,15 +99,24 @@ export class ChunkMesh extends Mesh {
  * @param palette Preprocessed shapes.
  * @param atlas Shared texture atlas.
  * @param display Lighting mode used for all material passes and layer cuts.
+ * @param figures Decorative feet positions and pose indices, outside the collision grid.
  * @returns A scene group, visibility and lighting controls, preview data and resource cleanup.
  */
-export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display: DisplayMode) {
+export function chunkGroup(
+   space: Space,
+   palette: Shape[],
+   atlas: Atlas,
+   display: DisplayMode,
+   figures: Block[] = []
+) {
    const root = new Group();
    const table = lightmap();
    const unlit = { value: display === 'unlit' };
    const solid = blockMaterial(atlas.texture, table.texture, false, unlit);
    const blend = blockMaterial(atlas.texture, table.texture, true, unlit);
    const chunks = new Map<Region, ChunkMesh[]>();
+   const population: Region = { cells: figures, bottom: -Infinity, top: Infinity };
+   let figureCut = -Infinity;
    let previous = -Infinity;
    let illuminated = false;
 
@@ -188,8 +197,15 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
     * @returns Nothing.
     */
    function layer(maxY: number) {
+      const cut = maxY >= space.bounds.max.y - 1 ? Infinity : maxY;
+      const changed = figures.length && cut !== figureCut;
+      if (changed) {
+         figureCut = cut;
+         population.cells = figures.filter(([, y]) => Math.floor(y) <= cut);
+         rebuild(population, Infinity);
+      }
       maxY = space.lighting.layer(maxY);
-      if (previous === maxY) return;
+      if (previous === maxY && !changed) return;
       const lower = Math.min(previous, maxY);
       const first = space.lighting.layer(lower + 1) === lower ? lower + 1 : lower;
       for (const region of space.regions) {

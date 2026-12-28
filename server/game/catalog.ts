@@ -1,4 +1,4 @@
-import type { BlockInfo } from '../../shared/types.ts';
+import { type BlockInfo, species } from '../../shared/types.ts';
 import { infer } from './infer.ts';
 import { json } from './json.ts';
 import { language } from './language.ts';
@@ -66,7 +66,7 @@ export function catalog(version: string, locale?: string): BlockInfo[] {
    return Array.from(entries, ([key, entry]) => ({ ...entry.info, name: blockName(words, key) }));
 }
 
-/** Include air for empty plan cells without registering it as a placeable block.
+/** Include air and decorative entities without registering them as placeable blocks.
  * @param version Installed Java release.
  * @param locale Preferred Minecraft language.
  * @returns Namespaced IDs paired with localized display names.
@@ -74,5 +74,13 @@ export function catalog(version: string, locale?: string): BlockInfo[] {
 export function blockNames(version: string, locale: string): [string, string][] {
    const { client, files, ids } = resources(version);
    const words = language(client, files, locale);
-   return ['air', ...ids].map((key) => ['minecraft:' + key, blockName(words, key)]);
+   const names = ['air', ...ids].map((key): [string, string] => [
+      'minecraft:' + key,
+      blockName(words, key),
+   ]);
+   for (const id of species) {
+      const name = words['entity.minecraft.' + id];
+      if (typeof name === 'string') names.push(['entity:' + id, name]);
+   }
+   return names;
 }

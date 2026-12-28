@@ -18,7 +18,7 @@ let renderer: WebGLRenderer | null | undefined;
 export async function thumbnail(build: Build, display: DisplayMode) {
    const world = await loadWorld(build, display);
    try {
-      const camera = frameThumbnail(world.chunks.positions(), world.space.bounds, width / height);
+      const camera = frameThumbnail(world.chunks.positions(), world.bounds, width / height);
       if (renderer === undefined) {
          try {
             renderer = createRenderer();

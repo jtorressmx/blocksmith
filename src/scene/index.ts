@@ -68,6 +68,33 @@ export async function mountScene(
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
+   let ambient: number | undefined;
+
+   /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
+    * @returns Nothing. Leaves the render scheduler asleep.
+    */
+   function call() {
+      const nearby = world.figures.filter(
+         ([x, y, z]) =>
+            (maxY >= world.space.bounds.max.y - 1 || Math.floor(y) <= maxY) &&
+            Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z) < 24
+      );
+      const figure = nearby[Math.floor(Math.random() * nearby.length)];
+      if (figure) {
+         const [x, y, z, index] = figure;
+         const distance = Math.hypot(
+            x - camera.position.x,
+            y - camera.position.y,
+            z - camera.position.z
+         );
+         void audio.play(
+            'entity.' + world.states[index].slice(7) + '.ambient',
+            0.36 * (1 - distance / 24),
+            0.96 + Math.random() * 0.08
+         );
+      }
+      ambient = window.setTimeout(call, 5500 + Math.random() * 10500);
+   }
 
    /** Schedule navigation and picking for a changed view. Takes no inputs.
     * @returns Nothing.
@@ -129,6 +156,10 @@ export async function mountScene(
       const wasVisible = visible;
       visible = !document.hidden && width > 0 && height > 0;
       audio.show(visible);
+      if (visible !== wasVisible && world.figures.length) {
+         if (visible) ambient = window.setTimeout(call, 3500 + Math.random() * 5000);
+         else window.clearTimeout(ambient);
+      }
       if (!visible) {
          frames.pause();
          return;
@@ -186,6 +217,7 @@ export async function mountScene(
       document.removeEventListener('visibilitychange', resize);
       canvas.removeEventListener('webglcontextrestored', refresh);
       canvas.removeEventListener('pointerdown', audio.unlock);
+      window.clearTimeout(ambient);
       actions.dispose();
       audio.dispose();
       picker.dispose();

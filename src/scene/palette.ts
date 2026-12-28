@@ -20,6 +20,7 @@ export type Quad = {
 };
 
 export type Shape = Omit<Model, 'faces'> & {
+   entity?: boolean;
    offset?: ReturnType<typeof offsetType>;
    faces: Quad[];
    liquid?: { type: 'water' | 'lava'; surface: Quad[]; submerged: Quad[] };
@@ -109,6 +110,7 @@ export function bakePalette(models: Model[], atlas: Atlas, states: string[]) {
       const collision = localBoxes(offset, model.collision);
       shapes.push({
          ...model,
+         entity: states[index].startsWith('entity:'),
          offset,
          collision,
          faces: faces.length ? faces : water,

@@ -26,6 +26,7 @@ function hardware(id: string, kind: string) {
  * @returns A local state transition or a material tap for passive blocks.
  */
 export function action(state: string): Action {
+   if (state.startsWith('entity:')) return { event: 'entity.' + state.slice(7) + '.ambient' };
    const id = state.split('[')[0].replace(/^minecraft:/, '');
    const kind = /_(door|trapdoor|fence_gate)$/.exec(id)?.[1];
    if (kind && !id.startsWith('iron_') && state.includes('open=')) {

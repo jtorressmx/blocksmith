@@ -175,7 +175,7 @@ export function controls(
     */
    function reset() {
       mode('orbit');
-      orbit.target.copy(frameOrbit(camera, world.space.bounds));
+      orbit.target.copy(frameOrbit(camera, world.bounds));
       orbit.maxDistance = camera.far * 0.65;
       orbit.update();
       fitted = true;
