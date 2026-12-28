@@ -15,9 +15,25 @@ export const revision = z
    .int()
    .positive()
    .describe('Current project revision, obtained from inspect_project or the latest write.');
+export const previewId = z
+   .uuid()
+   .describe('Latest unsaved preview from edit_blocks in this MCP session.');
 export const query = { readOnlyHint: true, openWorldHint: false };
 export const addition = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const modification = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+
+/**
+ * Translate failures from text and image tools without exposing implementation details.
+ * @param error Thrown value from the tool handler.
+ * @returns A recoverable MCP error with a public message.
+ */
+export function failure(error: unknown): CallToolResult {
+   const text =
+      error instanceof UserError
+         ? error.message
+         : 'No se pudo completar la operación local. Revisa la instalación y el almacenamiento.';
+   return { isError: true, content: [{ type: 'text', text }] };
+}
 
 /**
  * Convert tool results and controlled failures to JSON-RPC content without leaking internals.
@@ -28,10 +44,6 @@ export function reply(action: () => unknown): CallToolResult {
    try {
       return { content: [{ type: 'text', text: JSON.stringify(action()) }] };
    } catch (error) {
-      const text =
-         error instanceof UserError
-            ? error.message
-            : 'No se pudo completar la operación local. Revisa la instalación y el almacenamiento.';
-      return { isError: true, content: [{ type: 'text', text }] };
+      return failure(error);
    }
 }

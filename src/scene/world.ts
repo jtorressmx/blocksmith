@@ -80,7 +80,7 @@ export function createRenderer() {
  * @param yaw Clockwise placement angle in degrees.
  * @returns A pose with local corners ready for the chunk and inspection buffers.
  */
-function pose(shape: Shape, yaw: number): Shape {
+export function pose(shape: Shape, yaw: number): Shape {
    const radians = (yaw * Math.PI) / 180;
    const c = Math.cos(radians),
       s = Math.sin(radians);

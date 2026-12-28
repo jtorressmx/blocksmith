@@ -57,7 +57,7 @@ function submerge(face: Quad): Quad {
  * @param states Canonical block states in the same order as the models.
  * @returns Reusable surface descriptions indexed by palette ID.
  */
-export function bakePalette(models: Model[], atlas: Atlas, states: string[]) {
+export function bakePalette(models: Model[], atlas: Pick<Atlas, 'tiles'>, states: string[]) {
    const shapes: Shape[] = [];
    const edge = new Vector3();
    const origin = new Vector3();

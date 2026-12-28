@@ -1,9 +1,10 @@
 import { quantity } from '../../shared/materials.ts';
 import type { Point } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
+import { inspectBuild } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
-import { read } from './queries.ts';
+import { flatSpans } from './review.ts';
 import { box } from './selection.ts';
 import { reviewSupport } from './support.ts';
 
@@ -11,10 +12,11 @@ import { reviewSupport } from './support.ts';
  * Count each exact block state and return a compact project overview.
  * @param id Project identifier.
  * @param offset First state in descending frequency order.
- * @returns Summary, minimum corner, available support checks and up to 100 states with quantities.
+ * @param previewId Optional identifier of the draft to inspect.
+ * @returns Summary, minimum corner, surface and support observations and up to 100 states with quantities.
  */
-export function inspect(id: string, offset: number) {
-   const { blocks, palette, entities = [], ...details } = read(id);
+export function inspect(id: string, offset: number, previewId?: string) {
+   const { blocks, palette, entities = [], ...details } = inspectBuild(id, previewId);
    const counts = new Uint32Array(palette.length);
    for (const block of blocks) counts[block[3]]++;
    const materials = palette
@@ -22,11 +24,13 @@ export function inspect(id: string, offset: number) {
       .sort((a, b) => b.count - a.count);
    return {
       ...details,
+      previewId,
       entities,
       support: installations().some((client) => client.id === details.version)
          ? reviewSupport(details.version, { blocks, palette })
          : undefined,
       min: bounds(blocks).min,
+      flatSpans: offset === 0 ? flatSpans({ blocks, palette }) : undefined,
       states: materials.length,
       materials: materials.slice(offset, offset + 100),
    };
@@ -38,10 +42,11 @@ export function inspect(id: string, offset: number) {
  * @param from First selection corner.
  * @param to Opposite selection corner.
  * @param offset Number of matching cells already fetched.
+ * @param previewId Optional identifier of the draft to inspect.
  * @returns Up to 512 block placements, total matches and revision for consistency.
  */
-export function region(id: string, from: Point, to: Point, offset: number) {
-   const { revision, blocks, palette } = read(id);
+export function region(id: string, from: Point, to: Point, offset: number, previewId?: string) {
+   const { revision, blocks, palette } = inspectBuild(id, previewId);
    const { x0, x1, y0, y1, z0, z1 } = box(from, to);
    const page: typeof blocks = [];
    let total = 0;
@@ -51,5 +56,5 @@ export function region(id: string, from: Point, to: Point, offset: number) {
       if (total >= offset && page.length < 512) page.push(block);
       total++;
    }
-   return { revision, total, ...new Grid({ palette, blocks: page }).compact() };
+   return { revision, previewId, total, ...new Grid({ palette, blocks: page }).compact() };
 }

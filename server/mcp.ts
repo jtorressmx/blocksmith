@@ -8,9 +8,11 @@ import { registerExport } from './core/export-tool.ts';
 import { registerInspection } from './core/inspection-tools.ts';
 import { registerLibrary } from './core/library-tools.ts';
 import { instructions, registerPrompt } from './core/prompt.ts';
+import { registerReferences } from './core/reference-tools.ts';
 
 const host = new McpServer({ name: manifest.name, version: manifest.version }, { instructions });
 registerCatalog(host);
+registerReferences(host);
 registerLibrary(host);
 registerInspection(host);
 registerEdits(host);

@@ -1,14 +1,117 @@
+import { randomUUID } from 'node:crypto';
+
 import type { z } from 'zod';
 
-import { bounds } from './geometry.ts';
+import type { Build } from '../../shared/types.ts';
+import type { Route } from './access.ts';
+import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { save } from './history.ts';
 import { dataVersion } from './index.ts';
 import { UserError } from './limits.ts';
 import { apply, type operations } from './operations.ts';
-import { stored } from './queries.ts';
+import { project, read, stored } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
+import { guidance, review } from './review.ts';
 import { reviewSupport } from './support.ts';
+
+type Preview = {
+   token: string;
+   build: Build;
+   seed: Blueprint;
+   support: ReturnType<typeof reviewSupport>;
+   writes: number;
+   report: ReturnType<typeof review>;
+   route?: Route;
+   reviewed: boolean;
+};
+let latest: Preview | undefined;
+
+/**
+ * Resolve the session's one active draft and reject stale or unrelated previews.
+ * @param id Target project identifier.
+ * @param token Opaque identifier issued by the latest successful dry run.
+ * @returns The proposed snapshot and cumulative write count against its base revision.
+ */
+function preview(id: string, token: string): Preview {
+   if (!latest || token !== latest.token || latest.build.id !== id)
+      throw new UserError('La vista previa ya no está disponible. Vuelve a usar dryRun.');
+   if (project(id).revision !== latest.build.revision)
+      throw new UserError(
+         'El proyecto cambió. Consulta inspect_project y prepara otra vista previa.'
+      );
+   return latest;
+}
+
+/**
+ * Resolve saved geometry by default, or the specified unsaved draft.
+ * @param id Target project identifier.
+ * @param token Optional preview identifier for this session.
+ * @returns A read-only snapshot by convention, retaining the base revision for drafts.
+ */
+export function inspectBuild(id: string, token?: string): Build {
+   return token === undefined ? read(id) : preview(id, token).build;
+}
+
+/**
+ * Inspect a saved project or record a final check against the exact active draft.
+ * @param id Project identifier.
+ * @param token Optional identifier of the draft to check.
+ * @param route Optional walking requirements, retained through subsequent refinements.
+ * @param route.entrance Foot position at the entry.
+ * @param route.destinations Foot positions to reach from the entrance.
+ * @returns Geometry for the cutaway and the matching diagnostic report.
+ */
+export function reviewProject(id: string, token?: string, route?: Route) {
+   if (!token) {
+      const build = inspectBuild(id);
+      bounds(build.blocks);
+      return { build, support: reviewSupport(build.version, build), report: review(build, route) };
+   }
+   const draft = preview(id, token);
+   if (route) {
+      draft.report = review(draft.build, route);
+      draft.route = route;
+   }
+   draft.reviewed = true;
+   return { build: draft.build, support: draft.support, report: draft.report };
+}
+
+/**
+ * Publish a reviewed draft as one undoable edit without resending its operations.
+ * @param id Target project identifier.
+ * @param revision Expected base revision, checked again inside the write transaction.
+ * @param token Identifier of the reviewed preview.
+ * @returns The checked summary and cumulative writes. New builds must also resolve placement errors.
+ */
+export function commitPreview(id: string, revision: number, token: string) {
+   const { build, seed, writes, support, report, reviewed } = preview(id, token);
+   if (revision !== build.revision)
+      throw new UserError('La revisión no coincide con la vista previa.');
+   if (writes && !reviewed)
+      throw new UserError(
+         'Ejecuta review_project con el último previewId y revisa los recorridos y el interior antes de guardar.'
+      );
+   if (report.failedRoute)
+      throw new UserError(
+         'Hay destinos sin acceso. Corrige la construcción o las coordenadas de los pies y repite review_project.'
+      );
+   if (report.placement.errors.length && !project(id).count)
+      throw new UserError(
+         'Corrige los errores de colocación de la construcción nueva indicados en placement.errors y repite review_project.'
+      );
+   dataVersion(build.version);
+   const result = writes ? save(id, revision, seed) : project(id);
+   latest = undefined;
+   return {
+      saved: writes > 0,
+      writes,
+      project: result,
+      support,
+      next: guidance(report, 'saved'),
+      review: report,
+   };
+}
 
 /**
  * Preview or publish a complete batch with optimistic revision checking.
@@ -16,29 +119,71 @@ import { reviewSupport } from './support.ts';
  * @param revision Last revision observed by the agent.
  * @param edits Ordered operations to validate and apply.
  * @param dryRun Return the proposed dimensions without writing a snapshot.
- * @returns Edit statistics, support warnings and the committed or proposed summary.
+ * @param token Optional preview to refine in another dry run.
+ * @returns Edit statistics, support checks, geometry review and the committed or proposed summary.
  */
 export function edit(
    id: string,
    revision: number,
    edits: z.infer<typeof operations>,
-   dryRun: boolean
+   dryRun: boolean,
+   token?: string
 ) {
-   const { blocks, palette, inputs, entities, ...info } = stored(id);
+   if (token !== undefined && !dryRun)
+      throw new UserError(
+         'Usa dryRun para refinar la vista previa o commit_preview para guardarla.'
+      );
+   const base = token === undefined ? undefined : preview(id, token);
+   const { blocks, palette, inputs, entities, guideRevision, ...info } = base
+      ? { ...base.build, ...base.seed }
+      : stored(id);
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    dataVersion(info.version);
    const grid = new Grid({ blocks, palette, inputs });
    const writes = apply(grid, info.version, edits);
-   const updated = writes ? resolveBuild(info.version, grid.compact(true)) : { blocks, palette };
-   const support = reviewSupport(info.version, updated);
-   if (dryRun || !writes) {
+   const updated = writes
+      ? resolveBuild(info.version, grid.compact(true))
+      : { blocks, palette, inputs, guideRevision };
+   const { min, size } = bounds(updated.blocks);
+   const seed = { ...updated, entities };
+   const proposed = { ...info, count: updated.blocks.length, size };
+   const effective =
+      new Set(updated.palette).size === updated.palette.length
+         ? { blocks: updated.blocks, palette: updated.palette }
+         : new Grid(updated).compact();
+   const build = { ...proposed, ...effective, entities, guideRevision: updated.guideRevision };
+   const support = reviewSupport(build.version, build);
+   const report = review(build, base?.route);
+   if (dryRun) {
+      latest = {
+         token: randomUUID(),
+         build,
+         seed,
+         support,
+         report,
+         route: base?.route,
+         reviewed: false,
+         writes: (base?.writes ?? 0) + writes,
+      };
       return {
          saved: false,
          writes,
+         project: proposed,
          support,
-         project: { ...info, count: updated.blocks.length, size: bounds(updated.blocks).size },
+         min,
+         flatSpans: report.flatSpans.length ? report.flatSpans : undefined,
+         previewId: latest.token,
+         next: guidance(report, 'draft'),
+         review: report,
       };
    }
-   return { saved: true, writes, support, project: save(id, revision, { ...updated, entities }) };
+   return {
+      saved: !!writes,
+      writes,
+      project: writes ? save(id, revision, seed) : info,
+      support,
+      next: guidance(report, 'saved'),
+      review: report,
+   };
 }

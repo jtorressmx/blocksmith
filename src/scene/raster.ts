@@ -4,6 +4,10 @@ import type { Atlas } from './atlas.ts';
 import { ChunkMesh } from './chunks.ts';
 import type { World } from './world.ts';
 
+type Pixels = { width: number; height: number; data: Uint8ClampedArray };
+type Sheet = Pick<Atlas, 'side' | 'rgba'>;
+type MeshData = Pick<ChunkMesh, 'positions' | 'geometry' | 'lighting'>;
+
 /** Sample the same four neighboring light texels as the linear GPU filter.
  * @param pixels Display-space RGBA light table with sixteen columns.
  * @param block Block light in sixteenths of a level.
@@ -35,12 +39,14 @@ function sample(pixels: Uint8Array, block: number, sky: number, target: Color) {
  * Share a depth buffer and the atlas between projected quads of one image.
  * @param atlas Packed block sprites with their decoded texels.
  * @param image Transparent destination in screen pixels.
- * @returns A painter for projected corners, vertex colors and interleaved atlas UVs.
+ * @param pixelBudget Maximum number of candidate pixel tests, unlimited for the gallery.
+ * @param composite Whether to preserve opaque geometry behind the nearest translucent surface.
+ * @returns A painter with a final compositing step for three-dimensional previews.
  */
-export function rasterizer(atlas: Atlas, image: ImageData) {
+export function rasterizer(atlas: Sheet, image: Pixels, pixelBudget = Infinity, composite = false) {
    const { width, height } = image;
    const source = atlas.rgba;
-   const texture = atlas.texture.image;
+   let overlay: { depth: Float32Array; data: Uint8ClampedArray } | undefined;
    const depth = new Float32Array(width * height).fill(Infinity);
    const u = new Vector3();
    const v = new Vector3();
@@ -53,9 +59,9 @@ export function rasterizer(atlas: Atlas, image: ImageData) {
     * @param corners Four display-space color multipliers in quad order.
     * @param uv Normalized UV pairs in quad order.
     * @param offset First component of this quad in the UV buffer.
-    * @returns Nothing.
+    * @returns False when the pixel budget is exceeded.
     */
-   return function draw(
+   function draw(
       a: Vector3,
       b: Vector3,
       d: Vector3,
@@ -66,11 +72,14 @@ export function rasterizer(atlas: Atlas, image: ImageData) {
       u.subVectors(b, a);
       v.subVectors(d, a);
       const area = u.x * v.y - v.x * u.y;
-      if (area >= -1e-6) return;
+      if (area >= -1e-6) return true;
       const left = Math.max(0, Math.floor(a.x + Math.min(0, u.x) + Math.min(0, v.x)));
       const right = Math.min(width, Math.ceil(a.x + Math.max(0, u.x) + Math.max(0, v.x)));
       const top = Math.max(0, Math.floor(a.y + Math.min(0, u.y) + Math.min(0, v.y)));
       const bottom = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
+      if (left >= right || bottom <= top) return true;
+      pixelBudget -= (right - left) * (bottom - top);
+      if (pixelBudget < 0) return false;
       const tx = uv[offset];
       const ty = uv[offset + 1];
       const ux = uv[offset + 2] - tx;
@@ -87,27 +96,52 @@ export function rasterizer(atlas: Atlas, image: ImageData) {
             const z = a.z + s * u.z + t * v.z;
             const pixel = y * width + x;
             if (z >= depth[pixel]) continue;
-            const column = Math.floor((tx + s * ux + t * vx) * texture.width);
-            const row = Math.floor((ty + s * uy + t * vy) * texture.height);
-            const texel = (row * texture.width + column) * 4;
+            const column = Math.floor((tx + s * ux + t * vx) * atlas.side);
+            const row = Math.floor((ty + s * uy + t * vy) * atlas.side);
+            const texel = (row * atlas.side + column) * 4;
             if (!source[texel + 3]) continue;
-            depth[pixel] = z;
+            let target = image.data;
+            if (composite && source[texel + 3] < 255) {
+               overlay ??= {
+                  depth: new Float32Array(width * height).fill(Infinity),
+                  data: new Uint8ClampedArray(image.data.length),
+               };
+               if (z >= overlay.depth[pixel]) continue;
+               overlay.depth[pixel] = z;
+               target = overlay.data;
+            } else depth[pixel] = z;
             const side = s > t ? corners[1] : corners[3];
             const first = 1 - Math.max(s, t);
             const middle = Math.abs(s - t);
             const last = Math.min(s, t);
             const start = corners[0];
             const end = corners[2];
-            image.data[pixel * 4] =
-               source[texel] * (start.r * first + side.r * middle + end.r * last);
-            image.data[pixel * 4 + 1] =
+            target[pixel * 4] = source[texel] * (start.r * first + side.r * middle + end.r * last);
+            target[pixel * 4 + 1] =
                source[texel + 1] * (start.g * first + side.g * middle + end.g * last);
-            image.data[pixel * 4 + 2] =
+            target[pixel * 4 + 2] =
                source[texel + 2] * (start.b * first + side.b * middle + end.b * last);
-            image.data[pixel * 4 + 3] = source[texel + 3];
+            target[pixel * 4 + 3] = source[texel + 3];
          }
       }
-   };
+      return true;
+   }
+
+   /** Blend visible glass and water once after the final chunk. No inputs.
+    * @returns Nothing.
+    */
+   function finish() {
+      if (!overlay) return;
+      for (let i = 0; i < depth.length; i++) {
+         if (overlay.depth[i] >= depth[i]) continue;
+         const start = i * 4;
+         const alpha = image.data[start + 3] ? overlay.data[start + 3] / 255 : 1;
+         for (let j = start; j < start + 3; j++)
+            image.data[j] += (overlay.data[j] - image.data[j]) * alpha;
+         image.data[start + 3] ||= overlay.data[start + 3];
+      }
+   }
+   return Object.assign(draw, { finish });
 }
 
 /**
@@ -130,7 +164,33 @@ export function rasterPreview(
    const context = canvas.getContext('2d');
    if (!context) throw new Error('La vista previa necesita un lienzo compatible.');
    const image = context.createImageData(width, height);
-   const draw = rasterizer(world.atlas, image);
+   const meshes = world.chunks.root.children.filter((mesh) => mesh instanceof ChunkMesh);
+   const pixels = world.chunks.unlit.value ? undefined : world.chunks.table.pixels;
+   rasterize(meshes, camera, world.atlas, image, pixels);
+   context.putImageData(image, 0, 0);
+   return canvas.toDataURL('image/png');
+}
+
+/**
+ * Draw shaded orthographic quads one chunk at a time into a shared depth buffer.
+ * @param meshes Visible geometry in draw order.
+ * @param camera Camera fitted to the selection.
+ * @param atlas Decoded texture sheet and its side length.
+ * @param image Cleared RGBA output in screen pixels.
+ * @param pixels Optional light table, omitted for unlit previews.
+ * @param pixelBudget Limit on candidate pixel tests, unlimited for local gallery previews.
+ * @returns False if the budget was exceeded and the partial frame should be discarded.
+ */
+export function rasterize(
+   meshes: Iterable<MeshData>,
+   camera: OrthographicCamera,
+   atlas: Sheet,
+   image: Pixels,
+   pixels?: Uint8Array,
+   pixelBudget = Infinity
+) {
+   const { width, height } = image;
+   const draw = rasterizer(atlas, image, pixelBudget, true);
    const a = new Vector3();
    const u = new Vector3();
    const v = new Vector3();
@@ -145,14 +205,13 @@ export function rasterPreview(
     * @param point Reused projection target.
     * @returns Nothing.
     */
-   function project(mesh: ChunkMesh, index: number, point: Vector3) {
+   function project(mesh: MeshData, index: number, point: Vector3) {
       point.fromArray(mesh.positions, index * 3).project(camera);
       point.x = (point.x + 1) * width * 0.5;
       point.y = (1 - point.y) * height * 0.5;
    }
 
-   for (const mesh of world.chunks.root.children) {
-      if (!(mesh instanceof ChunkMesh)) continue;
+   for (const mesh of meshes) {
       const uv = mesh.geometry.getAttribute('uv');
       const color = mesh.geometry.getAttribute('color');
       for (let i = 0; i < uv.count; i += 4) {
@@ -162,15 +221,15 @@ export function rasterPreview(
          tint.setRGB(color.getX(i), color.getY(i), color.getZ(i));
          for (let j = 0; j < 4; j++) {
             const corner = corners[j].copy(tint);
-            if (world.chunks.unlit.value) continue;
+            if (!pixels) continue;
             const { lighting } = mesh;
             const index = i + j;
-            sample(world.chunks.table.pixels, lighting.getX(index), lighting.getY(index), light);
+            sample(pixels, lighting.getX(index), lighting.getY(index), light);
             corner.multiply(light).multiplyScalar(lighting.getZ(index) / 255);
          }
-         draw(a, u, v, corners, uv.array, i * 2);
+         if (!draw(a, u, v, corners, uv.array, i * 2)) return false;
       }
    }
-   context.putImageData(image, 0, 0);
-   return canvas.toDataURL('image/png');
+   draw.finish();
+   return true;
 }

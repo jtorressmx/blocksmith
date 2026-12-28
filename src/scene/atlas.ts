@@ -10,7 +10,7 @@ type Tile = { x: number; y: number; size: number; translucent: boolean };
  * @param models Resolved palette entries sharing the same atlas.
  * @returns One slot per texture and a square canvas side, in pixels.
  */
-function layout(models: Model[]) {
+export function layout(models: Model[]) {
    const tiles = new Map<string, Tile>();
    let area = 0;
    for (const model of models) {
@@ -114,25 +114,35 @@ export async function loadAtlas(version: string, models: Model[]) {
    }
    await Promise.all(pending);
    const rgba = context.getImageData(0, 0, atlas.width, atlas.height).data;
+   const texture = new CanvasTexture(atlas);
+   texture.flipY = false;
+   texture.magFilter = NearestFilter;
+   texture.minFilter = NearestMipmapLinearFilter;
+   return { texture, ...normalizeTiles(tiles, side, rgba) };
+}
+
+/** Classify partial alpha and convert pixel locations to normalized UVs in place.
+ * @param tiles Pixel-space slots from layout.
+ * @param side Square side length of the atlas in pixels.
+ * @param rgba Row-major RGBA atlas pixels.
+ * @returns Shared CPU texture sheet for the gallery, guide and MCP.
+ */
+export function normalizeTiles(tiles: Map<string, Tile>, side: number, rgba: Uint8ClampedArray) {
    for (const tile of tiles.values()) {
       for (let y = tile.y; y < tile.y + tile.size && !tile.translucent; y++) {
          for (let x = tile.x; x < tile.x + tile.size; x++) {
-            const alpha = rgba[(y * atlas.width + x) * 4 + 3];
+            const alpha = rgba[(y * side + x) * 4 + 3];
             if (alpha > 0 && alpha < 255) {
                tile.translucent = true;
                break;
             }
          }
       }
-      tile.x /= atlas.width;
-      tile.y /= atlas.height;
+      tile.x /= side;
+      tile.y /= side;
       tile.size /= side;
    }
-   const texture = new CanvasTexture(atlas);
-   texture.flipY = false;
-   texture.magFilter = NearestFilter;
-   texture.minFilter = NearestMipmapLinearFilter;
-   return { texture, rgba, tiles, pixels };
+   return { rgba, tiles, pixels, side };
 }
 
 export type Atlas = Awaited<ReturnType<typeof loadAtlas>>;
