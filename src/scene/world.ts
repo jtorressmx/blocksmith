@@ -107,7 +107,7 @@ export function pose(shape: Shape, yaw: number): Shape {
  * Load local assets and prepare project geometry for a viewer or gallery preview.
  * @param build Complete project snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
- * @param zone Optional selection defining the entrance while its project cells are empty.
+ * @param zone Optional selection defining the empty entrance, defaulting to the first planned zone.
  * @param signal Cancels superseded views before allocating geometry.
  * @returns The scene, occupancy and terrain index, chunk and lighting controls and a disposer.
  */
@@ -120,7 +120,7 @@ export async function loadWorld(
    const assets = loadPalette(build, signal);
    const { atlas, previews, indices, states: palette } = await assets;
    signal?.throwIfAborted();
-   let space = indexSpace(build.blocks, previews.length, build.layers, zone);
+   let space = indexSpace(build.blocks, previews.length, build.layers, zone ?? build.map?.zones[0]);
    const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();
@@ -179,7 +179,12 @@ export async function loadWorld(
          next.palette.some((state, index) => state !== build.palette[index])
       )
          return false;
-      const indexed = indexSpace(next.blocks, previews.length, next.layers, selection);
+      const indexed = indexSpace(
+         next.blocks,
+         previews.length,
+         next.layers,
+         selection ?? next.map?.zones[0]
+      );
       chunks.replace(indexed, maxY);
       bounds.copy(indexed.bounds);
       space = indexed;

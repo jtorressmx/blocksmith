@@ -134,7 +134,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Start in the requested column above obstructions or find the default entrance.
+    * Start at a requested column, a walkable entrance or an overlook outside the empty site.
     * @param grounded Whether to search for a walkable entrance.
     * @param at Optional target voxel in absolute coordinates.
     * @returns Nothing.
@@ -158,6 +158,13 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
          return;
       }
       if (!grounded) {
+         if (!space.regions.length) {
+            const distance = Math.max(24, Math.min(64, (max.x - min.x) / 2));
+            position.z = max.z + distance;
+            position.y =
+               start + standing.eye + Math.min(48, (position.z - (min.z + max.z) / 2) * 0.4);
+            return;
+         }
          const height = max.y - start;
          position.y = start + standing.eye + Math.max(1, height * 0.4);
          return;
