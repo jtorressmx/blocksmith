@@ -45,11 +45,18 @@ export function cottage() {
    d.box([-2, 1, 6], [2, 1, 7], 'spruce_planks');
    d.box([-1, 1, 8], [1, 1, 8], 'spruce_stairs[facing=north]');
    d.box([-3, 6, 6], [3, 6, 8], 'dark_oak_slab');
-   d.box([-1, 2, 5], [1, 4, 5], '');
+   d.box([0, 2, 5], [0, 3, 5], '');
+   d.put(0, 4, 5, 'spruce_planks');
+   d.put(0, 2, 5, 'spruce_door[facing=north]');
+   d.put(0, 2, 6, 'spruce_pressure_plate');
+   d.put(-3, 2, 3, 'chest[facing=east]');
+   d.put(-3, 2, 4, 'chest[facing=east]');
+   d.put(3, 2, 3, 'barrel[facing=up]');
+   d.put(3, 3, 3, 'lever[face=floor]');
    d.box([3, 2, -4], [4, 12, -3], 'bricks');
    d.box([3, 13, -4], [4, 13, -3], 'brick_slab');
    d.box([-4, 6, -4], [4, 6, 2], 'spruce_planks');
    d.box([-4, 2, -4], [-3, 2, -2], 'bookshelf');
    d.box([-3, 2, -1], [-2, 2, 1], 'red_carpet');
-   return d.finish();
+   return d.finish([{ id: 'cat', position: [1.5, 2, 6.5], yaw: 30 }]);
 }

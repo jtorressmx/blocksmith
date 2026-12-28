@@ -1,6 +1,6 @@
 import type { Build, Point } from '../../shared/types.ts';
 
-export type Seed = Pick<Build, 'blocks' | 'palette'>;
+export type Seed = Pick<Build, 'blocks' | 'palette' | 'entities'>;
 
 export class Draft {
    private cells = new Map<string, [Point, string]>();
@@ -27,10 +27,11 @@ export class Draft {
          for (let z = from[2]; z <= to[2]; z++)
             for (let x = from[0]; x <= to[0]; x++) this.put(x, y, z, state);
    }
-   /** Compact occupied cells into a palette. No inputs.
+   /** Compact occupied cells into a palette.
+    * @param entities Optional stationary figures for newly created projects.
     * @returns A new project seed.
     */
-   finish(): Seed {
+   finish(entities?: Seed['entities']): Seed {
       const palette: string[] = [],
          blocks: Build['blocks'] = [];
       for (const [[x, y, z], state] of this.cells.values()) {
@@ -38,6 +39,6 @@ export class Draft {
          if (index < 0) index = palette.push(state) - 1;
          blocks.push([x, y, z, index]);
       }
-      return { palette, blocks };
+      return { palette, blocks, entities };
    }
 }
