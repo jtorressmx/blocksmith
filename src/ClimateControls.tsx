@@ -54,8 +54,8 @@ function clock(minute: number) {
    );
 }
 
-/** Adjust a normalized weather setting with a visible percentage.
- * @param props Weather parameter.
+/** Adjust a normalized appearance setting with a visible percentage.
+ * @param props Appearance parameter.
  * @param props.label Name of the slider.
  * @param props.value Current fraction from zero to one.
  * @param props.change Receives the selected fraction.
@@ -88,17 +88,16 @@ function Percentage({
    );
 }
 
-/** Control time and weather inside the active model while the appearance panel is open.
+/** Control time, light and weather while the appearance panel is open.
  * @param props View-specific controls.
- * @param props.climate Current scene's clock and weather store.
- * @returns Time and weather presets, playback controls and atmospheric adjustments.
+ * @param props.climate Current scene's clock, brightness and weather store.
+ * @param props.lit Whether the block lightmap is active.
+ * @returns Presets, playback controls and the applicable light and weather adjustments.
  */
-export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
+export function ClimateControls({ climate, lit }: { climate: Scene['climate']; lit: boolean }) {
    const { change, read, subscribe } = climate;
-   const { minute, playing, speed, weather, intensity, clouds, animate } = useSyncExternalStore(
-      subscribe,
-      read
-   );
+   const { minute, playing, speed, brightness, weather, intensity, clouds, animate } =
+      useSyncExternalStore(subscribe, read);
    const phase = phaseAt(minute);
    const time = clock(minute);
    const action = playing ? 'Pausar ciclo día y noche' : 'Reproducir ciclo día y noche';
@@ -154,6 +153,13 @@ export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
                   </button>
                ))}
             </div>
+            {lit && (
+               <Percentage
+                  label="Brillo"
+                  value={brightness}
+                  change={(brightness) => change({ brightness })}
+               />
+            )}
          </div>
          <div className="climate" role="group" aria-label="Clima">
             <div className="row">
@@ -191,7 +197,7 @@ export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
             )}
             <button className="climate-reset" onClick={climate.reset}>
                <RotateCcw size={16} />
-               Restablecer hora y clima
+               Restablecer hora, brillo y clima
             </button>
          </div>
       </>

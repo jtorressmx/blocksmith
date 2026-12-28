@@ -1,1 +1,1 @@
-export type DisplayMode = 'lit' | 'vanilla';
+export type DisplayMode = 'lit' | 'unlit';

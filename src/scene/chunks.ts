@@ -42,7 +42,7 @@ export class ChunkMesh extends Mesh {
 export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display: DisplayMode) {
    const root = new Group();
    const table = lightmap();
-   const unlit = { value: display === 'vanilla' };
+   const unlit = { value: display === 'unlit' };
    const solid = blockMaterial(atlas.texture, table.texture, false, unlit);
    const blend = blockMaterial(atlas.texture, table.texture, true, unlit);
    const chunks = new Map<Region, ChunkMesh[]>();
@@ -80,7 +80,7 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
    function appearance(mode: DisplayMode) {
       if (display === mode) return;
       display = mode;
-      unlit.value = mode === 'vanilla';
+      unlit.value = mode === 'unlit';
       relight();
    }
 

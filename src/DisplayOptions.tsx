@@ -18,12 +18,8 @@ export function DisplayOptions({
       <div className="display-options" role="radiogroup" aria-label="Apariencia">
          {(
             [
-               [
-                  'lit',
-                  'Minecraft Vanilla',
-                  'Luz del cielo y de los bloques según la hora y el clima.',
-               ],
-               ['vanilla', 'Sin iluminación', 'Texturas originales con brillo constante.'],
+               ['lit', 'Minecraft Vanilla', 'Luz del cielo y de los bloques.'],
+               ['unlit', 'Sin iluminación', 'Texturas originales con brillo constante.'],
             ] as const
          ).map(([mode, label, detail]) => (
             <label key={mode} className="row">

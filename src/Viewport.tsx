@@ -59,7 +59,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
 /** Mount the interactive model and display camera, environment, grid and layer controls.
  * @param props View context.
  * @param props.build Snapshot to visualize, never mutated.
- * @param props.display Lighting mode for the 3D model.
+ * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
@@ -251,7 +251,9 @@ export function Viewport({
                         >
                            <strong>Apariencia</strong>
                            <DisplayOptions display={display} setDisplay={setDisplay} />
-                           {appearanceOpen && <ClimateControls climate={scene.climate} />}
+                           {appearanceOpen && (
+                              <ClimateControls climate={scene.climate} lit={display === 'lit'} />
+                           )}
                         </div>
                         <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
                            <Keyboard size={19} />

@@ -4,6 +4,7 @@ export type Climate = Readonly<{
    minute: number;
    playing: boolean;
    speed: number;
+   brightness: number;
    weather: Weather;
    clouds: number;
    intensity: number;
@@ -12,6 +13,7 @@ export type Climate = Readonly<{
 
 export const dayMinutes = 24 * 60;
 export const cycleSeconds = 20 * 60;
+export const defaultBrightness = 0.5;
 const cloudCover = { clear: 0.3, rain: 0.75, thunder: 1, snow: 0.6 };
 
 const night = ['#080f28', '#213156', '#10192c', '#7994bd'];
@@ -31,7 +33,7 @@ export const skyColors = [
 ] as const;
 
 /**
- * Keep one clock and weather selection for the lifetime of a 3D view.
+ * Keep one clock, brightness and weather selection for the lifetime of a 3D view.
  * @param redraw Request a frame without arguments after a manual edit.
  * @param reducedMotion Whether precipitation should start still.
  * @returns Frame advancement, panel subscriptions and controls for this view only.
@@ -41,6 +43,7 @@ export function createClimate(redraw: () => void, reducedMotion: boolean) {
       minute: 12 * 60,
       playing: false,
       speed: 1,
+      brightness: defaultBrightness,
       weather: 'clear',
       clouds: cloudCover.clear,
       intensity: 0.7,
@@ -80,6 +83,7 @@ export function createClimate(redraw: () => void, reducedMotion: boolean) {
     * @param values.minute Whole minutes since midnight in [0, 1440).
     * @param values.playing Whether to advance the clock.
     * @param values.speed Positive multiplier for the 20-minute cycle.
+    * @param values.brightness Shadow brightness from zero to one.
     * @param values.weather Sky and precipitation preset.
     * @param values.clouds Cloud cover from zero to one, overriding the preset.
     * @param values.intensity Precipitation density from zero to one.
@@ -96,7 +100,7 @@ export function createClimate(redraw: () => void, reducedMotion: boolean) {
       redraw();
    }
 
-   /** Restore a still, clear noon without changing the model. Takes no inputs.
+   /** Restore a still, clear noon at the default brightness. Takes no inputs.
     * @returns Nothing.
     */
    function reset() {

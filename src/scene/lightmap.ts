@@ -1,6 +1,6 @@
 import { DataTexture, LinearFilter, MathUtils } from 'three';
 
-import { type Climate, dayMinutes } from './climate.ts';
+import { type Climate, dayMinutes, defaultBrightness } from './climate.ts';
 
 const brightness = Array.from({ length: 16 }, (_, level) => level / (60 - 3 * level));
 
@@ -41,10 +41,10 @@ export function lightmap() {
 
    /** Recolor all light levels without touching vertex buffers.
     * @param sun Current daylight strength.
-    * @param gamma Brightness preference, defaulting to the standard dark curve.
+    * @param gamma Brightness preference, defaulting to the same level as the gallery.
     * @returns Nothing when unchanged or after scheduling a texture upload.
     */
-   function update(sun: number, gamma = 0) {
+   function update(sun: number, gamma = defaultBrightness) {
       if (previousSun === sun && previousGamma === gamma) return;
       previousSun = sun;
       previousGamma = gamma;

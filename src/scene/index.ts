@@ -79,7 +79,10 @@ export async function mountScene(
       }
       const minute = climate.advance(elapsed);
       const conditions = climate.read();
-      world.chunks.table.update(daylight(minute, conditions.weather, conditions.intensity));
+      world.chunks.table.update(
+         daylight(minute, conditions.weather, conditions.intensity),
+         conditions.brightness
+      );
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
       renderer.render(world.scene, camera);

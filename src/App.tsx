@@ -14,12 +14,12 @@ import { Settings } from './Settings.tsx';
 import { Viewer } from './Viewer.tsx';
 import type { Panel, Workspace } from './workspace.ts';
 
-/** Restore the local lighting preference. No inputs.
- * @returns The default lit mode if the value is absent, unrecognized or inaccessible.
+/** Restore the lighting preference, including the former Minecraft Vanilla selection. No inputs.
+ * @returns Minecraft lighting unless the user explicitly selected constant brightness.
  */
 function savedDisplay(): DisplayMode {
    try {
-      return localStorage.getItem('display') === 'vanilla' ? 'vanilla' : 'lit';
+      return localStorage.getItem('display') === 'unlit' ? 'unlit' : 'lit';
    } catch {
       return 'lit';
    }
