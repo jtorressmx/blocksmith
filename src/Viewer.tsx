@@ -49,7 +49,7 @@ function onPlan(build: Build, [x, , z]: Point) {
    return x >= left && x < left + width && z >= north && z < north + depth;
 }
 
-/** Share the selected zone across viewer modes and compact only the saved layer guide.
+/** Pass the active proposal and selection to the viewer, keeping the layer guide on saved data.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
@@ -343,7 +343,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   select={select}
                   zone={zone}
                   build={visible.build}
-                  draft={!!draft}
+                  draftId={draft?.draftId}
                   segment={draft?.segment}
                   liveOverlay={draft && <LiveStatus draft={draft} messages={messages} />}
                   liveSettings={

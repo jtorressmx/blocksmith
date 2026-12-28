@@ -9,6 +9,7 @@ import type { Build } from '../shared/types.ts';
 import { observe } from './client.ts';
 
 export type Draft = {
+   draftId: string;
    build: Build;
    segment: boolean;
    message?: string;
@@ -47,7 +48,7 @@ export function subscribe(
       draft = next;
    }
 
-   /** Accept contiguous deltas or a new baseline, retaining the model for activity-only batches.
+   /** Keep the proposal identity across contiguous batches, including activity-only updates.
     * @param event Server-validated observation.
     * @returns Whether the saved project must be refreshed before continuing.
     */
@@ -98,6 +99,7 @@ export function subscribe(
          event.type === 'snapshot' ? event.geometry : applySegment(previous?.build ?? saved, event);
       if (geometry.snapshot !== saved.snapshot) throw new RangeError('Unexpected map');
       show({
+         draftId,
          build: {
             ...saved,
             ...geometry,

@@ -45,7 +45,7 @@ import { useBindings } from './useBindings.ts';
 
 type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
-/** Bind the layer cutoff to its intended build and show the interactive model and controls.
+/** Show complete views in sequence, coalescing only pending batches of the same live draft.
  * @param props View context.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
@@ -54,7 +54,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.liveOverlay Noninteractive draft status displayed in flight.
  * @param props.liveSettings Observation preferences accessible while flight is paused.
  * @param props.segment Whether the current model represents a newly accepted live batch.
- * @param props.draft Whether the model is an unsaved proposal exclusive to flight.
+ * @param props.draftId Identifier of the active proposal, absent outside live flight.
  * @param props.mapPanel Navigation tools displayed below the minimized inventory in orbit mode.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
@@ -77,7 +77,7 @@ export function Viewport({
    select,
    liveOverlay,
    liveSettings,
-   draft = false,
+   draftId,
    segment = false,
    mapPanel,
    mapAction,
@@ -100,7 +100,7 @@ export function Viewport({
    liveOverlay?: ReactNode;
    liveSettings?: ReactNode;
    segment?: boolean;
-   draft?: boolean;
+   draftId?: string;
    mapPanel: ReactNode;
    mapAction: ReactNode;
    build: Build;
@@ -118,11 +118,16 @@ export function Viewport({
    const arrival = useRef<Point | undefined>(undefined);
    const host = useRef<HTMLDivElement>(null);
    const { reset: resetKey } = useBindings();
+   const draft = !!draftId;
    const model = useMemo(
       () => ({ build, surroundings, zone, draft, segment }),
       [build, surroundings, zone, draft, segment]
    );
    const [scene, set] = useState<Scene>();
+   const stream = scene && segment && draftId ? draftId : model;
+   type Update = { controller: AbortController; next?: typeof model };
+   const loading = useRef<Update | undefined>(undefined);
+   const [presented, present] = useState(build);
    const [panel, setPanel] = useState<Panel | null>(null);
    const [soundIssue, setSoundIssue] = useState('');
    const [grid, toggle] = useState(true);
@@ -139,13 +144,13 @@ export function Viewport({
    );
    const layer = cut ?? top;
    const choosing = !!choose;
-   /** Capture a cell on request and leave ordinary interactions unchanged.
+   /** Capture a cell only once the requested map is on screen.
     * @param at Clicked voxel in absolute project coordinates.
     * @returns Whether the map editor consumed the click.
     */
    const capture = useEffectEvent((at: Point) => {
       if (!choose) return false;
-      choose(at);
+      if (presented === build) choose(at);
       return true;
    });
    useEffect(() => {
@@ -162,17 +167,29 @@ export function Viewport({
       scene?.layer(cut ?? Infinity, build);
    }, [scene, cut, build]);
    useLayoutEffect(() => {
+      return () => {
+         loading.current?.controller.abort();
+         loading.current = undefined;
+      };
+   }, [scene, stream, zone, target, display, walk, select]);
+   useLayoutEffect(() => {
+      if (loading.current) {
+         loading.current.next = model;
+         return;
+      }
       const node = host.current;
-      const controller = new AbortController();
-      const { signal } = controller;
-      /** Prepare the scene before entering a requested walking destination once. No inputs.
+      const task: Update = { controller: new AbortController(), next: model };
+      loading.current = task;
+      const { signal } = task.controller;
+      /** Activate one complete model before entering a requested walking destination.
+       * @param view Saved geometry or the latest accumulated proposal.
        * @returns Completion once the latest view is ready, cancelled or reported.
        */
-      async function show() {
+      async function show(view: typeof model) {
          if (!node) return;
          try {
             if (scene) {
-               await scene.update(model, target, signal);
+               await scene.update(view, target, signal);
                if (!signal.aborted && walk && target && arrival.current !== target) {
                   arrival.current = target;
                   select('walk');
@@ -182,7 +199,7 @@ export function Viewport({
                signal.throwIfAborted();
                const instance = await mountScene(
                   node,
-                  model,
+                  view,
                   display,
                   pick,
                   () => setPanel('pause'),
@@ -194,14 +211,27 @@ export function Viewport({
                if (signal.aborted) instance.dispose();
                else set(instance);
             }
-            if (!signal.aborted) fail('');
+            if (!signal.aborted) {
+               present(view.build);
+               fail('');
+            }
          } catch (error) {
             if (!signal.aborted) fail(message(error));
          }
       }
-      void show();
-      return () => controller.abort();
-   }, [scene, model, target, display, walk, select]);
+      /** Let the active frame finish and keep at most one newer complete proposal. No inputs.
+       * @returns Completion when caught up or superseded by a different view.
+       */
+      async function drain() {
+         while (task.next && !signal.aborted) {
+            const view = task.next;
+            task.next = undefined;
+            await show(view);
+         }
+         if (loading.current === task) loading.current = undefined;
+      }
+      void drain();
+   }, [scene, model, stream, zone, target, display, walk, select]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useLayoutEffect(() => {
       scene?.appearance(display);
@@ -429,7 +459,7 @@ export function Viewport({
          <div className="map-dock" data-open={!!mapPanel}>
             {scene && !error && (
                <BlockPanel
-                  build={build}
+                  build={draft ? presented : build}
                   block={inspect}
                   mode={mode}
                   elevation={elevation}
