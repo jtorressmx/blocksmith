@@ -1,15 +1,17 @@
 /**
- * Coalesce redraws, bounding elapsed time when a tab resumes after suspension.
- * @param paint Called with elapsed seconds and returns true while motion continues.
- * @returns A cancellable scheduler that sleeps when the scene is idle.
+ * Coalesce cursor samples and redraws, bounding elapsed time after suspension.
+ * @param paint Receives elapsed seconds and whether a scene change requires a draw.
+ * Returns true while navigation needs another frame.
+ * @returns A cancellable scheduler with separate redraw and inspection requests.
  */
-export function frameScheduler(paint: (seconds: number) => boolean) {
+export function frameScheduler(paint: (seconds: number, dirty: boolean) => boolean) {
    let requested = 0;
    let previous = 0;
    let disposed = false;
+   let dirty = false;
 
    /**
-    * Render a pending update and optionally schedule further motion.
+    * Consume pending changes and optionally schedule further motion.
     * @param now Animation timestamp in milliseconds.
     * @returns Nothing.
     */
@@ -17,16 +19,26 @@ export function frameScheduler(paint: (seconds: number) => boolean) {
       requested = 0;
       const seconds = previous ? Math.min(0.05, (now - previous) / 1000) : 1 / 60;
       previous = now;
-      if (paint(seconds)) request();
+      const changed = dirty;
+      dirty = false;
+      if (paint(seconds, changed)) request();
       if (!requested) previous = 0;
    }
 
    /**
-    * Request a single update. Takes no inputs.
+    * Schedule a cursor check without forcing a draw. Takes no inputs.
+    * @returns Nothing.
+    */
+   function inspect() {
+      if (!disposed && !requested) requested = requestAnimationFrame(run);
+   }
+
+   /** Mark the scene dirty even when an inspection is pending. Takes no inputs.
     * @returns Nothing.
     */
    function request() {
-      if (!disposed && !requested) requested = requestAnimationFrame(run);
+      dirty = true;
+      inspect();
    }
 
    /**
@@ -38,5 +50,5 @@ export function frameScheduler(paint: (seconds: number) => boolean) {
       if (requested) cancelAnimationFrame(requested);
    }
 
-   return { request, dispose };
+   return { request, inspect, dispose };
 }

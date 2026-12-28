@@ -45,28 +45,32 @@ export async function mountScene(
       build.palette,
       navigation,
       onInspect,
-      frames.request
+      frames.inspect
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
 
    /**
-    * Apply the latest slice once per animation frame and draw the current camera.
+    * Apply camera and slice changes, skipping unchanged hover-only frames.
     * @param seconds Bounded interval since the preceding frame.
+    * @param dirty Whether scene or navigation changes require a redraw.
     * @returns Whether navigation is still in motion.
     */
-   function paint(seconds: number) {
+   function paint(seconds: number, dirty: boolean) {
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
          world.layer(maxY);
          navigation.layer(maxY);
       }
-      const moving = navigation.step(seconds);
-      camera.updateMatrixWorld();
-      picker.update();
-      renderer.render(world.scene, camera);
+      const moving = dirty && navigation.step(seconds);
+      if (dirty) camera.updateMatrixWorld();
+      const selectionChanged = picker.update();
+      if (dirty || selectionChanged) renderer.render(world.scene, camera);
       return moving;
    }
+
+   let lastWidth = 0,
+      lastHeight = 0;
 
    /**
     * Fit the drawing buffer to a visible container and skip work behind the guide. Takes no inputs.
@@ -77,6 +81,10 @@ export async function mountScene(
       const height = host.clientHeight;
       if (!width || !height) return;
       const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
+      if (width === lastWidth && height === lastHeight && ratio === renderer.getPixelRatio())
+         return;
+      lastWidth = width;
+      lastHeight = height;
       renderer.setDrawingBufferSize(width, height, ratio);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
