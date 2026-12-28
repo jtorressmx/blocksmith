@@ -1,5 +1,6 @@
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { Setup } from '../shared/api.ts';
+import { serializeMap } from '../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 
 type Command =
@@ -164,13 +165,13 @@ function offer(file: Blob, name: string, extension: string) {
    setTimeout(() => URL.revokeObjectURL(anchor.href), 10000);
 }
 
-/** Download the navigation file without block data or local progress.
+/** Download the versioned navigation file without block data or local progress.
  * @param map Full validated project map.
  * @param name Project name used as the file basename.
  * @returns Nothing.
  */
 export function downloadMap(map: ProjectMap, name: string) {
-   offer(new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' }), name, '.bsmap');
+   offer(new Blob([serializeMap(map)], { type: 'application/json' }), name, '.bsmap');
 }
 
 /** Download a schematic in its original coordinates.

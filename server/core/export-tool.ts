@@ -3,11 +3,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { compareVersions } from 'compare-versions';
 
-import { emptyMap } from '../../shared/map.ts';
+import { emptyMap, mapHeader, serializeMap } from '../../shared/map.ts';
 import { dataDir } from './database.ts';
 import { litematic, UserError } from './index.ts';
-import { placeId } from './map-schema.ts';
+import { appVersion, placeId } from './map-schema.ts';
 import { addition, id, reply } from './protocol.ts';
 import { stored } from './queries.ts';
 
@@ -28,8 +29,8 @@ function publish(id: string, extension: '.bsmap' | '.litematic', bytes: Buffer) 
 }
 
 /**
- * Register export to a new file in the application's managed output folder.
- * @param server Host for handlers receiving a project ID and optional schematic zone.
+ * Register schematic and versioned map exports in the application's managed output folder.
+ * @param server Host for handlers receiving a project ID and optional zone or map requirement.
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
@@ -47,13 +48,28 @@ export function registerExport(server: McpServer): void {
       'export_map',
       {
          description:
-            'Write the complete navigation map as a portable .bsmap JSON file without blocks or progress. Returns its local path.',
+            'Write the complete navigation map as a portable .bsmap JSON file with the minimum Blocksmith version, without blocks or progress. Returns its local path.',
          annotations: addition,
-         inputSchema: { id },
+         inputSchema: {
+            id,
+            minAppVersion: appVersion
+               .optional()
+               .describe(
+                  'Require a newer Blocksmith release for this file only. Use an exact semantic version at least as high as minAppVersion from get_map.'
+               ),
+         },
       },
-      ({ id }) =>
-         reply(() =>
-            publish(id, '.bsmap', Buffer.from(JSON.stringify(stored(id).map ?? emptyMap, null, 2)))
-         )
+      ({ id, minAppVersion }) =>
+         reply(() => {
+            const map = stored(id).map ?? emptyMap;
+            const minimum = mapHeader(map).minAppVersion;
+            if (minAppVersion && compareVersions(minAppVersion, minimum) < 0)
+               throw new UserError(`El archivo debe requerir Blocksmith ${minimum} o posterior.`);
+            const file = { ...map, minAppVersion: minAppVersion ?? minimum };
+            return {
+               ...publish(id, '.bsmap', Buffer.from(serializeMap(file))),
+               minAppVersion: file.minAppVersion,
+            };
+         })
    );
 }

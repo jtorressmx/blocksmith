@@ -1,13 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { emptyMap } from '../../shared/map.ts';
+import { emptyMap, mapHeader } from '../../shared/map.ts';
 import { mapChanges } from './map-schema.ts';
 import { editMap } from './maps.ts';
 import { id, modification, offset, query, reply, revision } from './protocol.ts';
 import { stored } from './queries.ts';
 
-/** Register paginated map navigation and atomic edits of project landmarks.
+/** Register paginated map navigation with export metadata and atomic edits of project landmarks.
  * @param server Host for handlers receiving the project ID, page or revision and changes.
  * @returns Nothing.
  */
@@ -16,7 +16,7 @@ export function registerMaps(server: McpServer): void {
       'get_map',
       {
          description:
-            'List the saved .bsmap in construction order, 50 zones or points per page (zones first). Use zone IDs with inspect_project, read_region, render_project, edit_blocks or export_litematic. Use point IDs as edit origins or review route stops. All positions are absolute.',
+            'List the saved .bsmap in construction order, 50 zones or points per page (zones first). minAppVersion is the minimum Blocksmith version for a new export. Use zone IDs with inspect_project, read_region, render_project, edit_blocks or export_litematic. Use point IDs as edit origins or review route stops. All positions are absolute.',
          annotations: query,
          inputSchema: { id, offset },
       },
@@ -27,8 +27,7 @@ export function registerMaps(server: McpServer): void {
             return {
                id,
                revision,
-               format: map.format,
-               version: map.version,
+               ...mapHeader(map),
                total: zones.length + points.length,
                zones: zones.slice(offset, offset + 50),
                points: points.slice(
