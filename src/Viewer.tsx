@@ -283,6 +283,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          {directory && build && (
             <MapDialog
                project={project}
+               release={app.config.release}
                map={map}
                active={point?.id ?? zone?.id}
                picking={!!selection}

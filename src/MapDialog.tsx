@@ -11,12 +11,15 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { mapHeader, mapRequirement } from '../shared/map.ts';
 import type { Project, ProjectMap } from '../shared/types.ts';
 import { command, downloadMap, message } from './client.ts';
 import { Dialog, SearchBox } from './Controls.tsx';
 import { type Editor, MapEditor, type Place, type Selection } from './MapEditor.tsx';
 import { fold } from './workspace.ts';
 import './map.css';
+
+type MapImport = { name: string; data: unknown; minAppVersion?: string };
 
 /** Give a new place an agent-friendly key independent of subsequent renames.
  * @param name Display label.
@@ -46,9 +49,10 @@ function update<T extends Place>(places: T[], entry: T) {
    return [...next.values()];
 }
 
-/** Browse, edit and exchange a project's navigation file.
+/** Browse, edit and exchange a project's navigation file, checking compatibility before import.
  * @param props Map context.
  * @param props.project Active project and expected revision.
+ * @param props.release Installed Blocksmith release.
  * @param props.map Complete navigation file.
  * @param props.active Current destination ID or empty string for manual coordinates.
  * @param props.picking Whether the editor is waiting for a canvas selection.
@@ -60,6 +64,7 @@ function update<T extends Place>(places: T[], entry: T) {
  */
 export function MapDialog({
    project,
+   release,
    map,
    active,
    picking,
@@ -69,6 +74,7 @@ export function MapDialog({
    close,
 }: {
    project: Project;
+   release: string;
    map: ProjectMap;
    active?: string;
    picking: boolean;
@@ -79,11 +85,34 @@ export function MapDialog({
 }) {
    const [query, search] = useState('');
    const [editor, edit] = useState<Editor>();
-   const [file, choose] = useState<File>();
+   const [file, choose] = useState<MapImport>();
+   const [fileError, warn] = useState('');
    const [busy, setBusy] = useState(false);
    const [error, fail] = useState('');
    const input = useRef<HTMLInputElement>(null);
    const populated = !!(map.zones.length || map.points.length);
+   const minimum = mapHeader(map).minAppVersion;
+
+   /** Read the selected file once and check its minimum release before offering replacement.
+    * @param source Local .bsmap selected by the user.
+    * @returns Completion after showing a confirmation or a file error.
+    */
+   async function preview(source: File) {
+      warn('');
+      if (source.size > 512 * 1024) return warn('El archivo supera los 512 KB.');
+      try {
+         const data: unknown = JSON.parse(await source.text());
+         const requirement = mapRequirement(data, release);
+         if (requirement.error) return warn(requirement.error);
+         choose({ name: source.name, data, minAppVersion: requirement.minAppVersion });
+      } catch (error) {
+         warn(
+            error instanceof SyntaxError
+               ? 'Selecciona un archivo .bsmap con JSON válido.'
+               : 'No se pudo leer el archivo. Vuelve a seleccionarlo.'
+         );
+      }
+   }
 
    /** Return to the directory without publishing changes. No inputs.
     * @returns Nothing.
@@ -95,27 +124,20 @@ export function MapDialog({
    }
 
    /** Replace the map atomically using the revision shown to the user.
-    * @param data Edited map or a selected local file awaiting validation.
+    * @param file Edited map or parsed file awaiting server validation.
     * @param destination Place to open after saving, omitted after import or removal.
     * @returns Completion after refreshing the project or reporting the failure.
     */
-   async function save(data: ProjectMap | File, destination?: Place) {
+   async function save(file: unknown, destination?: Place) {
       if (busy) return;
       setBusy(true);
       fail('');
       try {
-         if (data instanceof File && data.size > 512 * 1024)
-            throw new Error('El archivo supera los 512 KB.');
-         const file: unknown = data instanceof File ? JSON.parse(await data.text()) : data;
          await command({ action: 'map', id: project.id, revision: project.revision, file });
          await refresh();
          visit(destination);
       } catch (error) {
-         fail(
-            error instanceof SyntaxError
-               ? 'No se pudo leer el archivo. Selecciona un mapa .bsmap con JSON válido.'
-               : message(error)
-         );
+         fail(message(error));
       } finally {
          setBusy(false);
       }
@@ -163,6 +185,9 @@ export function MapDialog({
                Se aplicará <strong>{file.name}</strong> a «{project.name}» en sus coordenadas
                originales.
             </p>
+            {file.minAppVersion && (
+               <p className="map-file">Requiere Blocksmith {file.minAppVersion} o posterior.</p>
+            )}
             <p className="muted">
                {populated && 'Se sustituirán todas las zonas y puntos actuales. '}Los bloques se
                conservarán.
@@ -176,7 +201,7 @@ export function MapDialog({
                <button className="btn" onClick={back}>
                   Cancelar
                </button>
-               <button className="btn primary" disabled={busy} onClick={() => void save(file)}>
+               <button className="btn primary" disabled={busy} onClick={() => void save(file.data)}>
                   {populated ? 'Reemplazar mapa' : 'Importar mapa'}
                </button>
             </div>
@@ -271,8 +296,9 @@ export function MapDialog({
                   ref={input}
                   accept=".bsmap"
                   onChange={(e) => {
-                     choose(e.target.files?.[0]);
+                     const source = e.target.files?.[0];
                      e.target.value = '';
+                     if (source) void preview(source);
                   }}
                />
                <button onClick={() => input.current?.click()}>
@@ -281,12 +307,17 @@ export function MapDialog({
                </button>
                <button
                   onClick={() => downloadMap(map, project.name)}
-                  title="Descargar zonas y puntos sin los bloques ni el progreso local"
+                  title={`Descargar zonas y puntos sin bloques ni progreso. Requiere Blocksmith ${minimum} o posterior.`}
                >
                   <Download size={16} />
                   Descargar .bsmap
                </button>
             </div>
+            {fileError && (
+               <p className="error map-file" role="alert">
+                  {fileError}
+               </p>
+            )}
          </div>
       </Dialog>
    );
