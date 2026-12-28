@@ -49,6 +49,11 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props View context.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
+ * @param props.mode Navigation mode shared with the project viewer.
+ * @param props.select Receives the requested navigation mode.
+ * @param props.liveOverlay Noninteractive draft status displayed in flight.
+ * @param props.liveSettings Observation preferences accessible while flight is paused.
+ * @param props.segment Whether the current model represents a newly accepted live batch.
  * @param props.mapPanel Navigation tools displayed below the minimized inventory in orbit mode.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
@@ -66,6 +71,10 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 export function Viewport({
    surroundings,
    zone,
+   mode,
+   select,
+   liveOverlay,
+   liveSettings,
    mapPanel,
    mapAction,
    build,
@@ -81,6 +90,11 @@ export function Viewport({
 }: {
    surroundings?: Build;
    zone?: Zone;
+   mode: Mode;
+   select: (mode: Mode) => void;
+   liveOverlay?: ReactNode;
+   liveSettings?: ReactNode;
+   segment?: boolean;
    mapPanel: ReactNode;
    mapAction: ReactNode;
    build: Build;
@@ -99,7 +113,6 @@ export function Viewport({
    const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
    const departure = useRef<ReturnType<Scene['pose']> | undefined>(undefined);
-   const [mode, select] = useState<Mode>('orbit');
    const [panel, setPanel] = useState<Panel | null>(null);
    const [soundIssue, setSoundIssue] = useState('');
    const [grid, toggle] = useState(true);
@@ -143,8 +156,6 @@ export function Viewport({
       departure.current = scene?.pose();
       setSoundIssue('');
       if (!grid) instance.grid(false);
-      select('orbit');
-      setPanel(null);
       pick(null);
       fail('');
       set(instance);
@@ -188,8 +199,6 @@ export function Viewport({
    }, [scene, display]);
    useLayoutEffect(() => {
       if (!scene || scene.build !== build) return;
-      scene.mode('orbit');
-      select('orbit');
       scene.locate(target, departure.current);
       departure.current = undefined;
    }, [scene, build, target]);
@@ -198,7 +207,7 @@ export function Viewport({
    }, [scene, build, layer]);
    useEffect(() => {
       if (choosing) select('orbit');
-   }, [choosing]);
+   }, [choosing, select]);
    useLayoutEffect(() => {
       if (!panel) scene?.mode(mode);
    }, [mode, panel, scene]);
@@ -403,6 +412,7 @@ export function Viewport({
                            {resetPosition}
                         </div>
                         <div className="crosshair" aria-hidden="true" />
+                        {mode === 'fly' && liveOverlay}
                      </>
                   )
                )}
@@ -444,6 +454,7 @@ export function Viewport({
                   <RotateCcw size={18} />
                   Restablecer posición
                </button>
+               {mode === 'fly' && liveSettings}
                <button className="btn" onClick={exit}>
                   <Orbit size={18} />
                   Salir a órbita

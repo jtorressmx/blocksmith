@@ -6,6 +6,7 @@ import {
    LoaderCircle,
    Map as MapIcon,
    PackageOpen,
+   Send,
    X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,6 +20,7 @@ import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
+import type { Mode } from './scene/motion.ts';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
@@ -40,7 +42,7 @@ function onPlan(build: Build, [x, , z]: Point) {
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
- * @returns Map controls, scoped viewer, empty-project instructions or installation recovery.
+ * @returns Map controls, flight even before placement, saved plans or installation recovery.
  */
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [build, set] = useState<Build>();
@@ -75,6 +77,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    );
    const [error, fail] = useState('');
    const [guide, follow] = useState(false);
+   const [mode, select] = useState<Mode>('orbit');
+   const empty = mode === 'orbit' && !view?.count;
    const [cut, slice] = useState<number>();
    const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
@@ -82,8 +86,11 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
    const { notify, refresh } = app;
    useEffect(() => {
+      if (!view?.count) follow(false);
+   }, [view?.count]);
+   useEffect(() => {
       let active = true;
-      if (available && project.count) {
+      if (available) {
          void blockNames(project.version, locale)
             .then((entries) => {
                if (active) setTitles(entries);
@@ -97,7 +104,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       return () => {
          active = false;
       };
-   }, [project.version, project.count, available, locale, notify]);
+   }, [project.version, available, locale, notify]);
    useEffect(() => {
       if (!available || current) return;
       const controller = new AbortController();
@@ -290,56 +297,76 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
          ) : error ? (
             <div className="center error">{error}</div>
-         ) : build && !build.count ? (
-            <div className="center">
-               <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
-               <h2>En construcción</h2>
-               {!project.canUndo && (
-                  <p>
-                     El nivel del mar está en Y {SEA_LEVEL}. Puedes pedir sótanos o cimientos por
-                     debajo.
-                  </p>
-               )}
-               <p>
-                  Dile a tu IA qué construir en este proyecto de Blocksmith e indica su nombre. Si
-                  hay varios con el mismo nombre, comparte este identificador.
-               </p>
-               <code>{project.id}</code>
-               {build && mapAction}
-               <a className="btn" href="#ajustes">
-                  Ir a ajustes
-               </a>
-            </div>
-         ) : view && !view.count ? (
-            <div className="center">
-               <h2>Esta zona aún no tiene bloques</h2>
-               {mapAction}
-               <p>
-                  Pide a tu IA que construya dentro de «{zone?.name}» o ajusta sus esquinas en el
-                  mapa.
-               </p>
-               <button className="btn" onClick={() => visit()}>
-                  Ver mapa completo
-               </button>
-            </div>
          ) : view ? (
             <BlockNames value={titles}>
                <Viewport
+                  mode={mode}
+                  select={select}
+                  zone={zone}
                   build={view}
                   surroundings={surroundings}
-                  mapPanel={!guide && mapPanel}
-                  mapAction={mapAction}
+                  mapPanel={!guide && !empty && mapPanel}
+                  mapAction={!guide && !empty && mapAction}
                   target={target}
                   leavePlace={zone ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}
                   setDisplay={app.setDisplay}
-                  hidden={guide}
+                  hidden={guide || empty}
                   cut={cut}
                   slice={slice}
-                  openGuide={() => follow(true)}
+                  openGuide={() => {
+                     select('orbit');
+                     follow(true);
+                  }}
                />
-               {guide && (
+               {empty && (
+                  <div className="center">
+                     <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
+                     {zone ? (
+                        <>
+                           <h2>Esta zona aún no tiene bloques</h2>
+                           <p>
+                              Pide a tu IA que construya dentro de «{zone.name}» o ajusta sus
+                              esquinas en el mapa.
+                           </p>
+                        </>
+                     ) : (
+                        <>
+                           <h2>En construcción</h2>
+                           <p>
+                              Dile a tu IA qué construir en este proyecto de Blocksmith e indica su
+                              nombre. Si hay varios con el mismo nombre, comparte este
+                              identificador.
+                           </p>
+                           <code>{project.id}</code>
+                           {!project.canUndo && (
+                              <p>
+                                 El nivel del mar está en Y {SEA_LEVEL}. Puedes pedir sótanos o
+                                 cimientos por debajo.
+                              </p>
+                           )}
+                        </>
+                     )}
+                     <button className="btn primary" onClick={() => select('fly')}>
+                        <Send size={18} />
+                        Vuelo libre
+                     </button>
+                     <div className="row">
+                        {mapAction}
+                        {zone ? (
+                           <button className="btn" onClick={() => visit()}>
+                              Ver mapa completo
+                           </button>
+                        ) : (
+                           <a className="btn" href="#ajustes">
+                              Ir a ajustes
+                           </a>
+                        )}
+                     </div>
+                  </div>
+               )}
+               {guide && !!view.count && (
                   <Guide
                      key={key + ':' + pin?.visit}
                      build={view}
@@ -358,7 +385,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <LoaderCircle className="spin" />
             </div>
          )}
-         {(!view?.count || guide) && mapPanel}
+         {(empty || guide) && mapPanel}
       </main>
    );
 }
