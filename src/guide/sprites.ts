@@ -1,55 +1,61 @@
-import type { Build } from '../../shared/types.ts';
-import { loadAtlas } from '../scene/atlas.ts';
-import { loadModels } from '../scene/models.ts';
+import { Color, Vector3 } from 'three';
 
-/** Pick top-facing textures for schematic symbols and bake their Java tints once.
+import type { Build, Point } from '../../shared/types.ts';
+import { rasterizer } from '../scene/raster.ts';
+import { loadPalette } from '../scene/world.ts';
+
+/** Project complete block footprints and retain a front symbol for vertical plants.
  * @param build Project with a nonempty palette.
- * @returns One canvas tile per distinct texture and tint, indexed by state.
+ * @returns A north-up sheet with one tile per visible state and its pixel offsets.
  */
 export async function sprites(build: Build) {
-   const models = await loadModels(build);
-   const faces = models.map((m) => m.faces.find((f) => f.cull?.[1] === 1) ?? m.faces[0]);
-   const { texture, tiles, scale } = await loadAtlas(
-      build.version,
-      faces.map((f) => ({ opaque: false, faces: f ? [f] : [] }))
-   );
-   const image = texture.image;
-   const side = image.width * scale;
-   const rendered = new Map<string, HTMLCanvasElement>();
-   try {
-      return faces.map((face) => {
-         if (!face) return;
-         const key = face.texture + ':' + face.tint;
-         const known = rendered.get(key);
-         if (known) return known;
-         const loc = tiles.get(face.texture);
-         const tile = document.createElement('canvas');
-         tile.width = tile.height = Math.round(side);
-         const context = tile.getContext('2d');
-         if (!loc || !context) return;
-         context.drawImage(
-            image,
-            Math.round(loc.x * image.width),
-            Math.round(loc.y * image.height),
-            side,
-            side,
-            0,
-            0,
-            side,
-            side
-         );
-         if (face.tint !== undefined) {
-            const pixels = context.getImageData(0, 0, tile.width, tile.height);
-            for (let i = 0; i < pixels.data.length; i += 4) {
-               for (let c = 0; c < 3; c++)
-                  pixels.data[i + c] *= ((face.tint >> ((2 - c) * 8)) & 255) / 255;
-            }
-            context.putImageData(pixels, 0, 0);
-         }
-         rendered.set(key, tile);
-         return tile;
-      });
-   } finally {
-      texture.dispose();
+   const { atlas, shapes } = await loadPalette(build);
+   const side = Math.round(atlas.texture.image.width * atlas.scale);
+   const columns = Math.ceil(Math.sqrt(shapes.length));
+   const sheet = document.createElement('canvas');
+   sheet.width = sheet.height = side * columns;
+   const context = sheet.getContext('2d');
+   if (!context) throw new Error('El plano necesita un lienzo compatible.');
+   const a = new Vector3();
+   const b = new Vector3();
+   const d = new Vector3();
+   const tint = new Color();
+   const tiles: { x: number; y: number }[] = [];
+
+   /** Convert a model vertex to a north-up pixel and depth.
+    * @param point Local coordinates in blocks.
+    * @param target Reusable projected position.
+    * @returns Nothing.
+    */
+   function project([x, y, z]: Point, target: Vector3) {
+      target.set(x * side, z * side, -y);
    }
+
+   for (const [index, { faces }] of shapes.entries()) {
+      if (!faces.length) continue;
+      const image = context.createImageData(side, side);
+      const draw = rasterizer(atlas, image);
+      for (const { normal, corners, rgb, uv } of faces) {
+         if (normal.y <= 0) continue;
+         project(corners[0], a);
+         project(corners[1], b);
+         project(corners[3], d);
+         const height = Math.max(0, Math.min(1, -(b.z + d.z) / 2));
+         tint
+            .copy(rgb)
+            .convertLinearToSRGB()
+            .multiplyScalar(0.65 + 0.35 * height);
+         draw(a, b, d, tint, uv);
+      }
+      if (!image.data.some(Boolean)) {
+         const { rgb, uv } = faces[0];
+         tint.copy(rgb).convertLinearToSRGB();
+         draw(a.set(0, 0, 0), b.set(0, side, 0), d.set(side, 0, 0), tint, uv);
+      }
+      const x = (index % columns) * side;
+      const y = Math.floor(index / columns) * side;
+      context.putImageData(image, x, y);
+      tiles[index] = { x, y };
+   }
+   return { sheet, side, tiles };
 }
