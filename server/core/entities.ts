@@ -18,7 +18,14 @@ export function setEntities(
    placements: z.input<typeof entities>,
    dryRun: boolean
 ) {
-   const { blocks, palette, inputs, entities: previous = [], ...project } = stored(id);
+   const {
+      blocks,
+      palette,
+      inputs,
+      entities: previous = [],
+      guideRevision,
+      ...project
+   } = stored(id);
    if (project.revision !== revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    const next = entities.parse(placements);
@@ -26,6 +33,12 @@ export function setEntities(
       throw new UserError('Añade bloques antes de colocar entidades.');
    if (dryRun || JSON.stringify(next) === JSON.stringify(previous))
       return { saved: false, project, entities: next };
-   const updated = save(id, revision, { blocks, palette, inputs, entities: next });
+   const updated = save(id, revision, {
+      blocks,
+      palette,
+      inputs,
+      entities: next,
+      guideRevision: guideRevision ?? project.snapshot,
+   });
    return { saved: true, project: updated, entities: next };
 }

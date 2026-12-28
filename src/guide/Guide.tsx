@@ -18,7 +18,8 @@ export function Guide({ build }: { build: Build }) {
    const grid = useMemo(() => sections(build), [build]);
    const { levels, heights } = grid;
    const key = 'guide:' + build.id;
-   const [done, set] = useState(() => progress(key, levels, build.snapshot));
+   const revision = build.guideRevision ?? build.snapshot;
+   const [done, set] = useState(() => progress(key, levels, revision));
    const [index, choose] = useState(() =>
       Math.max(
          0,
@@ -49,10 +50,7 @@ export function Guide({ build }: { build: Build }) {
       }
       set(updated);
       try {
-         localStorage.setItem(
-            key,
-            JSON.stringify({ revision: build.snapshot, heights: [...updated] })
-         );
+         localStorage.setItem(key, JSON.stringify({ revision, heights: [...updated] }));
          fail(false);
       } catch {
          fail(true);

@@ -63,6 +63,7 @@ export type Entity = { id: (typeof species)[number]; position: Point; yaw: numbe
 
 export type Build = Project & {
    entities?: Entity[];
+   guideRevision?: number;
    support?: SupportReview;
    palette: string[];
    blocks: [number, number, number, number][];

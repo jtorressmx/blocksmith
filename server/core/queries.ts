@@ -72,6 +72,7 @@ export function stored(id: string): Build & Blueprint {
    const info = summary(record);
    const data = z.instanceof(Uint8Array).parse(record?.data);
    const seed = decode(data, info.count);
+   if (seed.guideRevision && seed.guideRevision > info.snapshot) delete seed.guideRevision;
    if (!seed.inputs && installations().some((client) => client.id === info.version))
       return { ...info, ...resolveBuild(info.version, seed, true) };
    return { ...info, ...seed };

@@ -12,7 +12,12 @@ const states = z.array(z.string()).max(MAX_BLOCKS);
 const palettes = z.union([
    states,
    z
-      .object({ palette: states, inputs: states, entities: entities.optional() })
+      .object({
+         palette: states,
+         inputs: states,
+         entities: entities.optional(),
+         guideRevision: z.int().positive().optional(),
+      })
       .refine((data) => data.inputs.length === data.palette.length),
 ]);
 
@@ -22,9 +27,11 @@ const palettes = z.union([
  * @returns Deflated bytes suitable for a SQLite BLOB.
  */
 export function encode(build: Blueprint): Buffer {
-   const { palette: states, inputs, entities } = build;
+   const { palette: states, inputs, entities, guideRevision } = build;
    const table =
-      inputs || entities?.length ? { palette: states, inputs: inputs ?? states, entities } : states;
+      inputs || entities?.length || guideRevision
+         ? { palette: states, inputs: inputs ?? states, entities, guideRevision }
+         : states;
    const palette = Buffer.from(JSON.stringify(table));
    const length = 4 + palette.length + build.blocks.length * recordSize;
    if (length > maxBytes) throw new UserError('La paleta del proyecto es demasiado grande.');
