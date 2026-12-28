@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpen, Box, LoaderCircle, PackageOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { SEA_LEVEL } from '../shared/layers.ts';
 import type { Build, Project } from '../shared/types.ts';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
@@ -14,12 +15,13 @@ import './viewer.css';
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
- * @returns Viewer with export checks, empty-project instructions or installation recovery.
+ * @returns Viewer with layer-aware guide and export, empty-project instructions or installation recovery.
  */
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [build, set] = useState<Build>();
    const [error, fail] = useState('');
    const [guide, follow] = useState(false);
+   const [cut, slice] = useState<number>();
    const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
    const available = app.config.versions.some((v) => v.id === project.version);
@@ -77,7 +79,12 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                {guide ? <Box size={19} /> : <BookOpen size={19} />}
             </button>
             <BlockNames value={titles}>
-               <Export project={project} disabled={!build} support={build?.support} />
+               <Export
+                  project={project}
+                  disabled={!build}
+                  support={build?.support}
+                  seaLevel={build?.layers?.seaLevel}
+               />
             </BlockNames>
          </header>
          {!available ? (
@@ -92,6 +99,12 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             <div className="center">
                <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
                <h2>En construcción</h2>
+               {!project.canUndo && (
+                  <p>
+                     El nivel del mar está en Y {SEA_LEVEL}. Puedes pedir sótanos o cimientos por
+                     debajo.
+                  </p>
+               )}
                <p>
                   Dile a tu IA qué construir en este proyecto de Blocksmith e indica su nombre. Si
                   hay varios con el mismo nombre, comparte este identificador.
@@ -110,9 +123,11 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   display={app.display}
                   setDisplay={app.setDisplay}
                   hidden={guide}
+                  cut={cut}
+                  slice={slice}
                   openGuide={() => follow(true)}
                />
-               {guide && <Guide build={build} />}
+               {guide && <Guide build={build} cut={cut} />}
             </BlockNames>
          ) : (
             <div className="center">

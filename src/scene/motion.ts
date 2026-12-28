@@ -72,7 +72,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       if (mode === 'walk') walk.stand();
    }
 
-   /** Restore the walking entrance or elevated flight pose and clear momentum. No inputs.
+   /** Restore the entrance or flight pose for the current cut and clear momentum. No inputs.
     * @returns Nothing.
     */
    function reset() {
@@ -81,12 +81,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       camera.fov = 72;
       camera.updateProjectionMatrix();
       walk.place(mode === 'walk');
-      camera.rotation.set(0, 0, 0, 'YXZ');
-      if (mode === 'fly') {
-         const { min, max } = world.space.bounds;
-         camera.position.y += Math.max(1, (max.y - min.y) * 0.4);
-         camera.rotation.x = -0.24;
-      }
+      camera.rotation.set(mode === 'fly' ? -0.24 : 0, 0, 0, 'YXZ');
    }
 
    /**
@@ -102,7 +97,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    }
 
    /**
-    * Finish the camera approach before applying flight or grounded movement.
+    * Finish the camera approach before walking or flying above the world floor.
     * @param seconds Time elapsed since the previous frame.
     * @returns Whether another frame is needed.
     */
@@ -134,6 +129,11 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
          flight.lerp(direction, reduced.matches ? 1 : 1 - Math.exp(-20 * seconds));
          if (flight.lengthSq() < 0.0001) flight.setScalar(0);
          camera.position.addScaledVector(flight, seconds);
+         const layers = world.space.layers;
+         if (layers && camera.position.y < layers.minY) {
+            camera.position.y = layers.minY;
+            flight.y = 0;
+         }
          return flight.lengthSq() > 0 || direction.lengthSq() > 0;
       }
       direction

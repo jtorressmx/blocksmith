@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
+import { overworld, SEA_LEVEL } from '../../shared/layers.ts';
 import type { Point } from '../../shared/types.ts';
+import { record } from '../game/json.ts';
 import { entities } from './entity-schema.ts';
 import type { Blueprint } from './geometry.ts';
 import { MAX_VOLUME, UserError, volume } from './limits.ts';
@@ -10,6 +12,7 @@ import { unpack } from './unpack.ts';
 const root = z.object({
    Version: z.int().min(4).max(7),
    MinecraftDataVersion: z.int().positive(),
+   Metadata: z.unknown().optional(),
    Regions: z.record(z.string(), z.unknown()),
 });
 
@@ -46,7 +49,7 @@ function commandState(entry: z.infer<typeof state>): string {
 }
 
 /**
- * Recover blocks and decorative poses from compatible regions, excluding gameplay data.
+ * Recover blocks and decorative poses, restoring absolute heights only for world-aware exports.
  * @param bytes Gzipped Litematica document.
  * @param dataVersion World version required by the destination installation.
  * @returns Block placements and their as-yet unvalidated palette.
@@ -62,6 +65,9 @@ export function parseSchematic(bytes: Buffer, dataVersion: number): Blueprint {
       );
    }
    const build: Blueprint = { palette: [], blocks: [] };
+   const { Metadata } = parsed.data;
+   if (record(Metadata) && Metadata.BlocksmithOriginY === SEA_LEVEL)
+      build.layers = overworld(dataVersion);
    const placements: unknown[] = [];
    let total = 0;
    for (const item of Object.values(parsed.data.Regions)) {
@@ -83,12 +89,13 @@ export function parseSchematic(bytes: Buffer, dataVersion: number): Blueprint {
             'El archivo contiene datos adicionales de bloques o actualizaciones pendientes.'
          );
       }
+      const y = Position.y + (build.layers?.seaLevel ?? 0);
       for (const { id, Pos, Rotation } of Entities ?? []) {
          if (placements.length >= 128)
             throw new UserError('Cada proyecto admite hasta 128 entidades.');
          placements.push({
             id: id.slice('minecraft:'.length),
-            position: [Position.x + Pos[0], Position.y + Pos[1], Position.z + Pos[2]],
+            position: [Position.x + Pos[0], y + Pos[1], Position.z + Pos[2]],
             yaw: (Rotation?.[0] ?? 0) % 360,
          });
       }
@@ -97,7 +104,7 @@ export function parseSchematic(bytes: Buffer, dataVersion: number): Blueprint {
       if (total > MAX_VOLUME) throw new UserError('Las regiones superan 16 777 216 posiciones.');
       unpack(
          build,
-         [Position.x, Position.y, Position.z],
+         [Position.x, y, Position.z],
          size,
          BlockStatePalette.map(commandState),
          BlockStates

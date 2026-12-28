@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { SEA_LEVEL } from '../../shared/layers.ts';
 import type { Point } from '../../shared/types.ts';
 import { MAX_COORD, MIN_COORD } from './limits.ts';
 
@@ -8,7 +9,9 @@ export const point = z
    .array(coordinate)
    .length(3)
    .pipe(z.tuple([coordinate, coordinate, coordinate]))
-   .describe('Integer [x, y, z] in project coordinates. +X east, +Y up, +Z south.');
+   .describe(
+      `Integer [x, y, z] in project coordinates. +X east, +Y up, +Z south. Use Y=${SEA_LEVEL} for sea-level terrain in new projects.`
+   );
 
 /**
  * Normalize two inclusive corners in either order.

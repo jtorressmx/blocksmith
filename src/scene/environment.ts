@@ -1,7 +1,9 @@
 import {
-   Box3,
    Color,
    DoubleSide,
+   Float32BufferAttribute,
+   InstancedBufferAttribute,
+   InstancedBufferGeometry,
    MathUtils,
    Mesh,
    type PerspectiveCamera,
@@ -12,6 +14,7 @@ import {
 } from 'three';
 
 import { type Climate, dayMinutes, skyColors } from './climate.ts';
+import type { Space } from './space.ts';
 
 const colors = skyColors.map(([hour, palette]) => ({
    hour,
@@ -107,11 +110,17 @@ const skyFragment = `
    }
 `;
 const gridVertex = `
+   attribute vec4 edges;
+   attribute float ground;
+   uniform float level;
    varying vec3 point;
+   /** Fit a grid strip to its columns and visible floor. No inputs.
+    * @returns Nothing. Writes the world point and its projected position.
+    */
    void main() {
-      vec4 world = modelMatrix * vec4(position, 1.0);
-      point = world.xyz;
-      gl_Position = projectionMatrix * viewMatrix * world;
+      point.xz = mix(edges.xy, edges.zw, position.xy);
+      point.y = min(ground, level) - 0.01;
+      gl_Position = projectionMatrix * viewMatrix * vec4(point, 1.0);
    }
 `;
 const gridFragment = `
@@ -138,13 +147,74 @@ const gridFragment = `
    }
 `;
 
-/**
- * Shade the sky behind opaque geometry and add a fading unit grid at the build base.
- * @param scene Main viewport scene.
- * @param bounds Project bounds used to center and scale the grid.
- * @returns Sky animation, grid visibility and GPU cleanup controls.
+/** Merge equal-height columns and untouched rows into strips beneath the project.
+ * @param terrain Sparse floor heights, shared with walking and precipitation.
+ * @param terrain.surface Unmodified ground elevation.
+ * @param terrain.rows Subsurface heights grouped by south and east coordinates.
+ * @param center Center of the visible grid in world coordinates.
+ * @param radius Half the grid width and depth.
+ * @returns One instanced draw with no grid lines across basement openings.
  */
-export function environment(scene: Scene, bounds: Box3) {
+function gridGeometry({ surface, rows }: Space['terrain'], center: Vector3, radius: number) {
+   const geometry = new InstancedBufferGeometry();
+   geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3)
+   );
+   geometry.setIndex([0, 1, 2, 0, 2, 3]);
+   const edges: number[] = [];
+   const heights: number[] = [];
+   const left = center.x - radius;
+   const right = center.x + radius;
+   let north = center.z - radius;
+
+   /** Append a nonempty horizontal rectangle.
+    * @param x0 West edge.
+    * @param z0 North edge.
+    * @param x1 East edge.
+    * @param z1 South edge.
+    * @param y Floor height before slicing.
+    * @returns Nothing.
+    */
+   function strip(x0: number, z0: number, x1: number, z1: number, y: number) {
+      if (x1 <= x0 || z1 <= z0) return;
+      edges.push(x0, z0, x1, z1);
+      heights.push(y);
+   }
+
+   for (const [z, row] of [...rows].sort(([a], [b]) => a - b)) {
+      strip(left, north, right, z, surface);
+      let west = left;
+      const columns = [...row.keys()].sort((a, b) => a - b);
+      for (let i = 0; i < columns.length; i++) {
+         const x = columns[i];
+         const y = row.get(x) ?? surface;
+         strip(west, z, x, z + 1, surface);
+         west = x + 1;
+         while (columns[i + 1] === west && row.get(west) === y) {
+            west++;
+            i++;
+         }
+         strip(x, z, west, z + 1, y);
+      }
+      strip(west, z, right, z + 1, surface);
+      north = z + 1;
+   }
+   strip(left, north, right, center.z + radius, surface);
+   geometry.setAttribute('edges', new InstancedBufferAttribute(new Float32Array(edges), 4));
+   geometry.setAttribute('ground', new InstancedBufferAttribute(new Float32Array(heights), 1));
+   geometry.instanceCount = heights.length;
+   return geometry;
+}
+
+/**
+ * Shade the sky behind opaque geometry and add a fading grid matching the walking surface.
+ * @param scene Main viewport scene.
+ * @param space Project bounds and sparse terrain used to position the grid.
+ * @returns Sky animation, grid visibility, layer and GPU cleanup controls.
+ */
+export function environment(scene: Scene, space: Space) {
+   const { bounds, terrain } = space;
    const palette = colors[0].palette.map(() => new Color());
    const [zenith, haze, floorColor, ink] = palette;
    const uniforms = {
@@ -171,12 +241,14 @@ export function environment(scene: Scene, bounds: Box3) {
    sky.renderOrder = 1;
    const center = bounds.getCenter(new Vector3());
    const radius = Math.max(32, bounds.getSize(new Vector3()).length() * 2.5);
+   const level = { value: terrain.surface };
    const plane = new Mesh(
-      new PlaneGeometry(radius * 2, radius * 2),
+      gridGeometry(terrain, center, radius),
       new ShaderMaterial({
          vertexShader: gridVertex,
          fragmentShader: gridFragment,
          uniforms: {
+            level,
             ink: { value: ink },
             lift: uniforms.lift,
             radius: { value: radius },
@@ -188,9 +260,16 @@ export function environment(scene: Scene, bounds: Box3) {
          forceSinglePass: true,
       })
    );
-   plane.rotation.x = -Math.PI / 2;
-   plane.position.set(center.x, bounds.min.y - 0.01, center.z);
+   plane.frustumCulled = false;
    scene.add(sky, plane);
+
+   /** Move the exposed grid down for underground cuts.
+    * @param maxY Inclusive visible layer or Infinity for the full model.
+    * @returns Nothing.
+    */
+   function layer(maxY: number) {
+      level.value = terrain.level(maxY);
+   }
 
    /** Blend the backdrop and grid without modifying materials or lights on the model.
     * @param camera Updated camera used to keep the horizon visible in a downward orbit.
@@ -235,5 +314,5 @@ export function environment(scene: Scene, bounds: Box3) {
       plane.material.dispose();
    }
 
-   return { plane, update, dispose };
+   return { plane, update, layer, dispose };
 }

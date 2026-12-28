@@ -26,6 +26,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param onSoundIssue Receives a localized audio availability warning.
+ * @param onElevation Receives the feet layer on foot or camera layer in flight when it changes.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
 export async function mountScene(
@@ -34,7 +35,8 @@ export async function mountScene(
    display: DisplayMode,
    onInspect: Inspect,
    onPause: () => void,
-   onSoundIssue: (message: string) => void
+   onSoundIssue: (message: string) => void,
+   onElevation: (y: number) => void
 ) {
    const world = await loadWorld(build, display);
    const renderer = createRenderer();
@@ -43,7 +45,7 @@ export async function mountScene(
    canvas.tabIndex = 0;
    canvas.setAttribute('aria-label', 'Vista 3D de ' + build.name);
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
-   const backdrop = environment(world.scene, world.space.bounds);
+   const backdrop = environment(world.scene, world.space);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -71,6 +73,7 @@ export async function mountScene(
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
+   let elevation: number | undefined;
    let ambient: number | undefined;
 
    /** Interact once per keypress while the reticle is active. No inputs.
@@ -146,7 +149,7 @@ export async function mountScene(
    }
 
    /**
-    * Synchronize navigation, lighting and weather while skipping unchanged hover frames.
+    * Synchronize the terrain cut, navigation, lighting and weather while skipping unchanged hover frames.
     * @param seconds Bounded interval since the preceding frame.
     * @param elapsed Active viewing seconds since the preceding frame.
     * @param dirty Whether scene changes or animations require a redraw.
@@ -158,13 +161,24 @@ export async function mountScene(
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
          world.layer(maxY);
+         backdrop.layer(maxY);
          navigation.layer(maxY);
       }
       const moving = motion.animate();
       const checkSelection = viewChanged || inspect;
       if (viewChanged) {
          viewChanged = navigation.step(seconds);
-         if (!navigation.paused) actions.walk(navigation.walking()?.footing, maxY);
+         if (!navigation.paused) {
+            const footing = navigation.walking()?.footing;
+            actions.walk(footing, maxY);
+            if (!navigation.orbit.enabled) {
+               const y = Math.floor(footing ? footing.y + 0.0001 : camera.position.y);
+               if (y !== elevation) {
+                  elevation = y;
+                  onElevation(y);
+               }
+            }
+         }
          camera.updateMatrixWorld();
       }
       const selectionChanged = checkSelection && picker.update();
@@ -237,12 +251,12 @@ export async function mountScene(
    }
 
    /**
-    * Slice the model horizontally.
+    * Slice the model horizontally, restoring the uncut terrain at the last layer.
     * @param height Highest visible Y coordinate, inclusive.
     * @returns Nothing.
     */
    function layer(height: number) {
-      requestedLayer = Math.floor(height);
+      requestedLayer = height >= world.space.bounds.max.y - 1 ? Infinity : Math.floor(height);
       refresh();
    }
 

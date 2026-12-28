@@ -59,6 +59,15 @@ dialog:has(.inventory-expanded) {
 .block-count svg:first-child {
    color: var(--green);
 }
+.block-count span {
+   font-size: 12px;
+   margin-left: auto;
+   white-space: nowrap;
+}
+.block-panel[data-immersive='true'] .block-count {
+   flex-wrap: wrap;
+   row-gap: 0;
+}
 .block-count svg:last-child {
    margin-left: auto;
    color: var(--muted);

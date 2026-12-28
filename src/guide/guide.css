@@ -26,6 +26,11 @@
 .level .btn {
    width: 40px;
 }
+.level .muted {
+   display: block;
+   font-size: 12px;
+   font-weight: 400;
+}
 .steps input,
 .steps progress {
    display: block;

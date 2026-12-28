@@ -12,9 +12,10 @@ import './guide.css';
 /** Follow occupied heights without modifying the source structure.
  * @param props Guide context.
  * @param props.build Nonempty project snapshot.
+ * @param props.cut Optional viewer cutoff to open at the highest visible occupied layer.
  * @returns Interactive plans, filters for required items and included parts, and local progress.
  */
-export function Guide({ build }: { build: Build }) {
+export function Guide({ build, cut }: { build: Build; cut?: number }) {
    const grid = useMemo(() => sections(build), [build]);
    const { levels, heights } = grid;
    const key = 'guide:' + build.id;
@@ -23,13 +24,16 @@ export function Guide({ build }: { build: Build }) {
    const [index, choose] = useState(() =>
       Math.max(
          0,
-         heights.findIndex((y) => !done.has(y))
+         cut === undefined
+            ? heights.findIndex((y) => !done.has(y))
+            : heights.findLastIndex((y) => y <= cut)
       )
    );
    const [highlight, filter] = useState('');
    const titles = useContext(BlockNames);
    const [error, fail] = useState(false);
    const height = heights[index];
+   const sea = build.layers?.seaLevel;
    const level = levels.get(height);
    /** Move to the chosen occupied height and clear the previous filter.
     * @param next Index in the ascending height list.
@@ -85,6 +89,15 @@ export function Guide({ build }: { build: Build }) {
                   </button>
                   <strong className="grow" aria-live="polite">
                      Capa Y {height}
+                     {sea !== undefined && (
+                        <span className="muted">
+                           {height === sea
+                              ? 'Nivel del mar'
+                              : height < sea
+                                ? 'Bajo el nivel del mar'
+                                : 'Sobre el nivel del mar'}
+                        </span>
+                     )}
                   </strong>
                   <button
                      className="btn"

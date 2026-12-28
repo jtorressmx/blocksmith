@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib';
 
+import { JAVA_118 } from '../../shared/layers.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { UserError, volume } from './limits.ts';
 import { nbt } from './nbt.ts';
@@ -32,7 +33,7 @@ function paletteEntry(state: string) {
 }
 
 /**
- * Write one Litematica region using the installed release's schematic generation.
+ * Write a Litematica region relative to sea level for world projects or the original local origin.
  * @param build Validated sparse construction, excluding air.
  * @param dataVersion Numeric Minecraft world version from the local client.
  * @returns A gzip-compressed Java schematic.
@@ -40,11 +41,11 @@ function paletteEntry(state: string) {
 export function schematic(build: Build, dataVersion: number): Buffer {
    if (!build.count) throw new UserError('Añade bloques antes de exportar.');
    const { min, size, words } = pack(build);
-   const java118 = 2860;
+   const originY = build.layers?.seaLevel ?? 0;
    const java1205 = 3837;
    return gzipSync(
       nbt({
-         Version: dataVersion >= java1205 ? 7 : dataVersion >= java118 ? 6 : 5,
+         Version: dataVersion >= java1205 ? 7 : dataVersion >= JAVA_118 ? 6 : 5,
          SubVersion: 1,
          MinecraftDataVersion: dataVersion,
          Metadata: {
@@ -57,10 +58,11 @@ export function schematic(build: Build, dataVersion: number): Buffer {
             TotalBlocks: build.count,
             TotalVolume: volume(size),
             EnclosingSize: xyz(size),
+            ...(build.layers && { BlocksmithOriginY: originY }),
          },
          Regions: {
             Build: {
-               Position: xyz(min),
+               Position: xyz([min[0], min[1] - originY, min[2]]),
                Size: xyz(size),
                BlockStatePalette: ['minecraft:air', ...build.palette].map(paletteEntry),
                BlockStates: words,

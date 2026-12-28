@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { overworld } from '../../shared/layers.ts';
 import type { Build, Project } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
 import { database } from './database.ts';
@@ -65,7 +66,7 @@ export function project(id: string): Project {
 /**
  * Load a consistent metadata and block snapshot with one SQL query.
  * @param id Project identifier.
- * @returns The current build with private placement inputs for editing.
+ * @returns Current geometry and private inputs, upgrading only unused blank projects to world layers.
  */
 export function stored(id: string): Build & Blueprint {
    const record = database.prepare(`SELECT ${columns}, s.data ${latest} WHERE p.id=?`).get(id);
@@ -73,8 +74,13 @@ export function stored(id: string): Build & Blueprint {
    const data = z.instanceof(Uint8Array).parse(record?.data);
    const seed = decode(data, info.count);
    if (seed.guideRevision && seed.guideRevision > info.snapshot) delete seed.guideRevision;
-   if (!seed.inputs && installations().some((client) => client.id === info.version))
-      return { ...info, ...resolveBuild(info.version, seed, true) };
+   const blank = !seed.layers && !info.count && !info.canUndo;
+   if (!seed.inputs || blank) {
+      const client = installations().find((entry) => entry.id === info.version);
+      if (client && blank) seed.layers = overworld(client.dataVersion);
+      if (client && !seed.inputs)
+         return { ...info, ...seed, ...resolveBuild(info.version, seed, true) };
+   }
    return { ...info, ...seed };
 }
 

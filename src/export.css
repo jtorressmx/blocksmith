@@ -26,6 +26,10 @@
 .export-panel h2 {
    font-size: 20px;
 }
+.export-origin {
+   margin-top: 12px;
+   font-size: 13px;
+}
 .export-checks {
    margin-top: 16px;
    font-size: 13px;

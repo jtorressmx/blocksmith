@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { species } from '../../shared/types.ts';
-import { MAX_COORD, MIN_COORD } from './limits.ts';
+import type { Layers } from '../../shared/layers.ts';
+import { type Entity, species } from '../../shared/types.ts';
+import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 
 const coordinate = z
    .number()
@@ -25,3 +26,15 @@ export const entities = z
       })
    )
    .max(128);
+
+/** Allow entities to stand anywhere from the world floor to the top face of its highest block.
+ * @param placements Validated decorative figures, if any.
+ * @param layers Overworld range, absent for local-coordinate projects.
+ * @returns Nothing. Reports a controlled error for out-of-range feet.
+ */
+export function checkEntityHeights(placements?: Entity[], layers?: Layers) {
+   if (layers && placements?.some(({ position: [, y] }) => y < layers.minY || y > layers.maxY + 1))
+      throw new UserError(
+         `Coloca los pies de las entidades entre Y ${layers.minY} y Y ${layers.maxY + 1}.`
+      );
+}

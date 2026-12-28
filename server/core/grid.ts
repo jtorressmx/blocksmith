@@ -1,3 +1,4 @@
+import type { Layers } from '../../shared/layers.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse } from '../game/state.ts';
 import type { Blueprint } from './geometry.ts';
@@ -18,14 +19,16 @@ export function placement(version: string, state: string): [string, string] {
 /** An editable sparse grid with one block per position. */
 export class Grid {
    private readonly cells = new Map<number, [number, number, number, string, string]>();
+   private readonly layers?: Layers;
 
    /**
-    * Load a project, resolving referenced palette entries once.
-    * @param source Build to load, with later placements winning overlaps.
+    * Load a project with its optional Overworld limits, resolving palette entries once.
+    * @param source Build to load, with later placements winning overlaps and legacy coordinates preserved.
     * @param version Installation to validate against, omitted only for stored snapshots.
     * @returns A mutable copy.
     */
    constructor(source: Blueprint, version?: string) {
+      this.layers = source.layers;
       const cache = new Map<number, [string, string]>();
       for (const [x, y, z, index] of source.blocks) {
          if (!Number.isInteger(index) || index < 0 || index >= source.palette.length)
@@ -40,6 +43,17 @@ export class Grid {
       }
    }
 
+   /** Check an absolute layer without constraining relative offsets or legacy schematics.
+    * @param y Block height after translation.
+    * @returns Nothing. Throws a user error for a layer outside this world's build range.
+    */
+   checkLayer(y: number): void {
+      if (this.layers && (y < this.layers.minY || y > this.layers.maxY))
+         throw new UserError(
+            `La capa Y ${y} está fuera del mundo. Usa una altura entre Y ${this.layers.minY} y Y ${this.layers.maxY}.`
+         );
+   }
+
    /**
     * Inspect one occupied position without changing the grid.
     * @param x Eastward position.
@@ -52,7 +66,7 @@ export class Grid {
    }
 
    /**
-    * Set or clear one position.
+    * Set or clear one position, checking generated companion blocks as well as direct writes.
     * @param x Eastward position.
     * @param y Height.
     * @param z Southward position.
@@ -61,6 +75,7 @@ export class Grid {
     * @returns Whether this instruction changed the cell.
     */
    place(x: number, y: number, z: number, state: string, input: string): boolean {
+      this.checkLayer(y);
       const key = position(x, y, z);
       const current = this.cells.get(key);
       if (!state) return this.cells.delete(key);

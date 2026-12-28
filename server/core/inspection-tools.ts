@@ -78,7 +78,7 @@ function reviewResult(
 }
 
 /**
- * Register bounded read tools and offer the design workflow for blank library projects.
+ * Register read tools exposing project layers and the design workflow for blank projects.
  * @param server Host for handlers receiving a project, optional preview, offset, view and selection.
  * @returns Nothing.
  */
@@ -129,7 +129,7 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Inspect a saved project or draft. Returns revision, bounds, entities, support, item quantities, block counts and up to 100 states per page. The first page flags flatSpans and includes the design guide for an empty saved project.',
+            'Inspect a saved project or draft. Returns revision, occupied bounds, layers (minY, seaLevel, maxY) for world projects, entities, support, item quantities, block counts and up to 100 states per page. Projects without layers use local coordinates. The first page flags flatSpans and includes the design guide for an empty saved project.',
          annotations: query,
          inputSchema: { id, offset, previewId: previewId.optional() },
       },

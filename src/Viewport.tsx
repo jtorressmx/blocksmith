@@ -42,7 +42,9 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
- * @param props.openGuide Show the layer guide without arguments.
+ * @param props.cut Current inclusive layer cutoff, absent for the complete model.
+ * @param props.slice Receives a cutoff or undefined to restore the full model.
+ * @param props.openGuide Show the guide at the shared cutoff or resume saved progress. No inputs.
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
@@ -50,12 +52,16 @@ export function Viewport({
    display,
    setDisplay,
    hidden,
+   cut,
+   slice,
    openGuide,
 }: {
    build: Build;
    display: DisplayMode;
    setDisplay: (mode: DisplayMode) => void;
    hidden: boolean;
+   cut?: number;
+   slice: (cut?: number) => void;
    openGuide: () => void;
 }) {
    const host = useRef<HTMLDivElement>(null);
@@ -69,11 +75,12 @@ export function Viewport({
    const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
    const [error, fail] = useState('');
    const [inspect, pick] = useState<Inspection | null>(null);
+   const [elevation, setElevation] = useState<number>();
    const top = useMemo(
       () => build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768),
       [build.blocks]
    );
-   const [layer, slice] = useState(top);
+   const layer = cut ?? top;
    useEffect(() => {
       /** Reflect fullscreen changes, including leaving with Escape. No inputs.
        * @returns Nothing.
@@ -111,7 +118,8 @@ export function Viewport({
                initialDisplay.current,
                pick,
                () => setPanel('pause'),
-               setSoundIssue
+               setSoundIssue,
+               setElevation
             )
          )
          .then((instance) => {
@@ -149,7 +157,7 @@ export function Viewport({
       select('orbit');
       setPanel(null);
    }
-   /** Leave a fullscreen canvas before switching to the guide. No inputs.
+   /** Leave fullscreen and open the guide at the current cut, or resume progress. No inputs.
     * @returns Completion once the guide can be displayed.
     */
    async function guide() {
@@ -271,10 +279,11 @@ export function Viewport({
                         }}
                         bottom={top - build.size[1] + 1}
                         top={top}
+                        seaLevel={build.layers?.seaLevel}
                         layer={layer}
                         change={(y) => {
                            scene.layer(y);
-                           slice(y);
+                           slice(y < top ? y : undefined);
                         }}
                      />
                   </>
@@ -296,7 +305,7 @@ export function Viewport({
                      </>
                   )
                )}
-               <BlockPanel build={build} block={inspect} immersive={mode !== 'orbit'} />
+               <BlockPanel build={build} block={inspect} mode={mode} elevation={elevation} />
             </>
          )}
          {panel === 'pause' && (

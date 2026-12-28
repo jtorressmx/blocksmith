@@ -1,3 +1,5 @@
+import type { Layers } from './layers.ts';
+
 export type Point = [number, number, number];
 
 export type SupportReview = {
@@ -62,6 +64,7 @@ export const species = ['cow', 'pig', 'sheep', 'chicken', 'cat', 'villager'] as 
 export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
 
 export type Build = Project & {
+   layers?: Layers;
    entities?: Entity[];
    guideRevision?: number;
    support?: SupportReview;

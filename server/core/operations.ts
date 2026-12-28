@@ -114,7 +114,7 @@ function contains(
 }
 
 /**
- * Apply ordered construction operations to an isolated grid.
+ * Apply ordered construction operations to an isolated grid, including each translated range.
  * @param grid Mutable work area. Discard on failure.
  * @param version Installed client for block validation.
  * @param edits Inclusive selections, optional masks, sampling fractions, translations and target states.
@@ -164,6 +164,8 @@ export function apply(grid: Grid, version: string, edits: z.infer<typeof operati
          const ox = copy * dx;
          const oy = copy * dy;
          const oz = copy * dz;
+         grid.checkLayer(y0 + oy);
+         grid.checkLayer(y1 + oy);
          position(x0 + ox, y0 + oy, z0 + oz);
          position(x1 + ox, y1 + oy, z1 + oz);
          if (mode === 'line' && steps > 0) {

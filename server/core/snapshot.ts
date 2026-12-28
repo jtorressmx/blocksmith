@@ -2,9 +2,10 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import { z } from 'zod';
 
+import { SEA_LEVEL } from '../../shared/layers.ts';
 import { entities } from './entity-schema.ts';
 import { type Blueprint, bounds } from './geometry.ts';
-import { MAX_BLOCKS, UserError } from './limits.ts';
+import { MAX_BLOCKS, MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 
 const recordSize = 10;
 const maxBytes = 32 * 1024 * 1024;
@@ -15,6 +16,13 @@ const palettes = z.union([
       .object({
          palette: states,
          inputs: states,
+         layers: z
+            .object({
+               minY: z.int().min(MIN_COORD).max(SEA_LEVEL),
+               seaLevel: z.literal(SEA_LEVEL),
+               maxY: z.int().min(SEA_LEVEL).max(MAX_COORD),
+            })
+            .optional(),
          entities: entities.optional(),
          guideRevision: z.int().positive().optional(),
       })
@@ -22,15 +30,15 @@ const palettes = z.union([
 ]);
 
 /**
- * Store resolved states and optional placement instructions with fixed-width signed coordinates.
+ * Store optional world layers and placement instructions alongside signed block coordinates.
  * @param build A validated sparse project.
  * @returns Deflated bytes suitable for a SQLite BLOB.
  */
 export function encode(build: Blueprint): Buffer {
-   const { palette: states, inputs, entities, guideRevision } = build;
+   const { palette: states, inputs, layers, entities, guideRevision } = build;
    const table =
-      inputs || entities?.length || guideRevision
-         ? { palette: states, inputs: inputs ?? states, entities, guideRevision }
+      inputs || layers || entities?.length || guideRevision
+         ? { palette: states, inputs: inputs ?? states, layers, entities, guideRevision }
          : states;
    const palette = Buffer.from(JSON.stringify(table));
    const length = 4 + palette.length + build.blocks.length * recordSize;
@@ -53,7 +61,7 @@ export function encode(build: Blueprint): Buffer {
  * Decode current and original snapshots and verify palette references, block counts and volume.
  * @param data Deflated project bytes.
  * @param count Expected number of occupied positions.
- * @returns The palette and sparse block tuples.
+ * @returns The sparse build, with world layers absent for original local-coordinate snapshots.
  */
 export function decode(data: Uint8Array, count: number): Blueprint {
    const bytes = inflateRawSync(data, { maxOutputLength: maxBytes });

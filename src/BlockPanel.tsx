@@ -6,6 +6,7 @@ import { blockLabel, BlockNames } from './blockNames.ts';
 import { Dialog } from './Controls.tsx';
 import { MaterialList } from './Materials.tsx';
 import type { Inspection } from './scene/inspection.ts';
+import type { Mode } from './scene/motion.ts';
 import { Swatch } from './Swatch.tsx';
 import { number } from './workspace.ts';
 import './block-panel.css';
@@ -25,18 +26,22 @@ function panelVisible() {
  * @param props Inspection panel data.
  * @param props.build Project providing the block count and model palette.
  * @param props.block Current hit, or null when pointing at empty space.
- * @param props.immersive Whether the camera holds the pointer for movement.
+ * @param props.mode Camera mode controlling inventory and elevation visibility.
+ * @param props.elevation Current feet or flight layer, absent before the first frame.
  * @returns A collapsible inventory, expanded materials dialog and persistent inspection area.
  */
 export function BlockPanel({
    build,
    block,
-   immersive,
+   mode,
+   elevation,
 }: {
    build: Build;
    block: Inspection | null;
-   immersive: boolean;
+   mode: Mode;
+   elevation?: number;
 }) {
+   const immersive = mode !== 'orbit';
    const [open, setOpen] = useState(panelVisible);
    const [expanded, setExpanded] = useState(false);
    const { count } = build;
@@ -71,7 +76,14 @@ export function BlockPanel({
             aria-label="Información de bloques"
          >
             {immersive ? (
-               <div className="block-count row">{summary}</div>
+               <div className="block-count row">
+                  {summary}
+                  {elevation !== undefined && (
+                     <span className="muted">
+                        {mode === 'walk' ? 'Pies' : 'Vuelo'} Y {elevation}
+                     </span>
+                  )}
+               </div>
             ) : (
                <div className="row inventory-heading">
                   <button

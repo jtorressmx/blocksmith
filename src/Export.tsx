@@ -12,16 +12,19 @@ import './export.css';
  * @param props.project Library entry to download without renaming the project.
  * @param props.disabled Whether the viewer is missing a usable snapshot.
  * @param props.support Nonblocking placement issues in the displayed revision.
+ * @param props.seaLevel Y origin of a world-aware schematic, absent for local coordinates.
  * @returns An export trigger and its dismissible, nonmodal popover.
  */
 export function Export({
    project,
    disabled,
    support,
+   seaLevel,
 }: {
    project: Project;
    disabled: boolean;
    support?: SupportReview;
+   seaLevel?: number;
 }) {
    const id = useId();
    const titles = useContext(BlockNames);
@@ -90,6 +93,11 @@ export function Export({
                </button>
             </div>
             <p className="muted">Litematica · Minecraft Java {project.version}</p>
+            {seaLevel !== undefined && (
+               <p className="export-origin">
+                  Coloca el origen en Y {seaLevel} para conservar las alturas del proyecto.
+               </p>
+            )}
             {support && support.count > 0 && (
                <details className="export-checks">
                   <summary>
