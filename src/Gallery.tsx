@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
+import { ArrowDownWideNarrow, Box, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
@@ -63,20 +63,27 @@ export function Gallery({
    return (
       <main className="wrap gallery">
          <Banner app={app} />
-         <div className="library-bar row">
+         <div className="library-bar row" role="group" aria-label="Opciones de proyectos">
             <div className="library-search row">
                <SearchBox label="Buscar proyectos..." value={query} change={search} />
-               <div className="segment library-filters" role="group" aria-label="Filtrar proyectos">
-                  <button aria-pressed={!favorites} onClick={() => filterFavorites(false)}>
-                     Todos
-                  </button>
-                  <button aria-pressed={favorites} onClick={() => filterFavorites(true)}>
-                     <Star size={16} />
-                     Favoritos
-                  </button>
-               </div>
+               <button
+                  className="library-filter"
+                  aria-pressed={!favorites}
+                  onClick={() => filterFavorites(false)}
+               >
+                  <Box size={18} />
+                  Todos
+               </button>
             </div>
             <div className="library-options row">
+               <button
+                  className="library-filter"
+                  aria-pressed={favorites}
+                  onClick={() => filterFavorites(true)}
+               >
+                  <Star size={18} />
+                  Favoritos
+               </button>
                <Select
                   label="Ordenar por"
                   value={order}
