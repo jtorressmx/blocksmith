@@ -7,6 +7,8 @@ import { frameOrbit } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
 
+const unlockCooldownMs = 1400;
+
 /**
  * Combine drag, touch and wheel orbiting with pointer-locked first-person navigation.
  * @param canvas Interactive viewport.
@@ -31,6 +33,9 @@ export function controls(
    let active: Mode = 'orbit';
    let paused = false;
    let locked = false;
+   let retryAfter = 0;
+   let retryTimer: number | undefined;
+   let needsGesture = false;
    let fitted = true;
    orbit.minDistance = 0.1;
    orbit.addEventListener('change', redraw);
@@ -43,26 +48,59 @@ export function controls(
       fitted = false;
    }
 
-   /** Release only this viewport's pointer lock and ignore its pending change event. No inputs.
+   /** Cancel recovery when input leaves the scene or capture succeeds. No inputs.
+    * @returns Nothing.
+    */
+   function cancelRetry() {
+      window.clearTimeout(retryTimer);
+      retryTimer = undefined;
+      needsGesture = false;
+   }
+
+   /** Cancel pending recovery and release only this viewport's pointer lock. No inputs.
     * @returns Nothing.
     */
    function release() {
+      cancelRetry();
       locked = false;
       if (document.pointerLockElement === canvas) document.exitPointerLock();
    }
 
+   /** Check whether this viewport still owns first-person input. No inputs.
+    * @returns True while its canvas is focused and navigation is active.
+    */
+   function canCapture() {
+      return (
+         !signal.aborted &&
+         !paused &&
+         !orbit.enabled &&
+         document.hasFocus() &&
+         document.activeElement === canvas
+      );
+   }
+
    /**
-    * Focus the viewport and request mouse rotation, retaining drag controls if denied. No inputs.
-    * @returns A promise resolved after the browser responds.
+    * Request mouse rotation and retry a temporary denial once after native Escape. No inputs.
+    * @returns Completion after capture, fallback to drag or scheduling a retry.
     */
    async function capture() {
-      canvas.focus({ preventScroll: true });
-      if (document.pointerLockElement === canvas) return;
+      cancelRetry();
+      if (!canCapture() || document.pointerLockElement === canvas) return;
       try {
          await canvas.requestPointerLock();
-         if (signal.aborted || paused || active === 'orbit') release();
-      } catch {
-         canvas.style.cursor = 'grab';
+         if (!canCapture()) release();
+      } catch (error) {
+         if (!canCapture()) return;
+         const remaining = retryAfter - performance.now();
+         if (error instanceof DOMException && error.name === 'SecurityError' && remaining > 0) {
+            retryTimer = window.setTimeout(capture, Math.ceil(remaining));
+         } else if (
+            error instanceof DOMException &&
+            error.name === 'NotAllowedError' &&
+            !navigator.userActivation.isActive
+         ) {
+            needsGesture = true;
+         } else canvas.style.cursor = 'grab';
       }
    }
 
@@ -87,7 +125,10 @@ export function controls(
          camera.fov = 38;
          camera.updateProjectionMatrix();
          orbit.update();
-      } else void capture();
+      } else {
+         canvas.focus({ preventScroll: true });
+         void capture();
+      }
       redraw();
    }
 
@@ -112,13 +153,17 @@ export function controls(
    }
 
    /**
-    * Track actual lock transitions, ignoring an initial denial. Takes no inputs.
+    * Track the recovery window only after the browser releases a previously held lock. No inputs.
     * @returns Nothing.
     */
    function pointerLock() {
       const previous = locked;
       locked = document.pointerLockElement === canvas;
-      if (previous && !locked) pause();
+      if (locked) cancelRetry();
+      else if (previous) {
+         retryAfter = performance.now() + unlockCooldownMs;
+         pause();
+      }
    }
 
    /**
@@ -141,12 +186,12 @@ export function controls(
       if (active !== 'orbit' && !paused && !locked) canvas.setPointerCapture(event.pointerId);
    }
 
-   /** Retry capture with a mouse gesture when keyboard resume left the cursor free.
+   /** Retry an unavailable capture on a direct click outside the native cooldown.
     * @param event Click on the scene after pointer release.
     * @returns Nothing.
     */
    function retryCapture(event: PointerEvent) {
-      if (event.pointerType === 'mouse' && active !== 'orbit' && !paused && !locked) void capture();
+      if (event.pointerType === 'mouse' && !locked && retryTimer === undefined) void capture();
    }
 
    /**
@@ -199,6 +244,7 @@ export function controls(
       )
          return;
       event.preventDefault();
+      if (needsGesture && down && !event.repeat) void capture();
       for (const action of actions) travel.key(action, down);
       redraw();
    }
@@ -276,7 +322,9 @@ export function controls(
    canvas.addEventListener('pointermove', drag, { signal });
    canvas.addEventListener('click', retryCapture, { signal });
    canvas.addEventListener('blur', travel.clear, { signal });
+   canvas.addEventListener('blur', cancelRetry, { signal });
    window.addEventListener('blur', travel.clear, { signal });
+   window.addEventListener('blur', cancelRetry, { signal });
    window.addEventListener('keydown', keyboard, { signal });
    window.addEventListener('keyup', keyboard, { signal });
    canvas.style.cursor = 'grab';
