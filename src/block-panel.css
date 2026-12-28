@@ -11,9 +11,34 @@
 .block-details:not([hidden]) {
    display: contents;
 }
+.inventory-heading.row {
+   gap: 0;
+   pointer-events: auto;
+}
 .block-panel button.block-count {
    justify-content: flex-start;
-   pointer-events: auto;
+}
+dialog:has(.inventory-expanded) {
+   max-width: min(92vw, 780px);
+}
+.inventory-expanded .search {
+   width: 100%;
+}
+.inventory-expanded .material-list {
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+   gap: 0 24px;
+   max-height: min(56dvh, 580px);
+   overflow-y: auto;
+   scrollbar-gutter: stable;
+   font-variant-numeric: tabular-nums;
+}
+.inventory-expanded li {
+   padding: 8px;
+   border-bottom: 1px solid var(--line);
+}
+.inventory-expanded .swatch {
+   width: 40px;
+   height: 40px;
 }
 .block-count {
    min-height: 36px;

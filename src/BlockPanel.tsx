@@ -1,8 +1,9 @@
-import { Box, Boxes, ChevronDown } from 'lucide-react';
+import { Box, Boxes, ChevronDown, Maximize2 } from 'lucide-react';
 import { useContext, useId, useState } from 'react';
 
 import type { Build } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
+import { Dialog } from './Controls.tsx';
 import { MaterialList } from './Materials.tsx';
 import type { Inspection } from './scene/inspection.ts';
 import { Swatch } from './Swatch.tsx';
@@ -25,7 +26,7 @@ function panelVisible() {
  * @param props.build Project providing the block count and model palette.
  * @param props.block Current hit, or null when pointing at empty space.
  * @param props.immersive Whether the camera holds the pointer for movement.
- * @returns An inventory toggle and a persistent inspection area with an empty state.
+ * @returns A collapsible inventory, expanded materials dialog and persistent inspection area.
  */
 export function BlockPanel({
    build,
@@ -37,6 +38,7 @@ export function BlockPanel({
    immersive: boolean;
 }) {
    const [open, setOpen] = useState(panelVisible);
+   const [expanded, setExpanded] = useState(false);
    const { count } = build;
    const titles = useContext(BlockNames);
    const id = useId();
@@ -62,49 +64,69 @@ export function BlockPanel({
    }
 
    return (
-      <aside
-         className="block-panel float"
-         data-immersive={immersive}
-         aria-label="Información de bloques"
-      >
-         {immersive ? (
-            <div className="block-count row">{summary}</div>
-         ) : (
-            <button
-               type="button"
-               className="block-count row"
-               aria-expanded={open}
-               aria-controls={id}
-               aria-label={total + ', ' + label}
-               title={label}
-               onClick={toggle}
-            >
-               {summary}
-               <ChevronDown size={18} />
-            </button>
-         )}
-         <div className="block-details" id={id} hidden={!open}>
-            {open && !immersive && <MaterialList build={build} />}
-         </div>
-         <div className="block-hit">
-            {block ? (
-               <Swatch build={build} state={block.state} />
+      <>
+         <aside
+            className="block-panel float"
+            data-immersive={immersive}
+            aria-label="Información de bloques"
+         >
+            {immersive ? (
+               <div className="block-count row">{summary}</div>
             ) : (
-               <span className="swatch muted" aria-hidden="true">
-                  <Box size={28} />
-               </span>
+               <div className="row inventory-heading">
+                  <button
+                     type="button"
+                     className="block-count row grow"
+                     aria-expanded={open}
+                     aria-controls={id}
+                     aria-label={total + ', ' + label}
+                     title={label}
+                     onClick={toggle}
+                  >
+                     {summary}
+                     <ChevronDown size={18} />
+                  </button>
+                  <button
+                     className="icon"
+                     aria-label="Ampliar materiales"
+                     title="Ampliar materiales"
+                     aria-haspopup="dialog"
+                     onClick={() => setExpanded(true)}
+                  >
+                     <Maximize2 size={17} />
+                  </button>
+               </div>
             )}
-            <strong dir="auto">
-               {block ? blockLabel(titles, block.state.split('[')[0]) : 'Apunta al modelo'}
-            </strong>
-            <div className="row">
-               {['X', 'Y', 'Z'].map((axis, index) => (
-                  <span key={axis}>
-                     <b>{axis}</b> {block?.position[index] ?? '—'}
-                  </span>
-               ))}
+            <div className="block-details" id={id} hidden={!open}>
+               {open && !immersive && <MaterialList build={build} />}
             </div>
-         </div>
-      </aside>
+            <div className="block-hit">
+               {block ? (
+                  <Swatch build={build} state={block.state} />
+               ) : (
+                  <span className="swatch muted" aria-hidden="true">
+                     <Box size={28} />
+                  </span>
+               )}
+               <strong dir="auto">
+                  {block ? blockLabel(titles, block.state.split('[')[0]) : 'Apunta al modelo'}
+               </strong>
+               <div className="row">
+                  {['X', 'Y', 'Z'].map((axis, index) => (
+                     <span key={axis}>
+                        <b>{axis}</b> {block?.position[index] ?? '—'}
+                     </span>
+                  ))}
+               </div>
+            </div>
+         </aside>
+         {expanded && (
+            <Dialog title="Materiales" close={() => setExpanded(false)}>
+               <div className="inventory-expanded stack">
+                  <MaterialList build={build} />
+               </div>
+            </Dialog>
+         )}
+      </>
    );
 }
