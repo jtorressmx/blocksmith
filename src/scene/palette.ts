@@ -37,7 +37,7 @@ function submerge(face: Quad): Quad {
 /**
  * Resolve atlas coordinates, linear colors and flat normals once per palette state.
  * @param models Version-specific geometry in local voxel coordinates.
- * @param atlas Packed texture locations and relative tile width.
+ * @param atlas Packed texture locations and individual relative tile sizes.
  * @param states Canonical block states in the same order as the models.
  * @returns Reusable surface descriptions indexed by palette ID.
  */
@@ -58,7 +58,7 @@ export function bakePalette(models: Model[], atlas: Atlas, states: string[]) {
          const normal = new Vector3().fromArray(b).sub(origin).cross(edge).normalize();
          const uv: number[] = [];
          for (const [u, v] of face.uv) {
-            uv.push(tile.x + u * atlas.scale, tile.y + v * atlas.scale);
+            uv.push(tile.x + u * tile.size, tile.y + v * tile.size);
          }
          const layer = face.fluid === 'waterlogged' ? water : faces;
          layer.push({

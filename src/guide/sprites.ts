@@ -10,7 +10,7 @@ import { loadPalette } from '../scene/world.ts';
  */
 export async function sprites(build: Build) {
    const { atlas, shapes } = await loadPalette(build);
-   const side = Math.round(atlas.texture.image.width * atlas.scale);
+   const side = atlas.pixels;
    const columns = Math.ceil(Math.sqrt(shapes.length));
    const sheet = document.createElement('canvas');
    sheet.width = sheet.height = side * columns;

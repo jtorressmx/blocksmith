@@ -4,9 +4,42 @@ import type { Model } from '../../shared/types.ts';
 
 const pixels = 16;
 const gutter = 4;
-const stride = pixels + 2 * gutter;
+type Tile = { x: number; y: number; size: number; translucent: boolean };
 
-type Tile = { x: number; y: number; translucent: boolean };
+/** Pack large entity sprites before block tiles to keep rows compact.
+ * @param models Resolved palette entries sharing the same atlas.
+ * @returns One slot per texture and a square canvas side, in pixels.
+ */
+function layout(models: Model[]) {
+   const tiles = new Map<string, Tile>();
+   let area = 0;
+   for (const model of models) {
+      for (const { texture } of model.faces) {
+         if (tiles.has(texture)) continue;
+         const size = texture.startsWith('entity/chest/') ? 64 : pixels;
+         area += (size + 2 * gutter) ** 2;
+         tiles.set(texture, { x: 0, y: 0, size, translucent: false });
+      }
+   }
+   const stride = pixels + 2 * gutter;
+   const width = Math.max(1, Math.ceil(Math.sqrt(area) / stride)) * stride;
+   let x = 0,
+      y = 0,
+      row = 0;
+   for (const tile of Array.from(tiles.values()).sort((a, b) => b.size - a.size)) {
+      const span = tile.size + 2 * gutter;
+      if (x + span > width) {
+         x = 0;
+         y += row;
+         row = 0;
+      }
+      tile.x = x + gutter;
+      tile.y = y + gutter;
+      row = Math.max(row, span);
+      x += span;
+   }
+   return { tiles, side: Math.max(width, y + row) };
+}
 
 /**
  * Decode the first square frame of a local texture, extending edges into its mip gutter.
@@ -26,21 +59,22 @@ async function drawTile(
    if (!response.ok) throw new Error('No se pudo leer una textura de la instalación.');
    const bitmap = await createImageBitmap(await response.blob());
    try {
-      const { x, y } = tile;
+      const { x, y, size } = tile;
+      const stride = size + 2 * gutter;
       const side = Math.min(bitmap.width, bitmap.height);
-      context.drawImage(bitmap, 0, 0, side, side, x, y, pixels, pixels);
+      context.drawImage(bitmap, 0, 0, side, side, x, y, size, size);
       const atlas = context.canvas;
-      context.drawImage(atlas, x, y, 1, pixels, x - gutter, y, gutter, pixels);
-      context.drawImage(atlas, x + pixels - 1, y, 1, pixels, x + pixels, y, gutter, pixels);
+      context.drawImage(atlas, x, y, 1, size, x - gutter, y, gutter, size);
+      context.drawImage(atlas, x + size - 1, y, 1, size, x + size, y, gutter, size);
       context.drawImage(atlas, x - gutter, y, stride, 1, x - gutter, y - gutter, stride, gutter);
       context.drawImage(
          atlas,
          x - gutter,
-         y + pixels - 1,
+         y + size - 1,
          stride,
          1,
          x - gutter,
-         y + pixels,
+         y + size,
          stride,
          gutter
       );
@@ -53,34 +87,25 @@ async function drawTile(
  * Pack unique local textures into a shared nearest-filtered, mipmapped atlas.
  * @param version Java installation identifier.
  * @param models Resolved palette entries.
- * @returns The GPU texture, source texels, tile locations and normalized tile width.
+ * @returns GPU texture, texels, normalized tile rectangles and guide resolution.
  */
 export async function loadAtlas(version: string, models: Model[]) {
-   const keys = new Set<string>();
-   for (const model of models) for (const face of model.faces) keys.add(face.texture);
-   const columns = Math.max(1, Math.ceil(Math.sqrt(keys.size)));
+   const { tiles, side } = layout(models);
    const atlas = document.createElement('canvas');
-   atlas.width = atlas.height = columns * stride;
+   atlas.width = atlas.height = side;
    const context = atlas.getContext('2d', { willReadFrequently: true });
    if (!context) throw new Error('El navegador no pudo procesar las texturas.');
    context.imageSmoothingEnabled = false;
-   const tiles = new Map<string, Tile>();
    const pending: Promise<void>[] = [];
-   for (const key of keys) {
-      const tile = {
-         x: (tiles.size % columns) * stride + gutter,
-         y: Math.floor(tiles.size / columns) * stride + gutter,
-         translucent: false,
-      };
-      tiles.set(key, tile);
+   for (const [key, tile] of tiles) {
       pending.push(drawTile(context, version, key, tile));
       if (pending.length === 8) await Promise.all(pending.splice(0));
    }
    await Promise.all(pending);
    const rgba = context.getImageData(0, 0, atlas.width, atlas.height).data;
    for (const tile of tiles.values()) {
-      for (let y = tile.y; y < tile.y + pixels && !tile.translucent; y++) {
-         for (let x = tile.x; x < tile.x + pixels; x++) {
+      for (let y = tile.y; y < tile.y + tile.size && !tile.translucent; y++) {
+         for (let x = tile.x; x < tile.x + tile.size; x++) {
             const alpha = rgba[(y * atlas.width + x) * 4 + 3];
             if (alpha > 0 && alpha < 255) {
                tile.translucent = true;
@@ -90,13 +115,14 @@ export async function loadAtlas(version: string, models: Model[]) {
       }
       tile.x /= atlas.width;
       tile.y /= atlas.height;
+      tile.size /= side;
    }
    const texture = new CanvasTexture(atlas);
    texture.flipY = false;
    texture.colorSpace = SRGBColorSpace;
    texture.magFilter = NearestFilter;
    texture.minFilter = NearestMipmapLinearFilter;
-   return { texture, rgba, tiles, scale: pixels / atlas.width };
+   return { texture, rgba, tiles, pixels };
 }
 
 export type Atlas = Awaited<ReturnType<typeof loadAtlas>>;
