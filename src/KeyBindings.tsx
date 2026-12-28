@@ -20,15 +20,15 @@ const labels: Record<Action, string> = {
    back: 'Retroceder',
    left: 'Izquierda',
    right: 'Derecha',
-   jump: 'Saltar / Volar arriba',
-   crouch: 'Agachar / Volar abajo',
+   jump: 'Saltar / Subir en vuelo',
+   crouch: 'Agacharse / Bajar en vuelo',
    run: 'Correr',
 };
 
-/** Edit primary movement keys and identify shared assignments in both panels.
+/** Edit movement keys in both control panels.
  * @param props Layout options for the editor.
  * @param props.heading Optional settings heading displayed beside the reset action.
- * @returns Accessible key capture controls with conflict feedback and reset.
+ * @returns Direction and action groups with keyboard capture and conflict feedback.
  */
 export function KeyBindings({ heading }: { heading?: ReactNode }) {
    const keys = useBindings();
@@ -163,7 +163,7 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
    return (
       <div className="key-bindings stack">
          <div className="binding-hint row">
-            {heading ?? <p className="muted grow">Selecciona una acción y pulsa la nueva tecla.</p>}
+            {heading ?? <p className="muted grow">Elige una acción y pulsa otra tecla.</p>}
             <button
                type="button"
                aria-label="Restablecer teclas de movimiento"
@@ -171,20 +171,22 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
                disabled={!changed}
                onClick={() => apply(defaults)}
             >
-               <RotateCcw size={16} /> <span>Restablecer</span>
+               <RotateCcw size={16} /> <span>Restablecer teclas</span>
             </button>
          </div>
          <div className="binding-groups">
-            <fieldset aria-label="Movimiento">
+            <fieldset>
+               <legend>Dirección</legend>
                {row('forward')}
                {row('back')}
                {row('left')}
                {row('right')}
             </fieldset>
-            <fieldset aria-label="Caminar y volar">
+            <fieldset>
+               <legend>Acciones</legend>
+               {row('run')}
                {row('jump')}
                {row('crouch')}
-               {row('run')}
             </fieldset>
          </div>
          <p className={error ? 'error' : 'muted'} id={hint} role="status" hidden={!active}>

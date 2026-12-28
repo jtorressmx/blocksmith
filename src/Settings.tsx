@@ -174,7 +174,7 @@ function Installations({ app }: { app: Workspace }) {
 /** Present application preferences as a full page.
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
- * @returns Display preferences, local installation settings, MCP connectors and movement keys.
+ * @returns Display preferences, local installation settings, MCP connectors and movement controls.
  */
 export function Settings({ app }: { app: Workspace }) {
    return (
@@ -194,7 +194,7 @@ export function Settings({ app }: { app: Workspace }) {
                   heading={
                      <h2 id="keys-title" className="row grow">
                         <Keyboard size={21} />
-                        Teclas de movimiento
+                        Controles
                      </h2>
                   }
                />
