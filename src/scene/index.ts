@@ -7,6 +7,7 @@ import type { DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
 import { type Inspect, inspection } from './inspection.ts';
+import { daylight } from './lightmap.ts';
 import { precipitation } from './precipitation.ts';
 import { createRenderer, loadWorld } from './world.ts';
 
@@ -29,9 +30,8 @@ export async function mountScene(
    onInspect: Inspect,
    onExit: () => void
 ) {
-   const world = await loadWorld(build, false, display);
+   const world = await loadWorld(build, display);
    const renderer = createRenderer();
-   renderer.shadowMap.enabled = display === 'lit';
    const canvas = renderer.domElement;
    canvas.style.cssText = 'display:block;width:100%;height:100%;';
    canvas.tabIndex = 0;
@@ -60,7 +60,7 @@ export async function mountScene(
    }
 
    /**
-    * Apply the latest slice once per animation frame and draw the current camera.
+    * Apply the latest slice and synchronize model lighting with the sky before drawing.
     * @param seconds Bounded interval since the preceding frame.
     * @param elapsed Active viewing seconds since the preceding frame.
     * @returns Whether navigation or the environment needs another frame.
@@ -79,6 +79,7 @@ export async function mountScene(
       }
       const minute = climate.advance(elapsed);
       const conditions = climate.read();
+      world.chunks.table.update(daylight(minute, conditions.weather, conditions.intensity));
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
       renderer.render(world.scene, camera);
@@ -106,15 +107,6 @@ export async function mountScene(
    }
 
    /**
-    * Rebuild cached shadows after a WebGL context recovery. Takes no inputs.
-    * @returns Nothing.
-    */
-   function restore() {
-      world.layer(maxY);
-      refresh();
-   }
-
-   /**
     * Toggle the unit grid below the model.
     * @param visible Desired grid visibility.
     * @returns Nothing.
@@ -124,13 +116,12 @@ export async function mountScene(
       frames.request();
    }
 
-   /** Switch shading without replacing the canvas or resetting navigation.
+   /** Switch shading while preserving navigation, the current layer and the clock.
     * @param mode Requested lighting mode.
     * @returns Nothing.
     */
    function appearance(mode: DisplayMode) {
       world.appearance(mode);
-      renderer.shadowMap.enabled = mode === 'lit';
       refresh();
    }
 
@@ -152,7 +143,7 @@ export async function mountScene(
       frames.dispose();
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);
-      canvas.removeEventListener('webglcontextrestored', restore);
+      canvas.removeEventListener('webglcontextrestored', refresh);
       picker.dispose();
       navigation.dispose();
       particles.dispose();
@@ -166,7 +157,7 @@ export async function mountScene(
    const observer = new ResizeObserver(resize);
    host.append(canvas);
    document.addEventListener('visibilitychange', resize);
-   canvas.addEventListener('webglcontextrestored', restore);
+   canvas.addEventListener('webglcontextrestored', refresh);
    observer.observe(host);
    resize();
 

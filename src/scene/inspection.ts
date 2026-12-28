@@ -84,7 +84,7 @@ export function inspection(
 
    /**
     * Pick the closest visible geometry under the cursor or first-person reticle. Takes no inputs.
-    * @returns The selected voxel if one intersects the ray.
+    * @returns The surface owner of the first visible texel intersecting the ray.
     */
    function pick() {
       const orbit = navigation.orbit.enabled;
@@ -98,7 +98,7 @@ export function inspection(
          const column = Math.floor(hit.uv.x * width);
          const row = Math.floor(hit.uv.y * height);
          if (!rgba[(row * width + column) * 4 + 3]) continue;
-         return hit.object.owners[Math.floor(hit.faceIndex / 2)];
+         return hit.object.surfaces.owners[Math.floor(hit.faceIndex / 2)];
       }
    }
 

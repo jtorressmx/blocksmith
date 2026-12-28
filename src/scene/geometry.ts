@@ -1,39 +1,31 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 
-import type { cornerSampler } from './occlusion.ts';
 import type { Surfaces } from './visibility.ts';
 
 /**
  * Write a chunk pass directly into compact indexed GPU attributes.
  * @param surfaces Visible quads and matching world-space voxel owners.
- * @param sample Optional brightness sampler for an owner, face and vertex. Omit for unlit tints.
- * @returns Geometry and its positions for orthographic framing.
+ * @returns Geometry, positions for framing and a separate mutable lighting attribute.
  */
-export function meshSurfaces(surfaces: Surfaces, sample?: ReturnType<typeof cornerSampler>) {
+export function meshSurfaces(surfaces: Surfaces) {
    const count = surfaces.faces.length;
    const positions = new Float32Array(count * 12);
-   const normals = sample ? new Int8Array(count * 12) : undefined;
+   const lighting = new BufferAttribute(new Uint8Array(count * 12), 3);
    const colors = new Uint8Array(count * 12);
    const uvs = new Float32Array(count * 8);
    const indices = count < 16384 ? new Uint16Array(count * 6) : new Uint32Array(count * 6);
    for (let i = 0; i < count; i++) {
       const [x, y, z] = surfaces.owners[i];
-      const { corners, normal, rgb, uv } = surfaces.faces[i];
+      const { corners, tint, uv } = surfaces.faces[i];
       for (let j = 0; j < 4; j++) {
          const offset = i * 12 + j * 3;
          const vertex = corners[j];
          positions[offset] = x + vertex[0];
          positions[offset + 1] = y + vertex[1];
          positions[offset + 2] = z + vertex[2];
-         if (normals) {
-            normals[offset] = Math.round(normal.x * 127);
-            normals[offset + 1] = Math.round(normal.y * 127);
-            normals[offset + 2] = Math.round(normal.z * 127);
-         }
-         const light = sample ? 255 * sample(surfaces.owners[i], surfaces.faces[i], vertex) : 255;
-         colors[offset] = Math.round(rgb.r * light);
-         colors[offset + 1] = Math.round(rgb.g * light);
-         colors[offset + 2] = Math.round(rgb.b * light);
+         colors[offset] = tint >> 16;
+         colors[offset + 1] = (tint >> 8) & 255;
+         colors[offset + 2] = tint & 255;
       }
       uvs.set(uv, i * 8);
       const base = i * 4;
@@ -47,11 +39,11 @@ export function meshSurfaces(surfaces: Surfaces, sample?: ReturnType<typeof corn
    }
    const geometry = new BufferGeometry();
    geometry.setAttribute('position', new BufferAttribute(positions, 3));
-   if (normals) geometry.setAttribute('normal', new BufferAttribute(normals, 3, true));
+   geometry.setAttribute('lighting', lighting);
    geometry.setAttribute('color', new BufferAttribute(colors, 3, true));
    geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
    geometry.setIndex(new BufferAttribute(indices, 1));
    geometry.computeBoundingBox();
    geometry.computeBoundingSphere();
-   return { geometry, positions };
+   return { geometry, positions, lighting };
 }

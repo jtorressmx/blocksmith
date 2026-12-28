@@ -1,35 +1,32 @@
-import { Group, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
+import { type BufferAttribute, Group, Mesh, type ShaderMaterial } from 'three';
 
 import type { Atlas } from './atlas.ts';
 import type { DisplayMode } from './display.ts';
 import { meshSurfaces } from './geometry.ts';
+import { lightmap } from './lightmap.ts';
+import { blockMaterial } from './material.ts';
 import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
-import type { Block, Region, Space } from './space.ts';
+import type { Region, Space } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
 
 export class ChunkMesh extends Mesh {
-   readonly owners: Block[];
+   readonly surfaces: Surfaces;
    readonly positions: Float32Array;
+   readonly lighting: BufferAttribute;
 
    /**
     * Create one draw call for a chunk and retain its picking data.
     * @param surfaces Visible surfaces of one material pass.
     * @param material Shared material for this pass.
-    * @param sample Optional brightness sampler for an owner, face and vertex. Omit for unlit tints.
-    * @returns A mesh with two triangles per owner.
+    * @returns A mesh with two triangles per owner and independently updatable lighting.
     */
-   constructor(
-      surfaces: Surfaces,
-      material: MeshBasicMaterial | MeshLambertMaterial,
-      sample?: ReturnType<typeof cornerSampler>
-   ) {
-      const { geometry, positions } = meshSurfaces(surfaces, sample);
+   constructor(surfaces: Surfaces, material: ShaderMaterial) {
+      const { geometry, positions, lighting } = meshSurfaces(surfaces);
       super(geometry, material);
       this.positions = positions;
-      this.owners = surfaces.owners;
-      this.receiveShadow = material instanceof MeshLambertMaterial;
-      this.castShadow = this.receiveShadow && !material.transparent;
+      this.surfaces = surfaces;
+      this.lighting = lighting;
       this.matrixAutoUpdate = false;
    }
 }
@@ -40,29 +37,14 @@ export class ChunkMesh extends Mesh {
  * @param palette Preprocessed shapes.
  * @param atlas Shared texture atlas.
  * @param display Lighting mode used for all material passes and layer cuts.
- * @param initialLayer Highest initially visible Y coordinate, defaulting to all layers.
- * @returns A scene group, layer control, preview vertex access and resource cleanup.
+ * @returns A scene group, visibility and lighting controls, preview data and resource cleanup.
  */
-export function chunkGroup(
-   space: Space,
-   palette: Shape[],
-   atlas: Atlas,
-   display: DisplayMode,
-   initialLayer = Infinity
-) {
+export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display: DisplayMode) {
    const root = new Group();
-   const Material = display === 'lit' ? MeshLambertMaterial : MeshBasicMaterial;
-   const solid = new Material({
-      map: atlas.texture,
-      alphaTest: 0.45,
-      vertexColors: true,
-   });
-   const blend = new Material({
-      map: atlas.texture,
-      transparent: true,
-      depthWrite: false,
-      vertexColors: true,
-   });
+   const table = lightmap();
+   const unlit = { value: display === 'vanilla' };
+   const solid = blockMaterial(atlas.texture, table.texture, false, unlit);
+   const blend = blockMaterial(atlas.texture, table.texture, true, unlit);
    const chunks = new Map<Region, ChunkMesh[]>();
    let previous = -Infinity;
 
@@ -81,14 +63,34 @@ export function chunkGroup(
       chunks.delete(region);
    }
 
+   /** Refresh light even below a distant removed roof or hidden light source. No inputs.
+    * @returns Nothing.
+    */
+   function relight() {
+      if (unlit.value) return;
+      const illuminate = cornerSampler(space, palette, previous);
+      for (const meshes of chunks.values())
+         for (const mesh of meshes) illuminate(mesh.surfaces, mesh.lighting);
+   }
+
+   /** Switch lighting without replacing mesh and picking buffers.
+    * @param mode Requested appearance.
+    * @returns Nothing.
+    */
+   function appearance(mode: DisplayMode) {
+      if (display === mode) return;
+      display = mode;
+      unlit.value = mode === 'vanilla';
+      relight();
+   }
+
    /**
-    * Update the clipping level without leaving holes in newly exposed surfaces.
+    * Update the clipping level, newly exposed surfaces and light in retained regions.
     * @param maxY Highest visible block coordinate, inclusive.
     * @returns Nothing.
     */
    function layer(maxY: number) {
       if (previous === maxY) return;
-      const sample = display === 'lit' ? cornerSampler(space, palette, maxY) : undefined;
       for (const region of space.regions) {
          if (region.top < Math.min(previous, maxY) || region.bottom > Math.max(previous, maxY))
             continue;
@@ -96,14 +98,15 @@ export function chunkGroup(
          if (region.bottom > maxY) continue;
          const surfaces = visibleSurfaces(region, space, palette, maxY);
          const meshes: ChunkMesh[] = [];
-         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid, sample));
-         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend, sample));
+         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
+         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
          if (meshes.length) {
             root.add(...meshes);
             chunks.set(region, meshes);
          }
       }
       previous = maxY;
+      relight();
    }
 
    /**
@@ -117,15 +120,16 @@ export function chunkGroup(
    }
 
    /**
-    * Release chunk buffers and materials. Takes no inputs.
+    * Release chunk buffers, light table and materials. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
       for (const region of chunks.keys()) remove(region);
       solid.dispose();
       blend.dispose();
+      table.texture.dispose();
    }
 
-   layer(initialLayer);
-   return { root, positions, layer, dispose };
+   layer(Infinity);
+   return { root, positions, layer, appearance, table, unlit, dispose };
 }

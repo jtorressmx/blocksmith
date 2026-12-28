@@ -3,7 +3,6 @@ import { Scene, WebGLRenderer } from 'three';
 import type { Build } from '../../shared/types.ts';
 import { loadAtlas } from './atlas.ts';
 import { chunkGroup } from './chunks.ts';
-import { daylight } from './daylight.ts';
 import type { DisplayMode } from './display.ts';
 import { loadModels } from './models.ts';
 import { bakePalette } from './palette.ts';
@@ -58,66 +57,35 @@ export function createRenderer() {
 /**
  * Load local assets and prepare project geometry for a viewer or gallery preview.
  * @param build Complete project snapshot.
- * @param preview Whether to use lower-resolution gallery lighting.
- * @param display Whether to apply daylight and ambient shading or preserve unlit textures.
+ * @param display Initial lighting preference shared by previews and the interactive scene.
  * @returns The scene, occupancy index, chunk and lighting controls and a disposer.
  */
-export async function loadWorld(build: Build, preview: boolean, display: DisplayMode) {
+export async function loadWorld(build: Build, display: DisplayMode) {
    const { atlas, shapes } = await loadPalette(build);
    const space = indexSpace(build.blocks);
    const scene = new Scene();
-   const world = {
+   const chunks = chunkGroup(space, shapes, atlas, display);
+   scene.add(chunks.root);
+   return {
       atlas,
       scene,
-      chunks: chunkGroup(space, shapes, atlas, display),
+      chunks,
       space,
       shapes,
-      layer,
-      appearance,
+      layer: chunks.layer,
+      appearance: chunks.appearance,
       dispose,
    };
-   scene.add(world.chunks.root);
-   let light = display === 'lit' ? daylight(scene, space.bounds, preview) : undefined;
-   let cutoff = Infinity;
-
-   /** Rebuild the visible material passes while retaining the camera and floor grid.
-    * @param mode Requested lighting mode.
-    * @returns Nothing when the mode is already active or after switching.
-    */
-   function appearance(mode: DisplayMode) {
-      if (mode === display) return;
-      scene.remove(world.chunks.root);
-      world.chunks.dispose();
-      light?.dispose();
-      world.chunks = chunkGroup(space, shapes, atlas, mode, cutoff);
-      scene.add(world.chunks.root);
-      light = mode === 'lit' ? daylight(scene, space.bounds, preview) : undefined;
-      display = mode;
-   }
 
    /**
-    * Update visible geometry and invalidate any cached shadow.
-    * @param maxY Highest visible block coordinate.
-    * @returns Nothing.
-    */
-   function layer(maxY: number) {
-      cutoff = maxY;
-      world.chunks.layer(maxY);
-      if (light) light.shadow.needsUpdate = true;
-   }
-
-   /**
-    * Release all project-owned graphics resources. Takes no inputs.
+    * Release geometry, light textures and the project atlas. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
-      world.chunks.dispose();
+      chunks.dispose();
       atlas.texture.dispose();
-      light?.dispose();
       scene.clear();
    }
-
-   return world;
 }
 
 export type World = Awaited<ReturnType<typeof loadWorld>>;

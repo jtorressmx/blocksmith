@@ -1,4 +1,4 @@
-import { CanvasTexture, NearestFilter, NearestMipmapLinearFilter, SRGBColorSpace } from 'three';
+import { CanvasTexture, NearestFilter, NearestMipmapLinearFilter } from 'three';
 
 import type { Model } from '../../shared/types.ts';
 
@@ -50,7 +50,7 @@ async function drawTile(
 }
 
 /**
- * Pack unique local textures into a shared nearest-filtered, mipmapped atlas.
+ * Pack raw display-space texels for multiplication by Java tints and light colors.
  * @param version Java installation identifier.
  * @param models Resolved face lists for the scene or guide.
  * @returns The GPU texture, source texels, tile locations and normalized tile width.
@@ -93,7 +93,6 @@ export async function loadAtlas(version: string, models: Pick<Model, 'faces'>[])
    }
    const texture = new CanvasTexture(atlas);
    texture.flipY = false;
-   texture.colorSpace = SRGBColorSpace;
    texture.magFilter = NearestFilter;
    texture.minFilter = NearestMipmapLinearFilter;
    return { texture, rgba, tiles, scale: pixels / atlas.width };

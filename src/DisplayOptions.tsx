@@ -1,7 +1,7 @@
 import type { DisplayMode } from './scene/display.ts';
 import './display-options.css';
 
-/** Choose the shared appearance of the viewer and gallery previews.
+/** Choose shared voxel lighting or raw textures for the viewer and gallery previews.
  * @param props Display preference controls.
  * @param props.display Currently selected lighting mode.
  * @param props.setDisplay Receives the chosen mode for immediate display and persistence.
@@ -18,8 +18,12 @@ export function DisplayOptions({
       <div className="display-options" role="radiogroup" aria-label="Apariencia">
          {(
             [
-               ['lit', 'Básico: Luces y sombras', 'La iluminación da profundidad a los bloques.'],
-               ['vanilla', 'Minecraft Vanilla', 'Texturas originales sin luces ni sombras.'],
+               [
+                  'lit',
+                  'Minecraft Vanilla',
+                  'Luz del cielo y de los bloques según la hora y el clima.',
+               ],
+               ['vanilla', 'Sin iluminación', 'Texturas originales con brillo constante.'],
             ] as const
          ).map(([mode, label, detail]) => (
             <label key={mode} className="row">

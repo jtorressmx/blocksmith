@@ -4,7 +4,7 @@ import { ChunkMesh } from './chunks.ts';
 import type { World } from './world.ts';
 
 /**
- * Rasterize orthographic quads with depth testing, shading only geometry with normals.
+ * Rasterize orthographic quads with the same daylight table and tints as the GPU.
  * @param world Renderable geometry and source atlas for a project or a single block.
  * @param camera Fitted isometric camera.
  * @param width Output image width in pixels.
@@ -47,7 +47,6 @@ export function rasterPreview(
    for (const mesh of world.chunks.root.children) {
       if (!(mesh instanceof ChunkMesh)) continue;
       const uv = mesh.geometry.getAttribute('uv');
-      const normal = mesh.geometry.getAttribute('normal');
       const color = mesh.geometry.getAttribute('color');
       for (let i = 0; i < uv.count; i += 4) {
          project(mesh, i, a);
@@ -61,8 +60,16 @@ export function rasterPreview(
          const right = Math.min(width, Math.ceil(a.x + Math.max(0, u.x) + Math.max(0, v.x)));
          const top = Math.max(0, Math.floor(a.y + Math.min(0, u.y) + Math.min(0, v.y)));
          const bottom = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
-         tint.setRGB(color.getX(i), color.getY(i), color.getZ(i)).convertLinearToSRGB();
-         if (normal) tint.multiplyScalar(0.8 + 0.25 * normal.getY(i) + 0.13 * normal.getZ(i));
+         tint.setRGB(color.getX(i), color.getY(i), color.getZ(i));
+         if (!world.chunks.unlit.value) {
+            const { lighting } = mesh;
+            const index = 4 * (lighting.getY(i) + lighting.getX(i) / 16);
+            const { pixels } = world.chunks.table;
+            const shade = lighting.getZ(i) / (255 * 255);
+            tint.r *= pixels[index] * shade;
+            tint.g *= pixels[index + 1] * shade;
+            tint.b *= pixels[index + 2] * shade;
+         }
          const tx = uv.getX(i);
          const ty = uv.getY(i);
          const ux = uv.getX(i + 1) - tx;
