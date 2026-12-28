@@ -2,12 +2,15 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import { z } from 'zod';
 
-import type { Blueprint } from './geometry.ts';
+import { type Blueprint, bounds } from './geometry.ts';
 import { MAX_BLOCKS, UserError } from './limits.ts';
 
 const recordSize = 10;
 const maxBytes = 32 * 1024 * 1024;
 const states = z.array(z.string()).max(MAX_BLOCKS);
+const extended = z
+   .object({ palette: states, inputs: states })
+   .refine(({ palette, inputs }) => palette.length === inputs.length);
 
 /**
  * Encode a UTF-8 palette and fixed-width signed coordinates for local storage.
@@ -36,15 +39,21 @@ export function encode(build: Blueprint): Buffer {
  * Decode a saved project and verify its block count and palette references.
  * @param data Deflated project bytes.
  * @param count Expected number of occupied positions.
+ * @param inspection Allow viewing resolved states from a newer snapshot without rewriting its metadata.
  * @returns The palette and sparse block tuples.
  */
-export function decode(data: Uint8Array, count: number): Blueprint {
+export function decode(data: Uint8Array, count: number, inspection = false): Blueprint {
    const bytes = inflateRawSync(data, { maxOutputLength: maxBytes });
    let offset = 4 + bytes.readUInt32LE();
    if (count > MAX_BLOCKS || offset + count * recordSize !== bytes.length) {
       throw new UserError('Los datos del proyecto están incompletos.');
    }
-   const palette = states.parse(JSON.parse(bytes.toString('utf8', 4, offset)));
+   const table: unknown = JSON.parse(bytes.toString('utf8', 4, offset));
+   if (!Array.isArray(table) && !inspection)
+      throw new UserError(
+         'Este proyecto usa un formato más reciente. Usa la versión de Blocksmith que lo guardó para modificarlo o exportarlo.'
+      );
+   const palette = Array.isArray(table) ? states.parse(table) : extended.parse(table).palette;
    const blocks: Blueprint['blocks'] = [];
    while (offset < bytes.length) {
       const index = bytes.readUInt32LE(offset + 6);
@@ -57,5 +66,6 @@ export function decode(data: Uint8Array, count: number): Blueprint {
       ]);
       offset += recordSize;
    }
+   bounds(blocks);
    return { palette, blocks };
 }

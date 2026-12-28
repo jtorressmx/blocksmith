@@ -61,11 +61,12 @@ export function project(id: string): Project {
 /**
  * Load a consistent metadata and block snapshot with one SQL query.
  * @param id Project identifier.
+ * @param inspection Allow a read-only block projection of snapshots carrying extra metadata.
  * @returns The project's current build.
  */
-export function read(id: string): Build {
+export function read(id: string, inspection = false): Build {
    const record = database.prepare(`SELECT ${columns}, s.data ${latest} WHERE p.id=?`).get(id);
    const info = summary(record);
    const data = z.instanceof(Uint8Array).parse(record?.data);
-   return { ...info, ...decode(data, info.count) };
+   return { ...info, ...decode(data, info.count, inspection) };
 }

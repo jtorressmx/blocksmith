@@ -28,7 +28,7 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'GET /api/projects':
          return json(list());
       case 'GET /api/build':
-         return json(read(z.uuid().parse(q.get('id'))));
+         return json(read(z.uuid().parse(q.get('id')), true));
       case 'POST /api/command':
          return json(command(await payload(req)));
       case 'GET /api/block-names':
