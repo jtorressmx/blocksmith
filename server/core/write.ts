@@ -1,5 +1,6 @@
 import { stackProperties } from '../../shared/materials.ts';
 import type { Point } from '../../shared/types.ts';
+import { index } from '../game/catalog.ts';
 import { companion } from '../game/pairs.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse, type State } from '../game/state.ts';
@@ -8,7 +9,7 @@ import { Grid, placement } from './grid.ts';
 import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 
 /**
- * Combine compatible items at the same location or retain source water on placement.
+ * Compose installed item variants, combine stacks or retain source water on placement.
  * @param current Existing state with authored properties.
  * @param target Requested state with defaults applied.
  * @param stack Whether to add matching items instead of setting a count.
@@ -42,13 +43,26 @@ function combine(
       return formatState(entry.info.id, { ...current.explicit, ...explicit, [key]: amount });
    }
    if (replace) return;
+   if (current.id === 'flower_pot') {
+      const pot = 'potted_' + (id.endsWith('azalea') ? id + '_bush' : id);
+      if (index(entry.assets).has(pot)) return pot;
+   }
+   if (current.id === 'cake' && current.fields.bites === '0' && fields.candles === '1') {
+      const cake = index(entry.assets).get(id + '_cake');
+      if (cake) return formatState(cake.info.id, explicit.lit ? { lit: explicit.lit } : {});
+   }
    if (
       id === 'water' &&
       fields.level === '0' &&
-      current.fields.waterlogged === 'false' &&
+      current.fields.waterlogged !== undefined &&
       current.fields.type !== 'double'
    )
-      return formatState(current.entry.info.id, { ...current.explicit, waterlogged: 'true' });
+      return formatState(
+         current.entry.info.id,
+         current.fields.waterlogged === 'true'
+            ? current.explicit
+            : { ...current.explicit, waterlogged: 'true' }
+      );
    if (
       fields.waterlogged === 'false' &&
       !explicit.waterlogged &&
