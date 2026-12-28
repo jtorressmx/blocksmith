@@ -40,10 +40,9 @@ export async function mountScene(
    const backdrop = environment(world.scene, world.space.bounds);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const frames = frameScheduler(paint);
-   const climate = createClimate(
-      frames.request,
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-   );
+   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+   const climate = createClimate(frames.request, reduced.matches);
+   const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
    const navigation = controls(canvas, camera, world, build.palette, refresh, onExit);
@@ -60,7 +59,7 @@ export async function mountScene(
    }
 
    /**
-    * Apply the latest slice and synchronize model lighting with the sky before drawing.
+    * Synchronize cuts, daylight and optional block light variation with the active scene.
     * @param seconds Bounded interval since the preceding frame.
     * @param elapsed Active viewing seconds since the preceding frame.
     * @returns Whether navigation or the environment needs another frame.
@@ -81,7 +80,10 @@ export async function mountScene(
       const conditions = climate.read();
       world.chunks.table.update(
          daylight(minute, conditions.weather, conditions.intensity),
-         conditions.brightness
+         conditions.brightness,
+         conditions.playing && emitters && !reduced.matches && !world.chunks.unlit.value
+            ? elapsed
+            : 0
       );
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);

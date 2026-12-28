@@ -29,7 +29,7 @@ function channel(value: number, gamma: number) {
    return Math.round(255 * (0.96 * MathUtils.lerp(base, bright, gamma) + 0.03));
 }
 
-/** Create a shared 16 by 16 table for all combinations of block and sky light. No inputs.
+/** Create a shared 16 by 16 table for daylight and gently varying block light. No inputs.
  * @returns A daylight-initialized GPU texture, its display-space bytes and an update function.
  */
 export function lightmap() {
@@ -38,14 +38,29 @@ export function lightmap() {
    texture.magFilter = texture.minFilter = LinearFilter;
    let previousSun = -1;
    let previousGamma = -1;
+   let flicker = 0;
+   let elapsed = 0;
 
-   /** Recolor all light levels without touching vertex buffers.
+   /** Recolor light levels, advancing block light at most once per game tick.
     * @param sun Current daylight strength.
     * @param gamma Brightness preference, defaulting to the same level as the gallery.
+    * @param seconds Real playback time in seconds, or zero for a steady lightmap.
     * @returns Nothing when unchanged or after scheduling a texture upload.
     */
-   function update(sun: number, gamma = defaultBrightness) {
-      if (previousSun === sun && previousGamma === gamma) return;
+   function update(sun: number, gamma = defaultBrightness, seconds = 0) {
+      const previousFlicker = flicker;
+      if (!seconds) {
+         elapsed = 0;
+         flicker = 0;
+      } else {
+         elapsed += Math.min(seconds, 0.25);
+         while (elapsed >= 0.05) {
+            elapsed -= 0.05;
+            const noise = (Math.random() - Math.random()) * Math.random() * Math.random();
+            flicker = 0.9 * (flicker + noise * 0.1);
+         }
+      }
+      if (previousSun === sun && previousGamma === gamma && previousFlicker === flicker) return;
       previousSun = sun;
       previousGamma = gamma;
       const tint = 0.35 + 0.65 * sun;
@@ -53,7 +68,7 @@ export function lightmap() {
       for (const sky of brightness) {
          const ambient = sky * (0.95 * sun + 0.05);
          for (const block of brightness) {
-            const warm = 1.5 * block;
+            const warm = (1.5 + flicker) * block;
             pixels[index++] = channel(ambient * tint + warm, gamma);
             pixels[index++] = channel(ambient * tint + warm * (0.64 + 0.36 * warm), gamma);
             pixels[index++] = channel(ambient + warm * (0.4 + 0.6 * warm * warm), gamma);
