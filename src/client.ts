@@ -176,10 +176,12 @@ export function downloadMap(map: ProjectMap, name: string) {
 /** Download a schematic in its original coordinates.
  * @param project Project with its name and identifier.
  * @param name Suggested filename, defaulting to the project title.
+ * @param zone Optional saved zone ID.
  * @returns Completion after triggering the browser download.
  */
-export async function download(project: Project, name = project.name) {
+export async function download(project: Project, name = project.name, zone?: string) {
    const query = new URLSearchParams({ id: project.id });
+   if (zone) query.set('zone', zone);
    offer(await (await request('litematic?' + query)).blob(), name, '.litematic');
 }
 

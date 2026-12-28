@@ -7,6 +7,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { emptyMap } from '../../shared/map.ts';
 import { dataDir } from './database.ts';
 import { litematic, UserError } from './index.ts';
+import { placeId } from './map-schema.ts';
 import { addition, id, reply } from './protocol.ts';
 import { stored } from './queries.ts';
 
@@ -28,7 +29,7 @@ function publish(id: string, extension: '.bsmap' | '.litematic', bytes: Buffer) 
 
 /**
  * Register export to a new file in the application's managed output folder.
- * @param server Host for handlers receiving a project ID.
+ * @param server Host for handlers receiving a project ID and optional schematic zone.
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
@@ -36,11 +37,11 @@ export function registerExport(server: McpServer): void {
       'export_litematic',
       {
          description:
-            'Write a new .litematic file to the local application exports folder and return its absolute path. Existing files and game worlds are untouched.',
+            'Write a new .litematic for the whole project or just one zone at its original coordinates. Return the absolute path. Existing files and game worlds are untouched.',
          annotations: addition,
-         inputSchema: { id },
+         inputSchema: { id, zone: placeId.optional() },
       },
-      ({ id }) => reply(() => publish(id, '.litematic', litematic(id)))
+      ({ id, zone }) => reply(() => publish(id, '.litematic', litematic(id, zone)))
    );
    server.registerTool(
       'export_map',

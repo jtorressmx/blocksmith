@@ -1,3 +1,4 @@
+import { crop } from '../../shared/map.ts';
 import type { Project } from '../../shared/types.ts';
 import { installations } from '../game/index.ts';
 import { insert } from './create.ts';
@@ -5,7 +6,7 @@ import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { parseSchematic } from './import.ts';
 import { UserError } from './limits.ts';
-import { parseMap } from './map-schema.ts';
+import { findZone, parseMap } from './map-schema.ts';
 import { read } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { schematic } from './schematic.ts';
@@ -67,9 +68,11 @@ export function importLitematic(name: string, version: string, bytes: Buffer): P
 /**
  * Export the latest stored geometry for the project's installed client.
  * @param id Project identifier.
+ * @param zone Optional zone ID to export with the original project coordinates.
  * @returns A .litematic download.
  */
-export function litematic(id: string): Buffer {
+export function litematic(id: string, zone?: string): Buffer {
    const build = read(id);
-   return schematic(build, dataVersion(build.version));
+   const selection = zone === undefined ? build : crop(build, findZone(build.map, zone));
+   return schematic(selection, dataVersion(build.version));
 }
