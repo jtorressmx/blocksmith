@@ -29,6 +29,7 @@ export type Inspect = (block: Inspection | null) => void;
  * @param navigation Camera control state.
  * @param onInspect Receives the identified state and position, or null on leaving the model.
  * @param inspect Schedules a selection check without arguments.
+ * @param interact Receives the visible block chosen by a secondary click.
  * @returns A per-frame picker and cleanup function.
  */
 export function inspection(
@@ -38,7 +39,8 @@ export function inspection(
    states: string[],
    navigation: ReturnType<typeof controls>,
    onInspect: Inspect,
-   inspect: () => void
+   inspect: () => void,
+   interact: (block: Block) => void
 ) {
    const ray = new Raycaster();
    const pointer = new Vector2();
@@ -60,6 +62,8 @@ export function inspection(
    edges.renderOrder = 1;
    world.scene.add(edges);
    let inside = false;
+   let press: PointerEvent | undefined;
+   let pulse = 0;
    let current: Block | undefined;
 
    /**
@@ -68,6 +72,8 @@ export function inspection(
     * @returns Nothing.
     */
    function track(event: MouseEvent) {
+      if (press && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 4)
+         press = undefined;
       if (!navigation.orbit.enabled) return;
       if (event.buttons) return leave();
       const bounds = canvas.getBoundingClientRect();
@@ -90,14 +96,15 @@ export function inspection(
    }
 
    /**
-    * Pick the closest visible geometry under the cursor or first-person reticle. Takes no inputs.
+    * Pick the closest visible geometry under the cursor or first-person reticle.
+    * @param reach First-person range in blocks.
     * @returns The surface owner of the first visible texel intersecting the ray.
     */
-   function pick() {
+   function pick(reach = 12) {
       const orbit = navigation.orbit.enabled;
       if (orbit && !inside) return;
       ray.setFromCamera(orbit ? pointer : center, camera);
-      ray.far = orbit ? camera.far : 12;
+      ray.far = orbit ? camera.far : reach;
       const { texture, rgba } = world.atlas;
       const { width, height } = texture.image;
       for (const hit of ray.intersectObject(world.chunks.root, true)) {
@@ -107,6 +114,54 @@ export function inspection(
          if (!rgba[(row * width + column) * 4 + 3]) continue;
          return hit.object.surfaces.owners[Math.floor(hit.faceIndex / 2)];
       }
+   }
+
+   /** Remember a potential secondary click before orbit panning.
+    * @param event Initial pointer sample.
+    * @returns Nothing.
+    */
+   function start(event: PointerEvent) {
+      press = event.button === 2 ? event : undefined;
+   }
+
+   /** Interact with the nearest visible surface and briefly highlight the outline. No inputs.
+    * @returns Nothing.
+    */
+   function activate() {
+      const target = pick(5);
+      if (!target) return;
+      pulse = 0.2;
+      interact(target);
+   }
+
+   /** Distinguish a right click from camera panning or a canceled gesture.
+    * @param event Ending pointer sample.
+    * @returns Nothing.
+    */
+   function release(event: PointerEvent) {
+      const down = press;
+      press = undefined;
+      if (
+         !down ||
+         down.pointerId !== event.pointerId ||
+         event.button !== 2 ||
+         event.type !== 'pointerup'
+      )
+         return;
+      if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > 4) return;
+      track(event);
+      activate();
+   }
+
+   /** Fade the use highlight back to the normal outline.
+    * @param seconds Elapsed frame time.
+    * @returns Whether more frames are needed.
+    */
+   function animate(seconds: number) {
+      if (!pulse) return false;
+      pulse = Math.max(0, pulse - seconds);
+      edges.material.opacity = 0.86 - 0.55 * (pulse / 0.2);
+      return pulse > 0;
    }
 
    /**
@@ -150,6 +205,9 @@ export function inspection(
     * @returns Nothing.
     */
    function dispose() {
+      canvas.removeEventListener('pointerdown', start);
+      canvas.removeEventListener('pointerup', release);
+      canvas.removeEventListener('pointercancel', release);
       canvas.removeEventListener('pointermove', track);
       canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('dblclick', focus);
@@ -158,8 +216,11 @@ export function inspection(
       edges.material.dispose();
    }
 
+   canvas.addEventListener('pointerdown', start);
+   canvas.addEventListener('pointerup', release);
+   canvas.addEventListener('pointercancel', release);
    canvas.addEventListener('pointermove', track);
    canvas.addEventListener('pointerleave', leave);
    canvas.addEventListener('dblclick', focus);
-   return { update, dispose };
+   return { update, animate, activate, dispose };
 }

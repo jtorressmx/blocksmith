@@ -11,6 +11,8 @@ import {
    Palette,
    Plus,
    Send,
+   Volume2,
+   VolumeX,
    X,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
@@ -40,6 +42,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
    return (
       <div className="instructions float">
          <span>{movement.map((action) => keyLabel(keys[action])).join(' ')} para moverte</span>
+         <span>Clic derecho para interactuar</span>
          {mode === 'walk' ? (
             <>
                <span>{keyLabel(keys.jump)} para saltar</span>
@@ -84,6 +87,7 @@ export function Viewport({
    const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
+   const [muted, setMuted] = useState(false);
    const [grid, toggle] = useState(true);
    const [help, show] = useState(false);
    const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
@@ -109,6 +113,7 @@ export function Viewport({
     * @returns Nothing.
     */
    const attach = useEffectEvent((instance: Scene) => {
+      if (muted) instance.mute(true);
       if (!grid) instance.grid(false);
       if (layer !== top) instance.layer(layer);
       select('orbit');
@@ -149,6 +154,7 @@ export function Viewport({
     * @returns Nothing.
     */
    function switchMode(next: Mode) {
+      if (!muted) scene?.mute(false);
       scene?.mode(next);
       select(next);
    }
@@ -255,6 +261,17 @@ export function Viewport({
                               <ClimateControls climate={scene.climate} lit={display === 'lit'} />
                            )}
                         </div>
+                        <button
+                           title={muted ? 'Activar sonidos' : 'Silenciar sonidos'}
+                           aria-label="Silenciar sonidos"
+                           aria-pressed={muted}
+                           onClick={() => {
+                              scene.mute(!muted);
+                              setMuted(!muted);
+                           }}
+                        >
+                           {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+                        </button>
                         <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
                            <Keyboard size={19} />
                         </button>
@@ -294,8 +311,10 @@ export function Viewport({
                <details className="view-help">
                   <summary>Ratón y cámara</summary>
                   <p>
-                     En órbita, arrastra para girar y usa el botón derecho para desplazar la vista.
-                     Usa la rueda para acercarte o haz doble clic en un bloque para centrarlo.
+                     Haz clic derecho para interactuar. Los cambios duran hasta que cierres el
+                     modelo. En órbita, arrastra para girar o arrastra con el botón derecho para
+                     desplazar la vista. Usa la rueda para acercarte o haz doble clic en un bloque
+                     para centrarlo.
                   </p>
                   <p>
                      Al caminar o volar, mueve el ratón para mirar. Si el cursor sigue visible,

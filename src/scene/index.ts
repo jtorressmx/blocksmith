@@ -9,6 +9,7 @@ import { frameScheduler } from './frames.ts';
 import { type Inspect, inspection } from './inspection.ts';
 import { daylight } from './lightmap.ts';
 import { precipitation } from './precipitation.ts';
+import { materialSound, soundscape } from './sound.ts';
 import { createRenderer, loadWorld } from './world.ts';
 
 export { thumbnail } from './preview.ts';
@@ -45,6 +46,8 @@ export async function mountScene(
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
+   const audio = soundscape(build.version);
+   canvas.addEventListener('pointerdown', audio.unlock);
    const navigation = controls(canvas, camera, world, refresh, onExit);
    const picker = inspection(
       canvas,
@@ -53,7 +56,11 @@ export async function mountScene(
       build.palette,
       navigation,
       onInspect,
-      frames.inspect
+      frames.inspect,
+      (block) => {
+         void audio.play('block.' + materialSound(build.palette[block[3]]) + '.hit', 0.35);
+         refresh();
+      }
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
@@ -99,8 +106,9 @@ export async function mountScene(
       );
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
+      const feedback = picker.animate(seconds);
       renderer.render(world.scene, camera);
-      return viewChanged || conditions.playing || falling;
+      return feedback || viewChanged || conditions.playing || falling;
    }
 
    let lastWidth = 0,
@@ -115,6 +123,7 @@ export async function mountScene(
       const height = host.clientHeight;
       const wasVisible = visible;
       visible = !document.hidden && width > 0 && height > 0;
+      audio.show(visible);
       if (!visible) {
          frames.pause();
          return;
@@ -171,6 +180,8 @@ export async function mountScene(
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);
       canvas.removeEventListener('webglcontextrestored', refresh);
+      canvas.removeEventListener('pointerdown', audio.unlock);
+      audio.dispose();
       picker.dispose();
       navigation.dispose();
       particles.dispose();
@@ -195,6 +206,7 @@ export async function mountScene(
       layer,
       dispose,
       reset: navigation.reset,
+      mute: audio.mute,
       mode: navigation.mode,
       zoom: navigation.zoom,
    };

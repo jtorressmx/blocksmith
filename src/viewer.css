@@ -204,7 +204,7 @@
       top: 12px;
    }
 }
-@media (max-width: 650px) {
+@media (max-width: 780px) {
    .view-tools {
       top: 76px;
    }
