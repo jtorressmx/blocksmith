@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 
 import type { LiveActivity } from '../../shared/live.ts';
-import { emptyMap } from '../../shared/map.ts';
+import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { committed, presence, reviewed as showReview, showBatch } from '../live/session.ts';
 import type { Route } from './access.ts';
@@ -36,6 +36,7 @@ type Preview = {
    report: ReturnType<typeof review>;
    stops?: Stops;
    pointsChanged?: boolean;
+   inspected: Set<number>;
    reviewed: boolean;
 };
 let latest: Preview | undefined;
@@ -64,6 +65,26 @@ function preview(id: string, token: string): Preview {
  */
 export function inspectBuild(id: string, token?: string): Build {
    return token === undefined ? read(id) : preview(id, token).build;
+}
+
+/** Track which flagged locations a client received in a cutaway or complete region read.
+ * @param token Private token for the current geometry.
+ * @param area Inclusive bounds of the successful inspection.
+ * @param visual Whether a roof or upper floor could hide the target in the returned image.
+ * @returns Nothing. Point-only edits keep the evidence, new block batches reset it.
+ */
+export function recordInspection(
+   token: string,
+   area: ReturnType<typeof box>,
+   visual: boolean
+): void {
+   if (latest?.token !== token) return;
+   for (const { at, reason } of latest.report.designChecks) {
+      if (!inside(area, ...at)) continue;
+      if (reason !== 'detachedLight' && area.y0 >= at[1]) continue;
+      if (visual && area.y1 > at[1] + 1) continue;
+      latest.inspected.add(cellKey(...at));
+   }
 }
 
 /** Resolve named stops against the current draft while keeping explicit coordinates fixed.
@@ -160,10 +181,19 @@ export function reviewProject(id: string, token?: string, stops?: Stops) {
  * @param id Target project identifier.
  * @param revision Expected base revision, checked again inside the write transaction.
  * @param token Identifier of the reviewed preview.
+ * @param intentional Locations kept by design after inspection, with their purpose. Never saved.
  * @returns The saved summary with its layer reference, cumulative writes, diagnostics and presence.
  */
-export function commitPreview(id: string, revision: number, token: string) {
-   const { build, seed, writes, support, report, reviewed, pointsChanged } = preview(id, token);
+export function commitPreview(
+   id: string,
+   revision: number,
+   token: string,
+   intentional: { at: Point; purpose: string }[] = []
+) {
+   const { build, seed, writes, support, report, reviewed, pointsChanged, inspected } = preview(
+      id,
+      token
+   );
    if (revision !== build.revision)
       throw new UserError('La revisión no coincide con la vista previa.');
    const changed =
@@ -178,10 +208,27 @@ export function commitPreview(id: string, revision: number, token: string) {
       throw new UserError(
          'Hay destinos sin acceso. Corrige la construcción o las coordenadas de los pies y repite review_project.'
       );
-   if (report.placement.errors.length && !project(id).count)
-      throw new UserError(
-         'Corrige los errores de colocación de la construcción nueva indicados en placement.errors y repite review_project.'
-      );
+   if (writes && !project(id).count) {
+      if (report.placement.errors.length)
+         throw new UserError(
+            'Corrige los errores de colocación de la construcción nueva indicados en placement.errors y repite review_project.'
+         );
+      const unseen = report.designChecks.filter(({ at }) => !inspected.has(cellKey(...at)));
+      if (unseen.length)
+         throw new UserError(
+            'Falta inspeccionar ' +
+               JSON.stringify(unseen) +
+               '. Usa este previewId en render_project con throughY a la altura de at[1] + 1, o lee el entorno completo con read_region en una página. Incluye el suelo y corrige lo que falte antes de guardar.'
+         );
+      const kept = new Set(intentional.map(({ at }) => cellKey(...at)));
+      const pending = report.designChecks.filter(({ at }) => !kept.has(cellKey(...at)));
+      if (pending.length)
+         throw new UserError(
+            'Revisa estas zonas o luces en designChecks ' +
+               JSON.stringify(pending) +
+               '. Corrige los descuidos y repite review_project. Solo si el diseño lo requiere, indica cada excepción en intentional con at y purpose.'
+         );
+   }
    dataVersion(build.version);
    if (changed && !writes) seed.guideRevision ??= build.snapshot;
    const result = changed ? save(id, revision, seed) : project(id);
@@ -264,6 +311,7 @@ export function edit(
          report,
          stops: base?.stops,
          pointsChanged: base?.pointsChanged,
+         inspected: new Set(),
          reviewed: false,
          writes: (base?.writes ?? 0) + writes,
       };

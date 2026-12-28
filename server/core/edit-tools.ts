@@ -10,6 +10,7 @@ import { placeId } from './map-schema.ts';
 import { operations } from './operations.ts';
 import { liveGuidance } from './prompt.ts';
 import { id, modification, previewId, reply, revision } from './protocol.ts';
+import { point } from './selection.ts';
 
 /**
  * Register scoped block edits, project-wide entity changes and revision-aware undo.
@@ -59,11 +60,28 @@ export function registerEdits(server: McpServer): void {
       'commit_preview',
       {
          description:
-            'Save the finished draft as one undoable edit. First run review_project on this previewId. Fix failed routes and unfinished rooms, checking flagged spaces against the brief. New projects must resolve placement.errors. Recheck after every refinement and verify the saved revision before delivery.',
+            'Save a finished draft as one undoable edit. Run review_project on this previewId. Fix routes and incomplete rooms. New builds must resolve placement.errors and inspect each designChecks location on the current draft via a cutaway or a complete read_region page. Recheck after refinements and verify the saved revision.',
          annotations: modification,
-         inputSchema: z.strictObject({ id, revision, previewId }),
+         inputSchema: z.strictObject({
+            id,
+            revision,
+            previewId,
+            intentional: z
+               .array(
+                  z.strictObject({
+                     at: point,
+                     purpose: z.string().trim().min(1).max(240),
+                  })
+               )
+               .max(32)
+               .optional()
+               .describe(
+                  'Only for deliberate features remaining in designChecks on a new project. Use each exact at and describe the visible use or requested effect that warrants keeping it. Never excuse unfinished rooms. Not stored.'
+               ),
+         }),
       },
-      ({ id, revision, previewId }) => reply(() => commitPreview(id, revision, previewId))
+      ({ id, revision, previewId, intentional }) =>
+         reply(() => commitPreview(id, revision, previewId, intentional))
    );
    server.registerTool(
       'set_entities',

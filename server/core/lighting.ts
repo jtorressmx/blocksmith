@@ -131,7 +131,21 @@ export function lighting(
    const width = max.x - min.x;
    const plane = width * (max.z - min.z);
    let sources = 0;
-   for (const block of build.blocks) if (palette[block[3]].emission) sources++;
+   let detached = 0;
+   const detachedExamples: Point[] = [];
+   const lamps = states.map(({ id }) =>
+      /^(?:sea_lantern|glowstone|shroomlight|redstone_lamp|[a-z]+_froglight|jack_o_lantern)$/.test(
+         id
+      )
+   );
+   for (const [x, y, z, i] of build.blocks) {
+      if (!palette[i].emission) continue;
+      sources++;
+      if (!lamps[i] || steps.some(([dx, dy, dz]) => space.at(x + dx, y + dy, z + dz) >= 0))
+         continue;
+      detached++;
+      if (detachedExamples.length < 8) detachedExamples.push([x, y, z]);
+   }
    const covered = floors.filter(([x, y, z]) => coveredAt(x, y + 2, z));
    const levels = sources && covered.length ? field(build, space, palette) : undefined;
    const worst = new Map<number, { at: Point; level: number }>();
@@ -170,6 +184,8 @@ export function lighting(
          ({ entry }) => entry.filter === undefined || entry.emission === undefined
       ),
       sources,
+      detached,
+      detachedExamples,
       checked: covered.length,
       uncovered: floors.length - covered.length,
       dark,

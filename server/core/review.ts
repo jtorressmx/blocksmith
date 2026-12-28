@@ -138,6 +138,15 @@ export function review(build: Build, route?: Route) {
       walk.report.destinations?.some((destination) => destination.status !== 'reachable') ?? false;
    return {
       failedRoute,
+      designChecks: [
+         ...walk.issues
+            .filter(
+               ({ floorCells, openSide, reason }) =>
+                  floorCells >= 64 && openSide >= 6 && reason !== 'tall'
+            )
+            .map(({ at, reason }) => ({ at, reason })),
+         ...light.detachedExamples.map((at) => ({ at, reason: 'detachedLight' })),
+      ],
       access: walk.report,
       placement,
       lighting: light,
@@ -167,6 +176,10 @@ export function guidance(
    if (placement.errors.length)
       checks.push('Check placement.errors for invalid pairs or supports.');
    if (access.obstructed || access.low) checks.push('Check clearance at access.lowFixtures.');
+   if (lighting.detached)
+      checks.push(
+         'Inspect lighting.detachedExamples for floating lights. Recess or suspend them from visible supports.'
+      );
    const first = furnishing.issues[0];
    if (first) {
       const empty = furnishing.issues.filter(({ reason }) => reason === 'empty').length;
@@ -177,10 +190,12 @@ export function guidance(
             empty +
             ' possibly empty), starting near [' +
             first.at.join(',') +
-            ']. Resolve unfinished rooms before delivery.'
+            ']. openSide measures clear square width. Check the perimeter, upper walls and uses at player scale. A reachable room can still be unfinished.'
       );
    }
    if (furnishing.repeated.length) checks.push('Check furnishing.repeated for unintended copies.');
+   if (report.flatSpans.some(({ width }) => width >= 12))
+      checks.push('Check flatSpans from both sides for unfinished walls and unscaled facades.');
    if (lighting.dark || lighting.dim)
       checks.push(
          'Check lighting.examples (' +
@@ -195,7 +210,13 @@ export function guidance(
       checks.push(
          'Run render_project and review_project on this previewId. Refine with dryRun:true and the same previewId.'
       );
-   if (stage === 'review') checks.push('Review any refinement again before commit_preview.');
+   if (stage === 'review') {
+      if (report.designChecks.length)
+         checks.push(
+            'Inspect each designChecks location on this previewId. The automatic close cutaway counts. For other targets include the floor and use render_project throughY at target Y + 1 or a small read_region fitting one page. Correct omissions first. For new builds commit_preview needs intentional entries only for remaining deliberate features.'
+         );
+      checks.push('Review any refinement again before commit_preview.');
+   }
    if (stage === 'saved')
       checks.push(
          'Verify this saved revision with review_project and render_project without previewId.'
