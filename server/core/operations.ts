@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { Grid, canonical } from './grid.ts';
+import { Grid, placement } from './grid.ts';
 import { UserError } from './limits.ts';
 import { box, point } from './selection.ts';
 
@@ -38,8 +38,8 @@ export function apply(grid: Grid, version: string, edits: z.infer<typeof operati
    let touches = 0;
    let remaining = 1_000_000;
    for (const { from, to = from, state, mode = 'solid', replace } of edits) {
-      const target = canonical(version, state);
-      const expected = replace === undefined ? undefined : canonical(version, replace);
+      const target = placement(version, state);
+      const expected = replace === undefined ? undefined : placement(version, replace)[0];
       const { x0, x1, y0, y1, z0, z1, total } = box(from, to);
       const steps = Math.max(x1 - x0, y1 - y0, z1 - z0);
       remaining -= mode === 'line' ? steps + 1 : total;
@@ -52,7 +52,7 @@ export function apply(grid: Grid, version: string, edits: z.infer<typeof operati
             const x = Math.round(from[0] + ((to[0] - from[0]) * i) / steps);
             const y = Math.round(from[1] + ((to[1] - from[1]) * i) / steps);
             const z = Math.round(from[2] + ((to[2] - from[2]) * i) / steps);
-            if (grid.place(x, y, z, target, expected)) touches++;
+            if (grid.place(x, y, z, ...target, expected)) touches++;
          }
          continue;
       }
@@ -62,7 +62,7 @@ export function apply(grid: Grid, version: string, edits: z.infer<typeof operati
                const side = x === x0 || x === x1 || z === z0 || z === z1;
                if (mode === 'walls' && !side) continue;
                if (mode === 'shell' && !side && y !== y0 && y !== y1) continue;
-               if (grid.place(x, y, z, target, expected)) touches++;
+               if (grid.place(x, y, z, ...target, expected)) touches++;
             }
          }
       }
