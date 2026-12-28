@@ -11,6 +11,7 @@ dialog {
    box-shadow: var(--shadow);
 }
 dialog[open],
+.import-destination,
 :popover-open,
 .actions-menu .menu,
 .guide aside,

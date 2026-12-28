@@ -1,13 +1,15 @@
 import { Info } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
+import { mapRequirement } from '../shared/map.ts';
+import type { Project } from '../shared/types.ts';
 import { command, message, upload } from './client.ts';
 import { Dialog, Select } from './Controls.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
 
 const labels = {
    create: ['Nuevo proyecto', 'Crear proyecto'],
-   import: ['Importar .litematic', 'Importar'],
+   import: ['Importar archivo', 'Importar'],
    rename: ['Renombrar proyecto', 'Guardar'],
    remove: ['Eliminar proyecto', 'Eliminar'],
 };
@@ -51,19 +53,30 @@ function VersionHelp() {
 /** Handle project creation, file selection and confirmed changes.
  * @param props Dialog context.
  * @param props.app Active workspace.
+ * @param props.items Library projects available as map destinations.
  * @param props.panel Operation and target.
  * @returns A form for the selected project action.
  */
-export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) {
+export function ProjectDialog({
+   app,
+   panel,
+   items,
+}: {
+   app: Workspace;
+   panel: Panel;
+   items: Project[];
+}) {
    const versionId = useId();
    const [name, setName] = useState('project' in panel ? panel.project.name : '');
    const [version, select] = useState(app.config.versions[0]?.id ?? '');
    const [file, setFile] = useState<File>();
+   const [target, selectTarget] = useState<Project>();
+   const isMap = file?.name.toLowerCase().endsWith('.bsmap');
    const [error, fail] = useState('');
    const [busy, save] = useState(false);
    const { kind } = panel;
    const [title, action] = labels[kind];
-   const creating = kind === 'create' || kind === 'import';
+   const creating = kind === 'create' || (kind === 'import' && !!file && !target);
 
    /** Execute the selected command and refresh the library. No inputs.
     * @returns Completion after the dialog closes or validation fails.
@@ -75,8 +88,22 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
          let created;
          switch (panel.kind) {
             case 'import':
-               if (!file) throw new Error('Selecciona un archivo .litematic.');
-               created = await upload(name.trim(), version, file);
+               if (!file) throw new Error('Selecciona un archivo .litematic o .bsmap.');
+               if (isMap) {
+                  if (file.size > 512 * 1024) throw new Error('El archivo supera los 512 KB.');
+                  const data: unknown = JSON.parse(await file.text());
+                  const requirement = mapRequirement(data, app.config.release);
+                  if (requirement.error) throw new Error(requirement.error);
+                  created = await command(
+                     target
+                        ? { action: 'map', id: target.id, revision: target.revision, file: data }
+                        : { action: 'import-map', name: name.trim(), version, file: data }
+                  );
+               } else {
+                  if (!file.name.toLowerCase().endsWith('.litematic'))
+                     throw new Error('Selecciona un archivo .litematic o .bsmap.');
+                  created = await upload(name.trim(), version, file);
+               }
                break;
             case 'create':
                created = await command({
@@ -97,7 +124,11 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
          app.show(null);
          if (created) location.hash = projectLink(created.id);
       } catch (e) {
-         fail(message(e));
+         fail(
+            isMap && e instanceof SyntaxError
+               ? 'Selecciona un archivo .bsmap con JSON válido.'
+               : message(e)
+         );
       } finally {
          save(false);
       }
@@ -113,18 +144,50 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
          >
             {kind === 'import' && (
                <label>
-                  Archivo de Litematica
+                  Litematica (.litematic) o mapa (.bsmap)
                   <input
                      type="file"
-                     accept=".litematic"
+                     accept=".litematic,.bsmap"
+                     disabled={busy}
                      required
                      onChange={(e) => {
                         const f = e.target.files?.[0];
                         setFile(f);
-                        if (f) setName(f.name.replace(/\.litematic$/i, '').slice(0, 80));
+                        selectTarget(undefined);
+                        fail('');
+                        if (f) setName(f.name.replace(/\.(?:litematic|bsmap)$/i, '').slice(0, 80));
                      }}
                   />
                </label>
+            )}
+            {isMap && (
+               <div className="stack import-destination">
+                  <label>
+                     Proyecto de destino
+                     <Select
+                        label="Proyecto de destino"
+                        value={target?.id ?? ''}
+                        change={(id) => {
+                           selectTarget(items.find((item) => item.id === id));
+                           fail('');
+                        }}
+                     >
+                        <option value="">Nuevo proyecto</option>
+                        {items.map((item) => (
+                           <option key={item.id} value={item.id}>
+                              {item.name} · Java {item.version} · {item.id.slice(0, 8)}
+                           </option>
+                        ))}
+                     </Select>
+                  </label>
+                  <p className="muted" role="status">
+                     {target
+                        ? 'Se reemplazarán las zonas y los puntos de «' +
+                          target.name +
+                          '». Los bloques se conservarán.'
+                        : 'El mapa contiene zonas y puntos. El proyecto se creará sin bloques.'}
+                  </p>
+               </div>
             )}
             {(creating || kind === 'rename') && (
                <label>
@@ -176,9 +239,9 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                </button>
                <button
                   className={'btn ' + (kind === 'remove' ? 'danger' : 'primary')}
-                  disabled={busy || (creating && !version)}
+                  disabled={busy || (kind === 'import' && !file) || (creating && !version)}
                >
-                  {action}
+                  {target ? 'Reemplazar mapa' : action}
                </button>
             </div>
          </form>

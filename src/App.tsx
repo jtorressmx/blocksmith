@@ -203,7 +203,7 @@ export function App() {
                )}
             </>
          )}
-         {panel && <ProjectDialog app={app} panel={panel} />}
+         {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {(toast || error) && (
             <div className="toast row" role="status">
                {error || toast}
