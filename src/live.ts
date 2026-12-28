@@ -47,7 +47,7 @@ export function subscribe(
       draft = next;
    }
 
-   /** Accept contiguous deltas or a new baseline without replaying earlier work.
+   /** Accept contiguous deltas or a new baseline, retaining the model for activity-only batches.
     * @param event Server-validated observation.
     * @returns Whether the saved project must be refreshed before continuing.
     */
@@ -90,6 +90,10 @@ export function subscribe(
       }
       if (event.type === 'segment' && seq !== 1 && (!contiguous || !previous))
          throw new RangeError('Missing batch');
+      if (event.type === 'segment' && previous && !event.blocks.length && !event.removed.length) {
+         show({ ...previous, phase: event.activity?.phase, message: event.activity?.message });
+         return false;
+      }
       const geometry =
          event.type === 'snapshot' ? event.geometry : applySegment(previous?.build ?? saved, event);
       if (geometry.snapshot !== saved.snapshot) throw new RangeError('Unexpected map');
