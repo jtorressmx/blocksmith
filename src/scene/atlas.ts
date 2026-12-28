@@ -47,18 +47,23 @@ export function layout(models: Model[]) {
  * @param version Installed Java version.
  * @param key Texture name from the model.
  * @param tile Image-space tile origin and alpha classification.
+ * @param signal Stops fetching or painting a superseded texture.
  * @returns A promise resolved after releasing the source bitmap.
  */
 async function drawTile(
    context: CanvasRenderingContext2D,
    version: string,
    key: string,
-   tile: Tile
+   tile: Tile,
+   signal?: AbortSignal
 ) {
-   const response = await fetch('/api/texture?' + new URLSearchParams({ version, key }));
+   const response = await fetch('/api/texture?' + new URLSearchParams({ version, key }), {
+      signal,
+   });
    if (!response.ok) throw new Error('No se pudo leer una textura de la instalación.');
    const bitmap = await createImageBitmap(await response.blob());
    try {
+      signal?.throwIfAborted();
       const { x, y, size } = tile;
       const stride = size + 2 * gutter;
       const side = Math.min(bitmap.width, bitmap.height);
@@ -98,9 +103,11 @@ async function drawTile(
  * Pack raw display-space texels for multiplication by Java tints and light colors.
  * @param version Java installation identifier.
  * @param models Resolved palette entries.
+ * @param signal Cancels pending work when the draft is replaced or closed.
  * @returns GPU texture, texels, normalized tile rectangles and guide resolution.
  */
-export async function loadAtlas(version: string, models: Model[]) {
+export async function loadAtlas(version: string, models: Model[], signal?: AbortSignal) {
+   signal?.throwIfAborted();
    const { tiles, side } = layout(models);
    const atlas = document.createElement('canvas');
    atlas.width = atlas.height = side;
@@ -109,10 +116,11 @@ export async function loadAtlas(version: string, models: Model[]) {
    context.imageSmoothingEnabled = false;
    const pending: Promise<void>[] = [];
    for (const [key, tile] of tiles) {
-      pending.push(drawTile(context, version, key, tile));
+      pending.push(drawTile(context, version, key, tile, signal));
       if (pending.length === 8) await Promise.all(pending.splice(0));
    }
    await Promise.all(pending);
+   signal?.throwIfAborted();
    const rgba = context.getImageData(0, 0, atlas.width, atlas.height).data;
    const texture = new CanvasTexture(atlas);
    texture.flipY = false;

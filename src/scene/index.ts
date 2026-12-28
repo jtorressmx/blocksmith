@@ -158,7 +158,7 @@ export async function mountScene(
     * @returns Nothing.
     */
    function syncAudio() {
-      const active = visible && !navigation.paused;
+      const active = visible && !navigation.paused && (!current.model.draft || flying);
       audio.visibility(active);
       if (!active || !world.figures.length) {
          window.clearTimeout(ambient);
@@ -221,6 +221,7 @@ export async function mountScene(
     * @returns Completion after activation, or cancellation if the view changed during loading.
     */
    async function update(next: Model, target: Point | undefined, signal: AbortSignal) {
+      signal.throwIfAborted();
       const previous = current.model;
       const travel = previous.zone?.id !== next.zone?.id;
       if (previous !== next) {

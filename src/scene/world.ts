@@ -9,13 +9,17 @@ import { loadModels } from './models.ts';
 import { bakePalette, type Shape } from './palette.ts';
 import { type Block, indexSpace } from './space.ts';
 
-const palettes = new WeakMap<Build, ReturnType<typeof preparePalette>>();
+const palettes = new WeakMap<
+   Build,
+   { task: ReturnType<typeof preparePalette>; signal?: AbortSignal }
+>();
 
 /** Bake interaction variants and complete chest models for isolated inventory swatches.
  * @param build Immutable project snapshot.
+ * @param signal Cancels pending model and texture reads for a superseded draft.
  * @returns Shared atlas, original project shapes and a separate preview lookup.
  */
-async function preparePalette(build: Build) {
+async function preparePalette(build: Build, signal?: AbortSignal) {
    const palette = build.palette.slice();
    const indices = new Map<string, number>();
    for (const [index, state] of build.palette.entries()) {
@@ -40,8 +44,8 @@ async function preparePalette(build: Build) {
       const key = 'entity:' + entity.id;
       if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
    }
-   const models = await loadModels({ version: build.version, palette });
-   const atlas = await loadAtlas(build.version, models);
+   const models = await loadModels({ version: build.version, palette }, signal);
+   const atlas = await loadAtlas(build.version, models, signal);
    const previews = bakePalette(models, atlas, palette);
    const shapes =
       palette.length === build.palette.length ? previews : previews.slice(0, build.palette.length);
@@ -50,17 +54,23 @@ async function preparePalette(build: Build) {
 
 /** Share one pending palette load across consumers of the same snapshot.
  * @param build Project owning the palette.
+ * @param signal Cancels pending asset requests when their owning draft is superseded.
  * @returns Prepared assets, allowing retries after failed loads.
  */
-export function loadPalette(build: Build) {
+export function loadPalette(build: Build, signal?: AbortSignal) {
    const cached = palettes.get(build);
-   if (cached) return cached;
-   const pending = preparePalette(build).catch((error: unknown) => {
-      palettes.delete(build);
-      throw error;
-   });
-   palettes.set(build, pending);
-   return pending;
+   if (cached && !cached.signal?.aborted) return cached.task;
+   const entry = { task: preparePalette(build, signal), signal };
+   palettes.set(build, entry);
+   void entry.task.then(
+      () => {
+         entry.signal = undefined;
+      },
+      () => {
+         if (palettes.get(build) === entry) palettes.delete(build);
+      }
+   );
+   return entry.task;
 }
 
 /**
@@ -107,7 +117,7 @@ export async function loadWorld(
    zone?: Zone,
    signal?: AbortSignal
 ) {
-   const assets = loadPalette(build);
+   const assets = loadPalette(build, signal);
    const { atlas, previews, indices, states: palette } = await assets;
    signal?.throwIfAborted();
    let space = indexSpace(build.blocks, previews.length, build.layers, zone);
@@ -174,7 +184,7 @@ export async function loadWorld(
       bounds.copy(indexed.bounds);
       space = indexed;
       build = next;
-      palettes.set(build, assets);
+      palettes.set(build, { task: assets });
       return true;
    }
 
