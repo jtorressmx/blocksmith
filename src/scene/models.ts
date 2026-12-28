@@ -16,7 +16,7 @@ function corners(points: unknown, size: number) {
 }
 
 /**
- * Validate the renderer-facing fields of a resolved quad.
+ * Validate the renderer-facing fields of a solid or fluid quad.
  * @param face JSON value from the local model resolver.
  * @returns Whether the value can be meshed.
  */
@@ -30,6 +30,10 @@ function isFace(face: unknown): face is Face {
       corners(face.uv, 2) &&
       'texture' in face &&
       typeof face.texture === 'string' &&
+      (!('fluid' in face) ||
+         face.fluid === 'water' ||
+         face.fluid === 'lava' ||
+         face.fluid === 'waterlogged') &&
       (!('tint' in face) || Number.isFinite(face.tint)) &&
       (!('cull' in face) ||
          (Array.isArray(face.cull) && face.cull.length === 3 && face.cull.every(Number.isFinite)))

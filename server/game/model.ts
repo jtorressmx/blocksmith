@@ -54,6 +54,8 @@ function append(
             uv: mapping(surface, side, points).map((coord) => texel(coord, side, part)),
             texture: key,
          };
+         if (state.id === 'water' || state.id === 'bubble_column') face.fluid = 'water';
+         if (state.id === 'lava') face.fluid = 'lava';
          if (surface.cullface) face.cull = spin(normals[surface.cullface], part);
          if (surface.tintindex !== undefined && surface.tintindex >= 0) face.tint = tint(state);
          result.faces.push(face);
@@ -63,11 +65,38 @@ function append(
    }
 }
 
+/** Fit the water source to a submerged block without changing the solid or its collision.
+ * @param result Mutable host model receiving the extra surfaces.
+ * @param state Validated host including any slab half.
+ * @param water Source model with the installation's water texture and tint.
+ * @returns Nothing.
+ */
+function waterlog(result: Model, state: State, water: Model): void {
+   const slab = state.id.endsWith('_slab') ? state.fields.type : undefined;
+   if (slab === 'double') return;
+   const base = slab === 'bottom' ? 0.5 : 0;
+   const cap = slab === 'top' ? 0.5 : 1;
+   const inset = 1 / 512;
+   for (const face of water.faces) {
+      const side = face.cull;
+      if (!side || (side[1] < 0 && base) || (side[1] > 0 && cap < 1)) continue;
+      const vertices: Face['vertices'] = [];
+      for (const [x, y, z] of face.vertices) {
+         vertices.push([
+            x - side[0] * inset,
+            Math.max(base, Math.min(cap, y)) + (side[1] < 0 ? inset : 0),
+            z - side[2] * inset,
+         ]);
+      }
+      result.faces.push({ ...face, vertices, fluid: 'waterlogged' });
+   }
+}
+
 /**
  * Turn one validated palette state into a viewer-ready local mesh.
  * @param version Exact installed release.
  * @param input Vanilla block id and optional property overrides.
- * @returns Renderable quads, conservative occlusion metadata and physical collision boxes.
+ * @returns Solid and fluid quads, conservative occlusion metadata and collision boxes.
  */
 export function model(version: string, input: string): Model {
    const assets = resources(version);
@@ -75,14 +104,19 @@ export function model(version: string, input: string): Model {
    const cache = meshes.get(assets) ?? new Map<string, Model>();
    const known = cache.get(state.canonical);
    if (known) return known;
+   meshes.set(assets, cache);
    const result: Model = { faces: [], opaque: false, collision: collision(state) };
    for (const part of variants(state)) {
       const source = shape(assets, part.model);
       append(result, assets, state, part, source.elements.length ? source : special(state, source));
    }
+   if (
+      (state.id !== 'water' && state.fields.waterlogged === 'true') ||
+      ['kelp', 'kelp_plant', 'seagrass', 'tall_seagrass'].includes(state.id)
+   )
+      waterlog(result, state, model(version, 'water'));
    const oldest = cache.keys().next().value;
    if (cache.size >= 512 && oldest !== undefined) cache.delete(oldest);
    cache.set(state.canonical, result);
-   meshes.set(assets, cache);
    return result;
 }

@@ -5,7 +5,7 @@ import { blockOffset } from './offset.ts';
 import type { Surfaces } from './visibility.ts';
 
 /**
- * Write a chunk pass directly into compact indexed GPU attributes.
+ * Write a chunk pass with grid-aligned liquids and independently displaced solids.
  * @param surfaces Visible quads, voxel owners and palette with column displacement rules.
  * @param sample Optional brightness sampler for an owner, face and vertex. Omit for unlit tints.
  * @returns Geometry and its positions for orthographic framing.
@@ -22,14 +22,14 @@ export function meshSurfaces(surfaces: Surfaces, sample?: ReturnType<typeof corn
       z = 0;
    for (let i = 0; i < count; i++) {
       const owner = surfaces.owners[i];
-      if (owner !== surfaces.owners[i - 1]) {
+      const { corners, normal, rgb, uv, fluid } = surfaces.faces[i];
+      if (owner !== surfaces.owners[i - 1] || fluid !== surfaces.faces[i - 1].fluid) {
          const [cx, cy, cz, id] = owner;
-         const [dx, dy, dz] = blockOffset(surfaces.shapes[id].offset, cx, cz);
+         const [dx, dy, dz] = blockOffset(fluid ? undefined : surfaces.shapes[id].offset, cx, cz);
          x = cx + dx;
          y = cy + dy;
          z = cz + dz;
       }
-      const { corners, normal, rgb, uv } = surfaces.faces[i];
       for (let j = 0; j < 4; j++) {
          const offset = i * 12 + j * 3;
          const vertex = corners[j];

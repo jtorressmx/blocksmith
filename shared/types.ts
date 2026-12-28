@@ -6,6 +6,7 @@ export type Face = {
    texture: string;
    cull?: Point;
    tint?: number;
+   fluid?: 'water' | 'lava' | 'waterlogged';
 };
 
 export type CollisionBox = [
