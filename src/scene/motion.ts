@@ -15,7 +15,9 @@ export type Mode = 'orbit' | 'walk' | 'fly';
  */
 export function motion(camera: PerspectiveCamera, world: World, states: string[]) {
    const walk = walker(camera.position, world.space, world.shapes, states);
+   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const direction = new Vector3();
+   const flight = new Vector3();
    const keys = new Set<Action>();
    let jump = false;
    let mode: Mode = 'orbit';
@@ -26,6 +28,7 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
     */
    function clear() {
       keys.clear();
+      flight.setScalar(0);
       jump = false;
    }
 
@@ -63,7 +66,7 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
             camera.position.y += Math.max(1, (bounds.max.y - bounds.min.y) * 0.4);
             camera.rotation.x = -0.24;
          }
-      }
+      } else if (mode === 'walk') walk.stand();
    }
 
    /**
@@ -78,7 +81,7 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
    }
 
    /**
-    * Use only the jump and crouch keys for vertical flight and walking posture changes.
+    * Ease flight velocity or resolve grounded movement and secondary camera motion.
     * @param seconds Time elapsed since the previous frame.
     * @returns Whether another frame is needed.
     */
@@ -95,13 +98,19 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
       if (flying) {
          direction.applyQuaternion(camera.quaternion);
          direction.y += Number(keys.has('jump')) - Number(crouch);
-      } else direction.applyAxisAngle(camera.up, camera.rotation.y);
-      direction.normalize().multiplyScalar(speed * seconds);
-      let falling = false;
-      if (flying) camera.position.add(direction);
-      else falling = walk.move(direction, seconds, jump, crouch);
+         direction.normalize().multiplyScalar(speed);
+         flight.lerp(direction, reduced.matches ? 1 : 1 - Math.exp(-20 * seconds));
+         if (flight.lengthSq() < 0.0001) flight.setScalar(0);
+         camera.position.addScaledVector(flight, seconds);
+         return flight.lengthSq() > 0 || direction.lengthSq() > 0;
+      }
+      direction
+         .applyAxisAngle(camera.up, camera.rotation.y)
+         .normalize()
+         .multiplyScalar(speed * seconds);
+      const moving = walk.move(direction, seconds, jump, crouch, reduced.matches);
       jump = false;
-      return falling || direction.lengthSq() > 0;
+      return moving || direction.lengthSq() > 0;
    }
 
    return { enter, clear, key, look, step, layer: walk.layer };

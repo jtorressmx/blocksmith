@@ -1,5 +1,6 @@
 import { Box3, Vector3 } from 'three';
 
+import { gait } from './gait.ts';
 import type { Shape } from './palette.ts';
 import type { Space } from './space.ts';
 
@@ -49,6 +50,8 @@ function collisionBoxes(shapes: Shape[], states: string[]) {
 export function walker(position: Vector3, space: Space, shapes: Shape[], states: string[]) {
    const boxes = collisionBoxes(shapes, states);
    const ground = space.bounds.min.y;
+   const view = gait();
+   let feet = ground;
    let velocity = 0;
    let ceiling = Infinity;
    let posture = standing;
@@ -83,24 +86,34 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
       return false;
    }
 
+   /** Anchor the body to an unanimated eye position after placement or flight. No inputs.
+    * @returns Nothing.
+    */
+   function stand() {
+      velocity = 0;
+      posture = standing;
+      feet = position.y - standing.eye;
+      view.reset(standing.eye);
+   }
+
    /**
     * Start standing on a clear southern terrace or outside the facade when none exists.
     * @param grounded Whether to search for a walkable entrance.
     * @returns Nothing.
     */
    function place(grounded = true) {
-      velocity = 0;
-      posture = standing;
       const { min, max } = space.bounds;
-      position.set((min.x + max.x) / 2, ground + posture.eye, max.z + 3);
+      position.set((min.x + max.x) / 2, ground + standing.eye, max.z + 3);
+      stand();
       if (!grounded) return;
       const x = Math.floor(position.x);
       for (let z = max.z - 1; z >= Math.max(min.z, max.z - 4); z--) {
          for (let y = ground + 1; y <= Math.min(ground + 3, ceiling); y++) {
             const support = boxes[space.at(x, y, z)];
             if (!support || !boxes[space.at(x, y, z - 1)]) continue;
-            const feet = y + support.max.y;
-            if (blocked(x + 0.5, feet, z + 0.5)) continue;
+            const top = y + support.max.y;
+            if (blocked(x + 0.5, top, z + 0.5)) continue;
+            feet = top;
             position.set(x + 0.5, feet + posture.eye, z + 0.5);
             return;
          }
@@ -122,19 +135,25 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
     * @param seconds Elapsed time bounded by the frame scheduler.
     * @param jump Whether a jump was requested from rest.
     * @param crouch Whether to stay low even with room to stand.
-    * @returns Whether gravity requires another frame.
+    * @param reduced Whether to suppress secondary camera movement.
+    * @returns Whether gravity or the camera needs another frame.
     */
-   function move(delta: Vector3, seconds: number, jump: boolean, crouch: boolean) {
-      let feet = position.y - posture.eye;
+   function move(
+      delta: Vector3,
+      seconds: number,
+      jump: boolean,
+      crouch: boolean,
+      reduced: boolean
+   ) {
       if (crouch) posture = crouched;
       else if (posture === crouched && !blocked(position.x, feet, position.z, standing.height))
          posture = standing;
-      if (blocked(position.x, feet, position.z)) {
-         place();
-         feet = position.y - posture.eye;
-      }
+      if (blocked(position.x, feet, position.z)) place();
       const grounded = blocked(position.x, feet - 0.005, position.z);
-      if (jump && grounded) velocity = 7.2;
+      const takeoff = grounded && jump;
+      if (takeoff) velocity = 7.05;
+      const { x, z } = position;
+      const previous = feet;
       const stepLimit = feet + 1.0625;
       for (const axis of ['x', 'z'] as const) {
          if (!delta[axis]) continue;
@@ -153,9 +172,13 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
             } else position[axis] = before;
          }
       }
-      velocity = Math.max(-15, velocity - 18 * seconds);
-      let step = velocity * seconds;
+      const rise = feet - previous;
+      const next = Math.max(-15, velocity - 18 * seconds);
+      let step = (velocity + next) * 0.5 * seconds;
+      velocity = next;
+      let impact = 0;
       if (blocked(position.x, feet + step, position.z)) {
+         if (velocity < -1.5) impact = -velocity;
          for (let i = 0; i < 12; i++) {
             step /= 2;
             if (!blocked(position.x, feet + step, position.z)) feet += step;
@@ -164,9 +187,25 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
       } else {
          feet += step;
       }
-      position.y = Math.max(ground, feet) + posture.eye;
-      return velocity !== 0;
+      feet = Math.max(ground, feet);
+      const supported = blocked(position.x, feet - 0.005, position.z);
+      const pose = view.update({
+         seconds,
+         eye: posture.eye,
+         rise,
+         distance: Math.hypot(position.x - x, position.z - z),
+         grounded: supported,
+         takeoff,
+         impact,
+         low: posture === crouched,
+         reduced,
+      });
+      const clipped =
+         pose.height + 0.05 > posture.height &&
+         blocked(position.x, feet, position.z, pose.height + 0.05);
+      position.y = feet + (clipped ? posture.height - 0.05 : pose.height);
+      return !supported || velocity !== 0 || pose.active;
    }
 
-   return { place, layer, move };
+   return { place, stand, layer, move };
 }
