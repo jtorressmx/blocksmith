@@ -243,7 +243,7 @@ export function Viewport({
                   <>
                      <button className="escape float" onClick={() => switchMode('orbit')}>
                         <X size={16} />
-                        Salir · Esc
+                        Presiona ESC para salir
                      </button>
                      <div className="crosshair" aria-hidden="true" />
                      <MovementHints mode={mode} />
