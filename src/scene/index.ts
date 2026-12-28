@@ -48,19 +48,20 @@ async function prepare(model: Model, display: DisplayMode, signal: AbortSignal) 
    const backdrop = environment(world.scene, world.space, reference?.texture);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
+   const resources = { model, world, exterior, reference, backdrop, particles, emitters, dispose };
 
    /** Release resources belonging to this view only. No inputs.
     * @returns Nothing.
     */
    function dispose() {
-      particles.dispose();
-      backdrop.dispose();
+      resources.particles.dispose();
+      resources.backdrop.dispose();
       reference?.dispose();
       exterior?.dispose();
       world.dispose();
    }
 
-   return { model, world, exterior, reference, backdrop, particles, emitters, dispose };
+   return resources;
 }
 
 /**
@@ -226,18 +227,36 @@ export async function mountScene(
             saved.model.build.snapshot === next.build.snapshot &&
             saved.model.build.revision === next.build.revision &&
             saved.model.zone?.id === next.zone?.id;
-         const ready = restore && saved ? saved : await prepare(next, display, signal);
+         const reuse =
+            previous.draft &&
+            next.draft &&
+            !travel &&
+            !exterior &&
+            !next.surroundings &&
+            world.replace(next.build, next.zone, maxY);
+         if (reuse) {
+            current.backdrop = environment(world.scene, world.space);
+            current.particles = precipitation(world.scene, world.space, world.chunks.table.texture);
+            backdrop.dispose();
+            particles.dispose();
+         }
+         const ready = reuse
+            ? current
+            : restore && saved
+              ? saved
+              : await prepare(next, display, signal);
          if (signal.aborted) {
-            if (ready !== saved) ready.dispose();
+            if (ready !== saved && ready !== current) ready.dispose();
             signal.throwIfAborted();
          }
          const from = travel && pose();
          const old = current;
+         const gridVisible = backdrop.plane.visible;
          current = ready;
          current.model = next;
          ({ world, exterior, reference, backdrop, particles, emitters } = current);
          reference?.setSize(canvas.width, canvas.height);
-         backdrop.plane.visible = old.backdrop.plane.visible;
+         backdrop.plane.visible = gridVisible;
          canvas.setAttribute('aria-label', 'Vista 3D de ' + next.build.name);
          world.appearance(display);
          maxY = requestedLayer;
@@ -256,7 +275,7 @@ export async function mountScene(
             saved = undefined;
          }
          if (!previous.draft && next.draft) saved = old;
-         else old.dispose();
+         else if (!reuse) old.dispose();
          if (from) locate(target, from);
          refresh();
       }

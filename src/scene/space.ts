@@ -123,6 +123,16 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?
       return ids instanceof Map ? (ids.get(index) ?? -1) : ids[index] - 1;
    }
 
+   /** Locate a render region even when the requested cell itself is air.
+    * @param x East coordinate.
+    * @param y Height coordinate.
+    * @param z South coordinate.
+    * @returns The region intersecting the cell, or undefined for an empty region.
+    */
+   function regionAt(x: number, y: number, z: number) {
+      return chunks.get(regionKey(x, y, z));
+   }
+
    /** Replace one occupied cell locally without mutating its project tuple.
     * @param block Coordinates and new palette index within the reserved capacity.
     * @returns Changed render region or undefined for empty and unchanged positions.
@@ -131,7 +141,7 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?
       const [x, y, z, id] = block;
       const current = at(x, y, z);
       if (current < 0 || current === id || id < 0 || id >= largest) return;
-      const region = chunks.get(regionKey(x, y, z));
+      const region = regionAt(x, y, z);
       if (!region) return;
       const slot = region.cells.findIndex(([a, b, c]) => a === x && b === y && c === z);
       if (slot < 0) return;
@@ -144,6 +154,7 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?
 
    return {
       at,
+      regionAt,
       replace,
       bounds,
       layers,

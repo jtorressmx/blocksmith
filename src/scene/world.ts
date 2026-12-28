@@ -107,9 +107,10 @@ export async function loadWorld(
    zone?: Zone,
    signal?: AbortSignal
 ) {
-   const { atlas, previews, indices, states: palette } = await loadPalette(build);
+   const assets = loadPalette(build);
+   const { atlas, previews, indices, states: palette } = await assets;
    signal?.throwIfAborted();
-   const space = indexSpace(build.blocks, previews.length, build.layers, zone);
+   let space = indexSpace(build.blocks, previews.length, build.layers, zone);
    const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();
@@ -138,7 +139,13 @@ export async function loadWorld(
       figures,
       scene,
       chunks,
-      space,
+      /** Read current occupancy after any compatible replacement. No inputs.
+       * @returns The active grid in project coordinates.
+       */
+      get space() {
+         return space;
+      },
+      replace,
       shapes,
       indices,
       states,
@@ -146,6 +153,30 @@ export async function loadWorld(
       appearance: chunks.appearance,
       dispose,
    };
+
+   /** Apply a block-only refinement to a compatible world without fetching its assets again.
+    * @param next Proposed geometry containing canonical states.
+    * @param selection Optional zone retained through the update.
+    * @param maxY Active layer cutoff, or Infinity for a complete project.
+    * @returns Whether the update fit this palette and could reuse the existing meshes.
+    */
+   function replace(next: Build, selection: Zone | undefined, maxY: number) {
+      if (
+         figures.length ||
+         next.entities?.length ||
+         next.version !== build.version ||
+         build.palette.length !== next.palette.length ||
+         next.palette.some((state, index) => state !== build.palette[index])
+      )
+         return false;
+      const indexed = indexSpace(next.blocks, previews.length, next.layers, selection);
+      chunks.replace(indexed, maxY);
+      bounds.copy(indexed.bounds);
+      space = indexed;
+      build = next;
+      palettes.set(build, assets);
+      return true;
+   }
 
    /**
     * Release geometry, light textures and the project atlas. Takes no inputs.

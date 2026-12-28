@@ -341,6 +341,7 @@ export function environment(scene: Scene, space: Space, surroundings?: Texture) 
     * @returns Nothing.
     */
    function dispose() {
+      scene.remove(sky, plane);
       sky.geometry.dispose();
       sky.material.dispose();
       plane.geometry.dispose();

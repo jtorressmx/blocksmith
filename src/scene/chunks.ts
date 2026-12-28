@@ -29,6 +29,7 @@ export class ChunkMesh extends Mesh {
    readonly surfaces: Surfaces;
    readonly positions: Float32Array;
    readonly lighting: BufferAttribute;
+   deformed = false;
    private readonly batches: Box3[] = [];
 
    /**
@@ -57,6 +58,7 @@ export class ChunkMesh extends Mesh {
     * @returns Nothing.
     */
    moveVertex(index: number, point: Vector3) {
+      this.deformed = true;
       const position = this.geometry.getAttribute('position');
       position.setXYZ(index, point.x, point.y, point.z);
       if (position instanceof BufferAttribute) position.addUpdateRange(index * 3, 3);
@@ -207,6 +209,54 @@ export function chunkGroup(
       relight(local ? affected : undefined);
    }
 
+   /** Remesh changed regions and adjacent faces while retaining unchanged GPU buffers.
+    * @param next Newly indexed cells with the same palette and no figure pass.
+    * @param maxY Existing inclusive cutoff, or Infinity for the full project.
+    * @returns Nothing. Light transport is recalculated across the entire visible volume.
+    */
+   function replace(next: Space, maxY: number) {
+      const affected = new Set<Region>();
+      /** Include neighboring meshes whose exposed faces depend on this coordinate.
+       * @param x East coordinate.
+       * @param y Height coordinate.
+       * @param z South coordinate.
+       * @returns Nothing.
+       */
+      function invalidate(x: number, y: number, z: number) {
+         for (const region of [
+            next.regionAt(x, y, z),
+            next.regionAt(x - 1, y, z),
+            next.regionAt(x + 1, y, z),
+            next.regionAt(x, y - 1, z),
+            next.regionAt(x, y + 1, z),
+            next.regionAt(x, y, z - 1),
+            next.regionAt(x, y, z + 1),
+         ])
+            if (region) affected.add(region);
+      }
+      for (const region of space.regions)
+         for (const [x, y, z, state] of region.cells)
+            if (next.at(x, y, z) !== state) invalidate(x, y, z);
+      for (const region of next.regions)
+         for (const [x, y, z] of region.cells) if (space.at(x, y, z) < 0) invalidate(x, y, z);
+      const retained = new Map<Region, ChunkMesh[]>();
+      for (const [before, meshes] of chunks) {
+         const [x, y, z] = before.cells[0];
+         const after = next.regionAt(x, y, z);
+         if (after && meshes.some((mesh) => mesh.deformed)) affected.add(after);
+         if (!after || affected.has(after)) remove(before);
+         else retained.set(after, meshes);
+      }
+      chunks.clear();
+      for (const [region, meshes] of retained) chunks.set(region, meshes);
+      space = next;
+      previous = space.lighting.layer(maxY);
+      for (const region of affected) rebuild(region, previous);
+      sampler = undefined;
+      illuminated = false;
+      relight();
+   }
+
    /**
     * Update surfaces and light only when a cut crosses an occupied layer.
     * @param maxY Highest visible block coordinate, inclusive.
@@ -257,5 +307,5 @@ export function chunkGroup(
    }
 
    layer(Infinity);
-   return { root, positions, change, layer, appearance, table, unlit, dispose };
+   return { root, positions, change, replace, layer, appearance, table, unlit, dispose };
 }
