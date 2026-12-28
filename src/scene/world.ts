@@ -2,14 +2,15 @@ import { Scene, Vector3, WebGLRenderer } from 'three';
 
 import type { Build, Model, Point, Zone } from '../../shared/types.ts';
 import { type Atlas, loadAtlas } from './atlas.ts';
-import { chunkGroup } from './chunks.ts';
+import { type chunkGroup, chunkSteps } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
 import { action, pressure } from './interactions.ts';
 import type { LightingWorker } from './lighting.ts';
 import { loadModels } from './models.ts';
 import { bakePalette, type Shape } from './palette.ts';
 import { assetSource } from './scope.ts';
-import { type Block, indexSpace } from './space.ts';
+import { type Block, indexSteps } from './space.ts';
+import { complete, schedule } from './work.ts';
 
 type Assets = {
    version: string;
@@ -162,7 +163,7 @@ type WorldOptions = {
    };
 };
 
-/** Prepare independent view state while sharing compatible terrain and texture buffers.
+/** Stage interactive geometry in short runs while sharing compatible terrain and textures.
  * @param build Complete project or scoped snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
  * @param options Optional viewer context.
@@ -183,7 +184,8 @@ export async function loadWorld(
    const shared = await loadPalette(build, signal, source?.assets);
    const { atlas, previews, indices, states: palette } = shared;
    signal?.throwIfAborted();
-   const space = indexSpace(build.blocks, previews.length, build.layers, zone);
+   const indexing = indexSteps(build.blocks, previews.length, build.layers, zone);
+   const space = signal ? await schedule(indexing, signal) : complete(indexing);
    const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();
@@ -214,7 +216,8 @@ export async function loadWorld(
       (source.assets === shared || (source.chunks.pristine && compatible(source.assets, shared)))
          ? source.chunks.share(space, cut)
          : undefined;
-   const chunks = chunkGroup(space, shapes, atlas, display, figures, cut, lighting, inherited);
+   const meshing = chunkSteps(space, shapes, atlas, display, figures, cut, lighting, inherited);
+   const chunks = signal ? await schedule(meshing, signal) : complete(meshing);
    shared.users++;
    scene.add(chunks.root);
    return {

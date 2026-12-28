@@ -21,6 +21,7 @@ import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
 import { type Block, type Region, type Space, unchangedRegions } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
+import { complete } from './work.ts';
 
 const batchFaces = 64;
 const revealMs = 240;
@@ -135,8 +136,26 @@ export class ChunkMesh extends Mesh {
    }
 }
 
+/** Construct an immediate preview without scheduling work on another frame.
+ * @param space Indexed preview occupancy.
+ * @param palette Preprocessed shapes.
+ * @param atlas Shared texture atlas.
+ * @param display Lighting mode for the preview.
+ * @param figures Optional posed figures outside the occupancy grid.
+ * @returns Complete mesh and lighting controls.
+ */
+export function chunkGroup(
+   space: Space,
+   palette: Shape[],
+   atlas: Atlas,
+   display: DisplayMode,
+   figures: Block[] = []
+) {
+   return complete(chunkSteps(space, palette, atlas, display, figures));
+}
+
 /**
- * Build static chunk meshes, replacing only regions crossed by a height cut.
+ * Stage terrain in interruptible steps, releasing borrowed buffers on cancellation.
  * @param space Indexed project occupancy and bounds.
  * @param palette Preprocessed shapes.
  * @param atlas Shared texture atlas.
@@ -145,9 +164,9 @@ export class ChunkMesh extends Mesh {
  * @param initialCut Highest layer requested while preparing this world.
  * @param lighting Optional vertex samples for the initial cut, in region order.
  * @param inherited Unchanged passes from the preceding view with matching atlas coordinates.
- * @returns A scene group, visibility and lighting controls, preview data and resource cleanup.
+ * @returns Steps producing a scene group, visibility, lighting and cleanup controls.
  */
-export function chunkGroup(
+export function* chunkSteps(
    space: Space,
    palette: Shape[],
    atlas: Atlas,
@@ -209,20 +228,13 @@ export function chunkGroup(
       }
    }
 
-   /** Apply prepared lighting or sample locally for cuts and interactions.
+   /** Sample locally for cuts, interactions and previews without worker lighting.
     * @param affected Regions to resample when light transport is unchanged, otherwise all.
-    * @param baked Optional vertex samples for the current region and face order.
     * @returns Nothing.
     */
-   function relight(affected?: Set<Region>, baked?: Lighting) {
+   function relight(affected?: Set<Region>) {
       if (unlit.value || illuminated || !chunks.size) return;
       if (!affected) sampler = undefined;
-      if (baked) {
-         for (const [i, region] of space.regions.entries()) applyLight(region, baked[i]);
-         applyLight(population, baked[space.regions.length]);
-         illuminated = true;
-         return;
-      }
       const illuminate = sampler ?? cornerSampler(space, palette, previous);
       if (space.lighting.size(previous) <= 4_194_304) sampler = illuminate;
       for (const region of affected ?? chunks.keys())
@@ -244,26 +256,18 @@ export function chunkGroup(
       relight();
    }
 
-   /** Create the two material passes at the current cut or borrow unchanged buffers.
+   /** Create the two material passes for a dirty region at the current cut.
     * @param region Occupied region affected by the cut or an interaction.
     * @param maxY Highest visible block coordinate.
-    * @param source Matching visible passes, including an empty list for fully enclosed cells.
     * @returns Nothing.
     */
-   function rebuild(region: Region, maxY: number, source?: ChunkMesh[]) {
+   function rebuild(region: Region, maxY: number) {
       remove(region);
       if (region.bottom > maxY) return;
+      const surfaces = visibleSurfaces(region, space, palette, maxY);
       const meshes: ChunkMesh[] = [];
-      if (source) {
-         for (const mesh of source) {
-            const pass = mesh.surfaces.faces[0].translucent ? blend : solid;
-            meshes.push(new ChunkMesh(mesh.surfaces, pass, mesh));
-         }
-      } else {
-         const surfaces = visibleSurfaces(region, space, palette, maxY);
-         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
-         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
-      }
+      if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
+      if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
       if (meshes.length) {
          root.add(...meshes);
          chunks.set(region, meshes);
@@ -359,14 +363,21 @@ export function chunkGroup(
       return glow.value > 0;
    }
 
-   /**
-    * Update surfaces and light only when a cut crosses an occupied layer.
+   /** Apply a user-selected cut immediately to the interactive view.
+    * @param maxY Highest visible block coordinate, inclusive.
+    * @returns Nothing.
+    */
+   function layer(maxY: number) {
+      complete(slice(maxY));
+   }
+
+   /** Claim shared buffers before yielding and build missing regions in small runs.
     * @param maxY Highest visible block coordinate, inclusive.
     * @param baked Initial light samples for this exact cut when prepared off the main thread.
     * @param shared Matching meshes for the initial cut, keyed by incoming region.
-    * @returns Nothing.
+    * @returns Steps that stop between complete region passes.
     */
-   function layer(maxY: number, baked?: Lighting, shared?: Map<Region, ChunkMesh[]>) {
+   function* slice(maxY: number, baked?: Lighting, shared?: Map<Region, ChunkMesh[]>) {
       const cut = maxY >= space.bounds.max.y - 1 ? Infinity : maxY;
       const changed = figures.length && cut !== figureCut;
       if (changed) {
@@ -378,14 +389,31 @@ export function chunkGroup(
       if (previous === maxY && !changed) return;
       const lower = Math.min(previous, maxY);
       const first = space.lighting.layer(lower + 1) === lower ? lower + 1 : lower;
-      for (const region of space.regions) {
+      if (shared) {
+         for (const [region, passes] of shared) {
+            if (!passes.length || region.bottom > maxY) continue;
+            chunks.set(
+               region,
+               passes.map((mesh) => {
+                  const pass = mesh.surfaces.faces[0].translucent ? blend : solid;
+                  return new ChunkMesh(mesh.surfaces, pass, mesh);
+               })
+            );
+         }
+      }
+      for (const [index, region] of space.regions.entries()) {
          if (region.top < first || region.bottom > Math.max(previous, maxY)) continue;
-         rebuild(region, maxY, shared?.get(region));
+         const borrowed = shared && chunks.get(region);
+         if (borrowed) root.add(...borrowed);
+         else if (!shared?.has(region)) rebuild(region, maxY);
+         if (baked) applyLight(region, baked[index]);
+         yield;
       }
       previous = maxY;
       sampler = undefined;
-      illuminated = false;
-      relight(undefined, baked);
+      illuminated = !!baked;
+      if (baked) applyLight(population, baked[space.regions.length]);
+      else relight();
    }
 
    /**
@@ -410,7 +438,12 @@ export function chunkGroup(
       table.texture.dispose();
    }
 
-   layer(initialCut, lighting, inherited);
+   try {
+      yield* slice(initialCut, lighting, inherited);
+   } catch (error) {
+      dispose();
+      throw error;
+   }
    return {
       root,
       /** Check for local state or pose changes before caching a complete view. No inputs.
