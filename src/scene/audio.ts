@@ -8,7 +8,8 @@ import { blockSounds } from './blockSounds.ts';
 import { type Climate, dayMinutes } from './climate.ts';
 import { type Footstep, stepEvent } from './footsteps.ts';
 import { sampler, smooth } from './samples.ts';
-import type { Space } from './space.ts';
+import { inWater } from './visibility.ts';
+import type { World } from './world.ts';
 
 /** Connect a quiet, continuous outdoor recording to the background bus.
  * @param output Scene's background volume control.
@@ -40,7 +41,7 @@ async function background(output: AudioNode, wind: AudioNode, signal: AbortSigna
 /** Route independent category gains through one master and a soft peak limiter.
  * @param context Activated playback context owned by this view.
  * @param build Java version and block palette for the loaded project.
- * @param space Occupancy grid of the active build.
+ * @param world Occupancy grid and rendered shapes of the active build.
  * @param signal Aborted when the view closes.
  * @param warn Receives localized file availability messages.
  * @returns Controls for the current mix and weather.
@@ -48,7 +49,7 @@ async function background(output: AudioNode, wind: AudioNode, signal: AbortSigna
 function mixer(
    context: AudioContext,
    build: Build,
-   space: Space,
+   world: World,
    signal: AbortSignal,
    warn: (message: string) => void
 ) {
@@ -57,7 +58,10 @@ function mixer(
    limiter.knee.value = 6;
    const master = context.createGain();
    master.gain.value = 0;
-   master.connect(limiter).connect(context.destination);
+   const filter = context.createBiquadFilter();
+   const open = context.sampleRate / 2;
+   const hearing = smooth(context, filter.frequency, open, 0.09);
+   master.connect(filter).connect(limiter).connect(context.destination);
    const inputs = {
       ambience: context.createGain(),
       weather: context.createGain(),
@@ -66,7 +70,15 @@ function mixer(
    } satisfies Record<Channel, GainNode>;
    for (const node of Object.values(inputs)) node.connect(master);
    const samples = sampler(context, build.version, signal, warn);
-   const blocks = blockSounds(space, build.palette, samples, inputs.blocks);
+   const blocks = blockSounds(world.space, build.palette, samples, inputs.blocks);
+   const bubbles = samples.repeat(
+      effects.underwater,
+      inputs.blocks,
+      1,
+      (duration) => duration * 0.98
+   );
+   let immersed = false;
+   let lastSplash = -Infinity;
    const outdoors = context.createBiquadFilter();
    const cutoff = smooth(context, outdoors.frequency, 10000, 0.5);
    outdoors.connect(inputs.ambience);
@@ -84,16 +96,38 @@ function mixer(
       () => 12 + Math.random() * 24
    );
 
-   /** Follow the sky and soften outdoor sounds beneath the visible roof.
-    * @param climate Current time and precipitation settings.
-    * @param sheltered Whether the camera is below a roof.
+   /** Blend in underwater ambience and play transitions only when crossing the surface.
+    * @param underwater Whether the camera lies below the rendered water line.
+    * @param enabled Whether the block channel is audible.
     * @returns Nothing.
     */
-   function update(climate: Climate, sheltered: boolean) {
+   function immersion(underwater: boolean, enabled: boolean) {
+      bubbles(underwater && enabled ? 0.8 : 0);
+      hearing(underwater ? 820 : open);
+      if (immersed === underwater) return;
+      immersed = underwater;
+      if (!enabled || context.currentTime - lastSplash < 0.45) return;
+      lastSplash = context.currentTime;
+      const event = underwater ? effects.enterWater : effects.leaveWater;
+      void samples.play(event, inputs.blocks, 0.85, 3, () => immersed === underwater);
+   }
+
+   /** Follow the visible sky, water and nearby blocks.
+    * @param climate Current time and precipitation settings.
+    * @param sheltered Whether the camera is below a roof.
+    * @param camera Active viewpoint, including its world orientation.
+    * @param maxY Top visible block layer or Infinity.
+    * @returns Nothing.
+    */
+   function update(climate: Climate, sheltered: boolean, camera: PerspectiveCamera, maxY: number) {
       const { minute, weather, intensity } = climate;
       const daylight = 0.5 - 0.5 * Math.cos((minute * 2 * Math.PI) / dayMinutes);
       cutoff(sheltered ? 1200 : 2600 + 7400 * daylight);
       const mix = volume();
+      const enabled = !mix.muted && mix.master > 0 && mix.blocks > 0;
+      const { x, y, z } = camera.position;
+      immersion(inWater(world.space, world.shapes, x, y, z, maxY), enabled);
+      blocks(camera, maxY, enabled);
       const amount =
          mix.muted || !mix.master || !mix.weather ? 0 : intensity * (sheltered ? 0.32 : 1);
       rain(weather === 'rain' ? amount : weather === 'thunder' ? amount * 1.25 : 0);
@@ -124,19 +158,19 @@ function mixer(
    }
 
    apply();
-   return { update, apply, step, blocks };
+   return { update, apply, step };
 }
 
 /** Start audio on user activation and follow the lifetime of the live viewport.
  * @param build Project snapshot with the version and palette for local effects.
- * @param space Indexed block positions in the viewer.
+ * @param world Indexed block positions and rendered shapes in the viewer.
  * @param redraw Requests one frame without arguments to refresh active sources.
  * @param warn Receives a localized issue if the device or recording is unavailable.
  * @returns Visibility and cleanup controls independent of the WebGL frame loop.
  */
 export function createAudio(
    build: Build,
-   space: Space,
+   world: World,
    redraw: () => void,
    warn: (message: string) => void
 ) {
@@ -166,7 +200,7 @@ export function createAudio(
       try {
          if (!context) {
             context = new AudioContext();
-            mix = mixer(context, build, space, signal, warn);
+            mix = mixer(context, build, world, signal, warn);
             redraw();
          }
          void context.resume().catch(unavailable);
@@ -213,10 +247,7 @@ export function createAudio(
     * @returns Nothing.
     */
    function update(climate: Climate, sheltered: boolean, camera: PerspectiveCamera, maxY: number) {
-      if (!mix) return;
-      const settings = volume();
-      mix.update(climate, sheltered);
-      mix.blocks(camera, maxY, !settings.muted && settings.master > 0 && settings.blocks > 0);
+      mix?.update(climate, sheltered, camera, maxY);
    }
 
    /** Select footsteps from the actual ground contact, using soft grass beyond the model.

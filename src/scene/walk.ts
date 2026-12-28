@@ -5,6 +5,7 @@ import { gait } from './gait.ts';
 import { blockOffset } from './offset.ts';
 import type { Shape } from './palette.ts';
 import type { Space } from './space.ts';
+import { inWater } from './visibility.ts';
 
 const standing = { eye: 1.62, height: 1.8 };
 const crouched = { eye: 1.27, height: 1.5 };
@@ -244,9 +245,8 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
          reduced,
       });
       if (pose.footfall && supported) {
-         const y = Math.floor(feet + 0.05);
-         const id = space.at(Math.floor(position.x), y, Math.floor(position.z));
-         onStep(support.id, pose.footfall, y <= ceiling && shapes[id]?.liquid?.type === 'water');
+         const wet = inWater(space, shapes, position.x, feet + 0.05, position.z, ceiling);
+         onStep(support.id, pose.footfall, wet);
       }
       const clipped =
          pose.height + 0.05 > posture.height &&
