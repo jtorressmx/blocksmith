@@ -65,7 +65,7 @@ export function registerEdits(server: McpServer): void {
       'undo_edit',
       {
          description:
-            'Undo the latest saved block or entity edit, retaining the project name. Up to ten undo steps are available.',
+            'Undo the latest saved block, entity or map edit, retaining the project name. Up to ten undo steps are available.',
          annotations: modification,
          inputSchema: { id, revision },
       },
