@@ -5,7 +5,7 @@ import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
 import { reviewSupport } from './core/support.ts';
 import { exchange } from './exchange.ts';
-import { blockNames, catalog, model, texture } from './game/index.ts';
+import { blockNames, catalog, model, sound, texture } from './game/index.ts';
 import { json, payload } from './http.ts';
 import { starters } from './starters.ts';
 
@@ -47,6 +47,17 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'POST /api/models': {
          const data = batch.parse(await payload(req));
          return json(data.states.map((state) => model(data.version, state)));
+      }
+      case 'GET /api/sound': {
+         const clip = await sound(
+            version.parse(q.get('version')),
+            z.string().min(1).max(96).parse(q.get('event')),
+            z.coerce.number().int().min(0).max(31).parse(q.get('variant'))
+         );
+         if (!clip) return new Response(null, { status: 204 });
+         return new Response(clip, {
+            headers: { 'Content-Type': 'audio/ogg', 'Cache-Control': 'private,max-age=3600' },
+         });
       }
       case 'GET /api/texture': {
          const release = version.parse(q.get('version'));
