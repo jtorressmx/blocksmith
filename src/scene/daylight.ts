@@ -10,7 +10,7 @@ import {
 } from 'three';
 
 /**
- * Provide daylight and a softly shaded ground contact without a visible backdrop.
+ * Provide daylight and limit ground shadow sampling to the projected build footprint.
  * @param scene Scene receiving the lights.
  * @param bounds Occupied voxel bounds.
  * @param preview Whether to tune the shadow pass for a small gallery card.
@@ -18,12 +18,14 @@ import {
  */
 export function daylight(scene: Scene, bounds: Box3, preview: boolean) {
    const center = bounds.getCenter(new Vector3());
-   const radius = bounds.getSize(new Vector3()).length() * 0.56 + 1;
+   const size = bounds.getSize(new Vector3());
+   const radius = size.length() * 0.56 + 1;
    const sky = new HemisphereLight(0xf1f7ff, 0xffefda, 1.95);
    const sun = new DirectionalLight(0xfff2d8, 2.45);
    sun.target.position.copy(center);
+   const direction = new Vector3(-0.52, 1, 0.72);
    sun.position
-      .set(-0.52, 1, 0.72)
+      .copy(direction)
       .normalize()
       .multiplyScalar(radius * 2)
       .add(center);
@@ -40,12 +42,15 @@ export function daylight(scene: Scene, bounds: Box3, preview: boolean) {
    shadow.normalBias = Math.min(0.06, radius * 0.001);
    shadow.bias = -0.00015;
 
+   const dx = (-direction.x * size.y) / direction.y;
+   const dz = (-direction.z * size.y) / direction.y;
+   const margin = 1 + (4 * radius * (shadow.radius + 1)) / shadow.mapSize.x;
    const floor = new Mesh(
-      new PlaneGeometry(radius * 5, radius * 5),
+      new PlaneGeometry(size.x + Math.abs(dx) + margin * 2, size.z + Math.abs(dz) + margin * 2),
       new ShadowMaterial({ color: 0x1c2731, opacity: preview ? 0.24 : 0.17, depthWrite: false })
    );
    floor.rotation.x = -Math.PI / 2;
-   floor.position.set(center.x, bounds.min.y - 0.015, center.z);
+   floor.position.set(center.x + dx / 2, bounds.min.y - 0.015, center.z + dz / 2);
    floor.receiveShadow = true;
    floor.renderOrder = -1;
    scene.add(sky, sun.target, sun, floor);

@@ -56,7 +56,7 @@ const gridFragment = `
 `;
 
 /**
- * Add a view-relative sky and an antialiased, fading unit grid at the build base.
+ * Shade the sky behind opaque geometry and add a fading unit grid at the build base.
  * @param scene Main viewport scene.
  * @param bounds Project bounds used to center and scale the grid.
  * @returns Visibility and GPU cleanup controls.
@@ -73,11 +73,10 @@ export function environment(scene: Scene, bounds: Box3) {
             floorColor: { value: new Color(0xc0d0d7) },
          },
          depthWrite: false,
-         depthTest: false,
       })
    );
    sky.frustumCulled = false;
-   sky.renderOrder = -2;
+   sky.renderOrder = 1;
    const center = bounds.getCenter(new Vector3());
    const radius = Math.max(32, bounds.getSize(new Vector3()).length() * 2.5);
    const plane = new Mesh(
