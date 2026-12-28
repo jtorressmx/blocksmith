@@ -2,6 +2,7 @@ import { Color, Vector3 } from 'three';
 
 import type { Model, Point } from '../../shared/types.ts';
 import type { Atlas } from './atlas.ts';
+import { localBoxes, offsetType } from './offset.ts';
 
 export type Quad = {
    corners: Point[];
@@ -14,6 +15,7 @@ export type Quad = {
 
 export type Shape = {
    opaque: boolean;
+   offset?: ReturnType<typeof offsetType>;
    collision: Model['collision'];
    faces: Quad[];
 };
@@ -22,13 +24,14 @@ export type Shape = {
  * Resolve atlas coordinates, linear colors and flat normals once per palette state.
  * @param models Version-specific geometry in local voxel coordinates.
  * @param atlas Packed texture locations and relative tile width.
+ * @param states Canonical block states in the same order as the models.
  * @returns Reusable surface descriptions indexed by palette ID.
  */
-export function bakePalette(models: Model[], atlas: Atlas) {
+export function bakePalette(models: Model[], atlas: Atlas, states: string[]) {
    const shapes: Shape[] = [];
    const edge = new Vector3();
    const origin = new Vector3();
-   for (const model of models) {
+   for (const [index, model] of models.entries()) {
       const faces: Quad[] = [];
       for (const face of model.faces) {
          const tile = atlas.tiles.get(face.texture);
@@ -50,7 +53,9 @@ export function bakePalette(models: Model[], atlas: Atlas) {
             translucent: tile.translucent,
          });
       }
-      shapes.push({ opaque: model.opaque, collision: model.collision, faces });
+      const offset = offsetType(states[index]);
+      const collision = localBoxes(offset, model.collision);
+      shapes.push({ opaque: model.opaque, offset, collision, faces });
    }
    return shapes;
 }

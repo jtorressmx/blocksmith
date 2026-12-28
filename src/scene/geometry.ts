@@ -1,11 +1,12 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 
 import type { cornerSampler } from './occlusion.ts';
+import { blockOffset } from './offset.ts';
 import type { Surfaces } from './visibility.ts';
 
 /**
  * Write a chunk pass directly into compact indexed GPU attributes.
- * @param surfaces Visible quads and matching world-space voxel owners.
+ * @param surfaces Visible quads, voxel owners and palette with column displacement rules.
  * @param sample Optional brightness sampler for an owner, face and vertex. Omit for unlit tints.
  * @returns Geometry and its positions for orthographic framing.
  */
@@ -16,8 +17,18 @@ export function meshSurfaces(surfaces: Surfaces, sample?: ReturnType<typeof corn
    const colors = new Uint8Array(count * 12);
    const uvs = new Float32Array(count * 8);
    const indices = count < 16384 ? new Uint16Array(count * 6) : new Uint32Array(count * 6);
+   let x = 0,
+      y = 0,
+      z = 0;
    for (let i = 0; i < count; i++) {
-      const [x, y, z] = surfaces.owners[i];
+      const owner = surfaces.owners[i];
+      if (owner !== surfaces.owners[i - 1]) {
+         const [cx, cy, cz, id] = owner;
+         const [dx, dy, dz] = blockOffset(surfaces.shapes[id].offset, cx, cz);
+         x = cx + dx;
+         y = cy + dy;
+         z = cz + dz;
+      }
       const { corners, normal, rgb, uv } = surfaces.faces[i];
       for (let j = 0; j < 4; j++) {
          const offset = i * 12 + j * 3;
@@ -30,7 +41,7 @@ export function meshSurfaces(surfaces: Surfaces, sample?: ReturnType<typeof corn
             normals[offset + 1] = Math.round(normal.y * 127);
             normals[offset + 2] = Math.round(normal.z * 127);
          }
-         const light = sample ? 255 * sample(surfaces.owners[i], surfaces.faces[i], vertex) : 255;
+         const light = sample ? 255 * sample(owner, surfaces.faces[i], vertex) : 255;
          colors[offset] = Math.round(rgb.r * light);
          colors[offset + 1] = Math.round(rgb.g * light);
          colors[offset + 2] = Math.round(rgb.b * light);

@@ -18,7 +18,7 @@ const palettes = new WeakMap<Build, ReturnType<typeof preparePalette>>();
 async function preparePalette(build: Build) {
    const models = await loadModels(build);
    const atlas = await loadAtlas(build.version, models);
-   const shapes = bakePalette(models, atlas);
+   const shapes = bakePalette(models, atlas, build.palette);
    const indices = new Map<string, number>();
    for (const [index, state] of build.palette.entries()) {
       const id = state.split('[')[0];

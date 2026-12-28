@@ -1,7 +1,7 @@
 import type { Quad, Shape } from './palette.ts';
 import type { Block, Region, Space } from './space.ts';
 
-export type Surfaces = { faces: Quad[]; owners: Block[] };
+export type Surfaces = { faces: Quad[]; owners: Block[]; shapes: Shape[] };
 
 /**
  * Cull internal boundaries including adjacent regions while retaining exposed slice caps.
@@ -9,11 +9,11 @@ export type Surfaces = { faces: Quad[]; owners: Block[] };
  * @param space Occupancy index shared by all chunks.
  * @param shapes Preprocessed palette.
  * @param maxY Highest visible block coordinate, inclusive.
- * @returns Opaque and translucent surfaces plus their owning cells for inspection.
+ * @returns Opaque and translucent passes with their owning cells and shared palette.
  */
 export function visibleSurfaces(region: Region, space: Space, shapes: Shape[], maxY: number) {
-   const solid: Surfaces = { faces: [], owners: [] };
-   const blend: Surfaces = { faces: [], owners: [] };
+   const solid: Surfaces = { faces: [], owners: [], shapes };
+   const blend: Surfaces = { faces: [], owners: [], shapes };
    for (const cell of region.cells) {
       const [x, y, z, id] = cell;
       if (y > maxY) continue;
