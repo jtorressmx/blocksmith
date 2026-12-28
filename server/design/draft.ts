@@ -1,6 +1,6 @@
 import type { Build, Point } from '../../shared/types.ts';
 
-export type Seed = Pick<Build, 'blocks' | 'palette' | 'entities'>;
+export type Seed = Pick<Build, 'blocks' | 'palette' | 'entities' | 'map'>;
 
 export class Draft {
    private cells = new Map<string, [Point, string]>();
