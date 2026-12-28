@@ -27,6 +27,7 @@
    user-select: all;
 }
 .viewport {
+   --appearance-width: 356px;
    position: relative;
    isolation: isolate;
    overflow: hidden;
@@ -89,7 +90,7 @@
    inset: auto 20px auto auto;
    top: calc(anchor(bottom) + 8px);
    right: anchor(right);
-   width: min(356px, 100vw - 24px);
+   width: min(var(--appearance-width), 100vw - 24px);
    max-height: calc(var(--workspace-height) - 170px);
    overflow-y: auto;
    overscroll-behavior: contain;
@@ -144,6 +145,17 @@
    height: 17px;
    filter: drop-shadow(0 0 1px #000);
 }
+@media (max-width: 1120px), (max-aspect-ratio: 7/5) {
+   .viewport:has(.appearance:popover-open) :is(.mode, .camera, .block-panel, .layers) {
+      visibility: hidden;
+   }
+   .viewport:has(.appearance:popover-open) .canvas {
+      right: calc(var(--appearance-width) + 20px);
+   }
+   .appearance.float {
+      right: 10px;
+   }
+}
 @media (max-width: 960px) {
    .viewer header {
       gap: 7px;
@@ -197,9 +209,22 @@
    .view-tools {
       top: 76px;
    }
+   .viewport {
+      --appearance-space: min(52dvh, 540px);
+   }
+   .viewport:has(.appearance:popover-open) .canvas {
+      right: 0;
+      bottom: var(--appearance-space);
+   }
+   .view-tools:has(.appearance:popover-open) {
+      top: 10px;
+   }
    .appearance.float {
-      inset: auto 10px 10px auto;
-      max-height: min(55dvh, var(--workspace-height) - 24px);
+      inset: auto 0 0;
+      width: 100%;
+      height: var(--appearance-space);
+      max-height: none;
+      border-radius: 0;
    }
 }
 @media (max-width: 520px) {
