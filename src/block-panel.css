@@ -1,33 +1,76 @@
 .block-panel {
    display: grid;
+   width: min(248px, 100vw - 48px);
+   max-height: calc(100% - 108px);
    align-items: center;
    top: 20px;
    left: 20px;
    pointer-events: none;
    font-variant-numeric: tabular-nums;
 }
-.block-panel > div:not([hidden]) {
+.block-details:not([hidden]) {
    display: contents;
 }
-.block-panel:has(> div:not([hidden])) {
-   width: min(248px, 100vw - 48px);
-}
-.block-panel button {
-   grid-area: 1 / 2;
-   justify-self: end;
+.block-panel button.block-count {
+   justify-content: flex-start;
    pointer-events: auto;
 }
 .block-count {
-   grid-area: 1 / 1;
    min-height: 36px;
    gap: 9px;
-   padding-inline: 9px 14px;
+   padding-inline: 9px;
 }
-.block-count svg {
+.block-count svg:first-child {
    color: var(--green);
 }
+.block-count svg:last-child {
+   margin-left: auto;
+   color: var(--muted);
+   transition: transform var(--motion);
+}
+.block-count[aria-expanded='true'] svg:last-child {
+   transform: rotate(180deg);
+}
+.block-panel .search {
+   pointer-events: auto;
+   width: auto;
+   margin-inline: 5px;
+   padding-inline: 9px;
+   gap: 6px;
+   height: 36px;
+   font-size: 13px;
+   background: var(--bg);
+}
+.block-panel .search input {
+   min-height: 0;
+}
+.block-panel .search button {
+   height: 30px;
+   min-width: 30px;
+}
+.block-panel .material-list {
+   max-height: 270px;
+   min-height: 0;
+   align-self: stretch;
+   overflow-y: auto;
+   overscroll-behavior: contain;
+   pointer-events: auto;
+   gap: 4px;
+   padding: 6px 8px 2px;
+   font-size: 13px;
+}
+.block-panel .material-list:focus-visible {
+   outline: 2px solid var(--green);
+   outline-offset: -2px;
+}
+.block-panel .material-list .row {
+   gap: 8px;
+}
+.block-panel .material-list .swatch {
+   width: 34px;
+   height: 34px;
+}
 .block-hit {
-   grid-area: 2 / 1 / 3 / 3;
    display: grid;
    grid-template-columns: auto minmax(0, 1fr);
    align-items: center;
@@ -60,9 +103,17 @@
    .block-panel {
       top: 76px;
       left: 12px;
+      max-height: calc(100% - 152px);
    }
    .block-panel[data-immersive='true'] {
       top: 76px;
       bottom: auto;
+   }
+}
+@media (max-width: 650px) {
+   .block-panel[data-immersive='false'] {
+      top: 132px;
+      max-height: calc(100% - 206px);
+      max-width: calc(100% - 84px);
    }
 }

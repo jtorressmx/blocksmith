@@ -1,8 +1,9 @@
-import { Boxes, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Box, Boxes, ChevronDown } from 'lucide-react';
 import { useContext, useId, useState } from 'react';
 
 import type { Build } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
+import { MaterialList } from './Materials.tsx';
 import type { Inspection } from './scene/inspection.ts';
 import { Swatch } from './Swatch.tsx';
 import { number } from './workspace.ts';
@@ -19,12 +20,12 @@ function panelVisible() {
    }
 }
 
-/** Show the build total and live block under the pointer or reticle.
+/** Keep the inspected block visible independently of the collapsible inventory.
  * @param props Inspection panel data.
  * @param props.build Project providing the block count and model palette.
  * @param props.block Current hit, or null when pointing at empty space.
  * @param props.immersive Whether the camera holds the pointer for movement.
- * @returns A collapsible overlay that lets the pointer pass through its readout.
+ * @returns An inventory toggle and a persistent inspection area with an empty state.
  */
 export function BlockPanel({
    build,
@@ -39,9 +40,16 @@ export function BlockPanel({
    const { count } = build;
    const titles = useContext(BlockNames);
    const id = useId();
-   const label = open ? 'Ocultar información de bloques' : 'Mostrar información de bloques';
+   const label = open ? 'Ocultar materiales' : 'Mostrar materiales';
+   const total = number(count) + (count === 1 ? ' bloque' : ' bloques');
+   const summary = (
+      <>
+         <Boxes size={18} />
+         <strong>{total}</strong>
+      </>
+   );
 
-   /** Toggle the panel for this window even if storage is unavailable. No inputs.
+   /** Toggle only the material list, even if storage is unavailable. No inputs.
     * @returns Nothing.
     */
    function toggle() {
@@ -53,44 +61,49 @@ export function BlockPanel({
       }
    }
 
-   if (immersive && !open) return null;
    return (
       <aside
          className="block-panel float"
          data-immersive={immersive}
          aria-label="Información de bloques"
       >
-         {!immersive && (
+         {immersive ? (
+            <div className="block-count row">{summary}</div>
+         ) : (
             <button
+               type="button"
+               className="block-count row"
                aria-expanded={open}
                aria-controls={id}
-               aria-label={label}
+               aria-label={total + ', ' + label}
                title={label}
                onClick={toggle}
             >
-               {open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+               {summary}
+               <ChevronDown size={18} />
             </button>
          )}
-         <div id={id} hidden={!open}>
-            <div className="block-count row">
-               <Boxes size={18} />
-               <strong>
-                  {number(count)} {count === 1 ? 'bloque' : 'bloques'}
-               </strong>
-            </div>
-            {block && (
-               <div className="block-hit">
-                  <Swatch build={build} state={block.state} />
-                  <strong dir="auto">{blockLabel(titles, block.state.split('[')[0])}</strong>
-                  <div className="row">
-                     {['X', 'Y', 'Z'].map((axis, index) => (
-                        <span key={axis}>
-                           <b>{axis}</b> {block.position[index]}
-                        </span>
-                     ))}
-                  </div>
-               </div>
+         <div className="block-details" id={id} hidden={!open}>
+            {open && !immersive && <MaterialList build={build} />}
+         </div>
+         <div className="block-hit">
+            {block ? (
+               <Swatch build={build} state={block.state} />
+            ) : (
+               <span className="swatch muted" aria-hidden="true">
+                  <Box size={28} />
+               </span>
             )}
+            <strong dir="auto">
+               {block ? blockLabel(titles, block.state.split('[')[0]) : 'Apunta a un bloque'}
+            </strong>
+            <div className="row">
+               {['X', 'Y', 'Z'].map((axis, index) => (
+                  <span key={axis}>
+                     <b>{axis}</b> {block?.position[index] ?? '—'}
+                  </span>
+               ))}
+            </div>
          </div>
       </aside>
    );

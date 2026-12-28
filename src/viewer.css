@@ -190,6 +190,13 @@
       flex: 2.7;
    }
 }
+.material-list {
+   display: grid;
+   gap: 16px;
+   list-style: none;
+   margin: 0;
+   padding: 0;
+}
 .material-name {
    overflow-wrap: anywhere;
 }

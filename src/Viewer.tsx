@@ -1,4 +1,4 @@
-import { ArrowLeft, Box, Boxes, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
+import { ArrowLeft, Box, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import type { Build, Project } from '../shared/types.ts';
@@ -6,7 +6,6 @@ import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
-import { Materials } from './Materials.tsx';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
@@ -20,7 +19,6 @@ import './viewer.css';
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [build, set] = useState<Build>();
    const [error, fail] = useState('');
-   const [inventory, show] = useState(false);
    const [guide, follow] = useState(false);
    const [titles, setTitles] = useState(new Map<string, string>());
    const available = app.config.versions.some((v) => v.id === project.version);
@@ -83,16 +81,6 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   Vista 3D
                </button>
             )}
-            <button
-               className="btn"
-               aria-label="Materiales"
-               title="Materiales"
-               disabled={!build}
-               onClick={() => show(true)}
-            >
-               <Boxes size={18} />
-               <span className="wide">Materiales</span>
-            </button>
             <Export project={project} disabled={!build} />
          </header>
          {!available ? (
@@ -127,7 +115,6 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   openGuide={() => follow(true)}
                />
                {guide && <Guide build={build} />}
-               {inventory && <Materials build={build} close={() => show(false)} />}
             </BlockNames>
          ) : (
             <div className="center">
