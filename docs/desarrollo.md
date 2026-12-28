@@ -59,6 +59,8 @@ El [mapa](../shared/map.ts) guarda lugares en coordenadas del proyecto y puede e
 
 Los límites del mundo siguen vigentes tras aplicar el origen. En una zona vacía `min` coincide con `zone.from`. Cuando hay bloques, `min` describe la geometría ocupada. Usa siempre `zone.from` para calcular el origen de una zona. `set_entities` sustituye la población completa del proyecto guardado. Lee todas las entidades sin filtro antes de modificarla.
 
+Al crear un proyecto con mapa, editarlo o validarlo, `heightWarnings` identifica zonas enteramente fuera del mundo (`outsideZones`), zonas que exceden un límite (`partialZones`) y puntos fuera del intervalo de navegación (`outsidePoints`). Se admite un punto a la altura de los pies sobre el bloque superior. En `get_map` los avisos corresponden a la página actual. Se omiten si no hay incidencias o si el plano usa coordenadas locales. Los avisos conservan las posiciones originales.
+
 ### Intercambio e historial
 
 El [esquema](../server/core/map-schema.ts) usa `format: "blocksmith.map"` y `version: 1`. Admite archivos anteriores sin `minAppVersion`, hasta 128 zonas y 256 puntos. Los identificadores son únicos entre ambas listas y admiten de 1 a 64 caracteres del conjunto `[A-Za-z0-9_-]`. Los nombres admiten hasta 80 caracteres y las notas hasta 240.

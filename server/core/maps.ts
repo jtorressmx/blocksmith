@@ -4,7 +4,7 @@ import { emptyMap } from '../../shared/map.ts';
 import type { ProjectMap } from '../../shared/types.ts';
 import { save } from './history.ts';
 import { UserError } from './limits.ts';
-import { type mapChanges, parseMap } from './map-schema.ts';
+import { type mapChanges, mapHeightWarnings, parseMap } from './map-schema.ts';
 import { stored } from './queries.ts';
 
 /** Merge complete place definitions by ID while keeping the original construction order.
@@ -41,7 +41,7 @@ function merge(
  * @param source.replaceExisting Whether replacement of existing places was authorized.
  * @param source.changes Validated definitions to merge when patching the map.
  * @param dryRun Validate and report changes without saving.
- * @returns Save status, project metadata, proposed counts and the impact of replacing places.
+ * @returns Save status, project metadata, counts, replacement impact and height warnings.
  */
 export function editMap(
    id: string,
@@ -87,6 +87,7 @@ export function editMap(
       saved,
       changed,
       replacement,
+      heightWarnings: mapHeightWarnings(map, layers),
       project: { ...project, layers },
       zones: map.zones.length,
       points: map.points.length,

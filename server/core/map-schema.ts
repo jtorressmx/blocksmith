@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import manifest from '../../package.json' with { type: 'json' };
+import type { Layers } from '../../shared/layers.ts';
 import { box, isAppVersion, mapRequirement, serializeMap } from '../../shared/map.ts';
 import type { Point, ProjectMap, Zone } from '../../shared/types.ts';
 import { UserError } from './limits.ts';
@@ -99,6 +100,29 @@ export function parseMap(value: unknown): ProjectMap {
    if (Buffer.byteLength(serializeMap(map)) > 500 * 1024)
       throw new UserError('El mapa supera los 500 KB. Reduce el tamaño de las notas.');
    return map;
+}
+
+/** Identify places whose heights cannot be used in full on the destination world.
+ * @param map Validated map or page with normalized zone corners.
+ * @param map.zones Inclusive block volumes.
+ * @param map.points Integer navigation positions, including feet atop the highest block.
+ * @param layers Destination world limits, absent for local schematics.
+ * @returns Affected IDs only, leaving portable coordinates unchanged.
+ */
+export function mapHeightWarnings(map: Pick<ProjectMap, 'zones' | 'points'>, layers?: Layers) {
+   if (!layers) return;
+   const outsideZones: string[] = [];
+   const partialZones: string[] = [];
+   const outsidePoints: string[] = [];
+   for (const { id, from, to } of map.zones) {
+      if (to[1] < layers.minY || from[1] > layers.maxY) outsideZones.push(id);
+      else if (from[1] < layers.minY || to[1] > layers.maxY) partialZones.push(id);
+   }
+   for (const { id, at } of map.points) {
+      if (at[1] < layers.minY || at[1] > layers.maxY + 1) outsidePoints.push(id);
+   }
+   if (outsideZones.length || partialZones.length || outsidePoints.length)
+      return { outsideZones, partialZones, outsidePoints };
 }
 
 /** Resolve a saved zone without falling back to the whole project.

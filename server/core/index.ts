@@ -7,7 +7,7 @@ import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { parseSchematic } from './import.ts';
 import { UserError } from './limits.ts';
-import { findZone, parseMap } from './map-schema.ts';
+import { findZone, mapHeightWarnings, parseMap } from './map-schema.ts';
 import { read } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { schematic } from './schematic.ts';
@@ -37,23 +37,24 @@ export function dataVersion(version: string): number {
  * @param name Project display name.
  * @param version Installed Java release.
  * @param seed Optional initial palette, sparse coordinates, entities and map.
- * @returns The new project summary with inclusive world layers.
+ * @returns The new project summary with inclusive world layers and any incompatible map heights.
  */
 export function create(
    name: string,
    version: string,
    seed: Omit<Blueprint, 'map'> & { map?: unknown } = { palette: [], blocks: [] }
-): Project & { layers: Layers } {
+): Project & { layers: Layers; heightWarnings?: ReturnType<typeof mapHeightWarnings> } {
    const layers = overworld(dataVersion(version));
-   const { map, ...structure } = seed;
+   const { map: file, ...structure } = seed;
+   const map = file === undefined ? undefined : parseMap(file);
    const build = resolveBuild(version, initial(version, { ...structure, layers }));
    const project = insert(name, version, {
       ...build,
       layers,
       entities: seed.entities,
-      map: map === undefined ? undefined : parseMap(map),
+      map,
    });
-   return { ...project, layers };
+   return { ...project, layers, heightWarnings: map && mapHeightWarnings(map, layers) };
 }
 
 /**
