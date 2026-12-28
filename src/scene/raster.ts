@@ -3,6 +3,8 @@ import { Color, type OrthographicCamera, Vector3 } from 'three';
 import { ChunkMesh } from './chunks.ts';
 import type { World } from './world.ts';
 
+type MeshData = Pick<ChunkMesh, 'positions' | 'geometry'>;
+
 /**
  * Rasterize orthographic quads with depth testing, shading only geometry with normals.
  * @param world Renderable geometry and source atlas for a project or a single block.
@@ -22,10 +24,40 @@ export function rasterPreview(
    canvas.height = height;
    const context = canvas.getContext('2d');
    const atlas = world.atlas.texture.image;
-   const source = world.atlas.rgba;
    if (!context) throw new Error('La vista previa necesita un lienzo compatible.');
    const image = context.createImageData(width, height);
+   const meshes = world.chunks.root.children.filter((mesh) => mesh instanceof ChunkMesh);
+   rasterize(meshes, camera, atlas, world.atlas.rgba, image);
+   context.putImageData(image, 0, 0);
+   return canvas.toDataURL('image/png');
+}
+
+/**
+ * Draw orthographic quads, compositing the nearest translucent surface over opaque geometry.
+ * @param meshes Visible geometry in draw order, consumed one region at a time.
+ * @param camera Fitted orthographic camera.
+ * @param atlas Texture sheet dimensions.
+ * @param atlas.width Sheet width in pixels.
+ * @param atlas.height Sheet height in pixels.
+ * @param source Packed texture sheet in RGBA order.
+ * @param image Destination surface.
+ * @param image.width Output width in pixels.
+ * @param image.height Output height in pixels.
+ * @param image.data Cleared row-major RGBA bytes.
+ * @param pixelBudget Maximum candidate pixel tests, unlimited for local gallery previews.
+ * @returns False if the budget was exceeded and the partial frame should be discarded.
+ */
+export function rasterize(
+   meshes: Iterable<MeshData>,
+   camera: OrthographicCamera,
+   atlas: { width: number; height: number },
+   source: Uint8ClampedArray,
+   image: { width: number; height: number; data: Uint8ClampedArray },
+   pixelBudget = Infinity
+): boolean {
+   const { width, height } = image;
    const depth = new Float32Array(width * height).fill(Infinity);
+   let overlay: { depth: Float32Array; data: Uint8ClampedArray } | undefined;
    const a = new Vector3();
    const u = new Vector3();
    const v = new Vector3();
@@ -38,14 +70,13 @@ export function rasterPreview(
     * @param point Reused projection target.
     * @returns Nothing.
     */
-   function project(mesh: ChunkMesh, index: number, point: Vector3) {
+   function project(mesh: MeshData, index: number, point: Vector3) {
       point.fromArray(mesh.positions, index * 3).project(camera);
       point.x = (point.x + 1) * width * 0.5;
       point.y = (1 - point.y) * height * 0.5;
    }
 
-   for (const mesh of world.chunks.root.children) {
-      if (!(mesh instanceof ChunkMesh)) continue;
+   for (const mesh of meshes) {
       const uv = mesh.geometry.getAttribute('uv');
       const normal = mesh.geometry.getAttribute('normal');
       const color = mesh.geometry.getAttribute('color');
@@ -61,6 +92,9 @@ export function rasterPreview(
          const right = Math.min(width, Math.ceil(a.x + Math.max(0, u.x) + Math.max(0, v.x)));
          const top = Math.max(0, Math.floor(a.y + Math.min(0, u.y) + Math.min(0, v.y)));
          const bottom = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
+         if (left >= right || top >= bottom) continue;
+         pixelBudget -= (right - left) * (bottom - top);
+         if (pixelBudget < 0) return false;
          tint.setRGB(color.getX(i), color.getY(i), color.getZ(i)).convertLinearToSRGB();
          if (normal) tint.multiplyScalar(0.8 + 0.25 * normal.getY(i) + 0.13 * normal.getZ(i));
          const tx = uv.getX(i);
@@ -82,16 +116,35 @@ export function rasterPreview(
                const column = Math.floor((tx + s * ux + t * vx) * atlas.width);
                const row = Math.floor((ty + s * uy + t * vy) * atlas.height);
                const texel = (row * atlas.width + column) * 4;
-               if (!source[texel + 3]) continue;
-               depth[pixel] = z;
-               image.data[pixel * 4] = source[texel] * tint.r;
-               image.data[pixel * 4 + 1] = source[texel + 1] * tint.g;
-               image.data[pixel * 4 + 2] = source[texel + 2] * tint.b;
-               image.data[pixel * 4 + 3] = source[texel + 3];
+               const alpha = source[texel + 3];
+               if (!alpha) continue;
+               let target = image.data;
+               if (alpha < 255) {
+                  overlay ??= {
+                     depth: new Float32Array(width * height).fill(Infinity),
+                     data: new Uint8ClampedArray(image.data.length),
+                  };
+                  if (z >= overlay.depth[pixel]) continue;
+                  overlay.depth[pixel] = z;
+                  target = overlay.data;
+               } else depth[pixel] = z;
+               target[pixel * 4] = source[texel] * tint.r;
+               target[pixel * 4 + 1] = source[texel + 1] * tint.g;
+               target[pixel * 4 + 2] = source[texel + 2] * tint.b;
+               target[pixel * 4 + 3] = alpha;
             }
          }
       }
    }
-   context.putImageData(image, 0, 0);
-   return canvas.toDataURL('image/png');
+   if (overlay) {
+      for (let i = 0; i < depth.length; i++) {
+         if (overlay.depth[i] >= depth[i]) continue;
+         const start = i * 4;
+         const alpha = image.data[start + 3] ? overlay.data[start + 3] / 255 : 1;
+         for (let j = start; j < start + 3; j++)
+            image.data[j] += (overlay.data[j] - image.data[j]) * alpha;
+         image.data[start + 3] ||= overlay.data[start + 3];
+      }
+   }
+   return true;
 }

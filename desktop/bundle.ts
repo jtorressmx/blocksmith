@@ -1,6 +1,8 @@
 import type { BuildOptions } from 'esbuild';
 
-/** Bundle the native host and stdio entry using the same runtime as the installer.
+import { creationGuide } from '../server/core/design.ts';
+
+/** Bundle the native host and stdio entry with the architecture skill inside the server.
  * @param root Absolute workspace root.
  * @param outdir Destination for the two executable modules.
  * @param port Loopback renderer port, present only during development.
@@ -20,6 +22,7 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
       external: ['electron'],
       legalComments: 'eof',
       define: {
+         BLOCKSMITH_ARCHITECT: JSON.stringify(creationGuide),
          'import.meta.env.DEV': JSON.stringify(port !== undefined),
          'import.meta.env.VITE_PREVIEW_PORT': JSON.stringify(port ?? 0),
       },

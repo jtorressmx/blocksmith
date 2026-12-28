@@ -38,13 +38,20 @@ export function frameOrbit(camera: PerspectiveCamera, bounds: Box3) {
  * @param positions Vertex positions packed in world-space XYZ order by chunk.
  * @param bounds Occupied world-space voxel bounds.
  * @param aspect Image width divided by height.
+ * @param direction Unit vector from the target to the camera, defaulting to the gallery angle.
  * @returns A camera with uniform padding on the limiting axis.
  */
-export function frameThumbnail(positions: Float32Array[], bounds: Box3, aspect: number) {
+export function frameThumbnail(
+   positions: Iterable<Float32Array>,
+   bounds: Box3,
+   aspect: number,
+   direction = viewpoint
+) {
    const camera = new OrthographicCamera();
    const center = bounds.getCenter(new Vector3());
    const span = bounds.getSize(new Vector3()).length();
-   camera.position.copy(center).addScaledVector(viewpoint, span + 2);
+   camera.position.copy(center).addScaledVector(direction, span + 2);
+   if (!direction.x && !direction.z) camera.up.set(0, 0, -1);
    camera.lookAt(center);
    camera.updateMatrixWorld();
    const projection = new Box3();

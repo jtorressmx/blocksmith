@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
+import { creationGuide } from './design.ts';
 import { create, duplicate, list, rename } from './index.ts';
 import { addition, id, modification, name, offset, query, reply, version } from './protocol.ts';
 
@@ -27,11 +28,11 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Create a blank project targeting an installed Java version. Returns the id and revision for edit_blocks.',
+            'Start a new Minecraft Java build in the Blocksmith library. Returns an empty project and the full minecraft-architect skill in next. Follow it directly. Use inspect_project for an existing target.',
          annotations: addition,
          inputSchema: { name, version },
       },
-      ({ name, version }) => reply(() => create(name, version))
+      ({ name, version }) => reply(() => ({ ...create(name, version), next: creationGuide }))
    );
    server.registerTool(
       'duplicate_project',
