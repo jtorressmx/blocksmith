@@ -195,6 +195,18 @@
    top: 20px;
    left: 20px;
 }
+.live-status {
+   top: 20px;
+   right: 20px;
+   pointer-events: none;
+   padding: 10px 14px;
+   font-size: 13px;
+   font-weight: 600;
+}
+.live-status svg,
+.dialog-menu .btn[aria-pressed='true'] svg {
+   color: var(--green);
+}
 .canvas:has(canvas[data-pointer='look'], canvas[data-pointer='locked']) ~ .immersive-tools {
    display: none;
 }

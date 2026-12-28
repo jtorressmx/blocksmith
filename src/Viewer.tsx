@@ -6,6 +6,8 @@ import {
    LoaderCircle,
    Map as MapIcon,
    PackageOpen,
+   Radio,
+   RadioOff,
    Send,
    X,
 } from 'lucide-react';
@@ -21,6 +23,7 @@ import { Guide } from './guide/Guide.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
 import type { Mode } from './scene/motion.ts';
+import { useLive } from './useLive.ts';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
@@ -47,6 +50,12 @@ function onPlan(build: Build, [x, , z]: Point) {
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
+   const [guide, follow] = useState(false);
+   const [mode, select] = useState<Mode>('orbit');
+   const [live, enable] = useState(true);
+   const available = app.config.versions.some((v) => v.id === project.version);
+   const { notify, refresh } = app;
+   const draft = useLive(build, available && mode === 'fly' && live && !guide, refresh);
    const launcher = useRef<HTMLButtonElement>(null);
    const [directory, showMap] = useState(false);
    const [selection, request] = useState<Selection>();
@@ -59,32 +68,34 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       if (pin && x !== undefined && y !== undefined && z !== undefined) return [x, y, z];
    }, [x, y, z, pin]);
    const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
+   const proposal = draft?.build;
+   const model = proposal ?? build;
+   const visible = useMemo(
+      () => (proposal && zone ? crop(proposal, zone) : (proposal ?? view)),
+      [proposal, zone, view]
+   );
    const surroundings = useMemo(() => {
-      if (!build || !zone || !view?.count || view.count === build.count) return;
+      if (!model || !zone || !visible?.count || visible.count === model.count) return;
       const area = box(zone.from, zone.to);
-      const blocks = build.blocks.filter(([x, y, z]) => !inside(area, x, y, z));
+      const blocks = model.blocks.filter(([x, y, z]) => !inside(area, x, y, z));
       return {
-         ...build,
+         ...model,
          blocks,
          count: blocks.length,
          size: extent(blocks).size,
-         entities: build.entities?.filter(({ position }) => !inside(area, ...position)),
+         entities: model.entities?.filter(({ position }) => !inside(area, ...position)),
       };
-   }, [build, zone, view]);
+   }, [model, zone, visible]);
    const focus = useMemo(
       () => (target && view && onPlan(view, target) ? target : undefined),
       [target, view]
    );
    const [error, fail] = useState('');
-   const [guide, follow] = useState(false);
-   const [mode, select] = useState<Mode>('orbit');
    const empty = mode === 'orbit' && !view?.count;
    const [cut, slice] = useState<number>();
    const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
-   const available = app.config.versions.some((v) => v.id === project.version);
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
-   const { notify, refresh } = app;
    useEffect(() => {
       if (!view?.count) follow(false);
    }, [view?.count]);
@@ -297,16 +308,41 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
          ) : error ? (
             <div className="center error">{error}</div>
-         ) : view ? (
+         ) : view && visible ? (
             <BlockNames value={titles}>
                <Viewport
                   mode={mode}
                   select={select}
                   zone={zone}
-                  build={view}
+                  build={visible}
+                  draft={!!draft}
+                  segment={draft?.segment}
+                  liveOverlay={
+                     draft && (
+                        <div className="live-status float row" role="status">
+                           <Radio size={18} />
+                           {draft.committed ? 'Guardado' : 'Borrador'}
+                        </div>
+                     )
+                  }
+                  liveSettings={
+                     <button
+                        className="btn"
+                        aria-pressed={live}
+                        onClick={() => enable(!live)}
+                        title={
+                           live
+                              ? 'Ver solo la construcción guardada'
+                              : 'Ver el borrador en vuelo libre'
+                        }
+                     >
+                        {live ? <Radio size={18} /> : <RadioOff size={18} />}
+                        Vista en vivo
+                     </button>
+                  }
                   surroundings={surroundings}
                   mapPanel={!guide && !empty && mapPanel}
-                  mapAction={!guide && !empty && mapAction}
+                  mapAction={mode === 'orbit' && !guide && !empty && mapAction}
                   target={target}
                   leavePlace={zone ? () => visit() : undefined}
                   pick={selection && pick}
