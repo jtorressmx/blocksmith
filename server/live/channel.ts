@@ -1,8 +1,9 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createServer, type Server, type Socket } from 'node:net';
+import { createServer, type Server, Socket } from 'node:net';
 
 import type { LiveEvent } from '../../shared/live.ts';
-import { reserve } from './registry.ts';
+import { eventSchema } from './events.ts';
+import { discover, type Endpoint, reserve } from './registry.ts';
 
 const maxBytes = 32 * 1024 * 1024;
 const commandBytes = 128;
@@ -210,5 +211,128 @@ export function publish(sessionId: string, projectId: string, snapshot: Snapshot
          lease?.touch(drafting);
       },
       close,
+   };
+}
+
+/** Authenticate one server and forward only validated messages matching the chosen session.
+ * @param endpoint Selected private registry record.
+ * @param receive Callback receiving complete validated live events.
+ * @param onClose Callback receiving no arguments when the socket disconnects.
+ * @returns A single pipe with connection state and synchronization controls.
+ */
+function connect(endpoint: Endpoint, receive: (event: LiveEvent) => void, onClose: () => void) {
+   const socket = new Socket();
+   const decoder = new TextDecoder('utf-8', { fatal: true });
+   let challenge: Buffer | undefined;
+   let ready = false;
+   let drafting = false;
+   socket.once('close', onClose);
+   read(
+      socket,
+      () => (ready ? maxBytes : commandBytes),
+      (body) => {
+         if (!challenge) {
+            if (body.length !== 32) return socket.destroy();
+            const nonce = randomBytes(32);
+            challenge = Buffer.concat([body, nonce]);
+            write(socket, Buffer.concat([nonce, proof(endpoint.secret, 'subscribe', challenge)]));
+            socket.setTimeout(4000);
+            return;
+         }
+         if (!ready) {
+            const expected = proof(endpoint.secret, 'ready', challenge);
+            if (body.length !== expected.length || !timingSafeEqual(body, expected))
+               return socket.destroy();
+            ready = true;
+            return;
+         }
+         const event = eventSchema.parse(JSON.parse(decoder.decode(body)));
+         if (event.sessionId !== endpoint.sessionId || event.projectId !== endpoint.projectId)
+            return socket.destroy();
+         drafting =
+            event.type === 'segment' || event.type === 'snapshot' || event.type === 'activity';
+         receive(event);
+      }
+   );
+   socket.connect(endpoint.path);
+   return {
+      path: endpoint.path,
+      /** Keep the same publisher during a handshake or an active draft. No inputs.
+       * @returns Whether discovery can wait.
+       */
+      pinned(): boolean {
+         return !ready || drafting;
+      },
+      /** Ask the publisher to replace the current model. No inputs.
+       * @returns Nothing. A fresh connection already begins with a snapshot.
+       */
+      resync(): void {
+         if (ready && !socket.destroyed && !socket.writableNeedDrain)
+            write(socket, Buffer.from('resync'));
+      },
+      /** Detach the transport, suppressing any queued data. No inputs.
+       * @returns Nothing.
+       */
+      close(): void {
+         socket.destroy();
+      },
+   };
+}
+
+/** Follow one proposal at a time, rediscovering its publisher after unexpected closure.
+ * @param projectId Saved project UUID to watch.
+ * @param receive Callback receiving validated events, starting at the current geometry.
+ * @param disconnected Callback receiving no arguments to invalidate the previous stream.
+ * @returns Snapshot request and cancellation controls for a shared app subscription.
+ */
+export function subscribe(
+   projectId: string,
+   receive: (event: LiveEvent) => void,
+   disconnected: () => void
+) {
+   const failures = new Map<string, number>();
+   let current: ReturnType<typeof connect> | undefined;
+
+   /** Prefer a live draft over idle activity, backing off unreachable endpoints. No inputs.
+    * @returns Nothing.
+    */
+   function seek(): void {
+      if (current?.pinned()) return;
+      const now = Date.now();
+      for (const [path, until] of failures) if (until <= now) failures.delete(path);
+      const next = discover(projectId).find((entry) => !failures.has(entry.path));
+      if (!next || current?.path === next.path || (current && !next.drafting)) return;
+      current?.close();
+      try {
+         const peer = connect(next, receive, () => {
+            if (current !== peer) return;
+            current = undefined;
+            failures.set(next.path, Date.now() + 2000);
+            disconnected();
+         });
+         current = peer;
+      } catch {
+         current = undefined;
+         failures.set(next.path, now + 2000);
+      }
+   }
+
+   seek();
+   const timer = setInterval(seek, 500).unref();
+   return {
+      /** Request a full state after a gap or a viewer reconnect. No inputs.
+       * @returns Nothing.
+       */
+      resync(): void {
+         current?.resync();
+      },
+      /** Release discovery and the shared transport immediately. No inputs.
+       * @returns Nothing.
+       */
+      close(): void {
+         clearInterval(timer);
+         current?.close();
+         current = undefined;
+      },
    };
 }
