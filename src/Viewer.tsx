@@ -36,15 +36,15 @@ function onPlan(build: Build, [x, , z]: Point) {
    return x >= left && x < left + width && z >= north && z < north + depth;
 }
 
-/** Open a project snapshot and share its active map selection between model and guide.
+/** Hold the displayed snapshot and its location until the next saved revision is ready.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
  * @returns Map controls, scoped viewer, empty-project instructions or installation recovery.
  */
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
-   const [loaded, set] = useState<Build>();
-   const build = loaded?.snapshot === project.snapshot ? loaded : undefined;
+   const [build, set] = useState<Build>();
+   const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const launcher = useRef<HTMLButtonElement>(null);
    const [directory, showMap] = useState(false);
    const [selection, request] = useState<Selection>();
@@ -52,12 +52,10 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [pin, locate] = useState<{ place: Waypoint; visit: number }>();
    const map = build?.map ?? emptyMap;
    const zone = map.zones.find((entry) => entry.id === scope);
-   const point = useMemo(() => {
-      const current = map.points.find((entry) => entry.id === pin?.place.id);
-      if (!current) return;
-      const at: Point = [...current.at];
-      return { ...current, at };
-   }, [map, pin]);
+   const [x, y, z] = map.points.find((entry) => entry.id === pin?.place.id)?.at ?? [];
+   const target = useMemo<Point | undefined>(() => {
+      if (pin && x !== undefined && y !== undefined && z !== undefined) return [x, y, z];
+   }, [x, y, z, pin]);
    const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
    const surroundings = useMemo(() => {
       if (!build || !zone || !view?.count || view.count === build.count) return;
@@ -72,8 +70,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       };
    }, [build, zone, view]);
    const focus = useMemo(
-      () => (point && view && onPlan(view, point.at) ? point.at : undefined),
-      [point, view]
+      () => (target && view && onPlan(view, target) ? target : undefined),
+      [target, view]
    );
    const [error, fail] = useState('');
    const [guide, follow] = useState(false);
@@ -82,7 +80,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [titles, setTitles] = useState(new Map<string, string>());
    const available = app.config.versions.some((v) => v.id === project.version);
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
-   const { notify } = app;
+   const { notify, refresh } = app;
    useEffect(() => {
       let active = true;
       if (available && project.count) {
@@ -101,24 +99,52 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       };
    }, [project.version, project.count, available, locale, notify]);
    useEffect(() => {
-      let active = true;
+      if (!available || current) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      let retry: number | undefined;
       fail('');
       request(undefined);
-      slice(undefined);
       showMap(false);
-      if (available) {
-         void read(project.id, !!project.count)
-            .then((b) => {
-               if (active) set(b);
-            })
-            .catch((e) => {
-               if (active) fail(message(e));
-            });
+      /** Load the latest complete revision, retrying a transient failure over the last good view.
+       * No inputs.
+       * @returns Completion after the request settles or is cancelled.
+       */
+      async function load() {
+         try {
+            const next = await read(project.id, !!project.count, signal);
+            if (signal.aborted) return;
+            if (next.revision !== project.revision || next.snapshot !== project.snapshot) {
+               await refresh();
+               if (!signal.aborted) retry = window.setTimeout(load, 1000);
+               return;
+            }
+            set(next);
+         } catch (error) {
+            if (signal.aborted) return;
+            if (!build) fail(message(error));
+            else {
+               if (!retry) notify('No se pudo actualizar el modelo. Se volverá a intentar.');
+               retry = window.setTimeout(load, 3000);
+            }
+         }
       }
+      void load();
       return () => {
-         active = false;
+         controller.abort();
+         window.clearTimeout(retry);
       };
-   }, [project.id, project.count, project.snapshot, available]);
+   }, [
+      project.id,
+      project.revision,
+      project.count,
+      project.snapshot,
+      available,
+      current,
+      build,
+      refresh,
+      notify,
+   ]);
    useEffect(() => {
       if (!selection) return;
       /** Cancel a pending canvas pick without closing a layer popover.
@@ -161,7 +187,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    }
 
    const location = zone?.name;
-   const mapPanel = directory && build && (
+   const mapPanel = directory && current && (
       <MapDialog
          project={project}
          map={map}
@@ -192,6 +218,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          aria-label="Zonas y puntos"
          aria-haspopup="dialog"
          aria-expanded={directory}
+         disabled={!current}
          data-active={!!location}
          onClick={(event) => {
             if (directory)
@@ -205,7 +232,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          <MapIcon size={18} />
       </button>
    );
-   const key = project.snapshot + ':' + (zone?.id ?? '');
+   const key = build?.snapshot + ':' + (zone?.id ?? '');
    return (
       <main className="viewer">
          <header className="row">
@@ -247,7 +274,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   project={project}
                   zone={zone}
                   map={map}
-                  disabled={!build || !!selection}
+                  disabled={!current || !!selection}
                   schematic={!!view?.count}
                   support={view?.support}
                />
@@ -263,7 +290,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
          ) : error ? (
             <div className="center error">{error}</div>
-         ) : !project.count ? (
+         ) : build && !build.count ? (
             <div className="center">
                <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
                <h2>En construcción</h2>
@@ -298,12 +325,11 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          ) : view ? (
             <BlockNames value={titles}>
                <Viewport
-                  key={project.snapshot}
                   build={view}
                   surroundings={surroundings}
                   mapPanel={!guide && mapPanel}
                   mapAction={mapAction}
-                  target={point?.at}
+                  target={target}
                   leavePlace={zone ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}

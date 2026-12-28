@@ -19,9 +19,13 @@ type Command =
  * @param options.body Binary file or JSON string.
  * @param options.headers Content metadata.
  * @param options.method Request verb.
+ * @param options.signal Cancel a read superseded by navigation or a newer revision.
  * @returns A successful response with its body unconsumed.
  */
-async function request(route: string, options?: Pick<RequestInit, 'method' | 'headers' | 'body'>) {
+async function request(
+   route: string,
+   options?: Pick<RequestInit, 'method' | 'headers' | 'body' | 'signal'>
+) {
    let response: Response;
    try {
       response = await fetch('/api/' + route, options);
@@ -92,12 +96,13 @@ export async function projects(): Promise<Project[]> {
 /** Read a revision.
  * @param id Project identifier.
  * @param support Include placement checks for the export dialog.
+ * @param signal Abort a superseded revision read.
  * @returns Geometry with palette, project metadata and optional warnings.
  */
-export async function read(id: string, support = false): Promise<Build> {
+export async function read(id: string, support = false, signal?: AbortSignal): Promise<Build> {
    const query = new URLSearchParams({ id });
    if (support) query.set('support', '1');
-   return (await request('build?' + query)).json();
+   return (await request('build?' + query, { signal })).json();
 }
 
 /** Read display names including air for the layer plan.
