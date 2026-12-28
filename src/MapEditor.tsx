@@ -7,7 +7,7 @@ import { Dialog } from './Controls.tsx';
 
 export type Place = Zone | Waypoint;
 export type Selection = { label: string; select: (at: Point) => void };
-export type Editor = { kind: 'zone' | 'point' | 'go'; initial?: Place };
+export type Editor = { kind: 'zone' | 'point'; initial?: Place };
 type Coordinates = [string, string, string];
 
 /** Represent an optional coordinate as editable fields, preserving empty inputs.
@@ -56,7 +56,6 @@ export function MapEditor({
 }) {
    const { initial, kind } = editor;
    const [name, rename] = useState(initial?.name ?? '');
-   const [note, annotate] = useState(initial?.note ?? '');
    const [first, setFirst] = useState(() =>
       fields(initial && ('at' in initial ? initial.at : initial.from))
    );
@@ -65,20 +64,18 @@ export function MapEditor({
    );
    const [remove, confirm] = useState(false);
    const zone = kind === 'zone';
-   const go = kind === 'go';
-   const title = go
-      ? 'Ir a coordenadas'
-      : zone
-        ? initial
-           ? 'Editar zona'
-           : 'Nueva zona'
-        : initial
-          ? 'Editar punto'
-          : 'Nuevo punto';
+   const title = zone
+      ? initial
+         ? 'Editar zona'
+         : 'Nueva zona'
+      : initial
+        ? 'Editar punto'
+        : 'Nuevo punto';
    if (picking) return null;
    if (remove && initial)
       return (
          <Dialog
+            side
             key="remove"
             title={zone ? 'Eliminar zona' : 'Eliminar punto'}
             close={() => confirm(false)}
@@ -90,7 +87,10 @@ export function MapEditor({
                </p>
             )}
             <div className="actions">
-               <button className="btn" onClick={() => confirm(false)}>
+               <button
+                  className="btn"
+                  onClick={(event) => event.currentTarget.closest('dialog')?.requestClose()}
+               >
                   Cancelar
                </button>
                <button className="btn danger" disabled={busy} onClick={() => submit()}>
@@ -109,11 +109,23 @@ export function MapEditor({
    function coordinates(label: string, values: Coordinates, change: (next: Coordinates) => void) {
       return (
          <fieldset className="map-coordinates">
-            <legend>{label}</legend>
+            <legend className="row">
+               <span className="grow">{label}</span>
+               {pick && (
+                  <button
+                     type="button"
+                     title={'Seleccionar en la vista · ' + label}
+                     aria-label={'Seleccionar en la vista · ' + label}
+                     onClick={() => pick({ label, select: (at) => change(fields(at)) })}
+                  >
+                     <Crosshair size={15} /> Elegir
+                  </button>
+               )}
+            </legend>
             <div className="row">
                {(['X', 'Y', 'Z'] as const).map((axis, index) => (
                   <label key={axis} className="grow">
-                     {axis}
+                     <span>{axis}</span>
                      <input
                         required
                         type="number"
@@ -129,24 +141,13 @@ export function MapEditor({
                      />
                   </label>
                ))}
-               {pick && (
-                  <button
-                     type="button"
-                     className="btn"
-                     title={'Seleccionar en la vista · ' + label}
-                     aria-label={'Seleccionar en la vista · ' + label}
-                     onClick={() => pick({ label, select: (at) => change(fields(at)) })}
-                  >
-                     <Crosshair size={18} /> <span className="wide">Elegir</span>
-                  </button>
-               )}
             </div>
          </fieldset>
       );
    }
 
    return (
-      <Dialog title={title} close={close} variant="back">
+      <Dialog side title={title} close={close} variant="back">
          <form
             className="stack map-form"
             onSubmit={(e) => {
@@ -155,7 +156,7 @@ export function MapEditor({
                const common = {
                   id: initial?.id ?? '',
                   name: name.trim(),
-                  note: note.trim() || undefined,
+                  note: initial?.note,
                };
                submit(
                   zone
@@ -164,46 +165,26 @@ export function MapEditor({
                );
             }}
          >
-            {!go && (
-               <label>
-                  Nombre
-                  <input
-                     value={name}
-                     required
-                     pattern=".*\S.*"
-                     title="Escribe un nombre que incluya algún carácter distinto de un espacio."
-                     maxLength={80}
-                     placeholder={zone ? 'Casa del lago' : 'Entrada principal'}
-                     onChange={(e) => rename(e.target.value)}
-                  />
-               </label>
-            )}
-            <div className="stack">
-               <p className="muted">
-                  {zone
-                     ? 'Indica dos esquinas opuestas. Ambas se incluyen en la zona.'
-                     : 'Usa coordenadas del proyecto. Y indica la altura.'}
-               </p>
-               {coordinates(zone ? 'Primera esquina' : 'Posición', first, setFirst)}
-               {zone && coordinates('Segunda esquina', second, setSecond)}
-            </div>
-            {!go && (
-               <label>
-                  {zone ? 'Instrucciones de construcción' : 'Nota'} (opcional)
-                  <textarea
-                     value={note}
-                     rows={2}
-                     maxLength={240}
-                     onChange={(e) => annotate(e.target.value)}
-                  />
-               </label>
-            )}
+            <label>
+               Nombre
+               <input
+                  value={name}
+                  required
+                  pattern=".*\S.*"
+                  title="Escribe un nombre que incluya algún carácter distinto de un espacio."
+                  maxLength={80}
+                  placeholder={zone ? 'Casa del lago' : 'Entrada principal'}
+                  onChange={(e) => rename(e.target.value)}
+               />
+            </label>
+            {coordinates(zone ? 'Esquina 1' : 'Posición', first, setFirst)}
+            {zone && coordinates('Esquina 2', second, setSecond)}
             {error && (
                <p role="alert" className="error">
                   {error}
                </p>
             )}
-            <div className="row">
+            <div className="row map-save">
                {initial && (
                   <button
                      type="button"
@@ -216,14 +197,9 @@ export function MapEditor({
                      <Trash2 size={18} />
                   </button>
                )}
-               <div className="actions grow">
-                  <button type="button" className="btn" onClick={close}>
-                     Cancelar
-                  </button>
-                  <button className="btn primary" disabled={busy}>
-                     {go ? 'Ir al punto' : zone ? 'Guardar zona' : 'Guardar punto'}
-                  </button>
-               </div>
+               <button className="btn primary grow" disabled={busy}>
+                  {initial ? 'Guardar cambios' : zone ? 'Crear zona' : 'Crear punto'}
+               </button>
             </div>
          </form>
       </Dialog>

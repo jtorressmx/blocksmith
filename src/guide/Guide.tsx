@@ -114,7 +114,6 @@ export function Guide({
                      ))}
                   </Select>
                )}
-               {zone?.note && <p className="zone-note muted">{zone.note}</p>}
                <div className="row">
                   <span className="grow muted">
                      {number(done.size)} de {number(heights.length)} completadas

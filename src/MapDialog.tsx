@@ -1,4 +1,4 @@
-import { Box, Check, Crosshair, MapPin, Maximize, Pencil, Plus } from 'lucide-react';
+import { Box, MapPin, Maximize, Pencil } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Project, ProjectMap } from '../shared/types.ts';
@@ -40,7 +40,7 @@ function update<T extends Place>(places: T[], entry: T) {
  * @param props Map context.
  * @param props.project Active project and expected revision.
  * @param props.map Complete navigation file.
- * @param props.active Current destination ID or empty string for manual coordinates.
+ * @param props.active Current saved destination ID.
  * @param props.picking Whether the editor is waiting for a canvas selection.
  * @param props.pick Receives a labeled cell selection request when a model is available.
  * @param props.visit Receives the selected place, or no value to restore the full project.
@@ -100,12 +100,11 @@ export function MapDialog({
       }
    }
 
-   /** Navigate temporarily or save a complete ordered file after one form change.
+   /** Save a complete ordered file after one form change.
     * @param entry Updated place, absent for removal.
     * @returns Nothing.
     */
    function submit(entry?: Place) {
-      if (editor?.kind === 'go') return visit(entry);
       if (!entry) {
          const id = editor?.initial?.id;
          void save({
@@ -137,26 +136,20 @@ export function MapDialog({
       );
    const term = fold(query);
    const matches = [...map.zones, ...map.points].filter((item) =>
-      fold([item.name, item.id, item.note].join(' ')).includes(term)
+      fold([item.name, item.id].join(' ')).includes(term)
    );
    return (
       <Dialog title="Zonas y puntos" close={close}>
          <div className="map-directory stack">
             <div className="row map-actions">
                <button className="btn" onClick={() => edit({ kind: 'zone' })}>
-                  <Plus size={16} />
+                  <Box size={17} />
                   Zona
                </button>
                <button className="btn" onClick={() => edit({ kind: 'point' })}>
-                  <Plus size={16} />
+                  <MapPin size={17} />
                   Punto
                </button>
-               {!!project.count && (
-                  <button className="btn" onClick={() => edit({ kind: 'go' })}>
-                     <Crosshair size={16} />
-                     Ir a XYZ
-                  </button>
-               )}
             </div>
             {populated && <SearchBox label="Buscar zonas y puntos" value={query} change={search} />}
             {active !== undefined && (
@@ -179,27 +172,22 @@ export function MapDialog({
                   )}
                   {matches.map((item) => {
                      const point = 'at' in item;
-                     const action = point ? 'Ir a ' : 'Aislar ';
+                     const action = (point ? 'Ir a ' : 'Aislar ') + item.name;
+                     const coordinates = point
+                        ? item.at.join(', ')
+                        : item.from.join(', ') + ' → ' + item.to.join(', ');
                      return (
                         <div className="row" key={item.id}>
                            <button
                               className="map-place grow"
                               aria-current={item.id === active ? 'location' : undefined}
-                              aria-label={action + item.name}
-                              title={action + item.name}
+                              aria-label={action}
+                              aria-description={coordinates}
+                              title={action + '\n' + coordinates}
                               onClick={() => visit(item)}
                            >
                               {point ? <MapPin size={18} /> : <Box size={18} />}
-                              <span className="grow">
-                                 <strong>{item.name}</strong>
-                                 <span className="muted">
-                                    {point
-                                       ? item.at.join(', ')
-                                       : item.from.join(', ') + ' → ' + item.to.join(', ')}
-                                 </span>
-                                 {item.note && <span className="muted">{item.note}</span>}
-                              </span>
-                              {item.id === active && <Check size={17} />}
+                              <span className="grow ellipsis">{item.name}</span>
                            </button>
                            <button
                               className="icon"
@@ -209,7 +197,7 @@ export function MapDialog({
                                  edit({ kind: point ? 'point' : 'zone', initial: item })
                               }
                            >
-                              <Pencil size={17} />
+                              <Pencil size={15} />
                            </button>
                         </div>
                      );

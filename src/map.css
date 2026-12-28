@@ -33,11 +33,10 @@
 }
 .map-place {
    text-align: left;
-   padding: 10px;
+   min-height: 36px;
+   padding: 0 8px;
    border-radius: var(--small);
-   gap: 12px;
-   white-space: normal;
-   overflow-wrap: anywhere;
+   gap: 8px;
 }
 .map-place:hover,
 .map-place[aria-current] {
@@ -46,12 +45,17 @@
 .map-place[aria-current] {
    color: var(--green);
 }
-.map-place .muted {
-   display: block;
-   font-size: 13px;
-   font-weight: 400;
-   font-variant-numeric: tabular-nums;
-   white-space: pre-line;
+.map-places .icon {
+   width: 32px;
+   height: 36px;
+}
+.map-form,
+.map-form label {
+   grid-template-columns: minmax(0, 1fr);
+}
+.map-form input {
+   min-height: 36px;
+   padding: 7px 10px;
 }
 .map-coordinates {
    padding: 0;
@@ -60,25 +64,44 @@
    margin: 0;
 }
 .map-coordinates legend {
+   width: 100%;
+   padding: 0 0 5px;
    font-weight: 600;
-   padding: 0 0 6px;
 }
-.map-coordinates .row {
-   align-items: end;
+.map-coordinates legend button {
+   color: var(--green);
+   font-size: 12px;
+   gap: 5px;
+   padding: 4px 6px;
+   border-radius: 6px;
+}
+.map-coordinates legend button:hover {
+   background: #94db6821;
 }
 .map-coordinates label {
+   gap: 3px;
+   text-align: center;
    color: var(--muted);
-   font-size: 13px;
-   gap: 4px;
+   font-size: 11px;
 }
 .map-coordinates input {
-   padding-inline: 7px;
+   appearance: textfield;
+   text-align: center;
+   font-size: 13px;
+   padding-inline: 2px;
    font-variant-numeric: tabular-nums;
    color: var(--ink);
 }
-.map-form textarea {
-   resize: vertical;
-   font-weight: 400;
+.map-coordinates input::-webkit-inner-spin-button {
+   appearance: none;
+}
+.map-save {
+   border-top: 1px solid var(--line);
+   padding-top: 12px;
+   gap: 8px;
+}
+.map-save .icon:hover {
+   color: var(--error);
 }
 @media (max-width: 680px) {
    .map-pick {
@@ -87,9 +110,6 @@
    }
    .map-pick > svg {
       display: none;
-   }
-   .map-coordinates .btn {
-      padding-inline: 10px;
    }
    .map-actions .btn {
       font-size: 13px;

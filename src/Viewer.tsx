@@ -53,9 +53,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const map = build?.map ?? emptyMap;
    const zone = map.zones.find((entry) => entry.id === scope);
    const point = useMemo(() => {
-      const current = pin?.place.id
-         ? map.points.find((entry) => entry.id === pin.place.id)
-         : pin?.place;
+      const current = map.points.find((entry) => entry.id === pin?.place.id);
       if (!current) return;
       const at: Point = [...current.at];
       return { ...current, at };
