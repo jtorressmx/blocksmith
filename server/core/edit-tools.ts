@@ -5,6 +5,7 @@ import { commitPreview, edit } from './edit.ts';
 import { setEntities } from './entities.ts';
 import { entities } from './entity-schema.ts';
 import { undo } from './history.ts';
+import { placeId } from './map-schema.ts';
 import { operations } from './operations.ts';
 import { id, modification, previewId, reply, revision } from './protocol.ts';
 
@@ -24,6 +25,16 @@ export function registerEdits(server: McpServer): void {
             id,
             revision,
             operations,
+            zone: placeId
+               .optional()
+               .describe(
+                  'Restrict writes including repeated and paired placements to this zone for this batch. Coordinates remain absolute unless origin is set.'
+               ),
+            origin: placeId
+               .optional()
+               .describe(
+                  'Interpret from/to as offsets from this waypoint or the minimum corner of this zone. Repeat offsets are unchanged. Applies only to this batch.'
+               ),
             previewId: previewId
                .optional()
                .describe(
@@ -37,8 +48,8 @@ export function registerEdits(server: McpServer): void {
                ),
          }),
       },
-      ({ id, revision, operations, dryRun = false, previewId }) =>
-         reply(() => edit(id, revision, operations, dryRun, previewId))
+      ({ id, revision, operations, dryRun = false, previewId, zone, origin }) =>
+         reply(() => edit(id, revision, operations, dryRun, previewId, zone, origin))
    );
    server.registerTool(
       'commit_preview',

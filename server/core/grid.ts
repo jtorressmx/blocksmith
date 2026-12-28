@@ -1,3 +1,5 @@
+import { box, inside } from '../../shared/map.ts';
+import type { Zone } from '../../shared/types.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse } from '../game/state.ts';
 import type { Blueprint } from './geometry.ts';
@@ -18,14 +20,16 @@ export function placement(version: string, state: string): [string, string] {
 /** An editable sparse grid with one block per position. */
 export class Grid {
    private readonly cells = new Map<number, [number, number, number, string, string]>();
+   private readonly area?: ReturnType<typeof box>;
 
    /**
     * Load a project, resolving referenced palette entries once.
     * @param source Build to load, with later placements winning overlaps.
     * @param version Installation to validate against, omitted only for stored snapshots.
+    * @param zone Optional restriction on subsequent writes including paired blocks.
     * @returns A mutable copy.
     */
-   constructor(source: Blueprint, version?: string) {
+   constructor(source: Blueprint, version?: string, zone?: Zone) {
       const cache = new Map<number, [string, string]>();
       for (const [x, y, z, index] of source.blocks) {
          if (!Number.isInteger(index) || index < 0 || index >= source.palette.length)
@@ -38,6 +42,7 @@ export class Grid {
          }
          this.place(x, y, z, ...state);
       }
+      if (zone) this.area = box(zone.from, zone.to);
    }
 
    /**
@@ -52,7 +57,7 @@ export class Grid {
    }
 
    /**
-    * Set or clear one position.
+    * Set or clear one position, rejecting attempts outside the active zone.
     * @param x Eastward position.
     * @param y Height.
     * @param z Southward position.
@@ -61,6 +66,8 @@ export class Grid {
     * @returns Whether this instruction changed the cell.
     */
    place(x: number, y: number, z: number, state: string, input: string): boolean {
+      if (this.area && !inside(this.area, x, y, z))
+         throw new UserError('La edición sale de la zona en [' + [x, y, z].join(', ') + '].');
       const key = position(x, y, z);
       const current = this.cells.get(key);
       if (!state) return this.cells.delete(key);

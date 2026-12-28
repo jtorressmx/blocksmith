@@ -9,6 +9,7 @@ import { Grid } from './grid.ts';
 import { save } from './history.ts';
 import { dataVersion } from './index.ts';
 import { UserError } from './limits.ts';
+import { findZone, resolvePoint } from './map-schema.ts';
 import { apply, type operations } from './operations.ts';
 import { project, read, stored } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
@@ -120,6 +121,8 @@ export function commitPreview(id: string, revision: number, token: string) {
  * @param edits Ordered operations to validate and apply.
  * @param dryRun Return the proposed dimensions without writing a snapshot.
  * @param token Optional preview to refine in another dry run.
+ * @param zone Optional saved zone restricting all authored writes in this batch.
+ * @param origin Optional point ID or zone ID for relative edit coordinates.
  * @returns Edit statistics, support checks, geometry review and the committed or proposed summary.
  */
 export function edit(
@@ -127,7 +130,9 @@ export function edit(
    revision: number,
    edits: z.infer<typeof operations>,
    dryRun: boolean,
-   token?: string
+   token?: string,
+   zone?: string,
+   origin?: string
 ) {
    if (token !== undefined && !dryRun)
       throw new UserError(
@@ -140,8 +145,13 @@ export function edit(
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    dataVersion(info.version);
-   const grid = new Grid({ blocks, palette, inputs });
-   const writes = apply(grid, info.version, edits);
+   const area = zone === undefined ? undefined : findZone(map, zone);
+   const anchor =
+      origin === undefined
+         ? undefined
+         : (map?.zones.find((entry) => entry.id === origin)?.from ?? resolvePoint(map, origin));
+   const grid = new Grid({ blocks, palette, inputs }, undefined, area);
+   const writes = apply(grid, info.version, edits, anchor);
    const updated = writes
       ? resolveBuild(info.version, grid.compact(true))
       : { blocks, palette, inputs, guideRevision };
