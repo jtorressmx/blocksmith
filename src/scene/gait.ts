@@ -30,7 +30,7 @@ export function gait() {
     * @param frame.impact Downward speed on landing, zero otherwise.
     * @param frame.low Whether the body is crouched.
     * @param frame.reduced Whether to omit decorative camera motion.
-    * @returns Eye height relative to the physical feet and whether more frames are needed.
+    * @returns Eye height, footfall strength and whether more frames are needed.
     */
    function update(frame: {
       seconds: number;
@@ -46,6 +46,7 @@ export function gait() {
       const { seconds, eye, rise, distance, grounded, takeoff, impact, low, reduced } = frame;
       const moving = grounded && !takeoff && distance > 0;
       const running = moving && distance > seconds * 5;
+      const before = phase;
       if (takeoff || impact > 0) {
          speed -= takeoff ? 3.6 : Math.min(8, impact * 0.85);
          if (!takeoff) phase = 0;
@@ -53,10 +54,13 @@ export function gait() {
          phase = (phase + distance / (low ? 0.95 : running ? 1.95 : 1.55)) % 1;
       }
 
+      let footfall = 0;
+      if (impact > 0) footfall = Math.min(1.4, 0.65 + impact / 14);
+      else if (moving && phase < before) footfall = low ? 0.25 : running ? 1 : 0.75;
       if (reduced) {
          height = eye;
          speed = amplitude = 0;
-         return { height, active: false };
+         return { height, footfall, active: false };
       }
       const frequency = 23;
       const decay = Math.exp(-frequency * seconds);
@@ -73,6 +77,7 @@ export function gait() {
       if (amplitude < 0.0005) amplitude = 0;
       return {
          height: height - amplitude * Math.cos(2 * Math.PI * phase),
+         footfall,
          active: height !== eye || speed !== 0 || amplitude !== 0,
       };
    }

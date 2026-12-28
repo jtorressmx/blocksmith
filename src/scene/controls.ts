@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import type { Point } from '../../shared/types.ts';
 import { actionsFor, keyCode } from '../bindings.ts';
+import type { Footstep } from './footsteps.ts';
 import { frameOrbit } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
@@ -14,6 +15,7 @@ import type { World } from './world.ts';
  * @param world Project geometry and occupancy.
  * @param redraw Callback receiving no inputs when the camera changes.
  * @param onExit Callback receiving no inputs when the user leaves immersive mode.
+ * @param onStep Receives the supporting material index, force and water flag for each footfall.
  * @returns Camera controls and an event cleanup function.
  */
 export function controls(
@@ -21,10 +23,11 @@ export function controls(
    camera: PerspectiveCamera,
    world: World,
    redraw: () => void,
-   onExit: () => void
+   onExit: () => void,
+   onStep: Footstep
 ) {
    const orbit = new OrbitControls(camera, canvas);
-   const travel = motion(camera, world);
+   const travel = motion(camera, world, onStep);
    const events = new AbortController();
    const { signal } = events;
    const bookmark = new Vector3();

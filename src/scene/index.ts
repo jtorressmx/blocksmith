@@ -45,11 +45,11 @@ export async function mountScene(
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const climate = createClimate(frames.request, reduced.matches);
-   const audio = createAudio(build.version, frames.request, onSoundIssue);
+   const audio = createAudio(build, frames.request, onSoundIssue);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
-   const navigation = controls(canvas, camera, world, refresh, onExit);
+   const navigation = controls(canvas, camera, world, refresh, onExit, audio.step);
    const picker = inspection(
       canvas,
       camera,

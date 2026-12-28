@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 
+import type { Footstep } from './footsteps.ts';
 import { gait } from './gait.ts';
 import { blockOffset } from './offset.ts';
 import type { Shape } from './palette.ts';
@@ -18,11 +19,13 @@ const barrierHeight = 1.5;
  * @param position Camera eye position updated in place.
  * @param space Indexed project volume.
  * @param shapes Palette entries with their state-specific collision geometry.
+ * @param onStep Receives the supporting palette index (-1 on the virtual floor), force and water flag.
  * @returns Walk placement and time-based movement controls.
  */
-export function walker(position: Vector3, space: Space, shapes: Shape[]) {
+export function walker(position: Vector3, space: Space, shapes: Shape[], onStep: Footstep) {
    const ground = space.bounds.min.y;
    const view = gait();
+   const support = { id: -1 };
    let feet = ground;
    let velocity = 0;
    let ceiling = Infinity;
@@ -34,9 +37,17 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
     * @param y Feet height.
     * @param z Body center on Z.
     * @param headroom Required clearance, defaulting to the current posture.
+    * @param surface Optional result for the foot support probe.
+    * @param surface.id Receives the highest supporting block's palette index.
     * @returns The highest intersecting surface in world coordinates, undefined in free space.
     */
-   function contact(x: number, y: number, z: number, headroom = posture.height) {
+   function contact(
+      x: number,
+      y: number,
+      z: number,
+      headroom = posture.height,
+      surface?: { id: number }
+   ) {
       if (y < ground - 0.0001) return ground;
       const range = radius + pistonOverhang;
       const limit = Math.min(ceiling, y + headroom + pistonOverhang);
@@ -44,7 +55,8 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
       for (let cy = Math.ceil(y - barrierHeight); cy <= limit; cy++) {
          for (let cx = Math.floor(x - range); cx <= x + range; cx++) {
             for (let cz = Math.floor(z - range); cz <= z + range; cz++) {
-               const shape = shapes[space.at(cx, cy, cz)];
+               const id = space.at(cx, cy, cz);
+               const shape = shapes[id];
                if (!shape?.collision.length) continue;
                const [dx, dy, dz] = blockOffset(shape.offset, cx, cz);
                for (const [x0, y0, z0, x1, y1, z1] of shape.collision) {
@@ -55,8 +67,17 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
                      z - radius < cz + dz + z1 &&
                      y + headroom > cy + dy + y0 &&
                      y < cy + dy + y1 - 0.0001
-                  )
-                     top = Math.max(top ?? -Infinity, cy + dy + y1);
+                  ) {
+                     const height = cy + dy + y1;
+                     if (
+                        top === undefined ||
+                        height > top ||
+                        (height === top && cx === Math.floor(x) && cz === Math.floor(z))
+                     ) {
+                        top = height;
+                        if (surface) surface.id = id;
+                     }
+                  }
                }
             }
          }
@@ -208,7 +229,9 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
          feet += step;
       }
       feet = Math.max(ground, feet);
-      const supported = blocked(position.x, feet - 0.005, position.z);
+      support.id = -1;
+      const supported =
+         contact(position.x, feet - 0.005, position.z, posture.height, support) !== undefined;
       const pose = view.update({
          seconds,
          eye: posture.eye,
@@ -220,6 +243,11 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
          low: posture === crouched,
          reduced,
       });
+      if (pose.footfall && supported) {
+         const y = Math.floor(feet + 0.05);
+         const id = space.at(Math.floor(position.x), y, Math.floor(position.z));
+         onStep(support.id, pose.footfall, y <= ceiling && shapes[id]?.liquid?.type === 'water');
+      }
       const clipped =
          pose.height + 0.05 > posture.height &&
          blocked(position.x, feet, position.z, pose.height + 0.05);

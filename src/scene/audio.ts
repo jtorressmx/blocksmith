@@ -1,7 +1,9 @@
-import { effects } from '../../shared/sounds.ts';
+import { effects, type SoundEvent } from '../../shared/sounds.ts';
+import type { Build } from '../../shared/types.ts';
 import clearing from '../art/clearing.ogg';
 import { type Channel, channels, subscribeVolume, volume } from '../volume.ts';
 import { type Climate, dayMinutes } from './climate.ts';
+import { type Footstep, stepEvent } from './footsteps.ts';
 import { sampler, smooth } from './samples.ts';
 
 /** Connect a quiet, continuous outdoor recording to the background bus.
@@ -104,17 +106,27 @@ function mixer(
       }
    }
 
+   /** Drop delayed footfalls instead of replaying them after navigation has stopped.
+    * @param event Material step or shallow water effect.
+    * @param level Relative force of the stride or landing.
+    * @returns Nothing.
+    */
+   function step(event: SoundEvent, level: number) {
+      const deadline = performance.now() + 200;
+      void samples.play(event, inputs.steps, level, 4, () => performance.now() < deadline);
+   }
+
    apply();
-   return { update, apply };
+   return { update, apply, step };
 }
 
 /** Start audio on user activation and follow the lifetime of the live viewport.
- * @param version Installed Java release for local effects.
+ * @param build Project snapshot with the version and palette for local effects.
  * @param redraw Requests one frame without arguments to refresh active sources.
  * @param warn Receives a localized issue if the device or recording is unavailable.
  * @returns Visibility and cleanup controls independent of the WebGL frame loop.
  */
-export function createAudio(version: string, redraw: () => void, warn: (message: string) => void) {
+export function createAudio(build: Build, redraw: () => void, warn: (message: string) => void) {
    const events = new AbortController();
    const { signal } = events;
    let visible = false;
@@ -141,7 +153,7 @@ export function createAudio(version: string, redraw: () => void, warn: (message:
       try {
          if (!context) {
             context = new AudioContext();
-            mix = mixer(context, version, signal, warn);
+            mix = mixer(context, build.version, signal, warn);
             redraw();
          }
          void context.resume().catch(unavailable);
@@ -189,5 +201,18 @@ export function createAudio(version: string, redraw: () => void, warn: (message:
       mix?.update(climate, sheltered);
    }
 
-   return { visibility, update, dispose };
+   /** Select footsteps from the actual ground contact, using soft grass beyond the model.
+    * @param surface Palette index of the supporting block or -1 on the virtual floor.
+    * @param level Stride or landing force.
+    * @param water Whether the feet touch water.
+    * @returns Nothing.
+    */
+   const step: Footstep = (surface, level, water) => {
+      const settings = volume();
+      if (!visible || !mix || settings.muted || !settings.master || !settings.steps) return;
+      const event = water ? effects.wade : stepEvent(build.palette[surface] ?? 'grass_block');
+      mix.step(event, level);
+   };
+
+   return { visibility, update, step, dispose };
 }
