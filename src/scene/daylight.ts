@@ -51,10 +51,11 @@ export function daylight(scene: Scene, bounds: Box3, preview: boolean) {
    scene.add(sky, sun.target, sun, floor);
 
    /**
-    * Dispose of the directional shadow target and floor. Takes no inputs.
+    * Detach the lights and release the shadow target and floor. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
+      scene.remove(sky, sun.target, sun, floor);
       shadow.dispose();
       floor.geometry.dispose();
       floor.material.dispose();

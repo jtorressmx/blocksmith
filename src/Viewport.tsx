@@ -8,17 +8,19 @@ import {
    Minimize,
    Minus,
    Orbit,
+   Palette,
    Plus,
    Send,
    X,
 } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 
 import type { Build } from '../shared/types.ts';
 import { keyLabel, movement } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { Dialog } from './Controls.tsx';
+import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
 import type { DisplayMode } from './scene/display.ts';
@@ -57,6 +59,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
  * @param props View context.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
+ * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
  * @returns A resizable 3D view with navigation help.
@@ -64,15 +67,19 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
 export function Viewport({
    build,
    display,
+   setDisplay,
    hidden,
    openGuide,
 }: {
    build: Build;
    display: DisplayMode;
+   setDisplay: (mode: DisplayMode) => void;
    hidden: boolean;
    openGuide: () => void;
 }) {
    const host = useRef<HTMLDivElement>(null);
+   const appearanceId = useId();
+   const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
    const [grid, toggle] = useState(true);
@@ -113,7 +120,9 @@ export function Viewport({
       let active = true,
          view: Scene | undefined;
       void import('./scene/index.ts')
-         .then(({ mountScene }) => mountScene(node, build, display, pick, () => select('orbit')))
+         .then(({ mountScene }) =>
+            mountScene(node, build, initialDisplay.current, pick, () => select('orbit'))
+         )
          .then((instance) => {
             if (!active) {
                instance.dispose();
@@ -129,7 +138,10 @@ export function Viewport({
          active = false;
          view?.dispose();
       };
-   }, [build, display]);
+   }, [build]);
+   useEffect(() => {
+      scene?.appearance(display);
+   }, [scene, display]);
    /** Enter navigation and request pointer lock on a direct click.
     * @param next Desired mode.
     * @returns Nothing.
@@ -219,6 +231,18 @@ export function Viewport({
                               {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
                            </button>
                         )}
+                        <button
+                           className="appearance-trigger"
+                           title="Apariencia"
+                           aria-label="Apariencia"
+                           popoverTarget={appearanceId}
+                        >
+                           <Palette size={19} />
+                        </button>
+                        <div className="appearance float" id={appearanceId} popover="auto">
+                           <strong>Apariencia</strong>
+                           <DisplayOptions display={display} setDisplay={setDisplay} />
+                        </div>
                         <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
                            <Keyboard size={19} />
                         </button>

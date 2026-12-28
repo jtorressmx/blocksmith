@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
+import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { number, type Workspace } from './workspace.ts';
 import './settings.css';
@@ -20,32 +21,7 @@ function DisplaySettings({ app }: { app: Workspace }) {
             <Monitor size={21} />
             Visualización
          </h2>
-         <div className="display-options" role="radiogroup" aria-labelledby="display-title">
-            {(
-               [
-                  [
-                     'lit',
-                     'Básico: Luces y sombras',
-                     'La iluminación da profundidad a los bloques.',
-                  ],
-                  ['vanilla', 'Minecraft Vanilla', 'Texturas originales sin luces ni sombras.'],
-               ] as const
-            ).map(([mode, label, detail]) => (
-               <label key={mode} className="row">
-                  <input
-                     type="radio"
-                     name="display"
-                     value={mode}
-                     checked={app.display === mode}
-                     onChange={() => app.setDisplay(mode)}
-                  />
-                  <span>
-                     {label}
-                     <small className="muted">{detail}</small>
-                  </span>
-               </label>
-            ))}
-         </div>
+         <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
       </section>
    );
 }

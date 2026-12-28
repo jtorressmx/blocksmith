@@ -60,15 +60,40 @@ export function createRenderer() {
  * @param build Complete project snapshot.
  * @param preview Whether to use lower-resolution gallery lighting.
  * @param display Whether to apply daylight and ambient shading or preserve unlit textures.
- * @returns The scene, occupancy index, chunk controls and a disposer.
+ * @returns The scene, occupancy index, chunk and lighting controls and a disposer.
  */
 export async function loadWorld(build: Build, preview: boolean, display: DisplayMode) {
    const { atlas, shapes } = await loadPalette(build);
    const space = indexSpace(build.blocks);
    const scene = new Scene();
-   const chunks = chunkGroup(space, shapes, atlas, display);
-   scene.add(chunks.root);
-   const light = display === 'lit' ? daylight(scene, space.bounds, preview) : undefined;
+   const world = {
+      atlas,
+      scene,
+      chunks: chunkGroup(space, shapes, atlas, display),
+      space,
+      shapes,
+      layer,
+      appearance,
+      dispose,
+   };
+   scene.add(world.chunks.root);
+   let light = display === 'lit' ? daylight(scene, space.bounds, preview) : undefined;
+   let cutoff = Infinity;
+
+   /** Rebuild the visible material passes while retaining the camera and floor grid.
+    * @param mode Requested lighting mode.
+    * @returns Nothing when the mode is already active or after switching.
+    */
+   function appearance(mode: DisplayMode) {
+      if (mode === display) return;
+      scene.remove(world.chunks.root);
+      world.chunks.dispose();
+      light?.dispose();
+      world.chunks = chunkGroup(space, shapes, atlas, mode, cutoff);
+      scene.add(world.chunks.root);
+      light = mode === 'lit' ? daylight(scene, space.bounds, preview) : undefined;
+      display = mode;
+   }
 
    /**
     * Update visible geometry and invalidate any cached shadow.
@@ -76,7 +101,8 @@ export async function loadWorld(build: Build, preview: boolean, display: Display
     * @returns Nothing.
     */
    function layer(maxY: number) {
-      chunks.layer(maxY);
+      cutoff = maxY;
+      world.chunks.layer(maxY);
       if (light) light.shadow.needsUpdate = true;
    }
 
@@ -85,13 +111,13 @@ export async function loadWorld(build: Build, preview: boolean, display: Display
     * @returns Nothing.
     */
    function dispose() {
-      chunks.dispose();
+      world.chunks.dispose();
       atlas.texture.dispose();
       light?.dispose();
       scene.clear();
    }
 
-   return { atlas, scene, chunks, space, shapes, layer, dispose };
+   return world;
 }
 
 export type World = Awaited<ReturnType<typeof loadWorld>>;

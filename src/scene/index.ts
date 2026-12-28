@@ -18,7 +18,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onExit Called without arguments when the user escapes an immersive view.
- * @returns Camera and visibility controls plus a disposer for the host lifecycle.
+ * @returns Camera, lighting and visibility controls plus a disposer for the host lifecycle.
  */
 export async function mountScene(
    host: HTMLElement,
@@ -103,6 +103,16 @@ export async function mountScene(
       frames.request();
    }
 
+   /** Switch shading without replacing the canvas or resetting navigation.
+    * @param mode Requested lighting mode.
+    * @returns Nothing.
+    */
+   function appearance(mode: DisplayMode) {
+      world.appearance(mode);
+      renderer.shadowMap.enabled = mode === 'lit';
+      frames.request();
+   }
+
    /**
     * Slice the model horizontally.
     * @param height Highest visible Y coordinate, inclusive.
@@ -137,6 +147,7 @@ export async function mountScene(
    resize();
 
    return {
+      appearance,
       grid,
       layer,
       dispose,

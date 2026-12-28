@@ -40,9 +40,16 @@ export class ChunkMesh extends Mesh {
  * @param palette Preprocessed shapes.
  * @param atlas Shared texture atlas.
  * @param display Lighting mode used for all material passes and layer cuts.
+ * @param initialLayer Highest initially visible Y coordinate, defaulting to all layers.
  * @returns A scene group, layer control, preview vertex access and resource cleanup.
  */
-export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display: DisplayMode) {
+export function chunkGroup(
+   space: Space,
+   palette: Shape[],
+   atlas: Atlas,
+   display: DisplayMode,
+   initialLayer = Infinity
+) {
    const root = new Group();
    const Material = display === 'lit' ? MeshLambertMaterial : MeshBasicMaterial;
    const solid = new Material({
@@ -119,6 +126,6 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
       blend.dispose();
    }
 
-   layer(Infinity);
+   layer(initialLayer);
    return { root, positions, layer, dispose };
 }

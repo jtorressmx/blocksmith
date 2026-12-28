@@ -111,6 +111,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <Viewport
                   build={build}
                   display={app.display}
+                  setDisplay={app.setDisplay}
                   hidden={guide}
                   openGuide={() => follow(true)}
                />

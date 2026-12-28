@@ -75,8 +75,29 @@
    font-size: 13px;
 }
 .view-tools {
+   anchor-name: --view-tools;
    right: 20px;
    top: 20px;
+}
+.view-tools:has(:popover-open) .appearance-trigger {
+   color: var(--green);
+   background: #94db6821;
+}
+.appearance.float {
+   position: fixed;
+   position-anchor: --view-tools;
+   inset: auto 20px auto auto;
+   top: calc(anchor(bottom) + 8px);
+   right: anchor(right);
+   width: min(310px, 100vw - 24px);
+   max-height: calc(100dvh - 170px);
+   overflow-y: auto;
+   margin: 0;
+   padding: 16px;
+   color: var(--ink);
+}
+.appearance .display-options {
+   margin-top: 12px;
 }
 .camera {
    right: 20px;
