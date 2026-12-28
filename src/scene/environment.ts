@@ -39,12 +39,20 @@ const skyFragment = `
    uniform float stars;
    varying vec3 direction;
 
+   /** Hash a sky cell without storing a texture.
+    * @param cell Integer cell coordinates.
+    * @returns A stable value in [0, 1).
+    */
    float randomCell(vec2 cell) {
       vec3 p = fract(cell.xyx * vec3(0.1031, 0.11369, 0.13787));
       p += dot(p, p.yzx + 19.19);
       return fract((p.x + p.y) * p.z);
    }
 
+   /** Project sparse stars across the sky.
+    * @param ray Unit direction above the horizon.
+    * @returns Star coverage at this fragment.
+    */
    float starField(vec3 ray) {
       vec2 uv = ray.xz * 92.0 / (1.0 + ray.y);
       vec2 cell = floor(uv);
@@ -55,6 +63,10 @@ const skyFragment = `
       return step(0.94, seed) * (1.0 - smoothstep(radius * 0.4, radius, max(delta.x, delta.y)));
    }
 
+   /** Sample a repeating field of stepped cloud shapes.
+    * @param point Position on the cloud plane before drift.
+    * @returns Density for comparison with the cloud cover threshold.
+    */
    float cloudField(vec2 point) {
       vec2 uv = floor(point + vec2(drift, 0.0)) * 0.25;
       vec2 cell = floor(uv);
@@ -66,6 +78,9 @@ const skyFragment = `
       return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
    }
 
+   /** Combine the sky layers for the interpolated direction. Takes no arguments.
+    * @returns Nothing. Writes the opaque backdrop color.
+    */
    void main() {
       vec3 ray = normalize(direction);
       ray.y += lift;
@@ -110,6 +125,9 @@ const gridFragment = `
       vec2 line = abs(fract(coord - 0.5) - 0.5) / width;
       return (1.0 - min(min(line.x, line.y), 1.0)) * (1.0 - smoothstep(0.18, 0.5, max(width.x, width.y)));
    }
+   /** Fade the grid near its boundary and the horizon. Takes no arguments.
+    * @returns Nothing. Writes the grid color and opacity.
+    */
    void main() {
       float fade = 1.0 - smoothstep(0.35, 1.0, length(point.xz - origin.xz) / radius);
       float elevation = abs(normalize(point - cameraPosition).y);

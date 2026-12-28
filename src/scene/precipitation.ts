@@ -35,6 +35,9 @@ const vertexShader = `
    varying float opacity;
    varying vec2 corner;
    const float radius = ${radius.toFixed(1)};
+   /** Place each exposed particle from its instance seed and elapsed time. Takes no arguments.
+    * @returns Nothing. Writes clip position, opacity and quad coordinates.
+    */
    void main() {
       vec3 travel = velocity * elapsed * (0.8 + 0.4 * seed.w);
       if (snow) travel.x += 0.42 * sin(seed.z * 32.0 + elapsed * (0.8 + seed.w));
@@ -63,6 +66,9 @@ const fragmentShader = `
    uniform bool snow;
    varying float opacity;
    varying vec2 corner;
+   /** Shape a snowflake or a rain streak at the current quad coordinates. Takes no arguments.
+    * @returns Nothing. Writes the particle color and opacity or discards an empty corner.
+    */
    void main() {
       if (snow && min(abs(corner.x), abs(corner.y)) > 0.4) discard;
       gl_FragColor = snow ? vec4(0.95, 0.98, 1.0, opacity * 0.88)
