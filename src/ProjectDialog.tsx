@@ -115,27 +115,19 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
             }}
          >
             {kind === 'import' && (
-               <>
-                  <label>
-                     Archivo de Litematica
-                     <input
-                        type="file"
-                        accept=".litematic"
-                        required
-                        onChange={(e) => {
-                           const f = e.target.files?.[0];
-                           setFile(f);
-                           if (f) setName(f.name.replace(/\.litematic$/i, '').slice(0, 80));
-                        }}
-                     />
-                  </label>
-                  <p className="muted">
-                     Hasta 16 MB. Elige la versión exacta. Se conservan la especie, la posición y la
-                     orientación de hasta 128 vacas, cerdos, ovejas, gallinas, gatos o aldeanos. Se
-                     omiten los demás atributos de las entidades. El archivo no debe incluir datos
-                     adicionales de bloques ni actualizaciones pendientes.
-                  </p>
-               </>
+               <label>
+                  Archivo de Litematica
+                  <input
+                     type="file"
+                     accept=".litematic"
+                     required
+                     onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        setFile(f);
+                        if (f) setName(f.name.replace(/\.litematic$/i, '').slice(0, 80));
+                     }}
+                  />
+               </label>
             )}
             {(creating || kind === 'rename') && (
                <label>
