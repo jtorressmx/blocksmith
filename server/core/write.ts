@@ -1,8 +1,11 @@
 import { stackProperties } from '../../shared/materials.ts';
+import type { Point } from '../../shared/types.ts';
+import { companion } from '../game/pairs.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse, type State } from '../game/state.ts';
-import { placement, type Grid } from './grid.ts';
-import { UserError } from './limits.ts';
+import type { Blueprint } from './geometry.ts';
+import { Grid, placement } from './grid.ts';
+import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 
 /**
  * Combine compatible items at the same location or retain source water on placement.
@@ -86,6 +89,18 @@ export function writer(
    )
       throw new UserError('Selecciona un bloque que se pueda apilar en la misma celda.');
    const combinations = new Map<string, [string, string]>();
+   const pairs = new Map<string, ReturnType<typeof companion>>();
+   /**
+    * Reuse companion metadata for repeated placements in this operation.
+    * @param key Normalized placement, empty for removal.
+    * @returns Paired item metadata when required by the installation.
+    */
+   function pair(key: string) {
+      if (!key) return;
+      if (!pairs.has(key)) pairs.set(key, companion(parse(assets, key)));
+      return pairs.get(key);
+   }
+
    /**
     * Apply one instruction if the original state matches.
     * @param x Eastward position.
@@ -107,6 +122,83 @@ export function writer(
          }
          next = known;
       }
-      return Number(grid.place(x, y, z, ...next));
+      if (cell?.[4] === next[1]) return 0;
+      let writes = 0;
+      const previous = cell && pair(cell[4]);
+      const after = pair(next[1]);
+      if (
+         after?.automatic &&
+         previous &&
+         !previous.automatic &&
+         previous.key === after.key &&
+         previous.part !== after.part
+      )
+         throw new UserError('La posición corresponde a la segunda parte de otro bloque.');
+      const samePair =
+         previous &&
+         after &&
+         cell?.[4].split('[')[0] === next[1].split('[')[0] &&
+         previous.delta.every((value, i) => value === after.delta[i]);
+      if (cell && previous && !samePair) {
+         const [dx, dy, dz] = previous.delta;
+         const at: Point = [x + dx, y + dy, z + dz];
+         if (at.every((n) => n >= MIN_COORD && n <= MAX_COORD)) {
+            const other = grid.at(...at);
+            const partner = other && pair(other[4]);
+            if (
+               (partner?.automatic && partner.input === cell[4]) ||
+               (previous.automatic && other?.[4] === previous.input)
+            )
+               writes += Number(grid.place(...at, '', ''));
+         }
+      }
+      if (after?.automatic) {
+         const [dx, dy, dz] = after.delta;
+         const at: Point = [x + dx, y + dy, z + dz];
+         const other = grid.at(...at);
+         if (
+            other &&
+            !(samePair && other[4] === previous.input) &&
+            other[4] !== after.input &&
+            !(other[3].startsWith('minecraft:water[') && state?.id === 'tall_seagrass')
+         )
+            throw new UserError(
+               'La segunda parte de ' +
+                  next[1].split('[')[0] +
+                  ' necesita espacio en [' +
+                  at.join(', ') +
+                  '].'
+            );
+         writes += Number(grid.place(...at, ...placement(version, after.input)));
+      }
+      return writes + Number(grid.place(x, y, z, ...next));
    };
+}
+
+/**
+ * Complete implicit pairs in a project seed without changing explicit half placements.
+ * @param version Exact installation used for placement.
+ * @param seed Template or initial sparse block layout.
+ * @returns Validated author instructions, including the generated cells.
+ */
+export function initial(version: string, seed: Blueprint): Blueprint {
+   const grid = new Grid(seed, version);
+   const build = grid.compact(true);
+   const assets = resources(version);
+   const pairs = build.palette.map((input) => {
+      const partner = companion(parse(assets, input));
+      if (partner?.automatic) return partner;
+   });
+   if (!pairs.some(Boolean)) return build;
+   for (const [x, y, z, index] of build.blocks) {
+      const partner = pairs[index];
+      if (!partner) continue;
+      const [dx, dy, dz] = partner.delta;
+      const at: Point = [x + dx, y + dy, z + dz];
+      const other = grid.at(...at);
+      if (other && other[4] !== partner.input)
+         throw new UserError('La posición [' + at.join(', ') + '] ya está ocupada.');
+      grid.place(...at, ...placement(version, partner.input));
+   }
+   return grid.compact(true);
 }

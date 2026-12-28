@@ -8,6 +8,7 @@ import { UserError } from './limits.ts';
 import { read } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { schematic } from './schematic.ts';
+import { initial } from './write.ts';
 
 export { undo } from './history.ts';
 export { duplicate, remove, rename } from './library.ts';
@@ -41,7 +42,7 @@ export function create(
    seed: Blueprint = { palette: [], blocks: [] }
 ): Project {
    dataVersion(version);
-   return insert(name, version, resolveBuild(version, new Grid(seed, version).compact(true)));
+   return insert(name, version, resolveBuild(version, initial(version, seed)));
 }
 
 /**

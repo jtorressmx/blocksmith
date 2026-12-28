@@ -12,7 +12,7 @@ export const operations = z
          from: point,
          to: point.optional().describe('Omit for a single cell. Both corners are inclusive.'),
          state: state.describe(
-            'Vanilla block with optional properties, e.g. oak_log[axis=x]. Use air to erase.'
+            'Java block with optional properties. Omit half or part to place both cells of tall plants, doors or beds. Specify it for single-cell edits. Use air to erase.'
          ),
          stack: z
             .boolean()
