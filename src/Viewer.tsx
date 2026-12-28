@@ -1,15 +1,40 @@
-import { ArrowLeft, Box, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
+import {
+   ArrowLeft,
+   Box,
+   Crosshair,
+   LoaderCircle,
+   Map as MapIcon,
+   MapPin,
+   PackageOpen,
+   Undo2,
+   X,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { crop, emptyMap } from '../shared/map.ts';
-import type { Build, Project, Zone } from '../shared/types.ts';
+import { box, crop, emptyMap, extent, inside } from '../shared/map.ts';
+import type { Build, Point, Project, Waypoint } from '../shared/types.ts';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
+import { MapDialog } from './MapDialog.tsx';
+import type { Place, Selection } from './MapEditor.tsx';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
+
+/** Check whether a map destination can be highlighted in a layer plan.
+ * @param build Active project or isolated zone.
+ * @param at Absolute destination voxel.
+ * @returns Whether the X and Z coordinates are inside the visible plan.
+ */
+function onPlan(build: Build, [x, , z]: Point) {
+   const {
+      min: [left, , north],
+      size: [width, , depth],
+   } = extent(build.blocks);
+   return x >= left && x < left + width && z >= north && z < north + depth;
+}
 
 /** Open a project snapshot and share its active map selection between model and guide.
  * @param props Viewer context.
@@ -20,10 +45,25 @@ import './viewer.css';
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [loaded, set] = useState<Build>();
    const build = loaded?.snapshot === project.snapshot ? loaded : undefined;
+   const [directory, showMap] = useState(false);
+   const [selection, request] = useState<Selection>();
    const [scope, isolate] = useState<string>();
+   const [pin, locate] = useState<{ place: Waypoint; visit: number }>();
    const map = build?.map ?? emptyMap;
    const zone = map.zones.find((entry) => entry.id === scope);
+   const point = useMemo(() => {
+      const current = pin?.place.id
+         ? map.points.find((entry) => entry.id === pin.place.id)
+         : pin?.place;
+      if (!current) return;
+      const at: Point = [...current.at];
+      return { ...current, at };
+   }, [map, pin]);
    const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
+   const focus = useMemo(
+      () => (point && view && onPlan(view, point.at) ? point.at : undefined),
+      [point, view]
+   );
    const [error, fail] = useState('');
    const [guide, follow] = useState(false);
    const [titles, setTitles] = useState(new Map<string, string>());
@@ -50,6 +90,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    useEffect(() => {
       let active = true;
       fail('');
+      request(undefined);
+      showMap(false);
       if (available) {
          void read(project.id, !!project.count)
             .then((b) => {
@@ -63,15 +105,49 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          active = false;
       };
    }, [project.id, project.count, project.snapshot, available]);
+   useEffect(() => {
+      if (!selection) return;
+      /** Cancel a pending canvas pick without closing a layer popover.
+       * @param event Key press in the viewer.
+       * @returns Nothing.
+       */
+      function cancel(event: KeyboardEvent) {
+         if (event.key === 'Escape' && !document.querySelector(':popover-open')) request(undefined);
+      }
+      window.addEventListener('keydown', cancel);
+      return () => window.removeEventListener('keydown', cancel);
+   }, [selection]);
 
-   /** Open a zone in the current view.
+   /** Open a zone or point in the current view, using orbit beyond the plan's extents.
     * @param entry Destination, omitted to restore the full map.
     * @returns Nothing.
     */
-   function visit(entry?: Zone) {
-      isolate(entry?.id);
+   function visit(entry?: Place) {
+      showMap(false);
+      if (entry && 'at' in entry) {
+         const local = zone && view?.count && inside(box(zone.from, zone.to), ...entry.at);
+         if (!local) isolate(undefined);
+         locate((previous) => ({ place: entry, visit: (previous?.visit ?? 0) + 1 }));
+         const destination = local ? view : build;
+         if (guide && destination && !onPlan(destination, entry.at)) follow(false);
+      } else {
+         isolate(entry?.id);
+         locate(undefined);
+      }
    }
 
+   /** Return a clicked model or plan cell to the pending coordinate field.
+    * @param at Project coordinates selected by the user.
+    * @returns Nothing.
+    */
+   function pick(at: Point) {
+      selection?.select(at);
+      request(undefined);
+   }
+
+   const location = point
+      ? [zone?.name, point.name, point.at.join(', ')].filter(Boolean).join(' · ')
+      : zone?.name;
    const key = project.snapshot + ':' + (zone?.id ?? '');
    return (
       <main className="viewer">
@@ -83,11 +159,45 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <h1 className="ellipsis">{project.name}</h1>
                <div className="muted ellipsis">Java {project.version}</div>
             </div>
+            {selection ? (
+               <div className="row map-pick">
+                  <Crosshair size={18} />
+                  <span>Selecciona un bloque · {selection.label}</span>
+                  <button className="btn" onClick={() => request(undefined)}>
+                     Cancelar
+                  </button>
+               </div>
+            ) : (
+               build && (
+                  <div className="row map-trigger">
+                     <button
+                        className="btn"
+                        title={location || 'Zonas y puntos'}
+                        aria-label="Zonas y puntos"
+                        aria-haspopup="dialog"
+                        onClick={() => showMap(true)}
+                     >
+                        {point ? <MapPin size={18} /> : <MapIcon size={18} />}
+                        <span className="ellipsis">{location ?? 'Mapa'}</span>
+                     </button>
+                     {location && (
+                        <button
+                           className="icon"
+                           aria-label="Ver mapa completo"
+                           title="Ver mapa completo"
+                           onClick={() => visit()}
+                        >
+                           <X size={17} />
+                        </button>
+                     )}
+                  </div>
+               )
+            )}
             <button
                className="icon"
                title="Deshacer última edición"
                aria-label="Deshacer última edición"
-               disabled={!project.canUndo}
+               disabled={!project.canUndo || !!selection}
                onClick={() => app.show({ kind: 'undo', project })}
             >
                <Undo2 size={19} />
@@ -103,7 +213,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   key={key}
                   project={project}
                   zone={zone}
-                  disabled={!view?.count}
+                  disabled={!view?.count || !!selection}
                   support={view?.support}
                />
             </BlockNames>
@@ -147,17 +257,40 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <Viewport
                   key={key}
                   build={view}
+                  target={point?.at}
+                  pick={selection && pick}
                   display={app.display}
                   setDisplay={app.setDisplay}
                   hidden={guide}
                   openGuide={() => follow(true)}
                />
-               {guide && <Guide key={key} build={view} zone={zone} visit={visit} />}
+               {guide && (
+                  <Guide
+                     key={key + ':' + pin?.visit}
+                     build={view}
+                     zone={zone}
+                     visit={visit}
+                     target={focus}
+                     pick={selection && pick}
+                  />
+               )}
             </BlockNames>
          ) : (
             <div className="center">
                <LoaderCircle className="spin" />
             </div>
+         )}
+         {directory && build && (
+            <MapDialog
+               project={project}
+               map={map}
+               active={point?.id ?? zone?.id}
+               picking={!!selection}
+               pick={view?.count ? request : undefined}
+               visit={visit}
+               refresh={app.refresh}
+               close={() => showMap(false)}
+            />
          )}
       </main>
    );

@@ -1,5 +1,6 @@
 .viewer {
    display: grid;
+   grid-template-columns: minmax(0, 1fr);
    grid-template-rows: auto 1fr;
    height: var(--workspace-height);
 }
@@ -161,12 +162,12 @@
       padding: 10px 8px;
       gap: 5px;
    }
-   .viewer header .btn:not(.back-to-model),
+   .viewer header > .btn:not(.back-to-model),
    .viewer header .icon {
       width: 34px;
       height: 36px;
    }
-   .viewer header .back-to-model {
+   .viewer header .btn {
       height: 36px;
    }
    .viewer h1 {
@@ -213,7 +214,7 @@
       border-radius: 0;
    }
 }
-@media (max-width: 520px) {
+@media (max-width: 620px) {
    .viewer header {
       flex-wrap: wrap;
    }
