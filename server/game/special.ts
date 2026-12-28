@@ -1,4 +1,5 @@
 import type { Point } from '../../shared/types.ts';
+import { bed } from './bed.ts';
 import { chest } from './chest.ts';
 import { sides, type Element, type Shape } from './shapes.ts';
 import type { State } from './state.ts';
@@ -62,10 +63,12 @@ function display(state: State): Element[] {
 /**
  * Build the selected half of a bed or the closed silhouette of a storage block.
  * @param state Block material, facing and multi-block placement.
- * @returns Textured furniture, with block sprites for unsupported entity layouts.
+ * @returns Oriented bed or chest geometry, with block sprites for unsupported entity layouts.
  */
 function furniture(state: State): Element[] {
    if (state.id.endsWith('_bed')) {
+      const frame = bed(state);
+      if (frame) return orient(state, frame);
       const fabric = 'block/' + state.id.replace(/_bed$/, '_wool');
       const head = state.fields.part === 'head';
       const z = head ? 0 : 13;
