@@ -1,10 +1,37 @@
-import { Color, type OrthographicCamera, Vector3 } from 'three';
+import { Color, MathUtils, type OrthographicCamera, Vector3 } from 'three';
 
 import { ChunkMesh } from './chunks.ts';
 import type { World } from './world.ts';
 
+/** Sample the same four neighboring light texels as the linear GPU filter.
+ * @param pixels Display-space RGBA light table with sixteen columns.
+ * @param block Block light in sixteenths of a level.
+ * @param sky Sky light in sixteenths of a level.
+ * @param target Reusable color receiving the multiplier.
+ * @returns Nothing.
+ */
+function sample(pixels: Uint8Array, block: number, sky: number, target: Color) {
+   const start = 4 * ((sky >> 4) * 16 + (block >> 4));
+   const dx = (block & 15) / 16;
+   const dy = (sky & 15) / 16;
+
+   /** Interpolate a single color component, staying inside the last row and column.
+    * @param offset Channel offset from red.
+    * @returns Multiplier from zero to one.
+    */
+   function component(offset: number) {
+      const i = start + offset;
+      const top = dx ? MathUtils.lerp(pixels[i], pixels[i + 4], dx) : pixels[i];
+      if (!dy) return top / 255;
+      const bottom = dx ? MathUtils.lerp(pixels[i + 64], pixels[i + 68], dx) : pixels[i + 64];
+      return MathUtils.lerp(top, bottom, dy) / 255;
+   }
+
+   target.setRGB(component(0), component(1), component(2));
+}
+
 /**
- * Rasterize orthographic quads with the same daylight table and tints as the GPU.
+ * Rasterize the same two shaded triangles per quad as the orthographic GPU preview.
  * @param world Renderable geometry and source atlas for a project or a single block.
  * @param camera Fitted isometric camera.
  * @param width Output image width in pixels.
@@ -29,7 +56,9 @@ export function rasterPreview(
    const a = new Vector3();
    const u = new Vector3();
    const v = new Vector3();
+   const corners = [new Color(), new Color(), new Color(), new Color()];
    const tint = new Color();
+   const light = new Color();
 
    /**
     * Project a vertex into top-left screen coordinates.
@@ -61,14 +90,13 @@ export function rasterPreview(
          const top = Math.max(0, Math.floor(a.y + Math.min(0, u.y) + Math.min(0, v.y)));
          const bottom = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
          tint.setRGB(color.getX(i), color.getY(i), color.getZ(i));
-         if (!world.chunks.unlit.value) {
+         for (let j = 0; j < 4; j++) {
+            const corner = corners[j].copy(tint);
+            if (world.chunks.unlit.value) continue;
             const { lighting } = mesh;
-            const index = 4 * (lighting.getY(i) + lighting.getX(i) / 16);
-            const { pixels } = world.chunks.table;
-            const shade = lighting.getZ(i) / (255 * 255);
-            tint.r *= pixels[index] * shade;
-            tint.g *= pixels[index + 1] * shade;
-            tint.b *= pixels[index + 2] * shade;
+            const index = i + j;
+            sample(world.chunks.table.pixels, lighting.getX(index), lighting.getY(index), light);
+            corner.multiply(light).multiplyScalar(lighting.getZ(index) / 255);
          }
          const tx = uv.getX(i);
          const ty = uv.getY(i);
@@ -91,9 +119,18 @@ export function rasterPreview(
                const texel = (row * atlas.width + column) * 4;
                if (!source[texel + 3]) continue;
                depth[pixel] = z;
-               image.data[pixel * 4] = source[texel] * tint.r;
-               image.data[pixel * 4 + 1] = source[texel + 1] * tint.g;
-               image.data[pixel * 4 + 2] = source[texel + 2] * tint.b;
+               const side = s > t ? corners[1] : corners[3];
+               const first = 1 - Math.max(s, t);
+               const middle = Math.abs(s - t);
+               const last = Math.min(s, t);
+               const start = corners[0];
+               const end = corners[2];
+               image.data[pixel * 4] =
+                  source[texel] * (start.r * first + side.r * middle + end.r * last);
+               image.data[pixel * 4 + 1] =
+                  source[texel + 1] * (start.g * first + side.g * middle + end.g * last);
+               image.data[pixel * 4 + 2] =
+                  source[texel + 2] * (start.b * first + side.b * middle + end.b * last);
                image.data[pixel * 4 + 3] = source[texel + 3];
             }
          }
