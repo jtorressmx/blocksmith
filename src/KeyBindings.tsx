@@ -1,5 +1,12 @@
 import { RotateCcw } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
+import {
+   type KeyboardEvent,
+   type ReactNode,
+   useId,
+   useRef,
+   useState,
+   useSyncExternalStore,
+} from 'react';
 
 import {
    type Action,
@@ -8,9 +15,12 @@ import {
    canShare,
    defaults,
    duplicates,
+   getAutoJump,
    keyCode,
    keyLabel,
+   setAutoJump,
    setBindings,
+   subscribeBindings,
 } from './bindings.ts';
 import { useBindings } from './useBindings.ts';
 import './key-bindings.css';
@@ -25,13 +35,16 @@ const labels: Record<Action, string> = {
    run: 'Correr',
 };
 
-/** Edit movement keys in both control panels.
+/** Edit movement keys and automatic jumping in both control panels.
  * @param props Layout options for the editor.
  * @param props.heading Optional settings heading displayed beside the reset action.
  * @returns Direction and action groups with keyboard capture and conflict feedback.
  */
 export function KeyBindings({ heading }: { heading?: ReactNode }) {
    const keys = useBindings();
+   const autoJump = useSyncExternalStore(subscribeBindings, getAutoJump);
+   const [jumpSaved, setJumpSaved] = useState(true);
+   const jumpHint = useId();
    const hint = useId();
    const warning = useId();
    const shared = duplicates(keys, 'jump', keys.jump);
@@ -187,6 +200,21 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
                {row('run')}
                {row('jump')}
                {row('crouch')}
+               <label className="row auto-jump">
+                  <span className="grow">
+                     Salto automático
+                     <small className="muted" id={jumpHint}>
+                        Salta al caminar o correr hacia un bloque.
+                     </small>
+                  </span>
+                  <input
+                     type="checkbox"
+                     aria-label="Salto automático"
+                     aria-describedby={jumpHint}
+                     checked={autoJump}
+                     onChange={(event) => setJumpSaved(setAutoJump(event.currentTarget.checked))}
+                  />
+               </label>
             </fieldset>
          </div>
          <p className={error ? 'error' : 'muted'} id={hint} role="status" hidden={!active}>
@@ -204,6 +232,11 @@ export function KeyBindings({ heading }: { heading?: ReactNode }) {
          {!saved && (
             <p role="alert" className="error">
                Las teclas solo se conservarán durante esta sesión.
+            </p>
+         )}
+         {!jumpSaved && (
+            <p role="alert" className="error">
+               El ajuste de salto automático solo se conservará durante esta sesión.
             </p>
          )}
       </div>

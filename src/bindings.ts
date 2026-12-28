@@ -190,6 +190,41 @@ function restore(): Bindings {
 
 let current = restore();
 const listeners = new Set<() => void>();
+const autoJumpKey = 'auto-jump';
+let autoJump = restoreAutoJump();
+
+/** Restore the optional walking assist. No inputs.
+ * @returns False unless automatic jumping was explicitly enabled.
+ */
+function restoreAutoJump() {
+   try {
+      return localStorage.getItem(autoJumpKey) === 'on';
+   } catch {
+      return false;
+   }
+}
+
+/** Read the walking assist shared by navigation and both control panels. No inputs.
+ * @returns Whether to jump automatically over reachable blocks.
+ */
+export function getAutoJump() {
+   return autoJump;
+}
+
+/** Apply automatic jumping immediately and remember the choice when possible.
+ * @param enabled Whether to jump when approaching a one-block obstacle.
+ * @returns Whether the choice was persisted beyond this session.
+ */
+export function setAutoJump(enabled: boolean) {
+   autoJump = enabled;
+   for (const listener of listeners) listener();
+   try {
+      localStorage.setItem(autoJumpKey, enabled ? 'on' : 'off');
+      return true;
+   } catch {
+      return false;
+   }
+}
 
 /** Read the current immutable layout. No inputs.
  * @returns Stable snapshot shared by the viewer and settings.
@@ -199,7 +234,7 @@ export function getBindings() {
 }
 
 /** Observe preference edits in this application instance.
- * @param listener Callback invoked without arguments after each layout change.
+ * @param listener Callback invoked without arguments after each movement preference change.
  * @returns Cleanup function taking no arguments.
  */
 export function subscribeBindings(listener: () => void) {

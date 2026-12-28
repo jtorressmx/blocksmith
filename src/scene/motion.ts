@@ -1,6 +1,6 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 
-import type { Action } from '../bindings.ts';
+import { type Action, getAutoJump } from '../bindings.ts';
 import { walker } from './walk.ts';
 import type { World } from './world.ts';
 
@@ -108,7 +108,7 @@ export function motion(camera: PerspectiveCamera, world: World, states: string[]
          .applyAxisAngle(camera.up, camera.rotation.y)
          .normalize()
          .multiplyScalar(speed * seconds);
-      const moving = walk.move(direction, seconds, jump, crouch, reduced.matches);
+      const moving = walk.move(direction, seconds, jump, crouch, reduced.matches, getAutoJump());
       jump = false;
       return moving || direction.lengthSq() > 0;
    }

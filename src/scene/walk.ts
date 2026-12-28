@@ -7,6 +7,8 @@ import type { Space } from './space.ts';
 const standing = { eye: 1.62, height: 1.8 };
 const crouched = { eye: 1.27, height: 1.5 };
 const radius = 0.28;
+const stepHeight = 0.6;
+const climbHeight = 1.0625;
 
 /**
  * Approximate solid model extents, excluding fluids and passable foliage.
@@ -51,6 +53,9 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
    const boxes = collisionBoxes(shapes, states);
    const ground = space.bounds.min.y;
    const view = gait();
+   const stairs = states.map(
+      (state) => /_stairs(?:\[|$)/.test(state) && !state.includes('half=top')
+   );
    let feet = ground;
    let velocity = 0;
    let ceiling = Infinity;
@@ -62,14 +67,15 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
     * @param y Feet height.
     * @param z Body center on Z.
     * @param headroom Required clearance, defaulting to the current posture.
-    * @returns Whether the body overlaps a solid.
+    * @returns The intersecting palette index, -1 for the floor or undefined for free space.
     */
-   function blocked(x: number, y: number, z: number, headroom = posture.height) {
-      if (y < ground - 0.0001) return true;
+   function contact(x: number, y: number, z: number, headroom = posture.height) {
+      if (y < ground - 0.0001) return -1;
       for (let cy = Math.floor(y); cy <= Math.min(ceiling, y + headroom); cy++) {
          for (let cx = Math.floor(x - radius); cx <= x + radius; cx++) {
             for (let cz = Math.floor(z - radius); cz <= z + radius; cz++) {
-               const box = boxes[space.at(cx, cy, cz)];
+               const id = space.at(cx, cy, cz);
+               const box = boxes[id];
                if (
                   box &&
                   x + radius > cx + box.min.x &&
@@ -79,11 +85,21 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
                   y + headroom > cy + box.min.y &&
                   y < cy + box.max.y - 0.0001
                )
-                  return true;
+                  return id;
             }
          }
       }
-      return false;
+   }
+
+   /** Check clearance for the current or requested posture.
+    * @param x Body center on X.
+    * @param y Feet height.
+    * @param z Body center on Z.
+    * @param headroom Vertical clearance in blocks.
+    * @returns Whether a solid overlaps the body.
+    */
+   function blocked(x: number, y: number, z: number, headroom = posture.height) {
+      return contact(x, y, z, headroom) !== undefined;
    }
 
    /** Anchor the body to an unanimated eye position after placement or flight. No inputs.
@@ -129,6 +145,34 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
       ceiling = maxY;
    }
 
+   /** Look ahead along the approach, leaving low steps and stairs to the walking solver.
+    * @param delta Horizontal displacement for this frame.
+    * @param seconds Frame duration used to estimate the distance traveled during ascent.
+    * @returns Whether the first obstacle requires a jump and has clearance above it.
+    */
+   function needsJump(delta: Vector3, seconds: number) {
+      const distance = delta.length();
+      if (!distance || seconds <= 0 || posture !== standing) return false;
+      const reach = Math.min(1.35, (distance / seconds) * 0.18);
+      const samples = Math.ceil(reach / radius);
+      for (let i = 0; i <= samples; i++) {
+         const scale = (reach * i) / (samples * distance);
+         const x = position.x + delta.x * scale;
+         const z = position.z + delta.z * scale;
+         const obstacle = contact(x, feet, z);
+         if (obstacle !== undefined) {
+            return (
+               !stairs[obstacle] &&
+               blocked(x, feet + stepHeight, z) &&
+               !blocked(x, feet + climbHeight, z)
+            );
+         }
+         if (blocked(x, feet, z, standing.height + climbHeight) || !blocked(x, feet - 0.005, z))
+            return false;
+      }
+      return false;
+   }
+
    /**
     * Change stance without moving the feet, then advance and resolve collisions.
     * @param delta Horizontal displacement in blocks.
@@ -136,6 +180,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
     * @param jump Whether a jump was requested from rest.
     * @param crouch Whether to stay low even with room to stand.
     * @param reduced Whether to suppress secondary camera movement.
+    * @param autoJump Whether to jump over reachable obstacles while walking or running.
     * @returns Whether gravity or the camera needs another frame.
     */
    function move(
@@ -143,24 +188,31 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], states:
       seconds: number,
       jump: boolean,
       crouch: boolean,
-      reduced: boolean
+      reduced: boolean,
+      autoJump: boolean
    ) {
       if (crouch) posture = crouched;
       else if (posture === crouched && !blocked(position.x, feet, position.z, standing.height))
          posture = standing;
       if (blocked(position.x, feet, position.z)) place();
       const grounded = blocked(position.x, feet - 0.005, position.z);
-      const takeoff = grounded && jump;
+      const takeoff = grounded && (jump || (autoJump && needsJump(delta, seconds)));
       if (takeoff) velocity = 7.05;
       const { x, z } = position;
       const previous = feet;
-      const stepLimit = feet + 1.0625;
       for (const axis of ['x', 'z'] as const) {
          if (!delta[axis]) continue;
          const before = position[axis];
          position[axis] += delta[axis];
-         if (blocked(position.x, feet, position.z)) {
-            if (grounded && !jump && !blocked(position.x, stepLimit, position.z)) {
+         const obstacle = contact(position.x, feet, position.z);
+         if (obstacle !== undefined) {
+            const stepLimit = previous + (stairs[obstacle] ? climbHeight : stepHeight);
+            if (
+               grounded &&
+               !takeoff &&
+               stepLimit > feet &&
+               !blocked(position.x, stepLimit, position.z)
+            ) {
                let lower = feet;
                let upper = stepLimit;
                for (let i = 0; i < 12; i++) {

@@ -55,6 +55,24 @@
 .binding-warning {
    color: var(--warning);
 }
+.auto-jump,
+.auto-jump input {
+   cursor: pointer;
+}
+.auto-jump input {
+   flex: none;
+   width: 18px;
+   height: 18px;
+   min-height: 0;
+   margin: 0;
+   padding: 0;
+   accent-color: var(--green);
+}
+.auto-jump small {
+   display: block;
+   margin-top: 2px;
+   font-size: 13px;
+}
 .binding-groups .btn[data-conflict='shared'] {
    border-color: var(--warning);
 }
