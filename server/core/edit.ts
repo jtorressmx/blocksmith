@@ -114,7 +114,7 @@ export function commitPreview(id: string, revision: number, token: string) {
 }
 
 /**
- * Preview or publish a complete batch with optimistic revision checking.
+ * Preview or publish a batch within the project's layers with optimistic revision checking.
  * @param id Target project identifier.
  * @param revision Last revision observed by the agent.
  * @param edits Ordered operations to validate and apply.
@@ -134,20 +134,20 @@ export function edit(
          'Usa dryRun para refinar la vista previa o commit_preview para guardarla.'
       );
    const base = token === undefined ? undefined : preview(id, token);
-   const { blocks, palette, inputs, entities, guideRevision, ...info } = base
+   const { blocks, palette, inputs, layers, entities, guideRevision, ...info } = base
       ? { ...base.build, ...base.seed }
       : stored(id);
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    dataVersion(info.version);
-   const grid = new Grid({ blocks, palette, inputs });
+   const grid = new Grid({ blocks, palette, inputs, layers });
    const writes = apply(grid, info.version, edits);
    const updated = writes
       ? resolveBuild(info.version, grid.compact(true))
       : { blocks, palette, inputs, guideRevision };
    const { min, size } = bounds(updated.blocks);
-   const seed = { ...updated, entities };
-   const proposed = { ...info, count: updated.blocks.length, size };
+   const seed = { ...updated, entities, layers };
+   const proposed = { ...info, layers, count: updated.blocks.length, size };
    const effective =
       new Set(updated.palette).size === updated.palette.length
          ? { blocks: updated.blocks, palette: updated.palette }

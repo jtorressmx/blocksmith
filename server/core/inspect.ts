@@ -13,7 +13,7 @@ import { reviewSupport } from './support.ts';
  * @param id Project identifier.
  * @param offset First state in descending frequency order.
  * @param previewId Optional identifier of the draft to inspect.
- * @returns Summary, minimum corner, surface and support observations and up to 100 states with quantities.
+ * @returns Summary, layer reference, minimum corner, support observations and up to 100 states with quantities.
  */
 export function inspect(id: string, offset: number, previewId?: string) {
    const { blocks, palette, entities = [], ...details } = inspectBuild(id, previewId);
@@ -27,7 +27,7 @@ export function inspect(id: string, offset: number, previewId?: string) {
       previewId,
       entities,
       support: installations().some((client) => client.id === details.version)
-         ? reviewSupport(details.version, { blocks, palette })
+         ? reviewSupport(details.version, { blocks, palette, layers: details.layers })
          : undefined,
       min: bounds(blocks).min,
       flatSpans: offset === 0 ? flatSpans({ blocks, palette }) : undefined,

@@ -1,5 +1,6 @@
 import { Box3, Vector3 } from 'three';
 
+import { type Layers, SEA_LEVEL, terrain } from '../../shared/layers.ts';
 import type { Build } from '../../shared/types.ts';
 import { lightGrid } from './lightGrid.ts';
 
@@ -30,10 +31,12 @@ function regionKey(x: number, y: number, z: number) {
  * Group sparse cells by render region and index the compact export volume for lookups.
  * @param blocks Occupied coordinates and palette indices in a validated build.
  * @param capacity Number of states including optional viewer-only alternatives.
- * @returns Occupancy queries, regions, a light grid and bounds including a blank work area.
+ * @param layers Absolute layer reference for Overworld projects, omitted for local schematics.
+ * @returns Occupancy queries, terrain, regions, lighting and full or clipped bounds.
  */
-export function indexSpace(blocks: Block[], capacity = 0) {
+export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers) {
    const bounds = new Box3();
+   const sections = new Map<number, Box3>();
    const chunks = new Map<number, Region>();
    const point = new Vector3();
    let largest = capacity;
@@ -41,6 +44,12 @@ export function indexSpace(blocks: Block[], capacity = 0) {
       const [x, y, z, state] = block;
       largest = Math.max(largest, state + 1);
       bounds.expandByPoint(point.set(x, y, z));
+      let section = sections.get(y);
+      if (!section) {
+         section = new Box3();
+         sections.set(y, section);
+      }
+      section.expandByPoint(point);
       const key = regionKey(x, y, z);
       let region = chunks.get(key);
       if (!region) {
@@ -51,9 +60,24 @@ export function indexSpace(blocks: Block[], capacity = 0) {
       region.bottom = Math.min(region.bottom, y);
       region.top = Math.max(region.top, y);
    }
-   if (!blocks.length) bounds.set(new Vector3(-5, 0, -5), new Vector3(4, 0, 4));
+   if (!blocks.length) bounds.set(new Vector3(-5, SEA_LEVEL, -5), new Vector3(4, SEA_LEVEL, 4));
    const { min, max } = bounds;
    max.addScalar(1);
+   const lighting = lightGrid(blocks, bounds);
+   const extent = new Box3();
+   for (const [, section] of [...sections].sort(([a], [b]) => a - b)) {
+      section.max.addScalar(1);
+      section.copy(extent.union(section));
+   }
+
+   /** Find cumulative occupied bounds without refitting across gaps of empty layers.
+    * @param ceiling Highest visible layer or Infinity for a full model.
+    * @returns Shared read-only block bounds, using the blank work area for an empty project.
+    */
+   function visibleBounds(ceiling: number) {
+      return sections.get(lighting.layer(ceiling)) ?? bounds;
+   }
+
    const width = max.x - min.x;
    const depth = max.z - min.z;
    const volume = width * depth * (max.y - min.y);
@@ -114,8 +138,11 @@ export function indexSpace(blocks: Block[], capacity = 0) {
       at,
       replace,
       bounds,
+      layers,
+      visibleBounds,
+      terrain: terrain(blocks, min.y, layers),
       regions: Array.from(chunks.values()),
-      lighting: lightGrid(blocks, bounds),
+      lighting,
    };
 }
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Project } from '../../shared/types.ts';
 import { database, transaction } from './database.ts';
+import { checkEntityHeights } from './entity-schema.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { UserError } from './limits.ts';
 import { project } from './queries.ts';
@@ -31,7 +32,7 @@ export function snapshot(seed: Blueprint): [number, number, number, number, Buff
 }
 
 /**
- * Persist the project and its first snapshot atomically.
+ * Validate figure heights and persist a new or imported project and its first snapshot atomically.
  * @param name Display name.
  * @param version Installed Minecraft identifier.
  * @param seed Validated and normalized initial build.
@@ -40,6 +41,7 @@ export function snapshot(seed: Blueprint): [number, number, number, number, Buff
 export function insert(name: string, version: string, seed: Blueprint): Project {
    const id = randomUUID();
    const label = projectName(name);
+   checkEntityHeights(seed.entities, seed.layers);
    const data = snapshot(seed);
    return transaction(() => {
       const now = Date.now();

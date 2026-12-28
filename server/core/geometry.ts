@@ -1,20 +1,24 @@
+import { SEA_LEVEL } from '../../shared/layers.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { MAX_BLOCKS, UserError, volume } from './limits.ts';
 
-export type Blueprint = Pick<Build, 'palette' | 'blocks' | 'entities' | 'guideRevision'> & {
+export type Blueprint = Pick<
+   Build,
+   'palette' | 'blocks' | 'layers' | 'entities' | 'guideRevision'
+> & {
    inputs?: string[];
 };
 
 /**
  * Measure the tight enclosure of occupied positions.
  * @param blocks Sparse positions with palette references.
- * @returns The smallest corner and inclusive dimensions, all zero for an empty project.
+ * @returns The smallest corner and inclusive dimensions, or a zero-size starting point at sea level.
  */
 export function bounds(blocks: Build['blocks']): { min: Point; size: Point } {
    if (blocks.length > MAX_BLOCKS) {
       throw new UserError('Cada proyecto admite hasta 250 000 bloques.');
    }
-   if (!blocks.length) return { min: [0, 0, 0], size: [0, 0, 0] };
+   if (!blocks.length) return { min: [0, SEA_LEVEL, 0], size: [0, 0, 0] };
    let x0 = Infinity;
    let y0 = Infinity;
    let z0 = Infinity;

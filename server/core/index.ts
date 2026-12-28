@@ -1,3 +1,4 @@
+import { type Layers, overworld } from '../../shared/layers.ts';
 import type { Project } from '../../shared/types.ts';
 import { installations } from '../game/index.ts';
 import { insert } from './create.ts';
@@ -30,24 +31,25 @@ export function dataVersion(version: string): number {
 }
 
 /**
- * Create a project with optional initial block placements.
+ * Create a project in the selected release's Overworld.
  * @param name Project display name.
  * @param version Installed Java release.
- * @param seed Optional initial palette and sparse coordinates.
- * @returns The new project summary.
+ * @param seed Optional palette and absolute sparse placements.
+ * @returns The new project summary with inclusive world layers.
  */
 export function create(
    name: string,
    version: string,
    seed: Blueprint = { palette: [], blocks: [] }
-): Project {
-   dataVersion(version);
-   const build = resolveBuild(version, initial(version, seed));
-   return insert(name, version, { ...build, entities: seed.entities });
+): Project & { layers: Layers } {
+   const layers = overworld(dataVersion(version));
+   const build = resolveBuild(version, initial(version, { ...seed, layers }));
+   const project = insert(name, version, { ...build, layers, entities: seed.entities });
+   return { ...project, layers };
 }
 
 /**
- * Preserve exact imported states independently of any placement rules.
+ * Preserve exact imported states and any Blocksmith world reference.
  * @param name Display name selected by the user.
  * @param version Installed release matching the schematic's world version.
  * @param bytes Gzipped Litematica file.
@@ -56,7 +58,12 @@ export function create(
 export function importLitematic(name: string, version: string, bytes: Buffer): Project {
    const seed = parseSchematic(bytes, dataVersion(version));
    const build = new Grid(seed, version).compact();
-   return insert(name, version, { ...build, inputs: build.palette, entities: seed.entities });
+   return insert(name, version, {
+      ...build,
+      inputs: build.palette,
+      layers: seed.layers,
+      entities: seed.entities,
+   });
 }
 
 /**

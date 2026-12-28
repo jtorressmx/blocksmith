@@ -1,3 +1,4 @@
+import { SEA_LEVEL } from '../../shared/layers.ts';
 import type { Build, Point } from '../../shared/types.ts';
 
 export type Seed = Pick<Build, 'blocks' | 'palette' | 'entities'>;
@@ -27,9 +28,9 @@ export class Draft {
          for (let z = from[2]; z <= to[2]; z++)
             for (let x = from[0]; x <= to[0]; x++) this.put(x, y, z, state);
    }
-   /** Compact occupied cells into a palette.
-    * @param entities Optional stationary figures for newly created projects.
-    * @returns A new project seed.
+   /** Anchor the template's local terrain and all figures at sea level.
+    * @param entities Optional stationary figures in template coordinates.
+    * @returns A compact seed in absolute Overworld coordinates.
     */
    finish(entities?: Seed['entities']): Seed {
       const palette: string[] = [],
@@ -37,8 +38,15 @@ export class Draft {
       for (const [[x, y, z], state] of this.cells.values()) {
          let index = palette.indexOf(state);
          if (index < 0) index = palette.push(state) - 1;
-         blocks.push([x, y, z, index]);
+         blocks.push([x, y + SEA_LEVEL, z, index]);
       }
-      return { palette, blocks, entities };
+      return {
+         palette,
+         blocks,
+         entities: entities?.map(({ position: [x, y, z], ...figure }) => ({
+            ...figure,
+            position: [x, y + SEA_LEVEL, z],
+         })),
+      };
    }
 }

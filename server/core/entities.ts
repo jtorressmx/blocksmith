@@ -1,11 +1,11 @@
 import type { z } from 'zod';
 
-import { entities } from './entity-schema.ts';
+import { checkEntityHeights, entities } from './entity-schema.ts';
 import { save } from './history.ts';
 import { UserError } from './limits.ts';
 import { stored } from './queries.ts';
 
-/** Replace the decorative population while preserving the exact authored block instructions.
+/** Replace the decorative population while preserving the world layers and block instructions.
  * @param id Project identifier.
  * @param revision Last observed revision.
  * @param placements Complete requested population, including any existing entities to keep.
@@ -22,6 +22,7 @@ export function setEntities(
       blocks,
       palette,
       inputs,
+      layers,
       entities: previous = [],
       guideRevision,
       ...project
@@ -31,12 +32,14 @@ export function setEntities(
    const next = entities.parse(placements);
    if (next.length && !blocks.length)
       throw new UserError('Añade bloques antes de colocar entidades.');
+   checkEntityHeights(next, layers);
    if (dryRun || JSON.stringify(next) === JSON.stringify(previous))
       return { saved: false, project, entities: next };
    const updated = save(id, revision, {
       blocks,
       palette,
       inputs,
+      layers,
       entities: next,
       guideRevision: guideRevision ?? project.snapshot,
    });

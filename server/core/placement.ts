@@ -74,7 +74,7 @@ function report(findings: Findings, code: Code, point: Point): void {
 }
 
 /**
- * Inspect neighboring states, attachment surfaces and furniture use on a complete snapshot.
+ * Inspect neighboring states, terrain support, attachment surfaces and furniture use.
  * @param build Project or preview in world coordinates.
  * @param space Occupancy index for the same snapshot.
  * @param states Installed block states in palette order.
@@ -167,7 +167,7 @@ export function placements(
       const [dx, dy, dz] = offset;
       const anchor = states[space.at(x - dx, y - dy, z - dz)];
       if (!anchor || /^(?:water|lava|fire|soul_fire|bubble_column)$/.test(anchor.id)) {
-         if (y - dy < space.bounds.min.y || id.endsWith('_bed'))
+         if ((dy > 0 && y === space.terrain.floor(x, z)) || id.endsWith('_bed'))
             report(warnings, 'weakSupport', [x, y, z]);
          else report(errors, rule, [x, y, z]);
       } else if (

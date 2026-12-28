@@ -118,7 +118,7 @@ function arrangements(build: Build, space: Space, states: State[], furniture: bo
 }
 
 /**
- * Audit one exact revision or draft after all overlaps, removals and furnishings are applied.
+ * Audit a revision or draft using its own terrain reference and resolved placements.
  * @param build Complete validated snapshot.
  * @param route Optional checks for the intended use of specific rooms.
  * @param route.entrance Foot position on the approach.
@@ -128,7 +128,7 @@ function arrangements(build: Build, space: Space, states: State[], furniture: bo
 export function review(build: Build, route?: Route) {
    const assets = resources(build.version);
    const states = build.palette.map((state) => parse(assets, state));
-   const space = indexSpace(build.blocks);
+   const space = indexSpace(build.blocks, 0, build.layers);
    const furniture = states.map(furnishing);
    const walk = access(build, space, states, furniture, route);
    const placement = placements(build, space, states, walk.reachable, walk.coveredAt);
