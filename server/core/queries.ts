@@ -1,8 +1,12 @@
 import { z } from 'zod';
 
 import type { Build, Project } from '../../shared/types.ts';
+import { installations } from '../game/installations.ts';
 import { database } from './database.ts';
+import type { Blueprint } from './geometry.ts';
+import { Grid } from './grid.ts';
 import { UserError } from './limits.ts';
+import { resolveBuild } from './resolve.ts';
 import { decode } from './snapshot.ts';
 
 const row = z.object({
@@ -61,11 +65,25 @@ export function project(id: string): Project {
 /**
  * Load a consistent metadata and block snapshot with one SQL query.
  * @param id Project identifier.
- * @returns The project's current build.
+ * @returns The current build with private placement inputs for editing.
  */
-export function read(id: string): Build {
+export function stored(id: string): Build & Blueprint {
    const record = database.prepare(`SELECT ${columns}, s.data ${latest} WHERE p.id=?`).get(id);
    const info = summary(record);
    const data = z.instanceof(Uint8Array).parse(record?.data);
-   return { ...info, ...decode(data, info.count) };
+   const seed = decode(data, info.count);
+   if (!seed.inputs && installations().some((client) => client.id === info.version))
+      return { ...info, ...resolveBuild(info.version, seed, true) };
+   return { ...info, ...seed };
+}
+
+/**
+ * Expose only effective states, merging equal entries even if their instructions differ.
+ * @param id Project identifier.
+ * @returns The resolved build shared by inspection, display and export.
+ */
+export function read(id: string): Build {
+   const { inputs, ...build } = stored(id);
+   if (!inputs || new Set(build.palette).size === build.palette.length) return build;
+   return { ...build, ...new Grid(build).compact() };
 }

@@ -6,7 +6,8 @@ import { save } from './history.ts';
 import { dataVersion } from './index.ts';
 import { UserError } from './limits.ts';
 import { apply, type operations } from './operations.ts';
-import { read } from './queries.ts';
+import { stored } from './queries.ts';
+import { resolveBuild } from './resolve.ts';
 
 /**
  * Preview or publish a complete batch with optimistic revision checking.
@@ -22,13 +23,13 @@ export function edit(
    edits: z.infer<typeof operations>,
    dryRun: boolean
 ) {
-   const { blocks, palette, ...info } = read(id);
+   const { blocks, palette, inputs, ...info } = stored(id);
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    dataVersion(info.version);
-   const grid = new Grid({ blocks, palette });
+   const grid = new Grid({ blocks, palette, inputs });
    const writes = apply(grid, info.version, edits);
-   const updated = grid.compact();
+   const updated = writes ? resolveBuild(info.version, grid.compact(true)) : { blocks, palette };
    if (dryRun || !writes) {
       return {
          saved: false,

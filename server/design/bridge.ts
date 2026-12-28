@@ -14,7 +14,7 @@ export function bridge() {
       d.box([x, low, -2], [x, y, 2], 'stone_bricks');
       d.box([x, y, -1], [x, y, 1], 'spruce_planks');
       for (const s of [-2, 2]) {
-         d.put(x, y + 1, s, 'stone_brick_wall[east=low,west=low,up=false]');
+         d.put(x, y + 1, s, 'stone_brick_wall');
          if (ax % 5 === 0) {
             d.box([x, y + 1, s], [x, y + 3, s], 'stripped_dark_oak_log');
             d.put(x, y + 4, s, 'lantern');

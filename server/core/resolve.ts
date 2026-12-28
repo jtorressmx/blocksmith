@@ -1,0 +1,130 @@
+import { joins, stairShape } from '../game/joins.ts';
+import type { Neighbor } from '../game/neighbors.ts';
+import { resources } from '../game/resources.ts';
+import { formatState, parse, type State } from '../game/state.ts';
+import type { Blueprint } from './geometry.ts';
+import { MAX_COORD, MIN_COORD, position } from './limits.ts';
+
+type Block = Blueprint['blocks'][number];
+
+/**
+ * Apply derived properties only where the local installation and the original instruction allow it.
+ * @param state Initial block with defaults and explicit properties.
+ * @param changes Proposed neighbor-dependent properties.
+ * @param cache Equivalent resolved states shared across this build.
+ * @returns A state suitable for both further support checks and export.
+ */
+function derive(state: State, changes: State['fields'], cache: Map<string, State>): State {
+   const fields = { ...state.fields };
+   for (const [key, value] of Object.entries(changes)) {
+      if (!Object.hasOwn(state.explicit, key) && state.entry.info.properties[key]?.includes(value))
+         fields[key] = value;
+   }
+   const canonical = formatState(state.entry.info.id, fields);
+   if (canonical === state.canonical) return state;
+   const known = cache.get(canonical);
+   if (known) return known;
+   const resolved = { ...state, fields, canonical };
+   cache.set(canonical, resolved);
+   return resolved;
+}
+
+/**
+ * Recover default connections from original snapshots, retaining non-default custom layouts.
+ * @param state Fully specified state from a snapshot without placement instructions.
+ * @returns Placement properties with untouched connection groups eligible for recomputation.
+ */
+function legacyInput(state: State): string {
+   const { id, entry, fields } = state;
+   const keys = id.endsWith('_stairs')
+      ? ['shape']
+      : id.endsWith('_fence_gate')
+        ? ['in_wall']
+        : /_(?:wall|fence|pane|bars)$/.test(id)
+          ? ['north', 'east', 'south', 'west', 'up']
+          : [];
+   if (keys.some((key) => fields[key] !== entry.info.defaults[key])) return state.canonical;
+   const explicit = { ...fields };
+   for (const key of keys) delete explicit[key];
+   return formatState(entry.info.id, explicit);
+}
+
+/**
+ * Resolve a complete sparse placement batch before publishing any derived state.
+ * @param version Exact installed client ID.
+ * @param seed Isolated grid with a palette of placement instructions.
+ * @param legacy Recover the original format's unmodified default connections.
+ * @returns Compact snapshot including authored properties for future edits.
+ */
+export function resolveBuild(version: string, seed: Blueprint, legacy = false): Blueprint {
+   if (!seed.blocks.length) return { palette: [], inputs: [], blocks: [] };
+   const assets = resources(version);
+   const source = legacy
+      ? seed.palette.map((key) => legacyInput(parse(assets, key)))
+      : seed.palette;
+   const states = source.map((key) => parse(assets, key));
+   const caches = states.map(() => new Map<string, State>());
+   const world = new Map<number, State>();
+   const stairs: Block[] = [];
+   const links: Block[] = [];
+   const walls: Block[] = [];
+   for (const block of seed.blocks) {
+      const [x, y, z, index] = block;
+      const state = states[index];
+      world.set(position(x, y, z), state);
+      if (state.id.endsWith('_stairs')) stairs.push(block);
+      else if (state.id.endsWith('_wall')) walls.push(block);
+      else if (/_(?:pane|bars|fence|fence_gate)$/.test(state.id)) links.push(block);
+   }
+
+   /**
+    * Resolve one family after its dependencies, treating out-of-range neighbors as air.
+    * @param cells Placements in dependency order.
+    * @param rule Receives the placement and a lookup by relative east, height and south offsets.
+    * @returns Nothing.
+    */
+   function update(cells: Block[], rule: (state: State, near: Neighbor) => State['fields']) {
+      for (const [x, y, z, index] of cells) {
+         const state = states[index];
+         const next = rule(state, (dx, dy, dz) => {
+            const a = x + dx,
+               b = y + dy,
+               c = z + dz;
+            if (
+               a < MIN_COORD ||
+               a > MAX_COORD ||
+               b < MIN_COORD ||
+               b > MAX_COORD ||
+               c < MIN_COORD ||
+               c > MAX_COORD
+            )
+               return;
+            return world.get(position(a, b, c));
+         });
+         world.set(position(x, y, z), derive(state, next, caches[index]));
+      }
+   }
+
+   update(stairs, (state, near) => ({ shape: stairShape(state, near) }));
+   update(links, joins);
+   update(
+      walls.sort((a, b) => b[1] - a[1]),
+      joins
+   );
+   const palette: string[] = [];
+   const inputs: string[] = [];
+   const keys = new Map<State, number>();
+   const blocks: Block[] = [];
+   for (const [x, y, z, origin] of seed.blocks) {
+      const state = world.get(position(x, y, z)) ?? states[origin];
+      let index = keys.get(state);
+      if (index === undefined) {
+         index = keys.size;
+         keys.set(state, index);
+         palette.push(state.canonical);
+         inputs.push(source[origin]);
+      }
+      blocks.push([x, y, z, index]);
+   }
+   return { palette, inputs, blocks };
+}
