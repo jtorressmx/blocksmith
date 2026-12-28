@@ -11,7 +11,7 @@ import {
    Vector3,
 } from 'three';
 
-import type { Climate } from './climate.ts';
+import { type Climate, dayMinutes } from './climate.ts';
 
 const night = [0x080f28, 0x213156, 0x10192c, 0x7994bd];
 const twilight = [0x232952, 0xa16f9b, 0x373452, 0xb4a1c0];
@@ -49,11 +49,57 @@ const skyFragment = `
    uniform float lift;
    uniform float overcast;
    uniform float brightness;
+   uniform float coverage;
+   uniform float drift;
+   uniform float stars;
    varying vec3 direction;
+
+   float randomCell(vec2 cell) {
+      vec3 p = fract(cell.xyx * vec3(0.1031, 0.11369, 0.13787));
+      p += dot(p, p.yzx + 19.19);
+      return fract((p.x + p.y) * p.z);
+   }
+
+   float starField(vec3 ray) {
+      vec2 uv = ray.xz * 92.0 / (1.0 + ray.y);
+      vec2 cell = floor(uv);
+      float seed = randomCell(cell);
+      vec2 center = 0.2 + 0.6 * vec2(randomCell(cell + 1.0), randomCell(cell + 2.0));
+      vec2 delta = abs(fract(uv) - center);
+      float radius = 0.035 + seed * 0.065;
+      return step(0.94, seed) * (1.0 - smoothstep(radius * 0.4, radius, max(delta.x, delta.y)));
+   }
+
+   float cloudField(vec2 point) {
+      vec2 uv = floor(point + vec2(drift, 0.0)) * 0.25;
+      vec2 cell = floor(uv);
+      vec2 f = fract(uv);
+      float a = randomCell(mod(cell, 32.0));
+      float b = randomCell(mod(cell + vec2(1.0, 0.0), 32.0));
+      float c = randomCell(mod(cell + vec2(0.0, 1.0), 32.0));
+      float d = randomCell(mod(cell + 1.0, 32.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+   }
+
    void main() {
-      float altitude = normalize(direction).y + lift;
+      vec3 ray = normalize(direction);
+      ray.y += lift;
+      float altitude = ray.y;
       vec3 sky = mix(haze, zenith, smoothstep(0.0, 0.36, altitude));
       sky = mix(sky, floorColor, smoothstep(0.0, 0.48, -altitude));
+      if (altitude > 0.0) {
+         float fade = smoothstep(0.025, 0.17, altitude);
+         if (stars > 0.0) sky += stars * fade * starField(normalize(ray)) * vec3(0.66, 0.8, 1.0);
+         if (coverage > 0.0 && fade > 0.0) {
+            vec2 point = ray.xz * 6.0 / altitude;
+            float base = cloudField(point);
+            float rim = cloudField(point * 1.045);
+            float mask = step(1.0 - coverage, max(base, rim));
+            float side = step(1.0 - coverage, rim) * (1.0 - step(1.0 - coverage, base));
+            vec3 cloud = haze * (1.07 + 0.3 * base + 0.36 * side);
+            sky = mix(sky, cloud, mask * fade * 0.76);
+         }
+      }
       float grey = dot(sky, vec3(0.21, 0.72, 0.07));
       vec3 tint = grey * vec3(0.76, 0.88, 1.0);
       gl_FragColor = vec4(mix(sky, tint, overcast) * brightness, 1.0);
@@ -70,6 +116,7 @@ const gridVertex = `
 `;
 const gridFragment = `
    uniform vec3 ink;
+   uniform float lift;
    uniform float radius;
    uniform vec3 origin;
    varying vec3 point;
@@ -80,6 +127,7 @@ const gridFragment = `
    }
    void main() {
       float fade = 1.0 - smoothstep(0.35, 1.0, length(point.xz - origin.xz) / radius);
+      fade *= 1.0 - smoothstep(-0.1, 0.025, normalize(point - cameraPosition).y + lift);
       float strength = grid(point.xz) * 0.18 + grid(point.xz / 8.0) * 0.12;
       gl_FragColor = vec4(ink, fade * strength);
       #include <colorspace_fragment>
@@ -102,6 +150,9 @@ export function environment(scene: Scene, bounds: Box3) {
       lift: { value: 0 },
       overcast: { value: 0 },
       brightness: { value: 1 },
+      coverage: { value: 0 },
+      drift: { value: 0 },
+      stars: { value: 0 },
    };
    const sky = new Mesh(
       new PlaneGeometry(2, 2),
@@ -124,6 +175,7 @@ export function environment(scene: Scene, bounds: Box3) {
          fragmentShader: gridFragment,
          uniforms: {
             ink: { value: ink },
+            lift: uniforms.lift,
             radius: { value: radius },
             origin: { value: center },
          },
@@ -160,6 +212,9 @@ export function environment(scene: Scene, bounds: Box3) {
          : 0;
       uniforms.overcast.value = cover;
       uniforms.brightness.value = 1 - shade[weather] * cover;
+      uniforms.coverage.value = climate.clouds;
+      uniforms.drift.value = (minute / dayMinutes) * 128;
+      uniforms.stars.value = MathUtils.smoothstep(Math.abs(hour - 12), 5.5, 7.5) * (1 - cover);
    }
 
    /**
