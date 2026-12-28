@@ -387,8 +387,8 @@ export function Viewport({
                            scene.grid(!grid);
                            toggle(!grid);
                         }}
-                        bottom={top - Math.max(1, build.size[1]) + 1}
-                        top={top}
+                        bottom={Math.min(layer, top - Math.max(1, build.size[1]) + 1)}
+                        top={Math.max(layer, top)}
                         seaLevel={build.layers?.seaLevel}
                         layer={layer}
                         change={(y) => {
