@@ -42,15 +42,24 @@ export function controls(
       fitted = false;
    }
 
+   /** Release only this viewport's pointer lock and ignore its pending change event. No inputs.
+    * @returns Nothing.
+    */
+   function release() {
+      locked = false;
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+   }
+
    /**
-    * Request unconstrained mouse rotation, retaining drag controls if denied. Takes no inputs.
+    * Focus the viewport and request mouse rotation, retaining drag controls if denied. No inputs.
     * @returns A promise resolved after the browser responds.
     */
-   async function lock() {
+   async function capture() {
+      canvas.focus({ preventScroll: true });
+      if (document.pointerLockElement === canvas) return;
       try {
          await canvas.requestPointerLock();
-         if ((signal.aborted || active === 'orbit') && document.pointerLockElement === canvas)
-            document.exitPointerLock();
+         if (signal.aborted || active === 'orbit') release();
       } catch {
          canvas.style.cursor = 'grab';
       }
@@ -68,16 +77,13 @@ export function controls(
       orbit.enabled = value === 'orbit';
       travel.enter(value);
       if (orbit.enabled) {
-         if (document.pointerLockElement === canvas) document.exitPointerLock();
+         release();
          canvas.style.cursor = 'grab';
          camera.position.copy(bookmark);
          camera.fov = 38;
          camera.updateProjectionMatrix();
          orbit.update();
-      } else {
-         canvas.focus({ preventScroll: true });
-         if (document.pointerLockElement !== canvas) void lock();
-      }
+      } else void capture();
       redraw();
    }
 
@@ -229,7 +235,7 @@ export function controls(
     */
    function dispose() {
       events.abort();
-      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      release();
       orbit.removeEventListener('change', redraw);
       orbit.removeEventListener('start', interact);
       orbit.dispose();
