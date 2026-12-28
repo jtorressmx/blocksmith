@@ -7,6 +7,7 @@ import type { DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
 import { type Inspect, inspection } from './inspection.ts';
+import { precipitation } from './precipitation.ts';
 import { createRenderer, loadWorld } from './world.ts';
 
 export { thumbnail } from './preview.ts';
@@ -37,6 +38,7 @@ export async function mountScene(
    canvas.setAttribute('aria-label', 'Vista 3D de ' + build.name);
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    const backdrop = environment(world.scene, world.space.bounds);
+   const particles = precipitation(world.scene, world.space);
    const frames = frameScheduler(paint);
    const climate = createClimate(
       frames.request,
@@ -78,8 +80,9 @@ export async function mountScene(
       const minute = climate.advance(elapsed);
       const conditions = climate.read();
       backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
+      const falling = particles.update(camera, conditions, seconds, maxY);
       renderer.render(world.scene, camera);
-      return viewChanged || conditions.playing;
+      return viewChanged || conditions.playing || falling;
    }
 
    /**
@@ -152,6 +155,7 @@ export async function mountScene(
       canvas.removeEventListener('webglcontextrestored', restore);
       picker.dispose();
       navigation.dispose();
+      particles.dispose();
       backdrop.dispose();
       world.dispose();
       renderer.dispose();
