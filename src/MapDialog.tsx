@@ -139,7 +139,7 @@ export function MapDialog({
       fold([item.name, item.id].join(' ')).includes(term)
    );
    return (
-      <Dialog title="Zonas y puntos" close={close}>
+      <Dialog side title="Zonas y puntos" close={close}>
          <div className="map-directory stack">
             <div className="row map-actions">
                <button className="btn" onClick={() => edit({ kind: 'zone' })}>

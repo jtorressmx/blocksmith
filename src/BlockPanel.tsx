@@ -26,6 +26,7 @@ function panelVisible() {
  * @param props Inspection panel data.
  * @param props.build Project providing the block count and model palette.
  * @param props.block Current hit, or null when pointing at empty space.
+ * @param props.minimized Temporarily collapse the inventory without changing the saved preference.
  * @param props.mode Camera mode controlling inventory and elevation visibility.
  * @param props.elevation Current feet or flight layer, absent before the first frame.
  * @returns A collapsible inventory, expanded materials dialog and persistent inspection area.
@@ -33,11 +34,13 @@ function panelVisible() {
 export function BlockPanel({
    build,
    block,
+   minimized,
    mode,
    elevation,
 }: {
    build: Build;
    block: Inspection | null;
+   minimized: boolean;
    mode: Mode;
    elevation?: number;
 }) {
@@ -86,18 +89,22 @@ export function BlockPanel({
                </div>
             ) : (
                <div className="row inventory-heading">
-                  <button
-                     type="button"
-                     className="block-count row grow"
-                     aria-expanded={open}
-                     aria-controls={id}
-                     aria-label={total + ', ' + label}
-                     title={label}
-                     onClick={toggle}
-                  >
-                     {summary}
-                     <ChevronDown size={18} />
-                  </button>
+                  {minimized ? (
+                     <div className="block-count row grow">{summary}</div>
+                  ) : (
+                     <button
+                        type="button"
+                        className="block-count row grow"
+                        aria-expanded={open}
+                        aria-controls={id}
+                        aria-label={total + ', ' + label}
+                        title={label}
+                        onClick={toggle}
+                     >
+                        {summary}
+                        <ChevronDown size={18} />
+                     </button>
+                  )}
                   <button
                      className="icon"
                      aria-label="Ampliar materiales"
@@ -109,7 +116,7 @@ export function BlockPanel({
                   </button>
                </div>
             )}
-            <div className="block-details" id={id} hidden={!open}>
+            <div className="block-details" id={id} hidden={minimized || !open}>
                {open && !immersive && <MaterialList build={build} />}
             </div>
             <div className="block-hit">

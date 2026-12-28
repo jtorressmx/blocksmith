@@ -5,11 +5,10 @@ import {
    Crosshair,
    LoaderCircle,
    Map as MapIcon,
-   MapPin,
    PackageOpen,
    X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
 import { box, crop, emptyMap, extent, inside } from '../shared/map.ts';
@@ -46,6 +45,7 @@ function onPlan(build: Build, [x, , z]: Point) {
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [loaded, set] = useState<Build>();
    const build = loaded?.snapshot === project.snapshot ? loaded : undefined;
+   const launcher = useRef<HTMLButtonElement>(null);
    const [directory, showMap] = useState(false);
    const [selection, request] = useState<Selection>();
    const [scope, isolate] = useState<string>();
@@ -148,9 +148,51 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       request(undefined);
    }
 
-   const location = point
-      ? [zone?.name, point.name, point.at.join(', ')].filter(Boolean).join(' · ')
-      : zone?.name;
+   const location = zone?.name;
+   const mapPanel = directory && build && (
+      <MapDialog
+         project={project}
+         map={map}
+         active={zone?.id}
+         picking={!!selection}
+         pick={view?.count ? request : undefined}
+         visit={visit}
+         refresh={app.refresh}
+         close={() => {
+            showMap(false);
+            launcher.current?.focus();
+         }}
+      />
+   );
+   const mapAction = selection ? (
+      <div className="row map-pick">
+         <Crosshair size={18} />
+         <span>Selecciona un bloque · {selection.label}</span>
+         <button className="btn" onClick={() => request(undefined)}>
+            Cancelar
+         </button>
+      </div>
+   ) : (
+      <button
+         ref={launcher}
+         className="icon map-trigger"
+         title={location ? 'Mapa · ' + location : 'Mapa · Zonas y puntos'}
+         aria-label="Zonas y puntos"
+         aria-haspopup="dialog"
+         aria-expanded={directory}
+         data-active={!!location}
+         onClick={(event) => {
+            if (directory)
+               event.currentTarget
+                  .closest('.viewport')
+                  ?.querySelector<HTMLDialogElement>('.map-dock dialog[open]')
+                  ?.requestClose();
+            else showMap(true);
+         }}
+      >
+         <MapIcon size={18} />
+      </button>
+   );
    const key = project.snapshot + ':' + (zone?.id ?? '');
    return (
       <main className="viewer">
@@ -162,45 +204,27 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <h1 className="ellipsis">{project.name}</h1>
                <span className="muted ellipsis">Java {project.version}</span>
             </div>
-            {selection ? (
-               <div className="row map-pick">
-                  <Crosshair size={18} />
-                  <span>Selecciona un bloque · {selection.label}</span>
-                  <button className="btn" onClick={() => request(undefined)}>
-                     Cancelar
+            {location && !selection && (
+               <div className="row map-location">
+                  <span className="ellipsis" title={location}>
+                     {location}
+                  </span>
+                  <button
+                     className="icon"
+                     aria-label="Ver mapa completo"
+                     title="Ver mapa completo"
+                     onClick={() => visit()}
+                  >
+                     <X size={16} />
                   </button>
                </div>
-            ) : (
-               build && (
-                  <div className="row map-trigger">
-                     <button
-                        className="btn"
-                        title={location || 'Zonas y puntos'}
-                        aria-label="Zonas y puntos"
-                        aria-haspopup="dialog"
-                        onClick={() => showMap(true)}
-                     >
-                        {point ? <MapPin size={18} /> : <MapIcon size={18} />}
-                        <span className="ellipsis">{location ?? 'Mapa'}</span>
-                     </button>
-                     {location && (
-                        <button
-                           className="icon"
-                           aria-label="Ver mapa completo"
-                           title="Ver mapa completo"
-                           onClick={() => visit()}
-                        >
-                           <X size={17} />
-                        </button>
-                     )}
-                  </div>
-               )
             )}
+            {guide && selection && mapAction}
             <button
                className="icon"
                title={viewLabel}
                aria-label={viewLabel}
-               disabled={!view?.count}
+               disabled={!view?.count || directory}
                onClick={() => follow(!guide)}
             >
                {guide ? <Box size={19} /> : <BookOpen size={19} />}
@@ -243,6 +267,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   hay varios con el mismo nombre, comparte este identificador.
                </p>
                <code>{project.id}</code>
+               {build && mapAction}
                <a className="btn" href="#ajustes">
                   Ir a ajustes
                </a>
@@ -250,6 +275,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          ) : view && !view.count ? (
             <div className="center">
                <h2>Esta zona aún no tiene bloques</h2>
+               {mapAction}
                <p>
                   Pide a tu IA que construya dentro de «{zone?.name}» o ajusta sus esquinas en el
                   mapa.
@@ -263,6 +289,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <Viewport
                   key={key}
                   build={view}
+                  mapPanel={!guide && mapPanel}
+                  mapAction={mapAction}
                   target={point?.at}
                   pick={selection && pick}
                   display={app.display}
@@ -279,6 +307,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                      zone={zone}
                      cut={cut}
                      visit={visit}
+                     mapAction={!selection && mapAction}
                      target={focus}
                      pick={selection && pick}
                   />
@@ -289,18 +318,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <LoaderCircle className="spin" />
             </div>
          )}
-         {directory && build && (
-            <MapDialog
-               project={project}
-               map={map}
-               active={point?.id ?? zone?.id}
-               picking={!!selection}
-               pick={view?.count ? request : undefined}
-               visit={visit}
-               refresh={app.refresh}
-               close={() => showMap(false)}
-            />
-         )}
+         {(!view?.count || guide) && mapPanel}
       </main>
    );
 }

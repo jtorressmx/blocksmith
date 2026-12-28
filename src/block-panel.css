@@ -1,7 +1,10 @@
+.block-panel,
+.map-dock[data-open='true'] {
+   width: min(248px, 100vw - 48px);
+}
 .block-panel {
    display: flex;
    flex-direction: column;
-   width: min(248px, 100vw - 48px);
    max-height: calc(100% - 108px);
    top: 20px;
    left: 20px;
@@ -158,6 +161,7 @@ dialog:has(.inventory-expanded) {
    }
 }
 @media (max-width: 650px) {
+   .map-dock[data-open='true'],
    .block-panel[data-immersive='false'] {
       top: 132px;
       max-height: calc(100% - 206px);

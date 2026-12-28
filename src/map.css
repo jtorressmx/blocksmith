@@ -1,17 +1,27 @@
-.map-trigger,
+.map-location,
 .map-directory .row,
 .map-coordinates .row {
    gap: 8px;
 }
-.map-trigger .btn {
+.map-location {
    max-width: min(32vw, 360px);
+   font-size: 13px;
+   color: var(--green);
 }
-.map-trigger:has(.icon) .btn,
+.layers .map-trigger {
+   width: 36px;
+}
+.viewer .map-trigger[data-active='true'],
+.viewer .map-trigger[aria-expanded='true'],
 .map-pick > svg {
    color: var(--green);
 }
 .map-pick {
    font-size: 13px;
+}
+.mode .map-pick {
+   padding-left: 10px;
+   max-width: calc(100vw - 28px);
 }
 .map-directory .search {
    width: 100%;
@@ -19,10 +29,13 @@
 }
 .map-actions .btn {
    flex: 1;
+   flex-direction: column;
+   height: 68px;
+   gap: 6px;
    padding: 0 8px;
 }
 .map-places {
-   max-height: min(42dvh, 390px);
+   min-height: 90px;
    overflow-y: auto;
    overscroll-behavior: contain;
    padding: 4px;
@@ -48,6 +61,19 @@
 .map-places .icon {
    width: 32px;
    height: 36px;
+}
+.dialog-body:has(> .map-directory) {
+   height: 100%;
+   grid-template-rows: auto minmax(0, 1fr);
+}
+.map-directory {
+   display: flex;
+   flex-direction: column;
+   align-self: stretch;
+   min-height: 0;
+}
+.map-directory .map-places {
+   flex: 1;
 }
 .map-form,
 .map-form label {
@@ -117,9 +143,6 @@
    }
 }
 @media (max-width: 620px) {
-   .map-trigger .btn {
-      max-width: 31vw;
-   }
    .viewer .map-pick {
       flex: 1;
       max-width: none;
@@ -130,8 +153,116 @@
       display: none;
    }
 }
-@media (max-width: 360px) {
-   .map-trigger .btn span {
-      display: none;
+
+.map-dock {
+   display: contents;
+}
+.map-dock[data-open='true'] {
+   position: absolute;
+   top: 20px;
+   left: 20px;
+   bottom: 88px;
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+   pointer-events: none;
+}
+.map-dock[data-open='true'] .block-panel {
+   position: static;
+   width: 100%;
+   max-width: none;
+   max-height: none;
+}
+.viewport[data-map='true'] .block-hit {
+   display: none;
+}
+.map-dock dialog[data-side] {
+   position: static;
+   pointer-events: auto;
+   min-height: 0;
+   width: 100%;
+   height: auto;
+   flex: 1;
+   overflow: auto;
+   background: #1c2025f7;
+   border: 1px solid #fff2;
+   border-radius: 10px;
+   box-shadow: 0 4px 16px #0002;
+}
+.map-dock dialog[data-leaving] {
+   pointer-events: none;
+}
+.map-dock .dialog-body {
+   padding: 10px 12px 12px;
+   grid-template-columns: minmax(0, 1fr);
+   font-size: 13px;
+   gap: 12px;
+}
+.map-dock .dialog-body h2 {
+   font-size: 16px;
+}
+.map-dock dialog .dialog-body > .row:first-child {
+   padding-bottom: 8px;
+}
+.map-dock .map-actions .btn {
+   padding-inline: 2px;
+   height: 54px;
+   font-size: 13px;
+   gap: 3px;
+}
+.map-dock .map-directory,
+.map-dock .dialog-body .map-form {
+   gap: 12px;
+}
+.map-dock .actions .btn {
+   padding-inline: 8px;
+}
+.viewport:has(.view-panel:popover-open) .map-dock[data-open='true'] {
+   visibility: hidden;
+}
+@media (max-width: 960px) {
+   .map-dock[data-open='true'] {
+      top: 76px;
+      left: 12px;
+      bottom: 76px;
+   }
+}
+@media (max-width: 650px) {
+   .map-dock[data-open='true'] {
+      top: 132px;
+      bottom: 110px;
+   }
+}
+
+@media (max-height: 680px) {
+   .map-dock dialog:has(.map-form) .dialog-body {
+      padding-block: 6px 10px;
+      gap: 6px;
+   }
+   .map-dock dialog:has(.map-form) .dialog-body > .row:first-child {
+      padding-bottom: 2px;
+   }
+   .map-dock .dialog-body .map-form {
+      gap: 6px;
+   }
+   .map-form label {
+      gap: 2px;
+   }
+   .map-form input {
+      min-height: 30px;
+      padding-block: 4px;
+   }
+   .map-coordinates legend {
+      padding-bottom: 0;
+   }
+   .map-save {
+      padding-top: 6px;
+   }
+   .map-coordinates legend button {
+      padding-block: 2px;
+   }
+   .map-dock .dialog-body:has(.map-form) .icon,
+   .map-save button {
+      height: 32px;
    }
 }

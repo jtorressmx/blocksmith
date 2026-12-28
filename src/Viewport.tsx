@@ -16,7 +16,15 @@ import {
    Send,
    Volume2,
 } from 'lucide-react';
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+   type ReactNode,
+   useEffect,
+   useEffectEvent,
+   useLayoutEffect,
+   useMemo,
+   useRef,
+   useState,
+} from 'react';
 
 import type { Build, Point } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
@@ -38,6 +46,8 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
 /** Mount the interactive model and display camera, environment, grid and layer controls.
  * @param props View context.
+ * @param props.mapPanel Navigation tools displayed below the minimized inventory in orbit mode.
+ * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
@@ -50,6 +60,8 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
+   mapPanel,
+   mapAction,
    build,
    display,
    setDisplay,
@@ -60,6 +72,8 @@ export function Viewport({
    target,
    pick: choose,
 }: {
+   mapPanel: ReactNode;
+   mapAction: ReactNode;
    build: Build;
    display: DisplayMode;
    setDisplay: (mode: DisplayMode) => void;
@@ -224,11 +238,17 @@ export function Viewport({
       </button>
    );
    return (
-      <section className="viewport" data-immersive={mode !== 'orbit'} hidden={hidden}>
+      <section
+         className="viewport"
+         data-map={!!mapPanel && !choosing}
+         data-immersive={mode !== 'orbit'}
+         hidden={hidden}
+      >
          <div ref={host} className="canvas" />
          {error ? (
             <div className="center overlay">
                <p className="error">{error}</p>
+               {mapAction}
                <button className="btn" onClick={guide}>
                   <BookOpen size={18} />
                   Guía por capas
@@ -243,7 +263,9 @@ export function Viewport({
             <>
                {mode === 'orbit' ? (
                   <>
-                     {!choose && (
+                     {choose ? (
+                        <div className="mode float">{mapAction}</div>
+                     ) : (
                         <div className="mode float row" role="group" aria-label="Movimiento">
                            {(
                               [
@@ -254,6 +276,7 @@ export function Viewport({
                            ).map(([value, label, Icon]) => (
                               <button
                                  key={value}
+                                 disabled={!!mapPanel && value !== 'orbit'}
                                  aria-pressed={mode === value}
                                  onClick={() => select(value)}
                               >
@@ -302,6 +325,7 @@ export function Viewport({
                         </ViewPanel>
                      </div>
                      <LayerTools
+                        mapAction={!choose && mapAction}
                         grid={grid}
                         toggleGrid={() => {
                            scene.grid(!grid);
@@ -334,9 +358,20 @@ export function Viewport({
                      </>
                   )
                )}
-               <BlockPanel build={build} block={inspect} mode={mode} elevation={elevation} />
             </>
          )}
+         <div className="map-dock" data-open={!!mapPanel}>
+            {scene && !error && (
+               <BlockPanel
+                  build={build}
+                  block={inspect}
+                  mode={mode}
+                  elevation={elevation}
+                  minimized={!!mapPanel}
+               />
+            )}
+            {mapPanel}
+         </div>
          {panel === 'pause' && (
             <Dialog variant="menu" title="Pausa" close={back}>
                <button className="btn primary" onClick={back}>

@@ -1,10 +1,11 @@
 import { ChevronUp, Grid3x3, Layers, Minus, Plus, RotateCcw, Waves } from 'lucide-react';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 
 import './layer-tools.css';
 
-/** Group the grid and height cutoff in one floating toolbar.
+/** Group the map, grid and height cutoff in one floating toolbar.
  * @param props Layer settings.
+ * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.grid Whether the floor grid is visible.
  * @param props.toggleGrid Switch grid visibility without arguments.
  * @param props.bottom Lowest occupied Y coordinate.
@@ -15,6 +16,7 @@ import './layer-tools.css';
  * @returns View toggles and a dismissible height control with one-block increments.
  */
 export function LayerTools({
+   mapAction,
    grid,
    toggleGrid,
    bottom,
@@ -23,6 +25,7 @@ export function LayerTools({
    seaLevel,
    change,
 }: {
+   mapAction: ReactNode;
    grid: boolean;
    toggleGrid: () => void;
    bottom: number;
@@ -46,7 +49,8 @@ export function LayerTools({
    }
 
    return (
-      <div className="layers float row" role="group" aria-label="Cuadrícula y capas">
+      <div className="layers float row" role="group" aria-label="Mapa, cuadrícula y capas">
+         {mapAction}
          <button
             title="Cuadrícula"
             aria-label="Cuadrícula"
