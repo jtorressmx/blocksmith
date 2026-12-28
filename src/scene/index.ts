@@ -136,7 +136,7 @@ export async function mountScene(
       return { ...navigation.pose(), zone: exterior && world.bounds.getCenter(new Vector3()) };
    }
 
-   /** Jump to a waypoint or reframe the orbit when changing zones.
+   /** Animate a waypoint visit or reframe the orbit when changing zones.
     * @param at Optional map destination in project coordinates.
     * @param from Orbit captured before replacing a zone or the complete scene.
     * @returns Nothing.

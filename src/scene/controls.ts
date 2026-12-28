@@ -308,7 +308,7 @@ export function controls(
    }
 
    /**
-    * Restore the default camera pose for the current mode and visible cut. Takes no inputs.
+    * Refit the visible orbit or return to the current first-person waypoint. Takes no inputs.
     * @returns Nothing.
     */
    function reset() {
@@ -320,7 +320,7 @@ export function controls(
          orbit.update();
          fitted = true;
       } else {
-         travel.reset();
+         travel.reset(waypoint);
          if (!paused) canvas.focus({ preventScroll: true });
       }
       redraw();
@@ -371,7 +371,7 @@ export function controls(
       return { camera: camera.clone(), target: orbit.target.clone() };
    }
 
-   /** Recenter instantly on a waypoint or animate a change of zone.
+   /** Animate the orbit to a waypoint or reframe the active zone.
     * @param point Optional destination in project coordinates.
     * @param from Previous camera pose, including an interrupted journey.
     * @returns Nothing.
@@ -381,13 +381,11 @@ export function controls(
       if (point) {
          interact();
          waypoint = point;
-         orbit.target.fromArray(point);
+         orbit.target.fromArray(point).addScalar(0.5);
          camera.position.copy(from.camera.position).sub(from.target).add(orbit.target);
          orbit.update();
-      } else {
-         reset();
-         travel.approach(from.camera, { target: orbit.target, from: from.target });
-      }
+      } else reset();
+      travel.approach(from.camera, { target: orbit.target, from: from.target });
       redraw();
    }
 

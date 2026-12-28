@@ -134,7 +134,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Start at a waypoint, on its surface or at the default entrance if obstructed.
+    * Start in the requested column above obstructions or find the default entrance.
     * @param grounded Whether to search for a walkable entrance.
     * @param at Optional target voxel in absolute coordinates.
     * @returns Nothing.
@@ -147,12 +147,15 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       position.set(center, ground + standing.eye, max.z + 3);
       if (at) {
          const [x, y, z] = at;
-         const top = contact(x + 0.5, y, z + 0.5, 1) ?? y;
-         if (!grounded || !blocked(x + 0.5, top, z + 0.5)) {
-            position.set(x + 0.5, top + standing.eye, z + 0.5);
-            stand();
-            return;
+         let top = y;
+         let obstruction = contact(x + 0.5, top, z + 0.5, standing.height);
+         while (obstruction !== undefined && obstruction > top) {
+            top = obstruction;
+            obstruction = contact(x + 0.5, top, z + 0.5, standing.height);
          }
+         position.set(x + 0.5, top + standing.eye, z + 0.5);
+         stand();
+         return;
       }
       if (!grounded) {
          const height = max.y - start;
