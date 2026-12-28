@@ -7,7 +7,7 @@ import { editMap } from './maps.ts';
 import { id, modification, offset, query, reply, revision } from './protocol.ts';
 import { stored } from './queries.ts';
 
-/** Register paginated navigation with layer warnings, incremental edits and guarded imports.
+/** Register paginated navigation, agent-authored edits and guarded imports.
  * @param server Host for handlers receiving a project ID, page or revision and changes or file data.
  * @returns Nothing.
  */
@@ -74,6 +74,6 @@ export function registerMaps(server: McpServer): void {
          }),
       },
       ({ id, revision, file, dryRun = true, replaceExisting = false }) =>
-         reply(() => editMap(id, revision, { file, replaceExisting }, dryRun))
+         reply(() => editMap(id, revision, { file, replaceExisting, author: 'mcp' }, dryRun))
    );
 }

@@ -5,7 +5,7 @@ import { MAX_BLOCKS, UserError, volume } from './limits.ts';
 
 export type Blueprint = Pick<
    Build,
-   'palette' | 'blocks' | 'layers' | 'entities' | 'guideRevision' | 'map'
+   'palette' | 'blocks' | 'layers' | 'entities' | 'guideRevision' | 'map' | 'agentPlaces'
 > & {
    inputs?: string[];
 };

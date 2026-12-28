@@ -6,7 +6,7 @@ import { mapInput } from './map-schema.ts';
 import { addition, id, modification, name, offset, query, reply, version } from './protocol.ts';
 
 /**
- * Register library tools, returning the absolute layer range when creating a world project.
+ * Register library tools and attribute new imported places to MCP on creation.
  * @param server Host for handlers receiving a project id, name, version, optional map or page offset.
  * @returns Nothing.
  */
@@ -35,7 +35,7 @@ export function registerLibrary(server: McpServer): void {
       },
       ({ name, version, map }) =>
          reply(() => ({
-            ...create(name, version, { palette: [], blocks: [], map }),
+            ...create(name, version, { palette: [], blocks: [], map }, 'mcp'),
             next: creationGuide,
          }))
    );

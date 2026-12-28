@@ -77,6 +77,7 @@ export type Entity = { id: (typeof species)[number]; position: Point; yaw: numbe
 export type Build = Project & {
    layers?: Layers;
    map?: ProjectMap;
+   agentPlaces?: string[];
    entities?: Entity[];
    guideRevision?: number;
    support?: SupportReview;

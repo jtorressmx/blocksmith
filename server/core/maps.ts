@@ -7,6 +7,37 @@ import { UserError } from './limits.ts';
 import { type mapChanges, mapHeightWarnings, parseMap } from './map-schema.ts';
 import { stored } from './queries.ts';
 
+/** Preserve place creators across updates and prevent local edits to MCP creations.
+ * @param next Validated replacement with unique IDs.
+ * @param author Trusted caller that will own newly created places.
+ * @param current Previously saved places, empty on project creation.
+ * @param protectedIds IDs introduced by MCP in the previous snapshot.
+ * @returns Surviving and newly created MCP place IDs in map order.
+ */
+export function agentPlaceIds(
+   next: ProjectMap,
+   author: 'app' | 'mcp',
+   current: ProjectMap = emptyMap,
+   protectedIds: string[] = []
+) {
+   const previous = new Map(
+      [...current.zones, ...current.points].map((place) => [place.id, place])
+   );
+   const places = new Map([...next.zones, ...next.points].map((place) => [place.id, place]));
+   const locked = new Set(protectedIds);
+   if (author === 'app') {
+      for (const id of locked) {
+         if (JSON.stringify(previous.get(id)) !== JSON.stringify(places.get(id)))
+            throw new UserError(
+               'Solo tu agente puede cambiar o eliminar los lugares que creó. Pídele que actualice el mapa.'
+            );
+      }
+   }
+   return [...places.keys()].filter(
+      (id) => locked.has(id) || (author === 'mcp' && !previous.has(id))
+   );
+}
+
 /** Merge complete place definitions by ID while keeping the original construction order.
  * @param map Current navigation file.
  * @param changes Batch of additions, replacements and deletions.
@@ -38,6 +69,7 @@ function merge(
  * @param revision Last observed project revision.
  * @param source A complete map file or an incremental MCP batch.
  * @param source.file Untrusted file contents when replacing the map.
+ * @param source.author Trusted origin of a full file import. Incremental batches always use MCP.
  * @param source.replaceExisting Whether replacement of existing places was authorized.
  * @param source.changes Validated definitions to merge when patching the map.
  * @param dryRun Validate and report changes without saving.
@@ -46,7 +78,9 @@ function merge(
 export function editMap(
    id: string,
    revision: number,
-   source: { file: unknown; replaceExisting: boolean } | { changes: z.infer<typeof mapChanges> },
+   source:
+      | { file: unknown; replaceExisting: boolean; author: 'app' | 'mcp' }
+      | { changes: z.infer<typeof mapChanges> },
    dryRun = false
 ) {
    const {
@@ -57,11 +91,18 @@ export function editMap(
       entities,
       guideRevision,
       map: current = emptyMap,
+      agentPlaces,
       ...info
    } = stored(id);
    if (info.revision !== revision)
       throw new UserError('El proyecto cambió. Vuelve a abrir el mapa antes de guardar.');
    const map = parseMap('file' in source ? source.file : merge(current, source.changes));
+   const creators = agentPlaceIds(
+      map,
+      'file' in source ? source.author : 'mcp',
+      current,
+      agentPlaces
+   );
    const changed = JSON.stringify(current) !== JSON.stringify(map);
    const replacement =
       'file' in source && changed && (current.zones.length || current.points.length)
@@ -80,6 +121,7 @@ export function editMap(
            layers,
            entities,
            map,
+           agentPlaces: creators,
            guideRevision: guideRevision ?? info.snapshot,
         })
       : info;

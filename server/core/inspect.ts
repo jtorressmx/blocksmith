@@ -11,7 +11,7 @@ import { flatSpans } from './review.ts';
 import { reviewSupport } from './support.ts';
 
 /**
- * Count each exact block state and return a compact project overview.
+ * Count exact block states and return a compact overview without local authorship.
  * @param id Project identifier.
  * @param offset First state in descending frequency order.
  * @param previewId Optional identifier of the draft to inspect.
@@ -22,6 +22,7 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
    const build = inspectBuild(id, previewId);
    const zone = zoneId === undefined ? undefined : findZone(build.map, zoneId);
    const { blocks, palette, entities = [], map, ...details } = zone ? crop(build, zone) : build;
+   delete details.agentPlaces;
    const counts = new Uint32Array(palette.length);
    const heights = offset === 0 ? new Set<number>() : undefined;
    for (const [, y, , index] of blocks) {
