@@ -14,6 +14,7 @@ import {
 import type { Atlas } from './atlas.ts';
 import type { DisplayMode } from './display.ts';
 import { meshSurfaces } from './geometry.ts';
+import type { Lighting } from './lighting.ts';
 import { lightmap } from './lightmap.ts';
 import { blockMaterial } from './material.ts';
 import { cornerSampler } from './occlusion.ts';
@@ -107,6 +108,8 @@ export class ChunkMesh extends Mesh {
  * @param atlas Shared texture atlas.
  * @param display Lighting mode used for all material passes and layer cuts.
  * @param figures Decorative feet positions and pose indices, outside the collision grid.
+ * @param initialCut Highest layer requested while preparing this world.
+ * @param lighting Optional vertex samples for the initial cut, in region order.
  * @returns A scene group, visibility and lighting controls, preview data and resource cleanup.
  */
 export function chunkGroup(
@@ -114,7 +117,9 @@ export function chunkGroup(
    palette: Shape[],
    atlas: Atlas,
    display: DisplayMode,
-   figures: Block[] = []
+   figures: Block[] = [],
+   initialCut = Infinity,
+   lighting?: Lighting
 ) {
    const root = new Group();
    const table = lightmap();
@@ -145,13 +150,40 @@ export function chunkGroup(
       chunks.delete(region);
    }
 
-   /** Refresh geometry lighting, reusing the field when only a local pose changed.
-    * @param affected Regions to resample when light transport is unchanged, otherwise all.
+   /** Upload changed light bytes only, preserving the buffers of unaffected meshes.
+    * @param region Region in the same order as the light job.
+    * @param passes Nonempty solid and transparent samples for the new geometry.
     * @returns Nothing.
     */
-   function relight(affected?: Set<Region>) {
+   function applyLight(region: Region, passes: Uint8Array[]) {
+      const meshes = chunks.get(region);
+      if (!meshes) return;
+      for (let i = 0; i < meshes.length; i++) {
+         const attribute = meshes[i].lighting;
+         const data = passes[i];
+         for (let j = 0; j < data.length; j++) {
+            if (attribute.array[j] === data[j]) continue;
+            attribute.array.set(data);
+            attribute.needsUpdate = true;
+            break;
+         }
+      }
+   }
+
+   /** Apply prepared lighting or sample locally for cuts and interactions.
+    * @param affected Regions to resample when light transport is unchanged, otherwise all.
+    * @param baked Optional vertex samples for the current region and face order.
+    * @returns Nothing.
+    */
+   function relight(affected?: Set<Region>, baked?: Lighting) {
       if (unlit.value || illuminated || !chunks.size) return;
       if (!affected) sampler = undefined;
+      if (baked) {
+         for (const [i, region] of space.regions.entries()) applyLight(region, baked[i]);
+         applyLight(population, baked[space.regions.length]);
+         illuminated = true;
+         return;
+      }
       const illuminate = sampler ?? cornerSampler(space, palette, previous);
       if (space.lighting.size(previous) <= 4_194_304) sampler = illuminate;
       for (const region of affected ?? chunks.keys())
@@ -218,9 +250,10 @@ export function chunkGroup(
    /** Remesh changed regions and adjacent faces while retaining unchanged GPU buffers.
     * @param next Newly indexed cells with the same palette and no figure pass.
     * @param maxY Existing inclusive cutoff, or Infinity for the full project.
-    * @returns Nothing. Light transport is recalculated across the entire visible volume.
+    * @param baked Optional exact light samples for the new occupied volume.
+    * @returns Nothing. Retained meshes receive updated light from neighboring cells.
     */
-   function replace(next: Space, maxY: number) {
+   function replace(next: Space, maxY: number, baked?: Lighting) {
       glow.value = 0;
       const affected = new Set<Region>();
       /** Include neighboring meshes whose exposed faces depend on this coordinate.
@@ -247,10 +280,14 @@ export function chunkGroup(
       for (const region of next.regions)
          for (const [x, y, z] of region.cells) if (space.at(x, y, z) < 0) invalidate(x, y, z);
       const retained = new Map<Region, ChunkMesh[]>();
+      const movedCut = previous !== space.lighting.layer(maxY);
       for (const [before, meshes] of chunks) {
          const [x, y, z] = before.cells[0];
          const after = next.regionAt(x, y, z);
-         if (after && meshes.some((mesh) => mesh.deformed)) affected.add(after);
+         if (after && !affected.has(after)) {
+            const reordered = baked && before.cells.some((cell, i) => cell !== after.cells[i]);
+            if (movedCut || reordered || meshes.some((mesh) => mesh.deformed)) affected.add(after);
+         }
          if (!after || affected.has(after)) remove(before);
          else retained.set(after, meshes);
       }
@@ -261,7 +298,7 @@ export function chunkGroup(
       for (const region of affected) rebuild(region, previous);
       sampler = undefined;
       illuminated = false;
-      relight();
+      relight(undefined, baked);
    }
 
    /** Mark new and replaced surfaces in a single pass using canonical states, independent of palette order.
@@ -310,9 +347,10 @@ export function chunkGroup(
    /**
     * Update surfaces and light only when a cut crosses an occupied layer.
     * @param maxY Highest visible block coordinate, inclusive.
+    * @param baked Initial light samples for this exact cut when prepared off the main thread.
     * @returns Nothing.
     */
-   function layer(maxY: number) {
+   function layer(maxY: number, baked?: Lighting) {
       const cut = maxY >= space.bounds.max.y - 1 ? Infinity : maxY;
       const changed = figures.length && cut !== figureCut;
       if (changed) {
@@ -331,7 +369,7 @@ export function chunkGroup(
       previous = maxY;
       sampler = undefined;
       illuminated = false;
-      relight();
+      relight(undefined, baked);
    }
 
    /**
@@ -356,7 +394,7 @@ export function chunkGroup(
       table.texture.dispose();
    }
 
-   layer(Infinity);
+   layer(initialCut, lighting);
    return {
       root,
       positions,

@@ -10,6 +10,7 @@ import { frameScheduler } from './frames.ts';
 import { hinges } from './hinges.ts';
 import { type Inspect, inspection } from './inspection.ts';
 import { interactions } from './interactions.ts';
+import { type LightingWorker, lightingWorker } from './lighting.ts';
 import { daylight } from './lightmap.ts';
 import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
@@ -29,12 +30,21 @@ type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; 
  * @param model.segment Whether this is an accepted batch eligible for a reveal.
  * @param display Requested lighting mode.
  * @param signal Cancels a superseded or closed view.
+ * @param worker Background light solver shared by successive models.
+ * @param cut Initial inclusive layer cutoff or Infinity for the entire build.
  * @returns Complete view resources with one shared cleanup operation.
  */
-async function prepare(model: Model, display: DisplayMode, signal: AbortSignal) {
+async function prepare(
+   model: Model,
+   display: DisplayMode,
+   signal: AbortSignal,
+   worker: LightingWorker,
+   cut = Infinity
+) {
    const [main, context] = await Promise.allSettled([
-      loadWorld(model.build, display, model.zone, signal),
-      model.surroundings && loadWorld(model.surroundings, 'unlit', undefined, signal),
+      loadWorld(model.build, display, model.zone, signal, worker, cut),
+      model.surroundings &&
+         loadWorld(model.surroundings, 'unlit', undefined, signal, undefined, cut),
    ]);
    if (main.status === 'rejected' || context.status === 'rejected' || signal.aborted) {
       if (main.status === 'fulfilled') main.value.dispose();
@@ -66,7 +76,7 @@ async function prepare(model: Model, display: DisplayMode, signal: AbortSignal) 
 }
 
 /**
- * Mount a read-only, on-demand WebGL viewer in a dedicated host.
+ * Mount an on-demand WebGL viewer with a shared background lighting worker.
  * @param host Element sized by the application layout.
  * @param model Initial scene inputs.
  * @param model.build Project snapshot including palette and occupied cells.
@@ -94,7 +104,11 @@ export async function mountScene(
    onSelect: (at: Point) => boolean,
    signal: AbortSignal
 ) {
-   let current = await prepare(model, display, signal);
+   const worker = lightingWorker();
+   let current = await prepare(model, display, signal, worker).catch((error: unknown) => {
+      worker.dispose();
+      throw error;
+   });
    let { world, exterior, reference, backdrop, particles, emitters } = current;
    let saved: typeof current | undefined;
    let destination: Point | undefined;
@@ -103,6 +117,7 @@ export async function mountScene(
       signal.throwIfAborted();
       renderer = createRenderer();
    } catch (error) {
+      worker.dispose();
       current.dispose();
       throw error;
    }
@@ -210,7 +225,7 @@ export async function mountScene(
       navigation.visit(at, from);
    }
 
-   /** Swap geometry while preserving the canvas, pointer lock, camera and render clock.
+   /** Stage lighting before swapping geometry without interrupting camera controls.
     * @param next Complete incoming view.
     * @param next.build Project or selection in project coordinates.
     * @param next.zone Optional zone providing the frame for an empty selection.
@@ -240,7 +255,7 @@ export async function mountScene(
             !travel &&
             !exterior &&
             !next.surroundings &&
-            world.replace(next.build, next.zone, maxY);
+            (await world.replace(next.build, next.zone, requestedLayer, signal));
          if (reuse) {
             current.backdrop = environment(world.scene, world.space);
             current.particles = precipitation(world.scene, world.space, world.chunks.table.texture);
@@ -251,7 +266,7 @@ export async function mountScene(
             ? current
             : restore && saved
               ? saved
-              : await prepare(next, display, signal);
+              : await prepare(next, display, signal, worker, requestedLayer);
          if (signal.aborted) {
             if (ready !== saved && ready !== current) ready.dispose();
             signal.throwIfAborted();
@@ -470,10 +485,11 @@ export async function mountScene(
    }
 
    /**
-    * Stop input and redraws, release GPU resources and detach the canvas. Takes no inputs.
+    * Stop input, lighting and redraws, release GPU resources and detach the canvas. No inputs.
     * @returns Nothing.
     */
    function dispose() {
+      worker.dispose();
       frames.dispose();
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);

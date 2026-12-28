@@ -5,6 +5,7 @@ import { loadAtlas } from './atlas.ts';
 import { chunkGroup } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
 import { action, pressure } from './interactions.ts';
+import type { LightingWorker } from './lighting.ts';
 import { loadModels } from './models.ts';
 import { bakePalette, type Shape } from './palette.ts';
 import { assetSource } from './scope.ts';
@@ -123,13 +124,17 @@ export function pose(shape: Shape, yaw: number): Shape {
  * @param display Initial lighting preference shared by previews and the interactive scene.
  * @param zone Optional selection defining the entrance while its project cells are empty.
  * @param signal Cancels superseded views before allocating geometry.
+ * @param worker Optional background light solver owned by the interactive viewer.
+ * @param cut Initial inclusive layer cutoff or Infinity for the entire build.
  * @returns The scene, occupancy and terrain index, chunk and lighting controls and a disposer.
  */
 export async function loadWorld(
    build: Build,
    display: DisplayMode,
    zone?: Zone,
-   signal?: AbortSignal
+   signal?: AbortSignal,
+   worker?: LightingWorker,
+   cut = Infinity
 ) {
    const assets = loadPalette(build, signal);
    const shared = await assets;
@@ -155,8 +160,13 @@ export async function loadWorld(
       for (const face of shape.faces)
          for (const [a, b, c] of face.corners) bounds.expandByPoint(point.set(x + a, y + b, z + c));
    }
+   const lighting =
+      signal && display === 'lit'
+         ? await worker?.bake(space, shapes, figures, cut, signal)
+         : undefined;
+   signal?.throwIfAborted();
    const scene = new Scene();
-   const chunks = chunkGroup(space, shapes, atlas, display, figures);
+   const chunks = chunkGroup(space, shapes, atlas, display, figures, cut, lighting);
    shared.users++;
    scene.add(chunks.root);
    return {
@@ -184,9 +194,15 @@ export async function loadWorld(
     * @param next Proposed geometry containing canonical states.
     * @param selection Optional zone retained through the update.
     * @param maxY Active layer cutoff, or Infinity for a complete project.
+    * @param signal Cancels a superseded refinement before it can modify active buffers.
     * @returns Whether the update fit this palette and could reuse the existing meshes.
     */
-   function replace(next: Build, selection: Zone | undefined, maxY: number) {
+   async function replace(
+      next: Build,
+      selection: Zone | undefined,
+      maxY: number,
+      signal: AbortSignal
+   ) {
       if (
          figures.length ||
          next.entities?.length ||
@@ -196,7 +212,11 @@ export async function loadWorld(
       )
          return false;
       const indexed = indexSpace(next.blocks, previews.length, next.layers, selection);
-      chunks.replace(indexed, maxY);
+      const lighting = chunks.unlit.value
+         ? undefined
+         : await worker?.bake(indexed, shapes, figures, maxY, signal);
+      signal.throwIfAborted();
+      chunks.replace(indexed, maxY, lighting);
       bounds.copy(indexed.bounds);
       space = indexed;
       build = next;
