@@ -1,4 +1,4 @@
-import { Box3, Box3Helper, PerspectiveCamera } from 'three';
+import { PerspectiveCamera } from 'three';
 
 import type { Build, Point } from '../../shared/types.ts';
 import { createAudio } from './audio.ts';
@@ -57,18 +57,6 @@ export async function mountScene(
    let viewChanged = true;
    const audio = createAudio(build, world, frames.request, onSoundIssue);
    const navigation = controls(canvas, camera, world, refresh, pause, activate, audio.step);
-   const marker = new Box3Helper(
-      new Box3(),
-      getComputedStyle(host).getPropertyValue('--green').trim()
-   );
-   marker.visible = false;
-   for (const material of [marker.material].flat()) {
-      material.depthTest = false;
-      material.depthWrite = false;
-   }
-   marker.renderOrder = 2;
-   world.scene.add(marker);
-   let target: Point | undefined;
    const motion = hinges(world);
    const actions = interactions(world, audio, refresh);
    const picker = inspection(
@@ -125,22 +113,16 @@ export async function mountScene(
     * @returns Nothing.
     */
    function mode(value: Mode) {
-      navigation.mode(value, target);
-      marker.visible = !!target && value === 'orbit';
+      navigation.mode(value);
       syncAudio();
    }
 
-   /** Frame and outline a map destination, or restore the complete orbit.
-    * @param at Optional voxel in project coordinates.
+   /** Jump to a waypoint or reframe the orbit when changing zones.
+    * @param at Optional map destination in project coordinates.
     * @returns Nothing.
     */
    function locate(at?: Point) {
-      target = at;
-      marker.visible = !!at;
-      if (!at) return navigation.reset();
-      marker.box.min.fromArray(at);
-      marker.box.max.fromArray(at).addScalar(1);
-      navigation.focus(at);
+      navigation.visit(at);
    }
 
    /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
@@ -302,7 +284,6 @@ export async function mountScene(
       actions.dispose();
       audio.dispose();
       picker.dispose();
-      marker.dispose();
       navigation.dispose();
       particles.dispose();
       backdrop.dispose();

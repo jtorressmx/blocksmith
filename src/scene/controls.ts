@@ -43,6 +43,7 @@ export function controls(
    let retryTimer: number | undefined;
    let needsGesture = false;
    let fitted = true;
+   let waypoint: Point | undefined;
    let frame = world.bounds;
    orbit.minDistance = 0.1;
    orbit.addEventListener('change', redraw);
@@ -135,17 +136,16 @@ export function controls(
    /**
     * Switch controls or resume an interrupted view without resetting its pose.
     * @param value Requested mode, including the current one to resume navigation.
-    * @param at Optional waypoint to start walking or flying from orbit.
     * @returns Nothing.
     */
-   function mode(value: Mode, at?: Point) {
+   function mode(value: Mode) {
       if (active === value && !paused) return;
       paused = false;
       if (active !== value) {
          if (active === 'orbit') bookmark.copy(camera.position);
          active = value;
          orbit.enabled = value === 'orbit';
-         travel.enter(value, at);
+         travel.enter(value, waypoint);
       }
       if (orbit.enabled) {
          const from = camera.clone();
@@ -265,7 +265,7 @@ export function controls(
          )
             return;
          event.preventDefault();
-         if (!event.repeat) reset();
+         if (!event.repeat) restore();
          return;
       }
       if (active === 'orbit') return;
@@ -313,6 +313,8 @@ export function controls(
     */
    function reset() {
       if (active === 'orbit') {
+         waypoint = undefined;
+         travel.interrupt();
          orbit.target.copy(frameOrbit(camera, frame, canvas.clientHeight));
          orbit.maxDistance = camera.far * 0.65;
          orbit.update();
@@ -362,19 +364,39 @@ export function controls(
       redraw();
    }
 
-   /**
-    * Orbit a selected voxel without changing camera orientation.
-    * @param point Block coordinates.
+   /** Capture the current orbit for a journey across scene replacements. No inputs.
+    * @returns Independent copies of the camera and orbit center.
+    */
+   function pose() {
+      return { camera: camera.clone(), target: orbit.target.clone() };
+   }
+
+   /** Recenter instantly on a waypoint or animate a change of zone.
+    * @param point Optional destination in project coordinates.
+    * @param from Previous camera pose, including an interrupted journey.
     * @returns Nothing.
     */
-   function focus(point: Point) {
+   function visit(point?: Point, from = pose()) {
       if (active !== 'orbit') return;
-      fitted = false;
-      camera.position.sub(orbit.target).clampLength(1, 9);
-      orbit.target.fromArray(point).addScalar(0.5);
-      camera.position.add(orbit.target);
-      orbit.update();
+      if (point) {
+         interact();
+         waypoint = point;
+         orbit.target.fromArray(point);
+         camera.position.copy(from.camera.position).sub(from.target).add(orbit.target);
+         orbit.update();
+      } else {
+         reset();
+         travel.approach(from.camera, { target: orbit.target, from: from.target });
+      }
       redraw();
+   }
+
+   /** Reframe the orbit smoothly or restore the current first-person entrance. No inputs.
+    * @returns Nothing.
+    */
+   function restore() {
+      if (active === 'orbit') visit();
+      else reset();
    }
 
    /**
@@ -404,15 +426,17 @@ export function controls(
    reset();
 
    return {
-      reset,
+      reset: restore,
       mode,
       pause,
       resize,
       zoom,
-      focus,
+      pose,
+      visit,
       dispose,
       orbit,
       orbitWeight: travel.orbitWeight,
+      progress: travel.progress,
       step,
       /** Report whether the menu has suspended first-person input. No inputs.
        * @returns True until navigation resumes or returns to orbit.
