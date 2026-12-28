@@ -2,6 +2,9 @@ import { ShaderMaterial, type Texture } from 'three';
 
 const vertexShader = `
    attribute vec3 lighting;
+   attribute float placed;
+   uniform float glow;
+   varying float highlight;
    uniform sampler2D lightTable;
    uniform bool unlit;
    varying vec2 tile;
@@ -12,6 +15,7 @@ const vertexShader = `
     */
    void main() {
       tile = uv;
+      highlight = placed * glow;
       multiplier = color;
       if (!unlit) {
          vec2 samplePoint = (lighting.xy + 8.0) / 256.0;
@@ -24,6 +28,7 @@ const vertexShader = `
 const fragmentShader = `
    uniform sampler2D atlas;
    uniform float cutoff;
+   varying float highlight;
    varying vec2 tile;
    varying vec3 multiplier;
 
@@ -33,7 +38,8 @@ const fragmentShader = `
    void main() {
       vec4 texel = texture2D(atlas, tile);
       if (texel.a < cutoff) discard;
-      gl_FragColor = vec4(texel.rgb * multiplier, texel.a);
+      vec3 color = mix(texel.rgb * multiplier, vec3(1.0, 0.96, 0.78), 0.34 * highlight);
+      gl_FragColor = vec4(color, texel.a);
    }
 `;
 
@@ -43,13 +49,16 @@ const fragmentShader = `
  * @param blend Whether the pass retains partial transparency instead of testing alpha.
  * @param unlit Shared switch for the original texture view.
  * @param unlit.value Whether to bypass the light table and face shading.
+ * @param glow Shared highlight for one accepted live batch.
+ * @param glow.value Remaining highlight intensity from zero to one.
  * @returns A material that borrows both textures.
  */
 export function blockMaterial(
    atlas: Texture,
    table: Texture,
    blend: boolean,
-   unlit: { value: boolean }
+   unlit: { value: boolean },
+   glow: { value: number }
 ) {
    return new ShaderMaterial({
       vertexShader,
@@ -62,6 +71,7 @@ export function blockMaterial(
          lightTable: { value: table },
          cutoff: { value: blend ? 0.001 : 0.45 },
          unlit,
+         glow,
       },
    });
 }

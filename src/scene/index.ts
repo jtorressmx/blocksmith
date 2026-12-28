@@ -18,7 +18,7 @@ import { createRenderer, loadWorld } from './world.ts';
 export { thumbnail } from './preview.ts';
 export type Scene = Awaited<ReturnType<typeof mountScene>>;
 
-type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean };
+type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; segment: boolean };
 
 /** Prepare both passes before replacing any visible resources.
  * @param model Geometry to display.
@@ -26,6 +26,7 @@ type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean }
  * @param model.surroundings Noninteractive geometry outside the selection.
  * @param model.zone Optional selection in project coordinates.
  * @param model.draft Whether the geometry belongs exclusively to live flight.
+ * @param model.segment Whether this is an accepted batch eligible for a reveal.
  * @param display Requested lighting mode.
  * @param signal Cancels a superseded or closed view.
  * @returns Complete view resources with one shared cleanup operation.
@@ -72,6 +73,7 @@ async function prepare(model: Model, display: DisplayMode, signal: AbortSignal) 
  * @param model.surroundings Optional exterior blocks drawn behind the selected zone.
  * @param model.zone Optional map selection to frame before its first block appears.
  * @param model.draft Whether the geometry belongs exclusively to live flight.
+ * @param model.segment Whether the geometry arrived as a batch. Initial loads never animate.
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onPause Called without arguments when first-person navigation pauses.
@@ -213,6 +215,7 @@ export async function mountScene(
     * @param next.zone Optional zone providing the frame for an empty selection.
     * @param next.surroundings Noninteractive exterior of the zone.
     * @param next.draft Whether to retain the saved world for an immediate return.
+    * @param next.segment Whether the next view is a fresh batch eligible for a reveal.
     * @param target Optional explicit map destination.
     * @param signal Cancels work superseded by a newer update or disposal.
     * @returns Completion after activation, or cancellation if the view changed during loading.
@@ -221,6 +224,8 @@ export async function mountScene(
       const previous = current.model;
       const travel = previous.zone?.id !== next.zone?.id;
       if (previous !== next) {
+         const before = world.space;
+         const states = world.states;
          const restore =
             !next.draft &&
             saved &&
@@ -263,6 +268,8 @@ export async function mountScene(
          world.layer(maxY);
          exterior?.layer(maxY);
          backdrop.layer(maxY);
+         if (next.draft && next.segment && flying && !reduced.matches && !travel)
+            world.chunks.reveal(before, states, world.states);
          actions.dispose();
          motion = hinges(world);
          actions = interactions(world, audio, refresh);
@@ -355,6 +362,7 @@ export async function mountScene(
          navigation.layer(maxY);
       }
       const moving = motion.animate();
+      const revealing = world.chunks.animate(reduced.matches || !flying);
       const checkSelection = viewChanged || inspect;
       if (viewChanged) {
          viewChanged = navigation.step(seconds);
@@ -394,7 +402,7 @@ export async function mountScene(
       }
       renderer.render(world.scene, camera);
       if (canvas.style.opacity) canvas.style.opacity = '';
-      return moving || feedback || viewChanged || conditions.playing || falling;
+      return moving || revealing || feedback || viewChanged || conditions.playing || falling;
    }
 
    let lastWidth = 0,

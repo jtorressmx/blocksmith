@@ -22,6 +22,7 @@ import type { Block, Region, Space } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
 
 const batchFaces = 64;
+const revealMs = 240;
 const inverse = new Matrix4();
 const localRay = new Ray();
 
@@ -29,6 +30,7 @@ export class ChunkMesh extends Mesh {
    readonly surfaces: Surfaces;
    readonly positions: Float32Array;
    readonly lighting: BufferAttribute;
+   readonly placed: BufferAttribute;
    deformed = false;
    private readonly batches: Box3[] = [];
 
@@ -44,6 +46,8 @@ export class ChunkMesh extends Mesh {
       this.positions = positions;
       this.surfaces = surfaces;
       this.lighting = lighting;
+      this.placed = new BufferAttribute(new Uint8Array(surfaces.faces.length * 4), 1);
+      geometry.setAttribute('placed', this.placed);
       this.matrixAutoUpdate = false;
       if (surfaces.faces.length > batchFaces) {
          const stride = batchFaces * 12;
@@ -115,8 +119,10 @@ export function chunkGroup(
    const root = new Group();
    const table = lightmap();
    const unlit = { value: display === 'unlit' };
-   const solid = blockMaterial(atlas.texture, table.texture, false, unlit);
-   const blend = blockMaterial(atlas.texture, table.texture, true, unlit);
+   const glow = { value: 0 };
+   let firstFrame: number | undefined;
+   const solid = blockMaterial(atlas.texture, table.texture, false, unlit, glow);
+   const blend = blockMaterial(atlas.texture, table.texture, true, unlit, glow);
    const chunks = new Map<Region, ChunkMesh[]>();
    const population: Region = { cells: figures, bottom: -Infinity, top: Infinity };
    let figureCut = -Infinity;
@@ -215,6 +221,7 @@ export function chunkGroup(
     * @returns Nothing. Light transport is recalculated across the entire visible volume.
     */
    function replace(next: Space, maxY: number) {
+      glow.value = 0;
       const affected = new Set<Region>();
       /** Include neighboring meshes whose exposed faces depend on this coordinate.
        * @param x East coordinate.
@@ -255,6 +262,49 @@ export function chunkGroup(
       sampler = undefined;
       illuminated = false;
       relight();
+   }
+
+   /** Mark new and replaced surfaces in a single pass using canonical states, independent of palette order.
+    * @param before Occupancy of the most recently rendered view.
+    * @param original Canonical states of the previous occupancy.
+    * @param current Canonical states of the incoming occupancy.
+    * @returns Nothing. One animation clock covers the entire visible batch.
+    */
+   function reveal(before: Space, original: string[], current: string[]) {
+      firstFrame = undefined;
+      glow.value = 0;
+      for (const [region, meshes] of chunks) {
+         if (region === population) continue;
+         for (const mesh of meshes) {
+            const { owners } = mesh.surfaces;
+            const placed = mesh.placed.array;
+            let changed = false;
+            let value = 0;
+            for (let i = 0; i < owners.length; i++) {
+               if (owners[i] !== owners[i - 1]) {
+                  const [x, y, z, state] = owners[i];
+                  value = Number(original[before.at(x, y, z)] !== current[state]);
+                  if (value) glow.value = 1;
+               }
+               if (placed[i * 4] === value) continue;
+               placed.fill(value, i * 4, i * 4 + 4);
+               changed = true;
+            }
+            if (changed) mesh.placed.needsUpdate = true;
+         }
+      }
+   }
+
+   /** Fade the active placement highlight over the existing render loop.
+    * @param skip Whether to end the effect immediately after a mode or motion preference change.
+    * @returns Whether the shared effect needs another frame.
+    */
+   function animate(skip: boolean) {
+      if (!glow.value) return false;
+      const now = performance.now();
+      firstFrame ??= now;
+      glow.value = skip ? 0 : Math.max(0, 1 - (now - firstFrame) / revealMs) ** 2;
+      return glow.value > 0;
    }
 
    /**
@@ -307,5 +357,17 @@ export function chunkGroup(
    }
 
    layer(Infinity);
-   return { root, positions, change, replace, layer, appearance, table, unlit, dispose };
+   return {
+      root,
+      positions,
+      change,
+      replace,
+      reveal,
+      animate,
+      layer,
+      appearance,
+      table,
+      unlit,
+      dispose,
+   };
 }

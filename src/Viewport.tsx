@@ -77,6 +77,7 @@ export function Viewport({
    liveOverlay,
    liveSettings,
    draft = false,
+   segment = false,
    mapPanel,
    mapAction,
    build,
@@ -114,8 +115,8 @@ export function Viewport({
    const host = useRef<HTMLDivElement>(null);
    const { reset: resetKey } = useBindings();
    const model = useMemo(
-      () => ({ build, surroundings, zone, draft }),
-      [build, surroundings, zone, draft]
+      () => ({ build, surroundings, zone, draft, segment }),
+      [build, surroundings, zone, draft, segment]
    );
    const [scene, set] = useState<Scene>();
    const [panel, setPanel] = useState<Panel | null>(null);
