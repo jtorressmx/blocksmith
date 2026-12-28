@@ -6,6 +6,7 @@ import { registry } from './registry.ts';
 import { resources, type Resources } from './resources.ts';
 
 export type Entry = {
+   assets: Resources;
    info: BlockInfo;
    transparent: boolean;
    definition: Record<string, unknown>;
@@ -42,6 +43,7 @@ export function index(assets: Resources): Map<string, Entry> {
       const { properties, defaults, transparent } = dictionary.get(key) ?? infer(key, definition);
       const name = blockName(words, key);
       map.set(key, {
+         assets,
          definition,
          transparent,
          info: { id: 'minecraft:' + key, name, properties, defaults },

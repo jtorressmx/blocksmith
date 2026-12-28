@@ -31,18 +31,28 @@ const schema = z.array(
 export type Metadata = Pick<BlockInfo, 'defaults' | 'properties'> & { transparent: boolean };
 
 /**
+ * Look up a versioned data file, including releases sharing an earlier data set.
+ * @param version Exact game version identified by the client.
+ * @param key Registry file distributed alongside the application.
+ * @returns Unvalidated JSON, or undefined if the release has no matching dictionary.
+ */
+export function dataFile(version: string, key: 'blocks' | 'blockCollisionShapes'): unknown {
+   const paths: unknown = load(registryRoot + '/dataPaths.json');
+   if (!record(paths) || !record(paths.pc)) return;
+   const row = paths.pc[version];
+   const path = record(row) ? row[key] : undefined;
+   if (typeof path === 'string' && /^pc\/[\w.-]+$/.test(path) && !path.endsWith('/..'))
+      return load(registryRoot + '/' + path + '/' + key + '.json');
+}
+
+/**
  * Read only the matching physical-state dictionary, never another version's defaults.
  * @param version Base Java release from the local client.
  * @returns State domains and defaults indexed by bare id, empty for unknown releases.
  */
 export function registry(version: string): Map<string, Metadata> {
    const meta = new Map<string, Metadata>();
-   const paths: unknown = load(registryRoot + '/dataPaths.json');
-   if (!record(paths) || !record(paths.pc)) return meta;
-   const row = paths.pc[version];
-   if (!record(row) || typeof row.blocks !== 'string' || !/^pc\/[\w.-]+$/.test(row.blocks))
-      return meta;
-   const entries = schema.safeParse(load(registryRoot + '/' + row.blocks + '/blocks.json'));
+   const entries = schema.safeParse(dataFile(version, 'blocks'));
    if (!entries.success) return meta;
    for (const block of entries.data) {
       const properties: Metadata['properties'] = {};
