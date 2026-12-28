@@ -179,12 +179,9 @@
       padding: 10px 8px;
       gap: 5px;
    }
-   .viewer header .btn:not(.back-to-model),
+   .viewer header .btn,
    .viewer header .icon {
       width: 34px;
-      height: 36px;
-   }
-   .viewer header .back-to-model {
       height: 36px;
    }
    .viewer h1 {
@@ -229,20 +226,6 @@
       height: var(--view-panel-space);
       max-height: none;
       border-radius: 0;
-   }
-}
-@media (max-width: 520px) {
-   .viewer header {
-      flex-wrap: wrap;
-   }
-   .viewer header .grow {
-      flex-basis: calc(100% - 44px);
-   }
-   .viewer header > button {
-      flex: 1;
-   }
-   .viewer header .back-to-model {
-      flex: 2.7;
    }
 }
 .material-list {

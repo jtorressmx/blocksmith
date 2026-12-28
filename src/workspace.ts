@@ -2,8 +2,7 @@ import type { Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
 import type { DisplayMode } from './scene/display.ts';
 
-export type Panel =
-   { kind: 'create' | 'import' } | { kind: 'rename' | 'remove' | 'undo'; project: Project };
+export type Panel = { kind: 'create' | 'import' } | { kind: 'rename' | 'remove'; project: Project };
 
 export type Workspace = {
    config: Setup;

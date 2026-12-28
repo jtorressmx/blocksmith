@@ -194,7 +194,7 @@ export function Viewport({
          {error ? (
             <div className="center overlay">
                <p className="error">{error}</p>
-               <button className="btn" onClick={openGuide}>
+               <button className="btn" onClick={guide}>
                   <BookOpen size={18} />
                   Guía por capas
                </button>
@@ -296,7 +296,6 @@ export function Viewport({
                            scene.layer(y);
                            slice(y);
                         }}
-                        openGuide={guide}
                      />
                   </>
                ) : (

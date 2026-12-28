@@ -10,7 +10,6 @@ const labels = {
    import: ['Importar .litematic', 'Importar'],
    rename: ['Renombrar proyecto', 'Guardar'],
    remove: ['Eliminar proyecto', 'Eliminar'],
-   undo: ['Deshacer cambios', 'Deshacer'],
 };
 
 /** Explain how to make additional Java versions available. No inputs.
@@ -92,13 +91,6 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
             case 'remove':
                await command({ action: 'remove', id: panel.project.id });
                break;
-            case 'undo':
-               await command({
-                  action: 'undo',
-                  id: panel.project.id,
-                  revision: panel.project.revision,
-               });
-               break;
          }
          await app.refresh();
          app.show(null);
@@ -170,11 +162,6 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                <p>
                   Se eliminarán <strong>{panel.project.name}</strong> y su historial. Esta acción es
                   permanente.
-               </p>
-            )}
-            {panel.kind === 'undo' && (
-               <p>
-                  Se descartará la última edición de <strong>{panel.project.name}</strong>.
                </p>
             )}
             {error && (

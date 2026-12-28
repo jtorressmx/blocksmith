@@ -1,17 +1,16 @@
-import { BookOpen, ChevronUp, Grid3x3, Layers, Minus, Plus, RotateCcw } from 'lucide-react';
+import { ChevronUp, Grid3x3, Layers, Minus, Plus, RotateCcw } from 'lucide-react';
 import { useId } from 'react';
 
 import './layer-tools.css';
 
-/** Group the grid, height cutoff and construction guide in one floating toolbar.
- * @param props Layer settings and navigation.
+/** Group the grid and height cutoff in one floating toolbar.
+ * @param props Layer settings.
  * @param props.grid Whether the floor grid is visible.
  * @param props.toggleGrid Switch grid visibility without arguments.
  * @param props.bottom Lowest occupied Y coordinate.
  * @param props.top Highest occupied Y coordinate.
  * @param props.layer Current inclusive height cutoff.
  * @param props.change Set the cutoff to the supplied Y coordinate.
- * @param props.openGuide Open the step-by-step guide without arguments.
  * @returns View toggles and a dismissible height control with one-block increments.
  */
 export function LayerTools({
@@ -21,7 +20,6 @@ export function LayerTools({
    top,
    layer,
    change,
-   openGuide,
 }: {
    grid: boolean;
    toggleGrid: () => void;
@@ -29,7 +27,6 @@ export function LayerTools({
    top: number;
    layer: number;
    change: (height: number) => void;
-   openGuide: () => void;
 }) {
    const id = useId();
    return (
@@ -99,10 +96,6 @@ export function LayerTools({
                </button>
             </div>
          </div>
-         <button className="open-guide" onClick={openGuide}>
-            <BookOpen size={17} />
-            Guía por capas
-         </button>
       </div>
    );
 }

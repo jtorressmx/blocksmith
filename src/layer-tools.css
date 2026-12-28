@@ -6,8 +6,7 @@
    font-variant-numeric: tabular-nums;
    anchor-name: --layer-tools;
 }
-.layers .layer-trigger,
-.layers .open-guide {
+.layers .layer-trigger {
    padding-inline: 10px;
 }
 .layer-trigger[data-clipped='true'] {
@@ -15,18 +14,6 @@
 }
 .layers:has(:popover-open) .layer-trigger svg:last-child {
    transform: rotate(180deg);
-}
-.layers .open-guide {
-   position: relative;
-   margin-left: 7px;
-}
-.layers .open-guide::before {
-   position: absolute;
-   content: '';
-   width: 1px;
-   height: 20px;
-   background: #fff3;
-   left: -6px;
 }
 .layer-slice.float {
    position: fixed;
@@ -52,12 +39,11 @@
       bottom: 14px;
    }
 }
-@media (max-width: 440px) {
+@media (max-width: 480px) {
    .layers {
       font-size: 12px;
    }
-   .layers .layer-trigger,
-   .layers .open-guide {
+   .layers .layer-trigger {
       padding-inline: 6px;
       gap: 5px;
    }

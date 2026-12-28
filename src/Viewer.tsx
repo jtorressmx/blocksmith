@@ -1,4 +1,4 @@
-import { ArrowLeft, Box, LoaderCircle, PackageOpen, Undo2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Box, LoaderCircle, PackageOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import type { Build, Project } from '../shared/types.ts';
@@ -12,7 +12,7 @@ import './viewer.css';
 
 /** Open a version-bound snapshot in the read-only workspace.
  * @param props Viewer context.
- * @param props.app Library, active display mode and dialog callbacks.
+ * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
  * @returns Viewer with export checks, empty-project instructions or installation recovery.
  */
@@ -20,6 +20,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [build, set] = useState<Build>();
    const [error, fail] = useState('');
    const [guide, follow] = useState(false);
+   const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
    const available = app.config.versions.some((v) => v.id === project.version);
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
@@ -68,19 +69,13 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
             <button
                className="icon"
-               title="Deshacer última edición"
-               aria-label="Deshacer última edición"
-               disabled={!project.canUndo}
-               onClick={() => app.show({ kind: 'undo', project })}
+               title={viewLabel}
+               aria-label={viewLabel}
+               disabled={!build}
+               onClick={() => follow(!guide)}
             >
-               <Undo2 size={19} />
+               {guide ? <Box size={19} /> : <BookOpen size={19} />}
             </button>
-            {guide && (
-               <button className="btn back-to-model" onClick={() => follow(false)}>
-                  <Box size={18} />
-                  Vista 3D
-               </button>
-            )}
             <BlockNames value={titles}>
                <Export project={project} disabled={!build} support={build?.support} />
             </BlockNames>
