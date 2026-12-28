@@ -1,8 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 
-import type { LiveActivity } from '../shared/live.ts';
 import type { Build } from '../shared/types.ts';
-import { type Draft, subscribe } from './live.ts';
+import { type Draft, subscribe, type Task } from './live.ts';
 
 /** Observe the saved project only while an enabled flight is actually visible.
  * @param build Last confirmed whole project, absent during initial load.
@@ -12,7 +11,7 @@ import { type Draft, subscribe } from './live.ts';
  */
 export function useLive(build: Build | undefined, enabled: boolean, refresh: () => Promise<void>) {
    const [draft, display] = useState<Draft>();
-   const [task, planning] = useState<LiveActivity>();
+   const [task, planning] = useState<Task>();
    const [connected, connection] = useState<boolean>();
    const flight = useRef<ReturnType<typeof subscribe> | undefined>(undefined);
    const ready = enabled && !!build;

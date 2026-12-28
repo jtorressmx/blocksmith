@@ -1,17 +1,22 @@
 import type { BuildOptions } from 'esbuild';
 
+import manifest from '../package.json' with { type: 'json' };
 import { creationGuide } from '../server/core/design.ts';
 
 /** Bundle the native host and stdio entry with the architecture skill inside the server.
  * @param root Absolute workspace root.
- * @param outdir Destination for the two executable modules.
+ * @param outdir Destination for the host, stable launcher and versioned MCP module.
  * @param port Loopback renderer port, present only during development.
  * @returns Shared esbuild options for a release or watched build.
  */
 export function bundle(root: string, outdir: string, port?: number): BuildOptions {
    return {
       absWorkingDir: root,
-      entryPoints: { 'app/server/main': 'desktop/main.ts', 'agent/mcp': 'server/mcp.ts' },
+      entryPoints: {
+         'app/server/main': 'desktop/main.ts',
+         'agent/mcp': 'desktop/agent.ts',
+         ['agent/' + manifest.version + '/mcp']: 'server/mcp.ts',
+      },
       platform: 'node',
       mainFields: ['module', 'main'],
       format: 'esm',

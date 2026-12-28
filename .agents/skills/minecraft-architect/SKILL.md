@@ -5,6 +5,8 @@ description: Design, furnish and review Minecraft Java builds in Blocksmith. Use
 
 # minecraft-architect for Blocksmith
 
+In the first build update and final chat message, show “Blocksmith MCP X · Minecraft Java Y” in the player's language. Use the current server's `live.mcpVersion` and the project's `version`. A saved `builtWithMcp` describes a previous block edit. Never substitute it for the active server or guess a missing version.
+
 This skill is complete. Skip installation, file searches and duplicate guide calls. For isolated context use only the brief, this guide and required Blocksmith operations.
 
 On long builds report the chosen layout, draft and any stalled step. Continue unless a decision or permission is needed. After a timeout verify the revision and saved state before retrying writes.

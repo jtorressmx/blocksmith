@@ -59,7 +59,11 @@ try {
          ],
          extraResources: [
             { from: join(root, 'LICENSE'), to: 'licenses/Blocksmith.txt' },
-            { from: join(stage, 'agent'), to: 'agent', filter: ['mcp.mjs'] },
+            {
+               from: join(stage, 'agent'),
+               to: 'agent',
+               filter: ['mcp.mjs', pkg.version + '/mcp.mjs'],
+            },
             {
                from: join(root, 'node_modules/minecraft-data/minecraft-data/data'),
                to: 'registry',

@@ -31,6 +31,7 @@ export const activity = status.extend({
 
 const revision = z.int().positive();
 export const cursor = z.strictObject({
+   mcpVersion: z.string().max(128).optional(),
    projectId: z.uuid(),
    sessionId: z.uuid(),
    draftId: z.uuid(),

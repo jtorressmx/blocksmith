@@ -75,6 +75,7 @@ export const species = ['cow', 'pig', 'sheep', 'chicken', 'cat', 'villager'] as 
 export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
 
 export type Build = Project & {
+   builtWithMcp?: string;
    layers?: Layers;
    map?: ProjectMap;
    agentPlaces?: string[];

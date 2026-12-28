@@ -28,6 +28,7 @@ const palettes = z.union([
          map: mapFile.optional(),
          agentPlaces: z.array(placeId).max(384).optional(),
          guideRevision: z.int().positive().optional(),
+         builtWithMcp: z.string().max(128).optional(),
       })
       .refine((data) => data.inputs.length === data.palette.length),
 ]);
@@ -40,8 +41,9 @@ const palettes = z.union([
 export function encode(build: Blueprint): Buffer {
    const { palette: states, inputs, layers, entities, guideRevision, map, agentPlaces } = build;
    const table =
-      inputs || layers || entities?.length || guideRevision || map
+      inputs || layers || entities?.length || guideRevision || map || build.builtWithMcp
          ? {
+              builtWithMcp: build.builtWithMcp,
               palette: states,
               inputs: inputs ?? states,
               layers,

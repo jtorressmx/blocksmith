@@ -8,7 +8,9 @@ import {
 import type { Build } from '../shared/types.ts';
 import { observe } from './client.ts';
 
+export type Task = LiveActivity & Pick<LiveCursor, 'mcpVersion'>;
 export type Draft = {
+   mcpVersion?: string;
    draftId: string;
    build: Build;
    segment: boolean;
@@ -30,7 +32,7 @@ export function subscribe(
    display: (draft?: Draft) => void,
    refresh: () => Promise<void>,
    connection: (connected?: boolean) => void,
-   planning: (activity?: LiveActivity) => void
+   planning: (activity?: Task) => void
 ) {
    const viewerId = crypto.randomUUID();
    const controller = new AbortController();
@@ -44,7 +46,7 @@ export function subscribe(
     * @param task Current pre-draft task, absent when the proposal supplies its own activity.
     * @returns Nothing.
     */
-   function show(next?: Draft, task?: LiveActivity) {
+   function show(next?: Draft, task?: Task) {
       planning(task);
       if (draft !== next) display(next);
       draft = next;
@@ -87,7 +89,11 @@ export function subscribe(
          return true;
       }
       if (event.type === 'planning') {
-         show(undefined, { message: event.message, phase: event.phase });
+         show(undefined, {
+            message: event.message,
+            phase: event.phase,
+            mcpVersion: event.mcpVersion,
+         });
          return false;
       }
       if (event.type === 'activity') {
@@ -106,6 +112,7 @@ export function subscribe(
       if (geometry.snapshot !== saved.snapshot) throw new RangeError('Unexpected map');
       show({
          draftId,
+         mcpVersion: event.mcpVersion,
          build: {
             ...saved,
             ...geometry,

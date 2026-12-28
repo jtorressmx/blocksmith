@@ -283,6 +283,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       </button>
    );
    const key = build?.snapshot + ':' + (zone?.id ?? '');
+   const mcpVersion = draft || task ? (draft?.mcpVersion ?? task?.mcpVersion) : build?.builtWithMcp;
    return (
       <main className="viewer">
          <header className="row">
@@ -291,7 +292,10 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </a>
             <div className="project-heading grow row">
                <h1 className="ellipsis">{project.name}</h1>
-               <span className="muted ellipsis">Java {project.version}</span>
+               <span className="muted ellipsis">
+                  Java {project.version}
+                  {mcpVersion && ' · MCP ' + mcpVersion}
+               </span>
             </div>
             {location && !selection && (
                <div className="row map-location">
@@ -353,6 +357,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                      live &&
                      (draft || task || !view.count) && (
                         <LiveStatus
+                           version={project.version}
                            draft={draft}
                            task={task}
                            connected={connected}

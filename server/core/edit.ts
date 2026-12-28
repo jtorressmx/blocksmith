@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { z } from 'zod';
 
+import manifest from '../../package.json' with { type: 'json' };
 import type { LiveActivity } from '../../shared/live.ts';
 import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
@@ -307,8 +308,9 @@ export function edit(
       ? resolveBuild(info.version, grid.compact(true))
       : { blocks, palette, inputs, guideRevision };
    const { min, size } = bounds(updated.blocks);
-   const seed = { ...updated, entities, layers, map, agentPlaces };
-   const proposed = { ...info, layers, count: updated.blocks.length, size };
+   const builtWithMcp = writes ? manifest.version : info.builtWithMcp;
+   const seed = { ...updated, entities, layers, map, agentPlaces, builtWithMcp };
+   const proposed = { ...info, builtWithMcp, layers, count: updated.blocks.length, size };
    const effective =
       new Set(updated.palette).size === updated.palette.length
          ? { blocks: updated.blocks, palette: updated.palette }

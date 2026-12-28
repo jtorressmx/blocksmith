@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import manifest from '../../package.json' with { type: 'json' };
 import { SEA_LEVEL } from '../../shared/layers.ts';
 
 declare const BLOCKSMITH_ARCHITECT: string;
@@ -17,7 +18,7 @@ function readGuide(): string {
    const end = source.indexOf('\n---\n');
    if (!source.startsWith('---\n') || end < 0 || !source.slice(end + 5).trim())
       throw new Error('Falta la guía de construcción de Blocksmith.');
-   return source.slice(end + 5).trim();
+   return 'Active Blocksmith MCP ' + manifest.version + '.\n\n' + source.slice(end + 5).trim();
 }
 
 export const creationGuide =

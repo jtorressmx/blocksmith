@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import manifest from '../../package.json' with { type: 'json' };
 import { creationGuide, heightInstructions } from './design.ts';
 import { query } from './protocol.ts';
 
@@ -8,6 +9,9 @@ export const liveGuidance =
    'Free flight shows accepted dry runs. Start long builds with report_activity for the design task. Send useful stages early in one session, chaining previewId. Include activity.phase and activity.message with each design batch, even if the last live.observed was false. For viewers announce long steps before preparing blocks via report_activity. Name the specific task and place in the player’s language. Never send reasoning, prompts, chat, commands, notes or secrets. Never wait or poll for viewers.';
 
 export const instructions = [
+   'Active Blocksmith MCP ' +
+      manifest.version +
+      '. Mention this version and the selected Minecraft Java version in the first build update and final chat message.',
    'The minecraft-architect skill is built in. Use create_project.next or get_design_guide once. No filesystem search or installation needed.',
    'Blocksmith builds Minecraft Java projects in the local library. Use list_versions and list_projects. For new builds follow create_project.next. For a redesign use get_design_guide and inspect_project first. Keep small edits local.',
    heightInstructions,

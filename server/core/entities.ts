@@ -43,6 +43,7 @@ export function setEntities(
       inputs,
       layers,
       entities: next,
+      builtWithMcp: project.builtWithMcp,
       map,
       agentPlaces,
       guideRevision: guideRevision ?? project.snapshot,

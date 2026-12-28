@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import manifest from '../../package.json' with { type: 'json' };
 import type { LiveActivity, LiveCursor, LiveEvent } from '../../shared/live.ts';
 import type { Build, Project } from '../../shared/types.ts';
 import { project } from '../core/queries.ts';
@@ -95,7 +96,7 @@ export function presence(id: string, revision: number) {
       if (plans.get(id)?.baseRevision !== revision) plans.delete(id);
       return announce(id).observed();
    });
-   return { observed: observed ?? false };
+   return { observed: observed ?? false, mcpVersion: manifest.version };
 }
 
 /** Announce a public task without creating a draft, writing history or transferring blocks.
@@ -125,6 +126,7 @@ export function progress(
       const last = plans.get(id);
       const event = {
          type: 'planning' as const,
+         mcpVersion: manifest.version,
          projectId: id,
          sessionId,
          baseRevision: revision,
@@ -198,7 +200,14 @@ export function showBatch(
       if (!refining) retire('discarded');
       const cursor = draft
          ? { ...draft.cursor, seq: draft.cursor.seq + 1 }
-         : { projectId, sessionId, draftId: randomUUID(), baseRevision, seq: 1 };
+         : {
+              projectId,
+              sessionId,
+              draftId: randomUUID(),
+              baseRevision,
+              seq: 1,
+              mcpVersion: manifest.version,
+           };
       plans.delete(projectId);
       draft = { cursor, build, activity };
       const channel = announce(projectId);

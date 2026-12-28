@@ -1,7 +1,6 @@
 import { MessageSquare, MessageSquareOff, Radio, RadioOff } from 'lucide-react';
 
-import type { LiveActivity } from '../shared/live.ts';
-import type { Draft } from './live.ts';
+import type { Draft, Task } from './live.ts';
 
 const phases = {
    planning: 'Diseño',
@@ -17,6 +16,7 @@ const phases = {
  * @param props Public status.
  * @param props.draft Current proposal and optional public activity, absent before the first batch.
  * @param props.task Public task for the saved model before the first batch.
+ * @param props.version Minecraft Java release of the selected project.
  * @param props.connected Authenticated publisher presence, unknown while connecting.
  * @param props.messages Whether the player wants activity text during flight.
  * @returns A noninteractive status outside the central reticle.
@@ -24,14 +24,22 @@ const phases = {
 export function LiveStatus({
    draft,
    task,
+   version,
    connected,
    messages,
 }: {
    draft?: Draft;
-   task?: LiveActivity;
+   task?: Task;
+   version: string;
    connected?: boolean;
    messages: boolean;
 }) {
+   const mcp = draft?.mcpVersion ?? task?.mcpVersion;
+   const versions = mcp && (
+      <div className="muted">
+         MCP {mcp} · Minecraft Java {version}
+      </div>
+   );
    if (!draft) {
       if (!messages || connected === undefined) return null;
       return (
@@ -41,6 +49,7 @@ export function LiveStatus({
                <strong>{connected ? 'IA conectada' : 'Esperando a la IA'}</strong>
                {connected && task?.phase && <span className="muted">{phases[task.phase]}</span>}
             </div>
+            {connected && versions}
             <p dir="auto">
                {connected
                   ? (task?.message ?? 'Verás los bloques cuando llegue el primer lote.')
@@ -56,6 +65,7 @@ export function LiveStatus({
             <strong>{draft.committed ? 'Guardado' : 'Borrador'}</strong>
             {messages && draft.phase && <span className="muted">{phases[draft.phase]}</span>}
          </div>
+         {versions}
          {messages && draft.message && <p dir="auto">{draft.message}</p>}
       </div>
    );

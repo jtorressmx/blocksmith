@@ -16,6 +16,7 @@ export type LiveActivity = {
 };
 
 export type LiveCursor = {
+   mcpVersion?: string;
    projectId: string;
    sessionId: string;
    draftId: string;

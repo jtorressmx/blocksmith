@@ -133,6 +133,7 @@ export function editMap(
            entities,
            map,
            agentPlaces: creators,
+           builtWithMcp: info.builtWithMcp,
            guideRevision: guideRevision ?? info.snapshot,
         })
       : info;
