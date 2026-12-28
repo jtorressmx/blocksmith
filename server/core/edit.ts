@@ -82,7 +82,7 @@ export function reviewProject(id: string, token?: string, route?: Route) {
  * @param id Target project identifier.
  * @param revision Expected base revision, checked again inside the write transaction.
  * @param token Identifier of the reviewed preview.
- * @returns The checked summary and cumulative writes. New builds must also resolve placement errors.
+ * @returns The saved summary with its layer reference, cumulative writes and diagnostics.
  */
 export function commitPreview(id: string, revision: number, token: string) {
    const { build, seed, writes, support, report, reviewed } = preview(id, token);
@@ -106,7 +106,7 @@ export function commitPreview(id: string, revision: number, token: string) {
    return {
       saved: writes > 0,
       writes,
-      project: result,
+      project: { ...result, layers: build.layers },
       support,
       next: guidance(report, 'saved'),
       review: report,
@@ -120,7 +120,7 @@ export function commitPreview(id: string, revision: number, token: string) {
  * @param edits Ordered operations to validate and apply.
  * @param dryRun Return the proposed dimensions without writing a snapshot.
  * @param token Optional preview to refine in another dry run.
- * @returns Edit statistics, support checks, geometry review and the committed or proposed summary.
+ * @returns Edit statistics, geometry checks and a saved or proposed summary with the same layer reference.
  */
 export function edit(
    id: string,
@@ -181,7 +181,7 @@ export function edit(
    return {
       saved: !!writes,
       writes,
-      project: writes ? save(id, revision, seed) : info,
+      project: writes ? { ...save(id, revision, seed), layers } : proposed,
       support,
       next: guidance(report, 'saved'),
       review: report,

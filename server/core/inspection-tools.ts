@@ -20,7 +20,7 @@ import { box, point } from './selection.ts';
  * @param checked.report Accessibility, placement, light and furnishing findings.
  * @param previewId Identifier for an unsaved draft, omitted for the saved project.
  * @param cutaway Whether the client wants a visual floor check.
- * @returns The bounded report and an optional labeled image of the interior.
+ * @returns The layer reference, bounded report and an optional labeled image of the interior.
  */
 function reviewResult(
    { build, report, support }: ReturnType<typeof reviewProject>,
@@ -35,6 +35,7 @@ function reviewResult(
             text: JSON.stringify({
                id: build.id,
                revision: build.revision,
+               layers: build.layers,
                previewId,
                support,
                next: guidance(report, previewId ? 'review' : 'verified'),
@@ -79,7 +80,7 @@ function reviewResult(
 
 /**
  * Register read tools exposing project layers and the design workflow for blank projects.
- * @param server Host for handlers receiving a project, optional preview, offset, view and selection.
+ * @param server Host for handlers receiving a project, optional preview, route, offset, view and selection.
  * @returns Nothing.
  */
 export function registerInspection(server: McpServer): void {
@@ -192,6 +193,7 @@ export function registerInspection(server: McpServer): void {
             const details = {
                id,
                revision: build.revision,
+               layers: build.layers,
                previewId,
                view,
                count: selection.blocks.length,

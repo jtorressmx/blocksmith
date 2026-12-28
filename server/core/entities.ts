@@ -10,7 +10,7 @@ import { stored } from './queries.ts';
  * @param revision Last observed revision.
  * @param placements Complete requested population, including any existing entities to keep.
  * @param dryRun Validate without writing history.
- * @returns Saved or proposed population with the current project summary.
+ * @returns Saved or proposed population with its project summary and layer reference.
  */
 export function setEntities(
    id: string,
@@ -34,7 +34,7 @@ export function setEntities(
       throw new UserError('Añade bloques antes de colocar entidades.');
    checkEntityHeights(next, layers);
    if (dryRun || JSON.stringify(next) === JSON.stringify(previous))
-      return { saved: false, project, entities: next };
+      return { saved: false, project: { ...project, layers }, entities: next };
    const updated = save(id, revision, {
       blocks,
       palette,
@@ -43,5 +43,5 @@ export function setEntities(
       entities: next,
       guideRevision: guideRevision ?? project.snapshot,
    });
-   return { saved: true, project: updated, entities: next };
+   return { saved: true, project: { ...updated, layers }, entities: next };
 }

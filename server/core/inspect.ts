@@ -43,10 +43,10 @@ export function inspect(id: string, offset: number, previewId?: string) {
  * @param to Opposite selection corner.
  * @param offset Number of matching cells already fetched.
  * @param previewId Optional identifier of the draft to inspect.
- * @returns Up to 512 block placements, total matches and revision for consistency.
+ * @returns Up to 512 placements with their layer reference, total matches and revision.
  */
 export function region(id: string, from: Point, to: Point, offset: number, previewId?: string) {
-   const { revision, blocks, palette } = inspectBuild(id, previewId);
+   const { revision, layers, blocks, palette } = inspectBuild(id, previewId);
    const { x0, x1, y0, y1, z0, z1 } = box(from, to);
    const page: typeof blocks = [];
    let total = 0;
@@ -56,5 +56,5 @@ export function region(id: string, from: Point, to: Point, offset: number, previ
       if (total >= offset && page.length < 512) page.push(block);
       total++;
    }
-   return { revision, previewId, total, ...new Grid({ palette, blocks: page }).compact() };
+   return { revision, previewId, layers, total, ...new Grid({ palette, blocks: page }).compact() };
 }

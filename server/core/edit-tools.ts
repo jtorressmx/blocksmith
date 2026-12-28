@@ -18,7 +18,7 @@ export function registerEdits(server: McpServer): void {
       'edit_blocks',
       {
          description:
-            'Apply 1–2048 ordered edits atomically. Use get_design_guide for redesigns. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. No tick or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project.',
+            'Apply 1–2048 ordered edits atomically. Use inspect_project coordinates. Keep every copy and generated half within project.layers when present. Use get_design_guide for redesigns. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. No tick or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project.',
          annotations: modification,
          inputSchema: z.strictObject({
             id,

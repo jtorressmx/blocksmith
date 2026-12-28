@@ -18,7 +18,7 @@ export function registerExport(server: McpServer): void {
       'export_litematic',
       {
          description:
-            'Write a new .litematic file to the local application exports folder and return its absolute path. Existing files and game worlds are untouched.',
+            'Write a new .litematic file to the local application exports folder and return its absolute path. World projects anchor layers.seaLevel at the placement origin automatically. Local plans keep their original offsets. Existing files and game worlds are untouched.',
          annotations: addition,
          inputSchema: { id },
       },

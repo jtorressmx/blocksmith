@@ -16,7 +16,9 @@ export const entities = z
             .array(coordinate)
             .length(3)
             .pipe(z.tuple([coordinate, coordinate, coordinate]))
-            .describe('Feet [x,y,z] in blocks. Use x+0.5 and z+0.5 for cell centers.'),
+            .describe(
+               'Feet [x,y,z] in project coordinates. Center at x+0.5 and z+0.5. Stand at floor Y+1 on full blocks. World feet can reach layers.maxY+1.'
+            ),
          yaw: z
             .number()
             .min(-360)
