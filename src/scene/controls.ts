@@ -133,16 +133,17 @@ export function controls(
    /**
     * Switch controls or resume an interrupted view without resetting its pose.
     * @param value Requested mode, including the current one to resume navigation.
+    * @param at Optional waypoint to start walking or flying from orbit.
     * @returns Nothing.
     */
-   function mode(value: Mode) {
+   function mode(value: Mode, at?: Point) {
       if (active === value && !paused) return;
       paused = false;
       if (active !== value) {
          if (active === 'orbit') bookmark.copy(camera.position);
          active = value;
          orbit.enabled = value === 'orbit';
-         travel.enter(value);
+         travel.enter(value, at);
       }
       if (orbit.enabled) {
          release();

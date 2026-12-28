@@ -26,7 +26,7 @@ import {
    useState,
 } from 'react';
 
-import type { Build } from '../shared/types.ts';
+import type { Build, Point } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
@@ -51,6 +51,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
+ * @param props.target Optional destination to frame and use for first-person navigation.
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
@@ -59,12 +60,14 @@ export function Viewport({
    setDisplay,
    hidden,
    openGuide,
+   target,
 }: {
    build: Build;
    display: DisplayMode;
    setDisplay: (mode: DisplayMode) => void;
    hidden: boolean;
    openGuide: () => void;
+   target?: Point;
 }) {
    const host = useRef<HTMLDivElement>(null);
    const { reset: resetKey } = useBindings();
@@ -143,6 +146,14 @@ export function Viewport({
    useEffect(() => {
       scene?.appearance(display);
    }, [scene, display]);
+   useEffect(() => {
+      if (!scene) return;
+      scene.mode('orbit');
+      select('orbit');
+      scene.locate(target);
+      scene.layer(top);
+      slice(top);
+   }, [scene, target, top]);
    useLayoutEffect(() => {
       if (!panel) scene?.mode(mode);
    }, [mode, panel, scene]);

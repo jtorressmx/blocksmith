@@ -1,5 +1,6 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 
+import type { Point } from '../../shared/types.ts';
 import { type Action, getAutoJump } from '../bindings.ts';
 import type { Footstep } from './footsteps.ts';
 import { walker } from './walk.ts';
@@ -47,15 +48,16 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    }
 
    /**
-    * Place a first-person camera at the south entrance or cede control to orbit.
+    * Place a first-person camera at the current destination or cede control to orbit.
     * @param value Requested camera mode.
+    * @param at Optional destination voxel.
     * @returns Nothing.
     */
-   function enter(value: Mode) {
+   function enter(value: Mode, at?: Point) {
       const previous = mode;
       mode = value;
       if (previous === 'orbit' && mode !== 'orbit') {
-         reset();
+         reset(at);
          return;
       }
       clear();
@@ -66,16 +68,17 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       if (mode === 'walk') walk.stand();
    }
 
-   /** Restore the walking entrance or elevated flight pose and clear momentum. No inputs.
+   /** Place the walker or flight camera and clear momentum.
+    * @param at Optional destination, defaulting to the southern approach.
     * @returns Nothing.
     */
-   function reset() {
+   function reset(at?: Point) {
       clear();
       camera.fov = 72;
       camera.updateProjectionMatrix();
-      walk.place(mode === 'walk');
+      walk.place(mode === 'walk', at);
       camera.rotation.set(0, 0, 0, 'YXZ');
-      if (mode === 'fly') {
+      if (mode === 'fly' && !at) {
          const { min, max } = world.space.bounds;
          camera.position.y += Math.max(1, (max.y - min.y) * 0.4);
          camera.rotation.x = -0.24;
