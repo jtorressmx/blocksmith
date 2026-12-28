@@ -9,6 +9,14 @@
    background: var(--panel);
    border-bottom: 1px solid var(--line);
 }
+.viewer:has(> .viewport:is(:fullscreen, [data-immersive='true']):not([hidden])) > header {
+   display: none;
+}
+@media (display-mode: fullscreen) {
+   .viewer:has(> .viewport:not([hidden])) > header {
+      display: none;
+   }
+}
 .project-heading .muted {
    flex-shrink: 0;
    border-left: 1px solid var(--line);
@@ -45,6 +53,7 @@
    user-select: all;
 }
 .viewport {
+   grid-row: 2;
    --view-panel-width: 356px;
    position: relative;
    isolation: isolate;

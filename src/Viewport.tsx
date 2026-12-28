@@ -189,7 +189,7 @@ export function Viewport({
       </button>
    );
    return (
-      <section className="viewport" hidden={hidden}>
+      <section className="viewport" data-immersive={mode !== 'orbit'} hidden={hidden}>
          <div ref={host} className="canvas" />
          {error ? (
             <div className="center overlay">
