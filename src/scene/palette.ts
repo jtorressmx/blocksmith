@@ -14,6 +14,7 @@ export type Quad = {
 
 export type Shape = {
    opaque: boolean;
+   collision: Model['collision'];
    faces: Quad[];
 };
 
@@ -49,7 +50,7 @@ export function bakePalette(models: Model[], atlas: Atlas) {
             translucent: tile.translucent,
          });
       }
-      shapes.push({ opaque: model.opaque, faces });
+      shapes.push({ opaque: model.opaque, collision: model.collision, faces });
    }
    return shapes;
 }

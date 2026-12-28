@@ -8,7 +8,16 @@ export type Face = {
    tint?: number;
 };
 
-export type Model = { faces: Face[]; opaque: boolean };
+export type CollisionBox = [
+   minX: number,
+   minY: number,
+   minZ: number,
+   maxX: number,
+   maxY: number,
+   maxZ: number,
+];
+
+export type Model = { faces: Face[]; opaque: boolean; collision: CollisionBox[] };
 
 export type Installation = { id: string; dataVersion: number; source: string; count: number };
 

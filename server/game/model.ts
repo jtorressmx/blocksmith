@@ -1,4 +1,5 @@
 import type { Face, Model } from '../../shared/types.ts';
+import { collision } from './collision.ts';
 import { corners, mapping, normals } from './faces.ts';
 import { resources, type Resources } from './resources.ts';
 import { shape, sides, type Element, type Shape } from './shapes.ts';
@@ -66,7 +67,7 @@ function append(
  * Turn one validated palette state into a viewer-ready local mesh.
  * @param version Exact installed release.
  * @param input Vanilla block id and optional property overrides.
- * @returns Renderable quads, empty for invisible blocks, and conservative occlusion metadata.
+ * @returns Renderable quads, conservative occlusion metadata and physical collision boxes.
  */
 export function model(version: string, input: string): Model {
    const assets = resources(version);
@@ -74,7 +75,7 @@ export function model(version: string, input: string): Model {
    const cache = meshes.get(assets) ?? new Map<string, Model>();
    const known = cache.get(state.canonical);
    if (known) return known;
-   const result: Model = { faces: [], opaque: false };
+   const result: Model = { faces: [], opaque: false, collision: collision(state) };
    for (const part of variants(state)) {
       const source = shape(assets, part.model);
       append(result, assets, state, part, source.elements.length ? source : special(state, source));

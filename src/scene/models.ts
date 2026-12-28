@@ -1,4 +1,4 @@
-import type { Build, Face, Model } from '../../shared/types.ts';
+import type { Build, CollisionBox, Face, Model } from '../../shared/types.ts';
 
 /**
  * Check finite coordinates before using them in GPU buffers.
@@ -37,7 +37,16 @@ function isFace(face: unknown): face is Face {
 }
 
 /**
- * Validate a palette entry including empty models.
+ * Validate local collision bounds before using them for navigation.
+ * @param box Untrusted tuple from the model service.
+ * @returns Whether the tuple has six finite coordinates.
+ */
+function isBox(box: unknown): box is CollisionBox {
+   return Array.isArray(box) && box.length === 6 && box.every(Number.isFinite);
+}
+
+/**
+ * Validate a palette entry including invisible blocks and passable shapes.
  * @param model Parsed service response.
  * @returns Whether the model can be rendered.
  */
@@ -47,6 +56,9 @@ function isModel(model: unknown): model is Model {
       model !== null &&
       'opaque' in model &&
       typeof model.opaque === 'boolean' &&
+      'collision' in model &&
+      Array.isArray(model.collision) &&
+      model.collision.every(isBox) &&
       'faces' in model &&
       Array.isArray(model.faces) &&
       model.faces.every(isFace)
