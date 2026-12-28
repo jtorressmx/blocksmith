@@ -8,6 +8,7 @@ import {
    Ray,
    type Raycaster,
    type ShaderMaterial,
+   type Vector3,
 } from 'three';
 
 import type { Atlas } from './atlas.ts';
@@ -48,6 +49,20 @@ export class ChunkMesh extends Mesh {
          for (let i = 0; i < positions.length; i += stride)
             this.batches.push(new Box3().setFromArray(positions.subarray(i, i + stride)));
       }
+   }
+
+   /** Update a hinged vertex, retaining conservative picking and frustum bounds.
+    * @param index Vertex index in this mesh.
+    * @param point Animated position in world coordinates.
+    * @returns Nothing.
+    */
+   moveVertex(index: number, point: Vector3) {
+      const position = this.geometry.getAttribute('position');
+      position.setXYZ(index, point.x, point.y, point.z);
+      position.needsUpdate = true;
+      this.geometry.boundingBox?.expandByPoint(point);
+      this.geometry.boundingSphere?.expandByPoint(point);
+      this.batches[Math.floor(index / (4 * batchFaces))]?.expandByPoint(point);
    }
 
    /** Test only intersected face batches while retaining Three's UVs and triangle indices.

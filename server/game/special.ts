@@ -119,6 +119,14 @@ export function special(state: State, source: Shape): Shape {
    if (id.endsWith('_sign') || id.endsWith('_banner')) elements.push(...display(state));
    if (id.endsWith('_bed') || id.endsWith('chest') || id.endsWith('shulker_box'))
       elements.push(...furniture(state));
+   if (id === 'bell') {
+      elements.push(
+         ...source.elements,
+         box([5, 6, 5], [11, 13, 11], 'block/gold_block'),
+         box([4, 4, 4], [12, 6, 12], 'block/gold_block'),
+         box([7, 3, 7], [9, 4, 9], 'block/gold_block')
+      );
+   }
    if (id === 'conduit') elements.push(box([5, 5, 5], [11, 11, 11]));
    if (id === 'decorated_pot')
       elements.push(box([1, 0, 1], [15, 13, 15]), box([5, 13, 5], [11, 16, 11]));

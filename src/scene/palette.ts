@@ -8,6 +8,7 @@ export type Quad = {
    corners: Point[];
    uv: number[];
    tint: number;
+   moving?: boolean;
    shade: number;
    smooth: boolean;
    light: number;
@@ -88,6 +89,7 @@ export function bakePalette(models: Model[], atlas: Atlas, states: string[]) {
             flush,
             uv,
             tint: face.tint ?? 0xffffff,
+            moving: face.moving,
             shade: face.shade === false ? 1 : shade,
             smooth: side >= 0 && face.ambientOcclusion !== false && !model.emission,
             light: Math.max(model.emission, face.light ?? 0),

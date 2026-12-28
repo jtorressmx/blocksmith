@@ -11,6 +11,7 @@ export type Face = {
    texture: string;
    cull?: Point;
    tint?: number;
+   moving?: boolean;
    shade?: boolean;
    ambientOcclusion?: boolean;
    light?: number;

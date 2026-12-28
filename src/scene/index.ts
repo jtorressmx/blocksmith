@@ -6,6 +6,7 @@ import { controls } from './controls.ts';
 import type { DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
+import { hinges } from './hinges.ts';
 import { type Inspect, inspection } from './inspection.ts';
 import { interactions } from './interactions.ts';
 import { daylight } from './lightmap.ts';
@@ -50,6 +51,7 @@ export async function mountScene(
    const audio = soundscape(build.version);
    canvas.addEventListener('pointerdown', audio.unlock);
    const navigation = controls(canvas, camera, world, refresh, onExit);
+   const motion = hinges(world);
    const actions = interactions(world, audio, refresh);
    const picker = inspection(
       canvas,
@@ -59,7 +61,10 @@ export async function mountScene(
       navigation,
       onInspect,
       frames.inspect,
-      actions.interact
+      (block) => {
+         actions.interact(block);
+         if (!reduced.matches) motion.start(block);
+      }
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
@@ -87,6 +92,7 @@ export async function mountScene(
          world.layer(maxY);
          navigation.layer(maxY);
       }
+      const moving = motion.animate();
       const checkSelection = viewChanged || inspect;
       if (viewChanged) {
          viewChanged = navigation.step(seconds);
@@ -107,7 +113,7 @@ export async function mountScene(
       const falling = particles.update(camera, conditions, seconds, maxY);
       const feedback = picker.animate(seconds);
       renderer.render(world.scene, camera);
-      return feedback || viewChanged || conditions.playing || falling;
+      return moving || feedback || viewChanged || conditions.playing || falling;
    }
 
    let lastWidth = 0,
