@@ -1,7 +1,7 @@
 import { Draft } from './draft.ts';
 import { meadow } from './garden.ts';
 
-/** Assemble a two-tiered pavilion and flanking flowering cherry trees. No inputs.
+/** Assemble a two-tiered pavilion with altar candles and flowering cherry trees. No inputs.
  * @returns A traversable open shrine.
  */
 export function shrine() {
@@ -28,7 +28,8 @@ export function shrine() {
    d.box([-6, 1, -5], [6, 1, 5], 'stone_bricks');
    d.box([-6, 2, -5], [6, 2, 5], 'dark_oak_planks');
    d.box([-2, 1, 7], [2, 1, 7], 'stone_brick_stairs[facing=north]');
-   d.box([-2, 1, 6], [2, 2, 6], 'stone_bricks');
+   d.box([-2, 1, 6], [2, 1, 6], 'stone_bricks');
+   d.box([-2, 2, 6], [2, 2, 6], 'stone_brick_stairs[facing=north]');
    for (const y of [3, 10]) {
       const r = y === 3 ? 5 : 3;
       for (const s of [-1, 1]) {
@@ -58,7 +59,11 @@ export function shrine() {
          for (const z of [-r - 1, r + 1]) d.put(x, y + 4, z, 'deepslate_tiles');
    }
    d.box([-1, 3, -3], [1, 4, -2], 'gold_block');
+   d.put(-1, 5, -2, 'pink_candle[candles=2,lit=true]');
+   d.put(1, 5, -2, 'white_candle[candles=2,lit=true]');
+   d.put(-3, 3, 3, 'bell[attachment=floor,facing=south]');
+   d.put(3, 3, 3, 'decorated_pot[facing=south]');
    d.box([0, 18, 0], [0, 20, 0], 'dark_oak_fence');
    d.put(0, 21, 0, 'gold_block');
-   return d.finish();
+   return d.finish([{ id: 'cat', position: [3.5, 3, 1.5], yaw: -55 }]);
 }

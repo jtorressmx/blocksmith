@@ -1,6 +1,6 @@
 import { Draft } from './draft.ts';
 
-/** Form a red and white striped lighthouse over a rocky shoal. No inputs.
+/** Form a striped lighthouse with an accessible entrance and a signal station. No inputs.
  * @returns Coastal tower and observation gallery.
  */
 export function beacon() {
@@ -37,7 +37,15 @@ export function beacon() {
    }
    d.box([-1, 20, -1], [1, 22, 1], 'sea_lantern');
    d.box([-1, 1, 4], [1, 3, 5], '');
+   for (const x of [-1, 1]) d.box([x, 1, 5], [x, 3, 5], 'white_concrete');
+   d.put(0, 3, 5, 'white_concrete');
+   d.put(0, 1, 5, 'dark_oak_door[facing=north]');
+   d.put(-1, 2, 6, 'polished_blackstone_button[face=wall,facing=south]');
+   d.put(3, 1, 6, 'polished_blackstone');
+   d.put(3, 2, 6, 'daylight_detector');
+   d.put(-2, 1, 7, 'bell[attachment=floor,facing=south]');
+   d.put(2, 1, 2, 'barrel[facing=up]');
    d.box([0, 26, 0], [0, 28, 0], 'lightning_rod');
    for (let y = 6; y < 19; y += 4) d.put(0, y, y < 12 ? 4 : 3, 'light_blue_stained_glass');
-   return d.finish();
+   return d.finish([{ id: 'cat', position: [2.5, 1, 7.5], yaw: 35 }]);
 }

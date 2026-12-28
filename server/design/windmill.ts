@@ -1,7 +1,7 @@
 import { Draft } from './draft.ts';
 import { meadow } from './garden.ts';
 
-/** Frame a windmill with four canvas sails and a tapered tower. No inputs.
+/** Frame a windmill with a bell, a mill kitchen and four canvas sails. No inputs.
  * @returns A mill on a meadow.
  */
 export function windmill() {
@@ -32,6 +32,8 @@ export function windmill() {
    d.put(0, 2, 4, '');
    d.put(-2, 1, 5, 'bell[attachment=floor,facing=south]');
    d.put(3, 1, 3, 'barrel[facing=up]');
+   d.put(-3, 1, 2, 'smoker[facing=east,lit=true]');
+   d.put(2, 2, 4, 'oak_trapdoor[facing=north,half=top,open=true]');
    d.box([0, 12, 3], [0, 12, 6], 'dark_oak_log[axis=z]');
    for (const s of [-1, 1])
       for (let i = 1; i <= 10; i++) {

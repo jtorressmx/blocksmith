@@ -1,7 +1,7 @@
 import { Draft } from './draft.ts';
 import { meadow, pine } from './garden.ts';
 
-/** Build a walkable half-timbered lodge with a loft. No inputs.
+/** Build a walkable half-timbered lodge with a working door and an audible hearth. No inputs.
  * @returns The completed palette and block positions.
  */
 export function cottage() {
@@ -49,12 +49,14 @@ export function cottage() {
    d.put(0, 4, 5, 'spruce_planks');
    d.put(0, 2, 5, 'spruce_door[facing=north]');
    d.put(0, 2, 6, 'spruce_pressure_plate');
+   d.put(0, 2, 4, 'spruce_pressure_plate');
    d.put(-3, 2, 3, 'chest[facing=east]');
    d.put(-3, 2, 4, 'chest[facing=east]');
    d.put(3, 2, 3, 'barrel[facing=up]');
-   d.put(3, 3, 3, 'lever[face=floor]');
    d.box([3, 2, -4], [4, 12, -3], 'bricks');
    d.box([3, 13, -4], [4, 13, -3], 'brick_slab');
+   d.put(3, 1, -2, 'bricks');
+   d.put(3, 2, -2, 'campfire[facing=west,lit=true]');
    d.box([-4, 6, -4], [4, 6, 2], 'spruce_planks');
    d.box([-4, 2, -4], [-3, 2, -2], 'bookshelf');
    d.box([-3, 2, -1], [-2, 2, 1], 'red_carpet');

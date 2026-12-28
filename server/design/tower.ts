@@ -1,7 +1,7 @@
 import { Draft } from './draft.ts';
 import { meadow, pine } from './garden.ts';
 
-/** Raise a stone lookout with projecting battlements, flag and a blue spire. No inputs.
+/** Raise a stone lookout with a gated entrance, a watch bell and a blue spire. No inputs.
  * @returns A hollow castle tower on a spruce hill.
  */
 export function tower() {
@@ -54,6 +54,14 @@ export function tower() {
       }
    }
    d.box([-1, 1, 3], [1, 3, 5], '');
+   d.box([-1, 0, 3], [1, 0, 7], 'stone_bricks');
+   for (const x of [-1, 1]) d.box([x, 1, 5], [x, 2, 5], 'stone_bricks');
+   d.put(0, 1, 5, 'spruce_fence_gate[facing=south]');
+   d.put(0, 1, 6, 'stone_pressure_plate');
+   d.put(-2, 2, 6, 'stone_button[face=wall,facing=south]');
+   d.put(2, 1, 7, 'stone_bricks');
+   d.put(2, 2, 7, 'bell[attachment=floor,facing=south]');
+   d.put(2, 1, 2, 'barrel[facing=up]');
    for (let y = 19; y < 29; y++) {
       const r = Math.max(1, 6 - Math.floor((y - 18) * 0.65));
       for (let x = -r; x <= r; x++)
@@ -70,5 +78,5 @@ export function tower() {
    d.put(0, 34, 0, 'gold_block');
    d.box([1, 31, 0], [3, 33, 0], 'red_wool');
    d.box([4, 30, 0], [5, 32, 0], 'red_wool');
-   return d.finish();
+   return d.finish([{ id: 'villager', position: [2.5, 1, 8.5], yaw: 45 }]);
 }
