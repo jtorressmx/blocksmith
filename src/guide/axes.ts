@@ -17,14 +17,14 @@ function interval(unit: number, spacing: number) {
 /** Place north-up X and Z rulers on the edges of the visible map.
  * @param ctx Unclipped canvas context in CSS pixels.
  * @param view Current pixel projection and signed world limits.
- * @param cursor Selected block whose axis labels take priority.
+ * @param cursor Optional selected block whose axis labels take priority.
  * @param theme Resolved color tokens for the plan.
  * @returns Nothing.
  */
 export function axes(
    ctx: CanvasRenderingContext2D,
    view: View,
-   cursor: Cell,
+   cursor: Cell | undefined,
    theme: CSSStyleDeclaration
 ) {
    const { ox, oz, x0, x1, z0, z1, unit } = view;
@@ -59,13 +59,13 @@ export function axes(
       const start = horizontal ? x0 : z0;
       const end = horizontal ? x1 : z1;
       const origin = horizontal ? ox : oz;
-      const selected = horizontal ? cursor.x : cursor.z;
+      const selected = horizontal ? cursor?.x : cursor?.z;
       const min = horizontal ? left : top;
       const max = horizontal ? right : bottom;
       const digits = Math.max(String(start).length, String(end - 1).length);
       const spacing = horizontal ? digits * 7 + 8 : 18;
       const step = interval(unit, spacing);
-      const active = origin + (selected + 0.5) * unit;
+      const active = selected === undefined ? -Infinity : origin + (selected + 0.5) * unit;
       const visible = active >= min && active < max;
       ctx.textAlign = horizontal ? 'center' : 'right';
       /** Draw the number nearest the center of the indexed block and a tick at its edge.
@@ -88,7 +88,7 @@ export function axes(
          if (at < min || at >= max || (visible && Math.abs(at - active) < spacing)) continue;
          label(value, at);
       }
-      if (visible) label(selected, active);
+      if (visible && selected !== undefined) label(selected, active);
    }
 
    ruler(true);

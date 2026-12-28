@@ -35,7 +35,7 @@ type Drag = { id: number; x: number; y: number; start: Camera; moved: boolean };
  * @param props.grid Precomputed project index.
  * @param props.height Selected Y coordinate.
  * @param props.highlight Optional block ID to isolate.
- * @param props.target Optional cell to center and select when opening the guide.
+ * @param props.target Optional area to center without selecting a block.
  * @param props.pick Receives the clicked or keyboard-confirmed map coordinates.
  * @returns A navigable layer map with orientation, height and the selected block.
  */
@@ -61,22 +61,22 @@ export function Plan({
    const [error, fail] = useState('');
    const [frame, resize] = useState({ width: 0, height: 0 });
    const [camera, pan] = useState(() => {
-      const zoom = Math.max(grid.width, grid.depth) / 18;
-      return target && zoom > 1 ? focus(grid, target[0] + 0.5, target[2] + 0.5, zoom) : fit(grid);
+      const zoom = Math.max(grid.width, grid.depth) / 48;
+      return target ? focus(grid, target[0], target[2], Math.max(1, zoom)) : fit(grid);
    });
-   const [cursor, select] = useState<Cell>(() => {
-      if (target) return { x: target[0], z: target[2] };
+   const [cursor, select] = useState<Cell | undefined>(() => {
+      if (target) return;
       const [x, , z] = build.blocks.find((block) => block[1] === height) ?? build.blocks[0];
       return { x, z };
    });
    const view = useMemo(() => project(grid, frame, camera), [grid, frame, camera]);
    const cells = grid.levels.get(height)?.cells;
-   const index = cells?.get(address(cursor.x, cursor.z));
+   const index = cursor && cells?.get(address(cursor.x, cursor.z));
    const titles = useContext(BlockNames);
    const name = blockLabel(titles, index === undefined ? 'minecraft:air' : grid.names[index]);
    const properties =
       index === undefined ? '' : build.palette[index].slice(grid.names[index].length);
-   const block = properties ? name + ' ' + properties : name;
+   const block = !cursor ? '' : properties ? name + ' ' + properties : name;
    useEffect(() => {
       let active = true;
       import('./sprites.ts')
@@ -183,9 +183,11 @@ export function Plan({
                {!error && index !== undefined && (
                   <Swatch build={build} state={build.palette[index]} />
                )}
-               <span>
-                  X {cursor.x} · Z {cursor.z}
-               </span>
+               {cursor && (
+                  <span>
+                     X {cursor.x} · Z {cursor.z}
+                  </span>
+               )}
                <bdi className={'ellipsis ' + (error ? 'error' : 'muted')} title={error || block}>
                   {error || block}
                </bdi>
@@ -225,7 +227,7 @@ export function Plan({
                ref={canvas}
                tabIndex={0}
                aria-label={`Plano de la capa Y ${height}. X crece hacia la derecha y Z hacia abajo. Selecciona con clic o flechas, arrastra para desplazar y usa la rueda para cambiar la escala.`}
-               aria-description={`X ${cursor.x}, Y ${height}, Z ${cursor.z}. ${block}`}
+               aria-description={cursor && `X ${cursor.x}, Y ${height}, Z ${cursor.z}. ${block}`}
                onPointerDown={(e) => {
                   if (!e.isPrimary || e.button !== 0 || drag.current) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -270,7 +272,7 @@ export function Plan({
                }}
                onKeyDown={(e) => {
                   if (e.ctrlKey || e.altKey || e.metaKey) return;
-                  if (e.key === 'Enter' && pick) {
+                  if (e.key === 'Enter' && pick && cursor) {
                      e.preventDefault();
                      pick([cursor.x, height, cursor.z]);
                      return;
@@ -284,8 +286,12 @@ export function Plan({
                   if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
                   e.preventDefault();
                   move(
-                     cursor.x + Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft'),
-                     cursor.z + Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp')
+                     (cursor?.x ?? Math.floor(camera.x)) +
+                        Number(e.key === 'ArrowRight') -
+                        Number(e.key === 'ArrowLeft'),
+                     (cursor?.z ?? Math.floor(camera.z)) +
+                        Number(e.key === 'ArrowDown') -
+                        Number(e.key === 'ArrowUp')
                   );
                }}
             />

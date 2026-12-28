@@ -12,7 +12,7 @@ type Tiles = Awaited<ReturnType<typeof sprites>>;
  * @param names Base block IDs indexed by state.
  * @param images North-up state projections or undefined while loading.
  * @param highlight Optional base ID to isolate.
- * @param cursor Selected block in world coordinates.
+ * @param cursor Selected block, absent when navigating to an area.
  * @returns Nothing.
  */
 export function paint(
@@ -22,7 +22,7 @@ export function paint(
    names: string[],
    images: Tiles | undefined,
    highlight: string,
-   cursor: Cell
+   cursor: Cell | undefined
 ) {
    const ctx = canvas.getContext('2d');
    if (!ctx) return;
@@ -98,15 +98,17 @@ export function paint(
       }
    }
    ctx.globalAlpha = 1;
-   ctx.strokeStyle = theme.getPropertyValue('--green');
-   ctx.lineWidth = 2;
-   const marker = Math.max(4, unit - 2);
-   ctx.strokeRect(
-      ox + (cursor.x + 0.5) * unit - marker / 2,
-      oz + (cursor.z + 0.5) * unit - marker / 2,
-      marker,
-      marker
-   );
+   if (cursor) {
+      ctx.strokeStyle = theme.getPropertyValue('--green');
+      ctx.lineWidth = 2;
+      const marker = Math.max(4, unit - 2);
+      ctx.strokeRect(
+         ox + (cursor.x + 0.5) * unit - marker / 2,
+         oz + (cursor.z + 0.5) * unit - marker / 2,
+         marker,
+         marker
+      );
+   }
    ctx.restore();
    axes(ctx, view, cursor, theme);
 }
