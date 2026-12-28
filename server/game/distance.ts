@@ -2,6 +2,7 @@ import { normals } from './faces.ts';
 import { directions, offsets, sturdy, type Neighbor } from './neighbors.ts';
 import { sides } from './shapes.ts';
 import type { State } from './state.ts';
+import { tagged } from './tags.ts';
 
 const trunk = /(?:_log|_wood|(?:crimson|warped)_(?:stem|hyphae))$/;
 
@@ -31,7 +32,7 @@ export function distance(state: State, near: Neighbor): State['fields'] {
    for (const side of sides) {
       const neighbor = near(...normals[side]);
       if (!neighbor) continue;
-      if (trunk.test(neighbor.id)) {
+      if (tagged(neighbor, 'logs', trunk.test(neighbor.id))) {
          value = 1;
          break;
       }

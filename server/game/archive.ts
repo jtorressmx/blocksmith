@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import { unzipSync, type UnzipFileInfo } from 'fflate';
 
 const block = /^assets\/minecraft\/blockstates\/([a-z0-9_]+)\.json$/;
+const tag = /^data\/minecraft\/tags\/blocks?\/[\w/-]+\.json$/;
 const art = /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/block\/[\w/-]+\.png)$/;
 const excluded = new Set(['air', 'cave_air', 'void_air', 'item_frame', 'glow_item_frame']);
 
 /**
  * Read only relevant assets from the client, never extract files to disk.
  * @param file Path of a size-checked JAR.
- * @param full Whether to include models and pixels in addition to state definitions.
+ * @param full Whether to include block tags, models and pixels in addition to state definitions.
  * @returns A map of archive paths to bounded, uncompressed game data.
  */
 export function unpack(file: string, full: boolean): Map<string, Uint8Array> {
@@ -23,7 +24,10 @@ export function unpack(file: string, full: boolean): Map<string, Uint8Array> {
       const include =
          entry.name === 'version.json' ||
          block.test(entry.name) ||
-         (full && (art.test(entry.name) || entry.name === 'assets/minecraft/lang/en_us.json'));
+         (full &&
+            (tag.test(entry.name) ||
+               art.test(entry.name) ||
+               entry.name === 'assets/minecraft/lang/en_us.json'));
       if (!include) return false;
       remaining -= entry.originalSize;
       if (entry.originalSize > 2_097_152 || remaining < 0) {

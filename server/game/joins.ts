@@ -7,6 +7,7 @@ import {
    type Neighbor,
 } from './neighbors.ts';
 import type { State } from './state.ts';
+import { tagged } from './tags.ts';
 
 const excluded = new Set(['barrier', 'carved_pumpkin', 'jack_o_lantern', 'melon', 'pumpkin']);
 const strips: Record<Direction, [number, number, number, number]> = {
@@ -71,7 +72,11 @@ function connects(state: State, other: State | undefined, side: Direction): bool
    if (id.endsWith('_fence_gate'))
       return (fence || state.id.endsWith('_wall')) && across(other.fields.facing, side);
    if (id.endsWith('_fence'))
-      return fence && (state.id === 'nether_brick_fence') === (id === 'nether_brick_fence');
+      return (
+         fence &&
+         tagged(state, 'wooden_fences', state.id !== 'nether_brick_fence') ===
+            tagged(other, 'wooden_fences', id !== 'nether_brick_fence')
+      );
    if (/(?:_wall|_pane|_bars)$/.test(id)) return !fence;
    if (excluded.has(id) || id.endsWith('_leaves') || id.endsWith('shulker_box')) return false;
    return sturdy(other, opposite(side));
@@ -93,7 +98,11 @@ function post(fields: State['fields'], above?: State): boolean {
    if ((north === 'tall' && south === 'tall') || (east === 'tall' && west === 'tall')) return false;
    return (
       !!above &&
-      (/(?:^|_)(?:torch|pressure_plate|banner|sign|tripwire)$/.test(above.id) ||
+      (tagged(
+         above,
+         'wall_post_override',
+         /(?:^|_)(?:torch|pressure_plate|banner|sign|tripwire)$/.test(above.id)
+      ) ||
          sturdy(above, 'down', [7, 7, 9, 9]))
    );
 }
