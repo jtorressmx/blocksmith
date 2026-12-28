@@ -36,7 +36,7 @@ function onPlan(build: Build, [x, , z]: Point) {
    return x >= left && x < left + width && z >= north && z < north + depth;
 }
 
-/** Open a project snapshot and share its active map selection between model and guide.
+/** Share the current snapshot's map selection and place permissions across viewer modes.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
@@ -167,6 +167,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          project={project}
          map={map}
          zones={zones}
+         agentPlaces={build.agentPlaces}
          active={zone?.id}
          picking={!!selection}
          pick={view?.count ? request : undefined}
@@ -290,8 +291,11 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <h2>Esta zona aún no tiene bloques</h2>
                {mapAction}
                <p>
-                  Pide a tu IA que construya dentro de «{zone?.name}» o ajusta sus esquinas en el
-                  mapa.
+                  Pide a tu IA que construya dentro de «{zone?.name}»
+                  {zone &&
+                     !build?.agentPlaces?.includes(zone.id) &&
+                     ' o ajusta sus esquinas en el mapa'}
+                  .
                </p>
                <button className="btn" onClick={() => visit()}>
                   Ver mapa completo

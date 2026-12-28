@@ -36,11 +36,12 @@ function update<T extends Place>(places: T[], entry: T) {
    return [...next.values()];
 }
 
-/** Browse and edit the current project's zones and points.
+/** Browse saved places and offer the editor only for user-managed entries.
  * @param props Map context.
  * @param props.project Active project and expected revision.
  * @param props.map Complete navigation file for saves and ID allocation.
  * @param props.zones Visible zones excluding duplicates of the full project.
+ * @param props.agentPlaces IDs managed through MCP, omitted for wholly manual maps.
  * @param props.active Current saved destination ID.
  * @param props.picking Whether the editor is waiting for a canvas selection.
  * @param props.pick Receives a labeled cell selection request when a model is available.
@@ -53,6 +54,7 @@ export function MapDialog({
    project,
    map,
    zones,
+   agentPlaces,
    active,
    picking,
    pick,
@@ -63,6 +65,7 @@ export function MapDialog({
    project: Project;
    map: ProjectMap;
    zones: Zone[];
+   agentPlaces?: string[];
    active?: string;
    picking: boolean;
    pick?: (request: Selection) => void;
@@ -192,16 +195,18 @@ export function MapDialog({
                               {point ? <MapPin size={18} /> : <Box size={18} />}
                               <span className="grow ellipsis">{item.name}</span>
                            </button>
-                           <button
-                              className="icon"
-                              aria-label={'Editar ' + item.name}
-                              title="Editar"
-                              onClick={() =>
-                                 edit({ kind: point ? 'point' : 'zone', initial: item })
-                              }
-                           >
-                              <Pencil size={15} />
-                           </button>
+                           {!agentPlaces?.includes(item.id) && (
+                              <button
+                                 className="icon"
+                                 aria-label={'Editar ' + item.name}
+                                 title="Editar"
+                                 onClick={() =>
+                                    edit({ kind: point ? 'point' : 'zone', initial: item })
+                                 }
+                              >
+                                 <Pencil size={16} />
+                              </button>
+                           )}
                         </div>
                      );
                   })}
