@@ -142,8 +142,7 @@
 }
 .camera {
    right: 20px;
-   top: 50%;
-   transform: translateY(-50%);
+   bottom: 20px;
    display: grid;
 }
 .viewport:has(.view-panel:popover-open) .camera {
@@ -221,6 +220,9 @@
    .camera,
    .view-tools {
       right: 10px;
+   }
+   .camera {
+      bottom: 14px;
    }
    .view-tools {
       top: 12px;
