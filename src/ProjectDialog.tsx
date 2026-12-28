@@ -59,7 +59,6 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
    const versionId = useId();
    const [name, setName] = useState('project' in panel ? panel.project.name : '');
    const [version, select] = useState(app.config.versions[0]?.id ?? '');
-   const [template, choose] = useState('');
    const [file, setFile] = useState<File>();
    const [error, fail] = useState('');
    const [busy, save] = useState(false);
@@ -80,7 +79,12 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                created = await upload(name.trim(), version, file);
                break;
             case 'create':
-               created = await command({ action: 'create', name: name.trim(), version, template });
+               created = await command({
+                  action: 'create',
+                  name: name.trim(),
+                  version,
+                  template: '',
+               });
                break;
             case 'rename':
                await command({ action: 'rename', id: panel.project.id, name: name.trim() });
@@ -152,10 +156,7 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                      id={versionId}
                      required
                      value={version}
-                     change={(next) => {
-                        select(next);
-                        choose('');
-                     }}
+                     change={select}
                   >
                      {app.config.versions.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -164,24 +165,6 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                      ))}
                   </Select>
                </div>
-            )}
-            {kind === 'create' && (
-               <>
-                  <label>
-                     Plantilla
-                     <Select label="Plantilla" value={template} change={choose}>
-                        <option value="">Proyecto vacío</option>
-                        {app.config.templates[version]?.map((t) => (
-                           <option key={t}>{t}</option>
-                        ))}
-                     </Select>
-                  </label>
-                  {!template && (
-                     <p className="muted">
-                        Puedes pedirle a tu IA que construya en este proyecto. Conéctala en Ajustes.
-                     </p>
-                  )}
-               </>
             )}
             {panel.kind === 'remove' && (
                <p>
