@@ -52,6 +52,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
  * @param props.target Optional destination to frame and use for first-person navigation.
+ * @param props.pick Receives a clicked voxel while editing map coordinates.
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
@@ -61,6 +62,7 @@ export function Viewport({
    hidden,
    openGuide,
    target,
+   pick: choose,
 }: {
    build: Build;
    display: DisplayMode;
@@ -68,6 +70,7 @@ export function Viewport({
    hidden: boolean;
    openGuide: () => void;
    target?: Point;
+   pick?: (at: Point) => void;
 }) {
    const host = useRef<HTMLDivElement>(null);
    const { reset: resetKey } = useBindings();
@@ -87,6 +90,16 @@ export function Viewport({
       [build.blocks]
    );
    const [layer, slice] = useState(top);
+   const choosing = !!choose;
+   /** Capture a cell on request and leave ordinary interactions unchanged.
+    * @param at Clicked voxel in absolute project coordinates.
+    * @returns Whether the map editor consumed the click.
+    */
+   const capture = useEffectEvent((at: Point) => {
+      if (!choose) return false;
+      choose(at);
+      return true;
+   });
    useEffect(() => {
       /** Reflect fullscreen changes, including leaving with Escape. No inputs.
        * @returns Nothing.
@@ -124,7 +137,8 @@ export function Viewport({
                initialDisplay.current,
                pick,
                () => setPanel('pause'),
-               setSoundIssue
+               setSoundIssue,
+               capture
             )
          )
          .then((instance) => {
@@ -154,6 +168,9 @@ export function Viewport({
       scene.layer(top);
       slice(top);
    }, [scene, target, top]);
+   useEffect(() => {
+      if (choosing) select('orbit');
+   }, [choosing]);
    useLayoutEffect(() => {
       if (!panel) scene?.mode(mode);
    }, [mode, panel, scene]);
@@ -219,24 +236,26 @@ export function Viewport({
             <>
                {mode === 'orbit' ? (
                   <>
-                     <div className="mode float row" role="group" aria-label="Movimiento">
-                        {(
-                           [
-                              ['orbit', 'Órbita', Orbit],
-                              ['walk', 'Caminar', Footprints],
-                              ['fly', 'Vuelo libre', Send],
-                           ] as const
-                        ).map(([value, label, Icon]) => (
-                           <button
-                              key={value}
-                              aria-pressed={mode === value}
-                              onClick={() => select(value)}
-                           >
-                              <Icon size={17} />
-                              {label}
-                           </button>
-                        ))}
-                     </div>
+                     {!choose && (
+                        <div className="mode float row" role="group" aria-label="Movimiento">
+                           {(
+                              [
+                                 ['orbit', 'Órbita', Orbit],
+                                 ['walk', 'Caminar', Footprints],
+                                 ['fly', 'Vuelo libre', Send],
+                              ] as const
+                           ).map(([value, label, Icon]) => (
+                              <button
+                                 key={value}
+                                 aria-pressed={mode === value}
+                                 onClick={() => select(value)}
+                              >
+                                 <Icon size={17} />
+                                 {label}
+                              </button>
+                           ))}
+                        </div>
+                     )}
                      <div className="camera float" role="group" aria-label="Zoom">
                         <button
                            title="Acercar"
@@ -251,7 +270,7 @@ export function Viewport({
                      </div>
                      <div className="view-tools float row" role="group" aria-label="Vista">
                         {resetPosition}
-                        {document.fullscreenEnabled && (
+                        {document.fullscreenEnabled && !choosing && (
                            <button
                               title={
                                  fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'

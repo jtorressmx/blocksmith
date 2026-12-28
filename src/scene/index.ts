@@ -26,6 +26,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param onSoundIssue Receives a localized audio availability warning.
+ * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
 export async function mountScene(
@@ -34,7 +35,8 @@ export async function mountScene(
    display: DisplayMode,
    onInspect: Inspect,
    onPause: () => void,
-   onSoundIssue: (message: string) => void
+   onSoundIssue: (message: string) => void,
+   onSelect: (at: Point) => boolean
 ) {
    const world = await loadWorld(build, display);
    const renderer = createRenderer();
@@ -79,7 +81,8 @@ export async function mountScene(
          if (navigation.paused) return;
          actions.interact(block, navigation.walking()?.fits);
          if (!reduced.matches) motion.start(block);
-      }
+      },
+      onSelect
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
