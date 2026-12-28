@@ -1,6 +1,7 @@
 import { PerspectiveCamera } from 'three';
 
 import type { Build } from '../../shared/types.ts';
+import { createAudio } from './audio.ts';
 import { createClimate } from './climate.ts';
 import { controls } from './controls.ts';
 import type { DisplayMode } from './display.ts';
@@ -21,6 +22,7 @@ export type Scene = Awaited<ReturnType<typeof mountScene>>;
  * @param display Selected lighting mode for this scene.
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onExit Called without arguments when the user escapes an immersive view.
+ * @param onSoundIssue Receives a localized audio warning without interrupting rendering.
  * @returns View controls with synchronized terrain and weather lighting and a host disposer.
  */
 export async function mountScene(
@@ -28,7 +30,8 @@ export async function mountScene(
    build: Build,
    display: DisplayMode,
    onInspect: Inspect,
-   onExit: () => void
+   onExit: () => void,
+   onSoundIssue: (message: string) => void
 ) {
    const world = await loadWorld(build, display);
    const renderer = createRenderer();
@@ -42,6 +45,7 @@ export async function mountScene(
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const climate = createClimate(frames.request, reduced.matches);
+   const audio = createAudio(onSoundIssue);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
@@ -115,6 +119,7 @@ export async function mountScene(
       const height = host.clientHeight;
       const wasVisible = visible;
       visible = !document.hidden && width > 0 && height > 0;
+      audio.visibility(visible);
       if (!visible) {
          frames.pause();
          return;
@@ -163,11 +168,12 @@ export async function mountScene(
    }
 
    /**
-    * Stop input and redraws, release GPU resources and detach the canvas. Takes no inputs.
+    * Stop input, audio and redraws, release GPU resources and detach the canvas. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
       frames.dispose();
+      audio.dispose();
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);
       canvas.removeEventListener('webglcontextrestored', refresh);

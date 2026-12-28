@@ -89,6 +89,7 @@ export function Viewport({
    const [help, show] = useState(false);
    const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
    const [error, fail] = useState('');
+   const [soundIssue, warn] = useState('');
    const [inspect, pick] = useState<Inspection | null>(null);
    const top = useMemo(
       () => build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768),
@@ -124,7 +125,7 @@ export function Viewport({
          view: Scene | undefined;
       void import('./scene/index.ts')
          .then(({ mountScene }) =>
-            mountScene(node, build, initialDisplay.current, pick, () => select('orbit'))
+            mountScene(node, build, initialDisplay.current, pick, () => select('orbit'), warn)
          )
          .then((instance) => {
             if (!active) {
@@ -255,7 +256,7 @@ export function Viewport({
                               <ClimateControls climate={scene.climate} lit={display === 'lit'} />
                            )}
                         </div>
-                        <SoundPanel />
+                        <SoundPanel issue={soundIssue} />
                         <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
                            <Keyboard size={19} />
                         </button>

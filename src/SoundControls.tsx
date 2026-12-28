@@ -39,10 +39,12 @@ export function SoundControls() {
    );
 }
 
-/** Show the sound controls alongside the other orbit tools. No inputs.
+/** Show the sound controls alongside the other orbit tools.
+ * @param props Sound state.
+ * @param props.issue Localized playback issue, empty when available.
  * @returns A native popover with a trigger reflecting silent output.
  */
-export function SoundPanel() {
+export function SoundPanel({ issue }: { issue: string }) {
    const id = useId();
    const mix = useSyncExternalStore(subscribeVolume, volume);
    const silent =
@@ -56,6 +58,11 @@ export function SoundPanel() {
          <div className="view-panel float" id={id} popover="auto" role="group" aria-label="Sonido">
             <strong>Sonido</strong>
             <SoundControls />
+            {issue && (
+               <p className="muted" role="status">
+                  {issue}
+               </p>
+            )}
          </div>
       </>
    );
