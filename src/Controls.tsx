@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, ChevronDown, Search, X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { fold } from './workspace.ts';
 
@@ -48,36 +48,67 @@ export function ViewPanel({
  * @param props Dialog content and actions.
  * @param props.title Heading read on opening.
  * @param props.close Dismiss callback taking no arguments.
+ * @param props.side Slide in from the edge and leave the scene visible behind the dialog.
  * @param props.variant Choose a trailing close button, a leading back button, or a centered menu.
  * @param props.children Content below the heading.
- * @returns Accessible modal surface.
+ * @returns An accessible dialog, nonmodal when docked in the viewport.
  */
 export function Dialog({
    title,
    close,
+   side = false,
    variant = 'panel',
    children,
 }: {
    title: string;
    close: () => void;
+   side?: boolean;
    variant?: 'panel' | 'back' | 'menu';
    children: ReactNode;
 }) {
    const ref = useRef<HTMLDialogElement>(null);
    const label = useId();
-   useEffect(() => {
+   useLayoutEffect(() => {
       const el = ref.current;
-      el?.showModal();
+      if (side && el?.closest('.map-dock')) {
+         el.setAttribute('closedby', 'closerequest');
+         el.show();
+      } else el?.showModal();
       return () => el?.close();
-   }, []);
+   }, [side]);
+
+   /** Wait for the side panel to slide away before releasing modal focus. No inputs.
+    * @returns Completion after dismissal, immediate for reduced motion and centered dialogs.
+    */
+   async function dismiss() {
+      const el = ref.current;
+      if (side && el) {
+         if (el.dataset.leaving) return;
+         el.dataset.leaving = 'true';
+         const exit = el.getAnimations().map((animation) => {
+            animation.currentTime = 0;
+            animation.play();
+            return animation.finished;
+         });
+         await Promise.allSettled(exit);
+         if (!el.isConnected) return;
+         el.close();
+      }
+      close();
+   }
+
    return (
       <dialog
+         data-side={side || undefined}
          aria-labelledby={label}
          className={variant === 'menu' ? 'dialog-menu' : undefined}
          ref={ref}
-         onCancel={close}
+         onCancel={(event) => {
+            event.preventDefault();
+            void dismiss();
+         }}
          onClick={(e) => {
-            if (e.target === e.currentTarget) close();
+            if (e.target === e.currentTarget) void dismiss();
          }}
       >
          <div className="dialog-body stack">
@@ -88,7 +119,7 @@ export function Dialog({
                      aria-label="Regresar"
                      title="Regresar"
                      className="icon"
-                     onClick={close}
+                     onClick={() => void dismiss()}
                   >
                      <ArrowLeft size={20} />
                   </button>
@@ -97,7 +128,12 @@ export function Dialog({
                   {title}
                </h2>
                {variant === 'panel' && (
-                  <button type="button" aria-label="Cerrar" className="icon" onClick={close}>
+                  <button
+                     type="button"
+                     aria-label="Cerrar"
+                     className="icon"
+                     onClick={() => void dismiss()}
+                  >
                      <X size={20} />
                   </button>
                )}
