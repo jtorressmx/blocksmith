@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { z } from 'zod';
 
-import type { Build } from '../../shared/types.ts';
+import type { Build, Point } from '../../shared/types.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -58,18 +58,26 @@ export function inspectBuild(id: string, token?: string): Build {
  * Inspect a saved project or record a final check against the exact active draft.
  * @param id Project identifier.
  * @param token Optional identifier of the draft to check.
- * @param route Optional walking requirements, retained through subsequent refinements.
- * @param route.entrance Foot position at the entry.
- * @param route.destinations Foot positions to reach from the entrance.
+ * @param stops Optional walking requirements, retained through subsequent refinements.
+ * @param stops.entrance Foot position or point ID at the entry.
+ * @param stops.destinations Foot positions or point IDs to reach from the entrance.
  * @returns Geometry for the cutaway and the matching diagnostic report.
  */
-export function reviewProject(id: string, token?: string, route?: Route) {
-   if (!token) {
-      const build = inspectBuild(id);
+export function reviewProject(
+   id: string,
+   token?: string,
+   stops?: { entrance: Point | string; destinations: (Point | string)[] }
+) {
+   const draft = token ? preview(id, token) : undefined;
+   const build = draft?.build ?? read(id);
+   const route = stops && {
+      entrance: resolvePoint(build.map, stops.entrance),
+      destinations: stops.destinations.map((stop) => resolvePoint(build.map, stop)),
+   };
+   if (!draft) {
       bounds(build.blocks);
       return { build, support: reviewSupport(build.version, build), report: review(build, route) };
    }
-   const draft = preview(id, token);
    if (route) {
       draft.report = review(draft.build, route);
       draft.route = route;

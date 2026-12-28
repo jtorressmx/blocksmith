@@ -8,10 +8,13 @@ import { inspectBuild, reviewProject } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
+import { placeId } from './map-schema.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
 import { render, view } from './render.ts';
 import { guidance } from './review.ts';
 import { corners, point } from './selection.ts';
+
+const stop = z.union([point, placeId]);
 
 /**
  * Include a top cut through the most relevant floor without hiding diagnostics if rendering fails.
@@ -95,15 +98,15 @@ export function registerInspection(server: McpServer): void {
             previewId: previewId.optional(),
             route: z
                .strictObject({
-                  entrance: point.describe(
-                     'Standing cell at the actual entrance, one block above the supporting floor.'
+                  entrance: stop.describe(
+                     'Standing cell or point ID at the actual entrance, one block above the supporting floor.'
                   ),
                   destinations: z
-                     .array(point)
+                     .array(stop)
                      .min(1)
                      .max(32)
                      .describe(
-                        'Standing cells on each intended floor, inside rooms and beside important furniture.'
+                        'Standing cells or point IDs on each intended floor, inside rooms and beside important furniture.'
                      ),
                })
                .optional()
