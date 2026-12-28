@@ -1,21 +1,19 @@
 import { Download, LoaderCircle, X } from 'lucide-react';
 import { useContext, useId, useRef, useState } from 'react';
 
-import { mapHeader } from '../shared/map.ts';
 import type { Project, ProjectMap, SupportReview, Zone } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { download, downloadMap, exportName, message } from './client.ts';
 import { number } from './workspace.ts';
 import './export.css';
 
-/** Review the target release and filename before exporting a schematic or navigation map.
+/** Choose a format and filename before exporting a schematic or navigation map.
  * @param props Export context.
  * @param props.project Library entry to download without renaming the project.
  * @param props.disabled Whether the viewer is missing a usable snapshot.
  * @param props.map Full navigation map, including places outside the active zone.
  * @param props.schematic Whether the current view has blocks to export.
  * @param props.support Nonblocking placement issues in the displayed revision.
- * @param props.seaLevel Y origin of a world-aware schematic, absent for local coordinates.
  * @param props.zone Active zone, if the user has isolated a part of the build.
  * @returns An export trigger and its dismissible, nonmodal popover.
  */
@@ -25,7 +23,6 @@ export function Export({
    map,
    schematic,
    support,
-   seaLevel,
    zone,
 }: {
    project: Project;
@@ -33,7 +30,6 @@ export function Export({
    map: ProjectMap;
    schematic: boolean;
    support?: SupportReview;
-   seaLevel?: number;
    zone?: Zone;
 }) {
    const id = useId();
@@ -96,9 +92,7 @@ export function Export({
             }}
          >
             <div className="row">
-               <h2 id={id + '-title'}>
-                  {isMap ? 'Exportar mapa' : zone ? 'Exportar zona' : 'Exportar construcción'}
-               </h2>
+               <h2 id={id + '-title'}>{!isMap && zone ? 'Exportar zona' : 'Exportar'}</h2>
                <button
                   type="button"
                   className="icon"
@@ -130,66 +124,34 @@ export function Export({
                      fail('');
                   }}
                >
-                  Mapa .bsmap
+                  .bsmap
                </button>
             </div>
-            <div key={isMap ? 'map' : 'blocks'} className="export-description">
-               {isMap ? (
-                  <>
-                     <p>
-                        Mapa completo ·{' '}
-                        {map.zones.length === 1 ? '1 zona' : number(map.zones.length) + ' zonas'} ·{' '}
-                        {map.points.length === 1
-                           ? '1 punto'
-                           : number(map.points.length) + ' puntos'}
-                     </p>
+            {!isMap && support && support.count > 0 && (
+               <details className="export-checks">
+                  <summary>
+                     {support.count === 1
+                        ? 'Revisar 1 bloque'
+                        : 'Revisar ' + number(support.count) + ' bloques'}
+                  </summary>
+                  <p>Estos bloques podrían romperse al colocarlos.</p>
+                  <ul>
+                     {support.examples.map(({ id, position, issue }) => (
+                        <li key={position.join(',')}>
+                           <strong>
+                              <bdi>{blockLabel(titles, id)}</bdi> · {position.join(', ')}
+                           </strong>
+                           <p className="muted">{issue}</p>
+                        </li>
+                     ))}
+                  </ul>
+                  {support.count > support.examples.length && (
                      <p className="muted">
-                        Sin bloques ni progreso. Requiere Blocksmith {mapHeader(map).minAppVersion}{' '}
-                        o posterior.
+                        Se muestran los primeros {support.examples.length} casos.
                      </p>
-                  </>
-               ) : (
-                  <>
-                     <p className="muted">Litematica · Minecraft Java {project.version}</p>
-                     {seaLevel !== undefined && (
-                        <p className="export-origin">
-                           Coloca el origen en Y {seaLevel} para conservar las alturas del proyecto.
-                        </p>
-                     )}
-                     {zone && (
-                        <p>Solo se incluirá la zona «{zone.name}» en sus coordenadas originales.</p>
-                     )}
-                     {support && support.count > 0 && (
-                        <details className="export-checks">
-                           <summary>
-                              {support.count === 1
-                                 ? 'Revisar 1 bloque'
-                                 : 'Revisar ' + number(support.count) + ' bloques'}
-                           </summary>
-                           <p>
-                              Estos bloques podrían romperse al colocarlos. Puedes descargar el
-                              plano sin cambios.
-                           </p>
-                           <ul>
-                              {support.examples.map(({ id, position, issue }) => (
-                                 <li key={position.join(',')}>
-                                    <strong>
-                                       <bdi>{blockLabel(titles, id)}</bdi> · {position.join(', ')}
-                                    </strong>
-                                    <p className="muted">{issue}</p>
-                                 </li>
-                              ))}
-                           </ul>
-                           {support.count > support.examples.length && (
-                              <p className="muted">
-                                 Se muestran los primeros {support.examples.length} casos.
-                              </p>
-                           )}
-                        </details>
-                     )}
-                  </>
-               )}
-            </div>
+                  )}
+               </details>
+            )}
             <form
                className="stack"
                aria-busy={busy}
@@ -207,18 +169,18 @@ export function Export({
                      value={name}
                      readOnly={busy}
                      aria-invalid={!base}
-                     aria-describedby={id + '-filename'}
+                     aria-describedby={!base ? id + '-filename' : undefined}
                      onChange={(e) => {
                         rename(e.target.value);
                         fail('');
                      }}
                   />
                </label>
-               <small id={id + '-filename'} className={base ? 'muted' : 'error'}>
-                  {base
-                     ? base + (isMap ? '.bsmap' : '.litematic')
-                     : 'Escribe un nombre para el archivo.'}
-               </small>
+               {!base && (
+                  <small id={id + '-filename'} className="error">
+                     Escribe un nombre válido.
+                  </small>
+               )}
                {error && (
                   <p role="alert" className="error">
                      {error}

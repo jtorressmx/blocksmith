@@ -250,7 +250,6 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   disabled={!build || !!selection}
                   schematic={!!view?.count}
                   support={view?.support}
-                  seaLevel={view?.layers?.seaLevel}
                />
             </BlockNames>
          </header>
