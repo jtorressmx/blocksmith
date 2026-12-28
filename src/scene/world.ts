@@ -4,7 +4,7 @@ import type { Build, Point } from '../../shared/types.ts';
 import { loadAtlas } from './atlas.ts';
 import { chunkGroup } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
-import { action } from './interactions.ts';
+import { action, pressure } from './interactions.ts';
 import { loadModels } from './models.ts';
 import { bakePalette, type Shape } from './palette.ts';
 import { type Block, indexSpace } from './space.ts';
@@ -33,7 +33,7 @@ async function preparePalette(build: Build) {
       indices.set(state, preview);
    }
    for (const state of palette) {
-      const { next } = action(state);
+      const { next } = pressure(state) ?? action(state);
       if (next && !indices.has(next)) indices.set(next, palette.push(next) - 1);
    }
    for (const entity of build.entities ?? []) {

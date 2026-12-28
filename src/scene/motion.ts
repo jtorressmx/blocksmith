@@ -112,5 +112,12 @@ export function motion(camera: PerspectiveCamera, world: World) {
       return moving || direction.lengthSq() > 0;
    }
 
-   return { enter, clear, key, look, step, layer: walk.layer };
+   /** Expose ground contact only during walking. No inputs.
+    * @returns Active walker or undefined in orbit and flight.
+    */
+   function walking() {
+      return mode === 'walk' ? walk : undefined;
+   }
+
+   return { enter, clear, key, look, step, layer: walk.layer, walking };
 }

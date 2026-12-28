@@ -3,7 +3,7 @@ import type { Vector3 } from 'three';
 import { gait } from './gait.ts';
 import { blockOffset } from './offset.ts';
 import type { Shape } from './palette.ts';
-import type { Space } from './space.ts';
+import type { Block, Space } from './space.ts';
 
 const standing = { eye: 1.62, height: 1.8 };
 const crouched = { eye: 1.27, height: 1.5 };
@@ -27,6 +27,24 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
    let velocity = 0;
    let ceiling = Infinity;
    let posture = standing;
+   const footing = { x: 0, y: 0, z: 0, distance: 0, impact: 0, supported: false, low: false };
+
+   /** Check whether a proposed door or hatch pose leaves the walker enough space.
+    * @param block Cell and target shape index.
+    * @returns False if a visible collision prism would trap the current body.
+    */
+   function fits([x, y, z, id]: Block) {
+      if (y > ceiling) return true;
+      return !shapes[id].collision.some(
+         ([x0, y0, z0, x1, y1, z1]) =>
+            position.x + radius > x + x0 &&
+            position.x - radius < x + x1 &&
+            position.z + radius > z + z0 &&
+            position.z - radius < z + z1 &&
+            feet + posture.height > y + y0 &&
+            feet < y + y1 - 0.0001
+      );
+   }
 
    /**
     * Test against placed collision boxes, including displaced stems, pistons and tall walls.
@@ -209,11 +227,18 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
       }
       feet = Math.max(ground, feet);
       const supported = blocked(position.x, feet - 0.005, position.z);
+      footing.x = Math.floor(position.x);
+      footing.y = feet;
+      footing.z = Math.floor(position.z);
+      footing.distance = Math.hypot(position.x - x, position.z - z);
+      footing.impact = impact;
+      footing.supported = supported;
+      footing.low = posture === crouched;
       const pose = view.update({
          seconds,
          eye: posture.eye,
          rise,
-         distance: Math.hypot(position.x - x, position.z - z),
+         distance: footing.distance,
          grounded: supported,
          takeoff,
          impact,
@@ -227,5 +252,5 @@ export function walker(position: Vector3, space: Space, shapes: Shape[]) {
       return !supported || velocity !== 0 || pose.active;
    }
 
-   return { place, stand, layer, move };
+   return { place, stand, layer, move, fits, footing };
 }

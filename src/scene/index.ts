@@ -62,7 +62,7 @@ export async function mountScene(
       onInspect,
       frames.inspect,
       (block) => {
-         actions.interact(block);
+         actions.interact(block, navigation.walking()?.fits);
          if (!reduced.matches) motion.start(block);
       }
    );
@@ -123,6 +123,7 @@ export async function mountScene(
       const checkSelection = viewChanged || inspect;
       if (viewChanged) {
          viewChanged = navigation.step(seconds);
+         actions.walk(navigation.walking()?.footing, maxY);
          camera.updateMatrixWorld();
       }
       const selectionChanged = checkSelection && picker.update();

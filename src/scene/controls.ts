@@ -256,6 +256,7 @@ export function controls(
       dispose,
       orbit,
       step: travel.step,
+      walking: travel.walking,
       layer: travel.layer,
    };
 }
