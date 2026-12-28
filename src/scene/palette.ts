@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 
 import type { Model, Point } from '../../shared/types.ts';
 import type { Atlas } from './atlas.ts';
+import { localBoxes, offsetType } from './offset.ts';
 
 export type Quad = {
    corners: Point[];
@@ -14,10 +15,13 @@ export type Quad = {
    flush: boolean;
    cull?: Point;
    translucent: boolean;
+   fluid?: 'water' | 'lava';
 };
 
 export type Shape = Omit<Model, 'faces'> & {
+   offset?: ReturnType<typeof offsetType>;
    faces: Quad[];
+   liquid?: { type: 'water' | 'lava'; surface: Quad[]; submerged: Quad[] };
 };
 
 /** Identify the light sampling plane independently of the culling direction.
@@ -32,19 +36,34 @@ function sideOf(normal: Vector3) {
    return -1;
 }
 
+/** Extend the walls of a submerged fluid column to meet the next cell.
+ * @param face Solid or liquid quad in the exposed version of the column.
+ * @returns A full-height side or the original face for all other surfaces.
+ */
+function submerge(face: Quad): Quad {
+   if (!face.fluid || face.cull?.[1] !== 0) return face;
+   const top = Math.max(face.corners[0][1], face.corners[1][1]);
+   const corners: Point[] = [];
+   for (const [x, y, z] of face.corners) corners.push([x, y === top ? 1 : y, z]);
+   return { ...face, corners };
+}
+
 /**
  * Resolve atlas coordinates, sampling planes and display-space tints once per palette state.
  * @param models Version-specific geometry in local voxel coordinates.
- * @param atlas Packed texture locations and relative tile width.
+ * @param atlas Packed texture locations and individual relative tile sizes.
+ * @param states Canonical block states in the same order as the models.
  * @returns Reusable surface descriptions indexed by palette ID.
  */
-export function bakePalette(models: Model[], atlas: Atlas) {
+export function bakePalette(models: Model[], atlas: Atlas, states: string[]) {
    const shapes: Shape[] = [];
    const edge = new Vector3();
    const origin = new Vector3();
    const normal = new Vector3();
-   for (const model of models) {
+   for (const [index, model] of models.entries()) {
       const faces: Quad[] = [];
+      const water: Quad[] = [];
+      let liquid: Shape['liquid'];
       for (const face of model.faces) {
          const tile = atlas.tiles.get(face.texture);
          if (!tile) throw new Error('Falta una textura de bloque.');
@@ -60,9 +79,10 @@ export function bakePalette(models: Model[], atlas: Atlas) {
             face.vertices.every((point) => Math.abs(point[side >> 1] - (side & 1)) < 0.00001);
          const uv: number[] = [];
          for (const [u, v] of face.uv) {
-            uv.push(tile.x + u * atlas.scale, tile.y + v * atlas.scale);
+            uv.push(tile.x + u * tile.size, tile.y + v * tile.size);
          }
-         faces.push({
+         const layer = face.fluid === 'waterlogged' ? water : faces;
+         layer.push({
             corners: face.vertices,
             side,
             flush,
@@ -73,9 +93,25 @@ export function bakePalette(models: Model[], atlas: Atlas) {
             light: Math.max(model.emission, face.light ?? 0),
             cull: face.cull,
             translucent: tile.translucent,
+            fluid: face.fluid === 'waterlogged' ? 'water' : face.fluid,
          });
       }
-      shapes.push({ ...model, faces });
+      const type = water.length ? 'water' : faces[0]?.fluid;
+      if (type) {
+         const surface = water.length ? [...faces, ...water] : faces;
+         const open = surface.some((face) => face.fluid && face.cull?.[1] === 1);
+         const submerged = open ? surface.map(submerge) : surface;
+         liquid = { type, surface, submerged };
+      }
+      const offset = offsetType(states[index]);
+      const collision = localBoxes(offset, model.collision);
+      shapes.push({
+         ...model,
+         offset,
+         collision,
+         faces: faces.length ? faces : water,
+         liquid,
+      });
    }
    return shapes;
 }

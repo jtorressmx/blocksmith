@@ -1,4 +1,5 @@
 import type { Face, Model } from '../../shared/types.ts';
+import { collision } from './collision.ts';
 import { corners, mapping, normals } from './faces.ts';
 import { emission, lightMask } from './light.ts';
 import { resources, type Resources } from './resources.ts';
@@ -54,6 +55,8 @@ function append(
             uv: mapping(surface, side, points).map((coord) => texel(coord, side, part)),
             texture: key,
          };
+         if (state.id === 'water' || state.id === 'bubble_column') face.fluid = 'water';
+         if (state.id === 'lava') face.fluid = 'lava';
          if (surface.cullface) face.cull = spin(normals[surface.cullface], part);
          if (surface.tintindex !== undefined && surface.tintindex >= 0) face.tint = tint(state);
          if (element.shade === false) face.shade = false;
@@ -66,11 +69,38 @@ function append(
    }
 }
 
+/** Fit the water source to a submerged block without changing the solid or its collision.
+ * @param result Mutable host model receiving the extra surfaces.
+ * @param state Validated host including any slab half.
+ * @param water Source model with the installation's water texture and tint.
+ * @returns Nothing.
+ */
+function waterlog(result: Model, state: State, water: Model): void {
+   const slab = state.id.endsWith('_slab') ? state.fields.type : undefined;
+   if (slab === 'double') return;
+   const base = slab === 'bottom' ? 0.5 : 0;
+   const cap = slab === 'top' ? 0.5 : 1;
+   const inset = 1 / 512;
+   for (const face of water.faces) {
+      const side = face.cull;
+      if (!side || (side[1] < 0 && base) || (side[1] > 0 && cap < 1)) continue;
+      const vertices: Face['vertices'] = [];
+      for (const [x, y, z] of face.vertices) {
+         vertices.push([
+            x - side[0] * inset,
+            Math.max(base, Math.min(cap, y)) + (side[1] < 0 ? inset : 0),
+            z - side[2] * inset,
+         ]);
+      }
+      result.faces.push({ ...face, vertices, fluid: 'waterlogged' });
+   }
+}
+
 /**
  * Turn one validated palette state into a viewer-ready local mesh.
  * @param version Exact installed release.
  * @param input Vanilla block id and optional property overrides.
- * @returns Renderable quads, light levels and any directional barriers to light.
+ * @returns Solid and fluid quads, occlusion and lighting metadata, and collision boxes.
  */
 export function model(version: string, input: string): Model {
    const assets = resources(version);
@@ -78,9 +108,11 @@ export function model(version: string, input: string): Model {
    const cache = meshes.get(assets) ?? new Map<string, Model>();
    const known = cache.get(state.canonical);
    if (known) return known;
+   meshes.set(assets, cache);
    const result: Model = {
       faces: [],
       opaque: false,
+      collision: collision(state),
       emission: emission(state),
       filter: state.entry.filter ?? 0,
    };
@@ -90,13 +122,18 @@ export function model(version: string, input: string): Model {
    }
    if (result.opaque) result.filter = 15;
    else {
-      if (state.fields.waterlogged === 'true') result.filter = Math.max(1, result.filter);
       const mask = lightMask(state.id, result.faces);
       if (mask) result.lightMask = mask;
+   }
+   if (
+      (state.id !== 'water' && state.fields.waterlogged === 'true') ||
+      ['kelp', 'kelp_plant', 'seagrass', 'tall_seagrass'].includes(state.id)
+   ) {
+      result.filter = Math.max(1, result.filter);
+      waterlog(result, state, model(version, 'water'));
    }
    const oldest = cache.keys().next().value;
    if (cache.size >= 512 && oldest !== undefined) cache.delete(oldest);
    cache.set(state.canonical, result);
-   meshes.set(assets, cache);
    return result;
 }

@@ -1,18 +1,30 @@
 import { Download, LoaderCircle, X } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useContext, useId, useRef, useState } from 'react';
 
-import type { Project } from '../shared/types.ts';
+import type { Project, SupportReview } from '../shared/types.ts';
+import { blockLabel, BlockNames } from './blockNames.ts';
 import { download, exportName, message } from './client.ts';
+import { number } from './workspace.ts';
 import './export.css';
 
 /** Review the target release and filename before exporting a schematic.
  * @param props Export context.
  * @param props.project Library entry to download without renaming the project.
  * @param props.disabled Whether the viewer is missing a usable snapshot.
+ * @param props.support Nonblocking placement issues in the displayed revision.
  * @returns An export trigger and its dismissible, nonmodal popover.
  */
-export function Export({ project, disabled }: { project: Project; disabled: boolean }) {
+export function Export({
+   project,
+   disabled,
+   support,
+}: {
+   project: Project;
+   disabled: boolean;
+   support?: SupportReview;
+}) {
    const id = useId();
+   const titles = useContext(BlockNames);
    const panel = useRef<HTMLDivElement>(null);
    const field = useRef<HTMLInputElement>(null);
    const [name, rename] = useState(() => exportName(project.name) || 'Blocksmith');
@@ -78,6 +90,34 @@ export function Export({ project, disabled }: { project: Project; disabled: bool
                </button>
             </div>
             <p className="muted">Litematica · Minecraft Java {project.version}</p>
+            {support && support.count > 0 && (
+               <details className="export-checks">
+                  <summary>
+                     {support.count === 1
+                        ? 'Revisar 1 bloque'
+                        : 'Revisar ' + number(support.count) + ' bloques'}
+                  </summary>
+                  <p>
+                     Estos bloques podrían romperse al colocarlos. Puedes descargar el plano sin
+                     cambios.
+                  </p>
+                  <ul>
+                     {support.examples.map(({ id, position, issue }) => (
+                        <li key={position.join(',')}>
+                           <strong>
+                              <bdi>{blockLabel(titles, id)}</bdi> · {position.join(', ')}
+                           </strong>
+                           <p className="muted">{issue}</p>
+                        </li>
+                     ))}
+                  </ul>
+                  {support.count > support.examples.length && (
+                     <p className="muted">
+                        Se muestran los primeros {support.examples.length} casos.
+                     </p>
+                  )}
+               </details>
+            )}
             <form
                className="stack"
                aria-busy={busy}

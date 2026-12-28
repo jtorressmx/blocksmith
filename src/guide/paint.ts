@@ -10,7 +10,7 @@ type Tiles = Awaited<ReturnType<typeof sprites>>;
  * @param view World-to-screen projection and clipping bounds.
  * @param cells Active layer indexed by packed coordinate.
  * @param names Base block IDs indexed by state.
- * @param images Loaded top-face tiles or undefined while loading.
+ * @param images North-up state projections or undefined while loading.
  * @param highlight Optional base ID to isolate.
  * @param cursor Selected block in world coordinates.
  * @returns Nothing.
@@ -67,9 +67,20 @@ export function paint(
          py = Math.round(oz + z * unit);
       const dx = Math.max(1, Math.round(ox + (x + 1) * unit) - px - gap);
       const dy = Math.max(1, Math.round(oz + (z + 1) * unit) - py - gap);
-      const image = images?.[at];
+      const image = images?.tiles[at];
       ctx.globalAlpha = highlight && names[at] !== highlight ? 0.17 : 1;
-      if (image) ctx.drawImage(image, px + gap, py + gap, dx, dy);
+      if (image && images)
+         ctx.drawImage(
+            images.sheet,
+            image.x,
+            image.y,
+            images.side,
+            images.side,
+            px + gap,
+            py + gap,
+            dx,
+            dy
+         );
       else ctx.fillRect(px + gap, py + gap, dx, dy);
    };
 

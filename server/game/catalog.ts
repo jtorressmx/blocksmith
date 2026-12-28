@@ -6,6 +6,7 @@ import { type Metadata, registry } from './registry.ts';
 import { resources, type Resources } from './resources.ts';
 
 export type Entry = Omit<Metadata, 'defaults' | 'properties'> & {
+   assets: Resources;
    info: BlockInfo;
    definition: Record<string, unknown>;
 };
@@ -41,6 +42,7 @@ export function index(assets: Resources): Map<string, Entry> {
       const { properties, defaults, ...physical } = dictionary.get(key) ?? infer(key, definition);
       const name = blockName(words, key);
       map.set(key, {
+         assets,
          definition,
          ...physical,
          info: { id: 'minecraft:' + key, name, properties, defaults },

@@ -1,4 +1,14 @@
-import { type BufferAttribute, Group, Mesh, type ShaderMaterial } from 'three';
+import {
+   Box3,
+   type BufferAttribute,
+   Group,
+   type Intersection,
+   Matrix4,
+   Mesh,
+   Ray,
+   type Raycaster,
+   type ShaderMaterial,
+} from 'three';
 
 import type { Atlas } from './atlas.ts';
 import type { DisplayMode } from './display.ts';
@@ -10,16 +20,21 @@ import type { Shape } from './palette.ts';
 import type { Region, Space } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
 
+const batchFaces = 64;
+const inverse = new Matrix4();
+const localRay = new Ray();
+
 export class ChunkMesh extends Mesh {
    readonly surfaces: Surfaces;
    readonly positions: Float32Array;
    readonly lighting: BufferAttribute;
+   private readonly batches: Box3[] = [];
 
    /**
     * Create one draw call for a chunk and retain its picking data.
     * @param surfaces Visible surfaces of one material pass.
     * @param material Shared material for this pass.
-    * @returns A mesh with two triangles per owner and independently updatable lighting.
+    * @returns One mesh with independent lighting updates and bounds for picking face batches.
     */
    constructor(surfaces: Surfaces, material: ShaderMaterial) {
       const { geometry, positions, lighting } = meshSurfaces(surfaces);
@@ -28,6 +43,38 @@ export class ChunkMesh extends Mesh {
       this.surfaces = surfaces;
       this.lighting = lighting;
       this.matrixAutoUpdate = false;
+      if (surfaces.faces.length > batchFaces) {
+         const stride = batchFaces * 12;
+         for (let i = 0; i < positions.length; i += stride)
+            this.batches.push(new Box3().setFromArray(positions.subarray(i, i + stride)));
+      }
+   }
+
+   /** Test only intersected face batches while retaining Three's UVs and triangle indices.
+    * @param raycaster Current camera ray with near and far limits.
+    * @param intersects Destination for exact triangle hits in original buffer order.
+    * @returns Nothing. Restores the render range even if a material rejects the query.
+    */
+   override raycast(raycaster: Raycaster, intersects: Intersection[]): void {
+      if (!this.batches.length) return super.raycast(raycaster, intersects);
+      const { geometry } = this;
+      inverse.copy(this.matrixWorld).invert();
+      localRay.copy(raycaster.ray).applyMatrix4(inverse);
+      if (geometry.boundingBox && !localRay.intersectsBox(geometry.boundingBox)) return;
+      const { start, count } = geometry.drawRange;
+      const stride = batchFaces * 6;
+      try {
+         for (let i = 0; i < this.batches.length; i++) {
+            if (!localRay.intersectsBox(this.batches[i])) continue;
+            const first = Math.max(start, i * stride);
+            const end = Math.min(start + count, (i + 1) * stride);
+            if (end <= first) continue;
+            geometry.setDrawRange(first, end - first);
+            super.raycast(raycaster, intersects);
+         }
+      } finally {
+         geometry.setDrawRange(start, count);
+      }
    }
 }
 

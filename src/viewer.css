@@ -47,10 +47,9 @@
    padding: 5px;
    gap: 4px;
    border-radius: 10px;
-   background: #171b20ed;
+   background: #1c2025f7;
    border: 1px solid #fff2;
    box-shadow: 0 4px 16px #0002;
-   backdrop-filter: blur(14px);
 }
 .float button {
    height: 36px;

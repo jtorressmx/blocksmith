@@ -14,7 +14,7 @@ import './viewer.css';
  * @param props Viewer context.
  * @param props.app Library, active display mode and dialog callbacks.
  * @param props.project Project revision to read.
- * @returns Viewer, empty-project instructions or installation recovery.
+ * @returns Viewer with export checks, empty-project instructions or installation recovery.
  */
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [build, set] = useState<Build>();
@@ -44,7 +44,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    useEffect(() => {
       let active = true;
       if (available && project.count) {
-         void read(project.id)
+         void read(project.id, true)
             .then((b) => {
                if (active) set(b);
             })
@@ -81,7 +81,9 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   Vista 3D
                </button>
             )}
-            <Export project={project} disabled={!build} />
+            <BlockNames value={titles}>
+               <Export project={project} disabled={!build} support={build?.support} />
+            </BlockNames>
          </header>
          {!available ? (
             <div className="center">

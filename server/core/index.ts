@@ -6,7 +6,9 @@ import { Grid } from './grid.ts';
 import { parseSchematic } from './import.ts';
 import { UserError } from './limits.ts';
 import { read } from './queries.ts';
+import { resolveBuild } from './resolve.ts';
 import { schematic } from './schematic.ts';
+import { initial } from './write.ts';
 
 export { undo } from './history.ts';
 export { duplicate, remove, rename } from './library.ts';
@@ -40,11 +42,11 @@ export function create(
    seed: Blueprint = { palette: [], blocks: [] }
 ): Project {
    dataVersion(version);
-   return insert(name, version, new Grid(seed, version).compact());
+   return insert(name, version, resolveBuild(version, initial(version, seed)));
 }
 
 /**
- * Import a compatible file as a separate project without modifying its source.
+ * Preserve exact imported states independently of any placement rules.
  * @param name Display name selected by the user.
  * @param version Installed release matching the schematic's world version.
  * @param bytes Gzipped Litematica file.
@@ -52,7 +54,8 @@ export function create(
  */
 export function importLitematic(name: string, version: string, bytes: Buffer): Project {
    const seed = parseSchematic(bytes, dataVersion(version));
-   return create(name, version, seed);
+   const build = new Grid(seed, version).compact();
+   return insert(name, version, { ...build, inputs: build.palette });
 }
 
 /**

@@ -1,3 +1,4 @@
+import { quantity } from '../../shared/materials.ts';
 import type { Build } from '../../shared/types.ts';
 
 export type Level = { cells: Map<number, number>; counts: Map<string, number> };
@@ -11,7 +12,7 @@ export function address(x: number, z: number) {
    return z * 65536 + x;
 }
 
-/** Group occupied levels and inventory without expanding the whole volume.
+/** Group occupied levels and required items, keeping generated parts available as filters.
  * @param build Non-empty project snapshot.
  * @returns Ascending occupied heights, horizontal bounds and each layer's palette references.
  */
@@ -20,6 +21,7 @@ export function sections(build: Build) {
    let left = Infinity,
       top = Infinity;
    const names = build.palette.map((state) => state.split('[')[0]);
+   const items = build.palette.map(quantity);
    for (const [x, y, z, index] of build.blocks) {
       left = Math.min(left, x);
       top = Math.min(top, z);
@@ -30,7 +32,7 @@ export function sections(build: Build) {
       }
       level.cells.set(address(x, z), index);
       const name = names[index];
-      level.counts.set(name, (level.counts.get(name) ?? 0) + 1);
+      level.counts.set(name, (level.counts.get(name) ?? 0) + items[index]);
    }
    const heights = Array.from(levels.keys()).sort((a, b) => a - b);
    return { levels, heights, left, top, names, width: build.size[0], depth: build.size[2] };

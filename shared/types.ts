@@ -1,5 +1,10 @@
 export type Point = [number, number, number];
 
+export type SupportReview = {
+   count: number;
+   examples: { id: string; position: Point; issue: string }[];
+};
+
 export type Face = {
    vertices: Point[];
    uv: [number, number][];
@@ -9,11 +14,22 @@ export type Face = {
    shade?: boolean;
    ambientOcclusion?: boolean;
    light?: number;
+   fluid?: 'water' | 'lava' | 'waterlogged';
 };
+
+export type CollisionBox = [
+   minX: number,
+   minY: number,
+   minZ: number,
+   maxX: number,
+   maxY: number,
+   maxZ: number,
+];
 
 export type Model = {
    faces: Face[];
    opaque: boolean;
+   collision: CollisionBox[];
    emission: number;
    filter: number;
    lightMask?: number;
@@ -42,6 +58,7 @@ export type Project = {
 };
 
 export type Build = Project & {
+   support?: SupportReview;
    palette: string[];
    blocks: [number, number, number, number][];
 };

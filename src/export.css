@@ -29,6 +29,25 @@
 .export-panel h2 {
    font-size: 20px;
 }
+.export-checks {
+   margin-top: 16px;
+   font-size: 13px;
+}
+.export-checks summary {
+   color: var(--warning);
+   font-weight: 600;
+   cursor: pointer;
+}
+.export-checks ul {
+   list-style: none;
+   padding: 0;
+   max-height: min(230px, 28dvh);
+   overflow: auto;
+}
+.export-checks > p,
+.export-checks li + li {
+   margin-top: 8px;
+}
 .export-panel form {
    margin-top: 18px;
 }

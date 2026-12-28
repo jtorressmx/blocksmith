@@ -1,4 +1,5 @@
 import {
+   Box3,
    BoxGeometry,
    EdgesGeometry,
    LineBasicMaterial,
@@ -6,11 +7,13 @@ import {
    type PerspectiveCamera,
    Raycaster,
    Vector2,
+   Vector3,
 } from 'three';
 
 import type { Point } from '../../shared/types.ts';
 import { ChunkMesh } from './chunks.ts';
 import type { controls } from './controls.ts';
+import { blockOffset } from './offset.ts';
 import type { Block } from './space.ts';
 import type { World } from './world.ts';
 
@@ -25,7 +28,7 @@ export type Inspect = (block: Inspection | null) => void;
  * @param states Palette string identifiers.
  * @param navigation Camera control state.
  * @param onInspect Receives the identified state and position, or null on leaving the model.
- * @param redraw Schedules a frame without arguments.
+ * @param inspect Schedules a selection check without arguments.
  * @returns A per-frame picker and cleanup function.
  */
 export function inspection(
@@ -35,12 +38,14 @@ export function inspection(
    states: string[],
    navigation: ReturnType<typeof controls>,
    onInspect: Inspect,
-   redraw: () => void
+   inspect: () => void
 ) {
    const ray = new Raycaster();
    const pointer = new Vector2();
    const center = new Vector2();
-   const cube = new BoxGeometry(1.006, 1.006, 1.006);
+   const bounds = new Box3();
+   const point = new Vector3();
+   const cube = new BoxGeometry();
    const edges = new LineSegments(
       new EdgesGeometry(cube),
       new LineBasicMaterial({
@@ -58,28 +63,30 @@ export function inspection(
    let current: Block | undefined;
 
    /**
-    * Track the cursor in normalized device coordinates.
+    * Track the cursor while hovering and clear the selection once when dragging.
     * @param event Viewport pointer sample.
     * @returns Nothing.
     */
    function track(event: MouseEvent) {
       if (!navigation.orbit.enabled) return;
+      if (event.buttons) return leave();
       const bounds = canvas.getBoundingClientRect();
       pointer.set(
          ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
          1 - ((event.clientY - bounds.top) / bounds.height) * 2
       );
-      inside = event.buttons === 0;
-      redraw();
+      inside = true;
+      inspect();
    }
 
    /**
-    * Stop inspecting when the pointer leaves the viewport. Takes no inputs.
+    * Stop inspecting when dragging or leaving the viewport. Takes no inputs.
     * @returns Nothing.
     */
    function leave() {
+      if (!inside) return;
       inside = false;
-      redraw();
+      inspect();
    }
 
    /**
@@ -103,21 +110,28 @@ export function inspection(
    }
 
    /**
-    * Update the outline and notify only when selection changes. Takes no inputs.
-    * @returns Nothing.
+    * Fit the outline to the displaced model while reporting its owning cell. Takes no inputs.
+    * @returns Whether the outline changed and needs to be redrawn.
     */
    function update() {
       const selected = pick();
-      if (current === selected) return;
+      if (current === selected) return false;
       current = selected;
       edges.visible = !!current;
       if (!current) {
          onInspect(null);
-         return;
+         return true;
       }
       const [x, y, z, id] = current;
-      edges.position.set(x + 0.5, y + 0.5, z + 0.5);
+      const shape = world.shapes[id];
+      const [dx, dy, dz] = blockOffset(shape.offset, x, z);
+      bounds.makeEmpty();
+      for (const face of shape.faces)
+         for (const corner of face.corners) bounds.expandByPoint(point.fromArray(corner));
+      bounds.getSize(edges.scale).addScalar(0.006);
+      bounds.getCenter(edges.position).add(point.set(x + dx, y + dy, z + dz));
       onInspect({ position: [x, y, z], state: states[id] });
+      return true;
    }
 
    /**
@@ -132,13 +146,14 @@ export function inspection(
    }
 
    /**
-    * Remove listeners and outline geometry. Takes no inputs.
+    * Remove listeners, detach the outline and release its resources. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
       canvas.removeEventListener('pointermove', track);
       canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('dblclick', focus);
+      world.scene.remove(edges);
       edges.geometry.dispose();
       edges.material.dispose();
    }

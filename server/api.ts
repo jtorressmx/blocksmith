@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
+import { reviewSupport } from './core/support.ts';
 import { exchange } from './exchange.ts';
 import { blockNames, catalog, model, texture } from './game/index.ts';
 import { json, payload } from './http.ts';
@@ -27,8 +28,11 @@ export async function api(req: Request, url: URL): Promise<Response> {
       }
       case 'GET /api/projects':
          return json(list());
-      case 'GET /api/build':
-         return json(read(z.uuid().parse(q.get('id'))));
+      case 'GET /api/build': {
+         const build = read(z.uuid().parse(q.get('id')));
+         if (q.get('support') === '1') build.support = reviewSupport(build.version, build);
+         return json(build);
+      }
       case 'POST /api/command':
          return json(command(await payload(req)));
       case 'GET /api/block-names':

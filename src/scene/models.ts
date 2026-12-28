@@ -1,4 +1,4 @@
-import type { Build, Face, Model } from '../../shared/types.ts';
+import type { Build, CollisionBox, Face, Model } from '../../shared/types.ts';
 
 /**
  * Check finite coordinates before using them in GPU buffers.
@@ -16,7 +16,7 @@ function corners(points: unknown, size: number) {
 }
 
 /**
- * Validate the geometry and optional shading properties of a resolved quad.
+ * Validate geometry and optional shading properties for solid and fluid quads.
  * @param face JSON value from the local model resolver.
  * @returns Whether the value can be meshed.
  */
@@ -30,6 +30,10 @@ function isFace(face: unknown): face is Face {
       corners(face.uv, 2) &&
       'texture' in face &&
       typeof face.texture === 'string' &&
+      (!('fluid' in face) ||
+         face.fluid === 'water' ||
+         face.fluid === 'lava' ||
+         face.fluid === 'waterlogged') &&
       (!('tint' in face) || Number.isFinite(face.tint)) &&
       (!('shade' in face) || typeof face.shade === 'boolean') &&
       (!('ambientOcclusion' in face) || typeof face.ambientOcclusion === 'boolean') &&
@@ -48,7 +52,16 @@ function lightLevel(value: unknown): value is number {
 }
 
 /**
- * Validate a palette entry including light properties and six optional four-bit face masks.
+ * Validate local collision bounds before using them for navigation.
+ * @param box Untrusted tuple from the model service.
+ * @returns Whether the tuple has six finite coordinates.
+ */
+function isBox(box: unknown): box is CollisionBox {
+   return Array.isArray(box) && box.length === 6 && box.every(Number.isFinite);
+}
+
+/**
+ * Validate collision, light levels and optional face masks even for invisible blocks.
  * @param model Parsed service response.
  * @returns Whether the model can be rendered.
  */
@@ -67,6 +80,9 @@ function isModel(model: unknown): model is Model {
             Number.isInteger(model.lightMask) &&
             model.lightMask >= 0 &&
             model.lightMask <= 0xffffff)) &&
+      'collision' in model &&
+      Array.isArray(model.collision) &&
+      model.collision.every(isBox) &&
       'faces' in model &&
       Array.isArray(model.faces) &&
       model.faces.every(isFace)
@@ -75,10 +91,12 @@ function isModel(model: unknown): model is Model {
 
 /**
  * Resolve palette states in bounded batches, preserving the original indices.
- * @param build Project containing the installation version and palette.
+ * @param build Palette request including any isolated material previews.
+ * @param build.version Installed Java release.
+ * @param build.palette Ordered states to resolve.
  * @returns The version-specific models in palette order.
  */
-export async function loadModels(build: Build) {
+export async function loadModels(build: Pick<Build, 'version' | 'palette'>) {
    const models: Model[] = [];
    for (let start = 0; start < build.palette.length; start += 512) {
       const states = build.palette.slice(start, start + 512);

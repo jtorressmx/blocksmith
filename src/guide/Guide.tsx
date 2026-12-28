@@ -12,7 +12,7 @@ import './guide.css';
 /** Follow occupied heights without modifying the source structure.
  * @param props Guide context.
  * @param props.build Nonempty project snapshot.
- * @returns Interactive plans, material filters and local construction progress.
+ * @returns Interactive plans, filters for required items and included parts, and local progress.
  */
 export function Guide({ build }: { build: Build }) {
    const grid = useMemo(() => sections(build), [build]);
@@ -119,7 +119,9 @@ export function Guide({ build }: { build: Build }) {
             <div className="supplies">
                <div className="row">
                   <h3 className="grow">Materiales</h3>
-                  <span className="muted">{number(level.cells.size)} bloques</span>
+                  <span className="muted">
+                     {number(level.cells.size)} {level.cells.size === 1 ? 'bloque' : 'bloques'}
+                  </span>
                </div>
                {[...level.counts]
                   .sort((a, b) => b[1] - a[1])
@@ -133,7 +135,11 @@ export function Guide({ build }: { build: Build }) {
                      >
                         <Swatch build={build} state={id} />
                         <bdi className="grow">{blockLabel(titles, id)}</bdi>
-                        <strong>{number(qty)}</strong>
+                        {qty ? (
+                           <strong>{number(qty)}</strong>
+                        ) : (
+                           <span className="muted">Incluido</span>
+                        )}
                      </button>
                   ))}
             </div>

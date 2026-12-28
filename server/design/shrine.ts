@@ -54,6 +54,8 @@ export function shrine() {
             for (const z of [-side, side])
                d.put(x, y + 5 + i, z, i ? 'deepslate_tile_slab' : 'gold_block');
       }
+      for (const x of [-r - 1, r + 1])
+         for (const z of [-r - 1, r + 1]) d.put(x, y + 4, z, 'deepslate_tiles');
    }
    d.box([-1, 3, -3], [1, 4, -2], 'gold_block');
    d.box([0, 18, 0], [0, 20, 0], 'dark_oak_fence');

@@ -88,10 +88,13 @@ export async function projects(): Promise<Project[]> {
 
 /** Read a revision.
  * @param id Project identifier.
- * @returns Geometry with palette and project metadata.
+ * @param support Include placement checks for the export dialog.
+ * @returns Geometry with palette, project metadata and optional warnings.
  */
-export async function read(id: string): Promise<Build> {
-   return (await request('build?id=' + encodeURIComponent(id))).json();
+export async function read(id: string, support = false): Promise<Build> {
+   const query = new URLSearchParams({ id });
+   if (support) query.set('support', '1');
+   return (await request('build?' + query)).json();
 }
 
 /** Read display names including air for the layer plan.

@@ -12,7 +12,6 @@ import type { World } from './world.ts';
  * @param canvas Interactive viewport.
  * @param camera Main perspective camera.
  * @param world Project geometry and occupancy.
- * @param states Palette identifiers.
  * @param redraw Callback receiving no inputs when the camera changes.
  * @param onExit Callback receiving no inputs when the user leaves immersive mode.
  * @returns Camera controls and an event cleanup function.
@@ -21,12 +20,11 @@ export function controls(
    canvas: HTMLCanvasElement,
    camera: PerspectiveCamera,
    world: World,
-   states: string[],
    redraw: () => void,
    onExit: () => void
 ) {
    const orbit = new OrbitControls(camera, canvas);
-   const travel = motion(camera, world, states);
+   const travel = motion(camera, world);
    const events = new AbortController();
    const { signal } = events;
    const bookmark = new Vector3();

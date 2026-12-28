@@ -45,12 +45,20 @@ export async function mountScene(
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    let visible = false;
    let viewChanged = true;
-   const navigation = controls(canvas, camera, world, build.palette, refresh, onExit);
-   const picker = inspection(canvas, camera, world, build.palette, navigation, onInspect, refresh);
+   const navigation = controls(canvas, camera, world, refresh, onExit);
+   const picker = inspection(
+      canvas,
+      camera,
+      world,
+      build.palette,
+      navigation,
+      onInspect,
+      frames.inspect
+   );
    let maxY = Infinity;
    let requestedLayer = maxY;
 
-   /** Schedule navigation and picking for a changed view or pointer. Takes no inputs.
+   /** Schedule navigation and picking for a changed view. Takes no inputs.
     * @returns Nothing.
     */
    function refresh() {
@@ -59,23 +67,27 @@ export async function mountScene(
    }
 
    /**
-    * Synchronize cuts, daylight and optional block light variation with the active scene.
+    * Synchronize navigation, lighting and weather while skipping unchanged hover frames.
     * @param seconds Bounded interval since the preceding frame.
     * @param elapsed Active viewing seconds since the preceding frame.
+    * @param dirty Whether scene changes or animations require a redraw.
+    * @param inspect Whether a new pointer position requires picking.
     * @returns Whether navigation or the environment needs another frame.
     */
-   function paint(seconds: number, elapsed: number) {
+   function paint(seconds: number, elapsed: number, dirty: boolean, inspect: boolean) {
       if (!visible) return false;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
          world.layer(maxY);
          navigation.layer(maxY);
       }
+      const checkSelection = viewChanged || inspect;
       if (viewChanged) {
          viewChanged = navigation.step(seconds);
          camera.updateMatrixWorld();
-         picker.update();
       }
+      const selectionChanged = checkSelection && picker.update();
+      if (!dirty && !selectionChanged) return false;
       const minute = climate.advance(elapsed);
       const conditions = climate.read();
       world.chunks.table.update(
@@ -91,19 +103,29 @@ export async function mountScene(
       return viewChanged || conditions.playing || falling;
    }
 
+   let lastWidth = 0,
+      lastHeight = 0;
+
    /**
-    * Fit the drawing buffer to a visible container and skip work behind the guide. Takes no inputs.
+    * Resize only when needed and resume playback even at an unchanged size. Takes no inputs.
     * @returns Nothing.
     */
    function resize() {
       const width = host.clientWidth;
       const height = host.clientHeight;
+      const wasVisible = visible;
       visible = !document.hidden && width > 0 && height > 0;
       if (!visible) {
          frames.pause();
          return;
       }
       const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
+      if (width === lastWidth && height === lastHeight && ratio === renderer.getPixelRatio()) {
+         if (!wasVisible) refresh();
+         return;
+      }
+      lastWidth = width;
+      lastHeight = height;
       renderer.setDrawingBufferSize(width, height, ratio);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();

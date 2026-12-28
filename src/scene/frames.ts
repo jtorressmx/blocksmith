@@ -1,15 +1,20 @@
 /**
- * Coalesce redraws and start a fresh clock after a pause.
- * @param paint Receives bounded simulation seconds and real elapsed seconds, returning true for another frame.
+ * Coalesce redraws and cursor checks and start a fresh clock after a pause.
+ * @param paint Receives bounded simulation seconds, active elapsed seconds, a redraw flag
+ * and a cursor check flag. Returns true while navigation or climate needs another frame.
  * @returns A pausable scheduler that sleeps when the scene is idle.
  */
-export function frameScheduler(paint: (seconds: number, elapsed: number) => boolean) {
+export function frameScheduler(
+   paint: (seconds: number, elapsed: number, dirty: boolean, inspect: boolean) => boolean
+) {
    let requested = 0;
    let previous = 0;
    let disposed = false;
+   let dirty = false;
+   let pointer = false;
 
    /**
-    * Render a pending update and optionally schedule further motion.
+    * Consume pending changes and optionally schedule further motion.
     * @param now Animation timestamp in milliseconds.
     * @returns Nothing.
     */
@@ -18,16 +23,35 @@ export function frameScheduler(paint: (seconds: number, elapsed: number) => bool
       const elapsed = previous ? (now - previous) / 1000 : 0;
       const seconds = previous ? Math.min(0.05, elapsed) : 1 / 60;
       previous = now;
-      if (paint(seconds, elapsed)) request();
+      const changed = dirty;
+      const check = pointer;
+      dirty = pointer = false;
+      if (paint(seconds, elapsed, changed, check)) request();
       if (!requested) previous = 0;
    }
 
    /**
-    * Request a single update. Takes no inputs.
+    * Schedule a single callback for the pending requests. Takes no inputs.
+    * @returns Nothing.
+    */
+   function schedule() {
+      if (!disposed && !requested) requested = requestAnimationFrame(run);
+   }
+
+   /** Check the cursor without forcing a draw. Takes no inputs.
+    * @returns Nothing.
+    */
+   function inspect() {
+      pointer = true;
+      schedule();
+   }
+
+   /** Mark the scene dirty even when an inspection is pending. Takes no inputs.
     * @returns Nothing.
     */
    function request() {
-      if (!disposed && !requested) requested = requestAnimationFrame(run);
+      dirty = true;
+      schedule();
    }
 
    /** Discard the pending frame and time spent out of view. Takes no inputs.
@@ -36,6 +60,7 @@ export function frameScheduler(paint: (seconds: number, elapsed: number) => bool
    function pause() {
       if (requested) cancelAnimationFrame(requested);
       requested = previous = 0;
+      dirty = pointer = false;
    }
 
    /**
@@ -47,5 +72,5 @@ export function frameScheduler(paint: (seconds: number, elapsed: number) => bool
       pause();
    }
 
-   return { request, pause, dispose };
+   return { request, inspect, pause, dispose };
 }
