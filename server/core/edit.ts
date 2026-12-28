@@ -24,7 +24,7 @@ export function edit(
    edits: z.infer<typeof operations>,
    dryRun: boolean
 ) {
-   const { blocks, palette, inputs, ...info } = stored(id);
+   const { blocks, palette, inputs, entities, ...info } = stored(id);
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    dataVersion(info.version);
@@ -40,5 +40,5 @@ export function edit(
          project: { ...info, count: updated.blocks.length, size: bounds(updated.blocks).size },
       };
    }
-   return { saved: true, writes, support, project: save(id, revision, updated) };
+   return { saved: true, writes, support, project: save(id, revision, { ...updated, entities }) };
 }

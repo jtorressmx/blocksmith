@@ -14,7 +14,7 @@ import { reviewSupport } from './support.ts';
  * @returns Summary, minimum corner, available support checks and up to 100 states with quantities.
  */
 export function inspect(id: string, offset: number) {
-   const { blocks, palette, ...details } = read(id);
+   const { blocks, palette, entities = [], ...details } = read(id);
    const counts = new Uint32Array(palette.length);
    for (const block of blocks) counts[block[3]]++;
    const materials = palette
@@ -22,6 +22,7 @@ export function inspect(id: string, offset: number) {
       .sort((a, b) => b.count - a.count);
    return {
       ...details,
+      entities,
       support: installations().some((client) => client.id === details.version)
          ? reviewSupport(details.version, { blocks, palette })
          : undefined,

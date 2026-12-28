@@ -197,8 +197,7 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
             )}
             {panel.kind === 'undo' && (
                <p>
-                  Se descartará la última edición de bloques de{' '}
-                  <strong>{panel.project.name}</strong>.
+                  Se descartará la última edición de <strong>{panel.project.name}</strong>.
                </p>
             )}
             {error && (

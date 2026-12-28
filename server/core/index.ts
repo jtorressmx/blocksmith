@@ -42,7 +42,8 @@ export function create(
    seed: Blueprint = { palette: [], blocks: [] }
 ): Project {
    dataVersion(version);
-   return insert(name, version, resolveBuild(version, initial(version, seed)));
+   const build = resolveBuild(version, initial(version, seed));
+   return insert(name, version, { ...build, entities: seed.entities });
 }
 
 /**

@@ -2,6 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { edit } from './edit.ts';
+import { setEntities } from './entities.ts';
+import { entities } from './entity-schema.ts';
 import { undo } from './history.ts';
 import { operations } from './operations.ts';
 import { id, modification, reply, revision } from './protocol.ts';
@@ -32,10 +34,21 @@ export function registerEdits(server: McpServer): void {
          reply(() => edit(id, revision, operations, dryRun))
    );
    server.registerTool(
+      'set_entities',
+      {
+         description:
+            'Replace all static entities in a nonempty build. Include existing entries to keep them, or pass [] to clear. Read inspect_project first. Maximum 128 placements.',
+         annotations: modification,
+         inputSchema: z.strictObject({ id, revision, entities, dryRun: z.boolean().optional() }),
+      },
+      ({ id, revision, entities, dryRun = false }) =>
+         reply(() => setEntities(id, revision, entities, dryRun))
+   );
+   server.registerTool(
       'undo_edit',
       {
          description:
-            'Undo the latest saved block edit, retaining the project name. Up to ten undo steps are available.',
+            'Undo the latest saved block or entity edit, retaining the project name. Up to ten undo steps are available.',
          annotations: modification,
          inputSchema: { id, revision },
       },

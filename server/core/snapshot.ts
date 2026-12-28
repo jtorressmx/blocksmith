@@ -2,6 +2,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import { z } from 'zod';
 
+import { entities } from './entity-schema.ts';
 import type { Blueprint } from './geometry.ts';
 import { MAX_BLOCKS, UserError } from './limits.ts';
 
@@ -11,7 +12,7 @@ const states = z.array(z.string()).max(MAX_BLOCKS);
 const palettes = z.union([
    states,
    z
-      .object({ palette: states, inputs: states })
+      .object({ palette: states, inputs: states, entities: entities.optional() })
       .refine((data) => data.inputs.length === data.palette.length),
 ]);
 
@@ -21,8 +22,10 @@ const palettes = z.union([
  * @returns Deflated bytes suitable for a SQLite BLOB.
  */
 export function encode(build: Blueprint): Buffer {
-   const { palette: states, inputs } = build;
-   const palette = Buffer.from(JSON.stringify(inputs ? { palette: states, inputs } : states));
+   const { palette: states, inputs, entities } = build;
+   const table =
+      inputs || entities?.length ? { palette: states, inputs: inputs ?? states, entities } : states;
+   const palette = Buffer.from(JSON.stringify(table));
    const length = 4 + palette.length + build.blocks.length * recordSize;
    if (length > maxBytes) throw new UserError('La paleta del proyecto es demasiado grande.');
    const bytes = Buffer.allocUnsafe(length);

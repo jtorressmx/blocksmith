@@ -1,0 +1,31 @@
+import type { z } from 'zod';
+
+import { entities } from './entity-schema.ts';
+import { save } from './history.ts';
+import { UserError } from './limits.ts';
+import { stored } from './queries.ts';
+
+/** Replace the decorative population while preserving the exact authored block instructions.
+ * @param id Project identifier.
+ * @param revision Last observed revision.
+ * @param placements Complete requested population, including any existing entities to keep.
+ * @param dryRun Validate without writing history.
+ * @returns Saved or proposed population with the current project summary.
+ */
+export function setEntities(
+   id: string,
+   revision: number,
+   placements: z.input<typeof entities>,
+   dryRun: boolean
+) {
+   const { blocks, palette, inputs, entities: previous = [], ...project } = stored(id);
+   if (project.revision !== revision)
+      throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
+   const next = entities.parse(placements);
+   if (next.length && !blocks.length)
+      throw new UserError('Añade bloques antes de colocar entidades.');
+   if (dryRun || JSON.stringify(next) === JSON.stringify(previous))
+      return { saved: false, project, entities: next };
+   const updated = save(id, revision, { blocks, palette, inputs, entities: next });
+   return { saved: true, project: updated, entities: next };
+}
