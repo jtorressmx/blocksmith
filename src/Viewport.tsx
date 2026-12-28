@@ -92,6 +92,7 @@ export function Viewport({
    const { reset: resetKey } = useBindings();
    const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
+   const departure = useRef<ReturnType<Scene['pose']> | undefined>(undefined);
    const [mode, select] = useState<Mode>('orbit');
    const [panel, setPanel] = useState<Panel | null>(null);
    const [soundIssue, setSoundIssue] = useState('');
@@ -130,6 +131,7 @@ export function Viewport({
     * @returns Nothing.
     */
    const attach = useEffectEvent((instance: Scene) => {
+      departure.current = scene?.pose();
       setSoundIssue('');
       if (!grid) instance.grid(false);
       select('orbit');
@@ -141,8 +143,7 @@ export function Viewport({
    useEffect(() => {
       const node = host.current;
       if (!node) return;
-      let active = true,
-         view: Scene | undefined;
+      let active = true;
       void import('./scene/index.ts')
          .then(({ mountScene }) =>
             mountScene(
@@ -161,7 +162,6 @@ export function Viewport({
                instance.dispose();
                return;
             }
-            view = instance;
             attach(instance);
          })
          .catch((e) => {
@@ -169,21 +169,22 @@ export function Viewport({
          });
       return () => {
          active = false;
-         view?.dispose();
       };
    }, [build]);
+   useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useEffect(() => {
       scene?.appearance(display);
    }, [scene, display]);
-   useEffect(() => {
-      if (!scene) return;
+   useLayoutEffect(() => {
+      if (!scene || scene.build !== build) return;
       scene.mode('orbit');
       select('orbit');
-      scene.locate(target);
-   }, [scene, target]);
+      scene.locate(target, departure.current);
+      departure.current = undefined;
+   }, [scene, build, target]);
    useEffect(() => {
-      scene?.layer(layer);
-   }, [scene, layer]);
+      if (scene?.build === build) scene.layer(layer);
+   }, [scene, build, layer]);
    useEffect(() => {
       if (choosing) select('orbit');
    }, [choosing]);

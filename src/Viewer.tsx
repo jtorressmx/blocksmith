@@ -287,7 +287,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          ) : view ? (
             <BlockNames value={titles}>
                <Viewport
-                  key={key}
+                  key={project.snapshot}
                   build={view}
                   mapPanel={!guide && mapPanel}
                   mapAction={mapAction}

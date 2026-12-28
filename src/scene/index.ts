@@ -118,11 +118,12 @@ export async function mountScene(
    }
 
    /** Jump to a waypoint or reframe the orbit when changing zones.
+    * @param from Orbit captured before changing scenes.
     * @param at Optional map destination in project coordinates.
     * @returns Nothing.
     */
-   function locate(at?: Point) {
-      navigation.visit(at);
+   function locate(at?: Point, from?: ReturnType<typeof navigation.pose>) {
+      navigation.visit(at, from);
    }
 
    /** Let one nearby, exposed figure call out between irregular pauses. No inputs.
@@ -301,6 +302,8 @@ export async function mountScene(
    resize();
 
    return {
+      build,
+      pose: navigation.pose,
       appearance,
       climate,
       grid,
