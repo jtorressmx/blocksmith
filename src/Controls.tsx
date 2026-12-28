@@ -3,6 +3,47 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { fold } from './workspace.ts';
 
+/** Open one orbit tool at a time and release its controls on dismissal.
+ * @param props Sidebar content and trigger.
+ * @param props.title Panel heading and default trigger label.
+ * @param props.label Optional trigger label reflecting the current setting.
+ * @param props.icon Icon displayed in the toolbar.
+ * @param props.children Controls mounted while the panel is open.
+ * @returns A toolbar button and its native popover.
+ */
+export function ViewPanel({
+   title,
+   label = title,
+   icon,
+   children,
+}: {
+   title: string;
+   label?: string;
+   icon: ReactNode;
+   children: ReactNode;
+}) {
+   const id = useId();
+   const [open, setOpen] = useState(false);
+   return (
+      <>
+         <button title={label} aria-label={label} popoverTarget={id}>
+            {icon}
+         </button>
+         <div
+            className="view-panel float"
+            id={id}
+            popover="auto"
+            role="group"
+            aria-label={title}
+            onBeforeToggle={(event) => setOpen(event.newState === 'open')}
+         >
+            <strong>{title}</strong>
+            {open && children}
+         </div>
+      </>
+   );
+}
+
 /** Render a native dialog with dismissible backdrop and focus management.
  * @param props Dialog content and actions.
  * @param props.title Heading read on opening.

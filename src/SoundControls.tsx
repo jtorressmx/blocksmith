@@ -1,7 +1,7 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { useId, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
-import { Percentage } from './Controls.tsx';
+import { Percentage, ViewPanel } from './Controls.tsx';
 import { channels, defaults, setVolume, subscribeVolume, volume } from './volume.ts';
 import './sound-controls.css';
 
@@ -45,25 +45,22 @@ export function SoundControls() {
  * @returns A native popover with a trigger reflecting silent output.
  */
 export function SoundPanel({ issue }: { issue: string }) {
-   const id = useId();
    const mix = useSyncExternalStore(subscribeVolume, volume);
    const silent =
       mix.muted || !mix.master || !channels.some(([key]) => key !== 'master' && mix[key]);
    const label = silent ? 'Sonido silenciado' : 'Sonido';
    return (
-      <>
-         <button title={label} aria-label={label} popoverTarget={id}>
-            {silent ? <VolumeX size={19} /> : <Volume2 size={19} />}
-         </button>
-         <div className="view-panel float" id={id} popover="auto" role="group" aria-label="Sonido">
-            <strong>Sonido</strong>
-            <SoundControls />
-            {issue && (
-               <p className="muted" role="status">
-                  {issue}
-               </p>
-            )}
-         </div>
-      </>
+      <ViewPanel
+         title="Sonido"
+         label={label}
+         icon={silent ? <VolumeX size={19} /> : <Volume2 size={19} />}
+      >
+         <SoundControls />
+         {issue && (
+            <p className="muted" role="status">
+               {issue}
+            </p>
+         )}
+      </ViewPanel>
    );
 }

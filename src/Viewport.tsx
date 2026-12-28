@@ -16,22 +16,14 @@ import {
    Send,
    Volume2,
 } from 'lucide-react';
-import {
-   useEffect,
-   useEffectEvent,
-   useId,
-   useLayoutEffect,
-   useMemo,
-   useRef,
-   useState,
-} from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Build } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
 import { BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
-import { Dialog } from './Controls.tsx';
+import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
@@ -68,8 +60,6 @@ export function Viewport({
 }) {
    const host = useRef<HTMLDivElement>(null);
    const { reset: resetKey } = useBindings();
-   const appearanceId = useId();
-   const [appearanceOpen, setAppearanceOpen] = useState(false);
    const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
@@ -172,6 +162,14 @@ export function Viewport({
          <ClimateControls climate={scene.climate} lit={display === 'lit'} />
       </>
    );
+   const controls = (
+      <>
+         <KeyBindings />
+         <p className="muted">
+            Usa el clic izquierdo o derecho para interactuar con el bloque resaltado.
+         </p>
+      </>
+   );
    const returnToMenu = mode !== 'orbit' && (
       <button className="btn" onClick={back}>
          <ArrowLeft size={18} />
@@ -257,32 +255,13 @@ export function Viewport({
                               {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
                            </button>
                         )}
-                        <button
-                           title="Apariencia"
-                           aria-label="Apariencia"
-                           popoverTarget={appearanceId}
-                        >
-                           <Palette size={19} />
-                        </button>
-                        <div
-                           className="view-panel float"
-                           id={appearanceId}
-                           popover="auto"
-                           role="group"
-                           aria-label="Apariencia"
-                           onBeforeToggle={(event) => setAppearanceOpen(event.newState === 'open')}
-                        >
-                           <strong>Apariencia</strong>
-                           {appearanceOpen && appearance}
-                        </div>
+                        <ViewPanel title="Apariencia" icon={<Palette size={19} />}>
+                           {appearance}
+                        </ViewPanel>
                         <SoundPanel issue={soundIssue} />
-                        <button
-                           title="Controles"
-                           aria-label="Controles"
-                           onClick={() => setPanel('controls')}
-                        >
-                           <Keyboard size={19} />
-                        </button>
+                        <ViewPanel title="Controles" icon={<Keyboard size={19} />}>
+                           {controls}
+                        </ViewPanel>
                      </div>
                      <LayerTools
                         grid={grid}
@@ -369,10 +348,7 @@ export function Viewport({
          )}
          {panel === 'controls' && (
             <Dialog variant="back" title="Controles de la vista" close={back}>
-               <KeyBindings />
-               <p className="muted">
-                  Usa el clic izquierdo o derecho para interactuar con el bloque resaltado.
-               </p>
+               {controls}
             </Dialog>
          )}
       </section>
