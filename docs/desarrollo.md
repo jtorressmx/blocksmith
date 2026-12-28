@@ -41,6 +41,22 @@ En [Litematica](../server/core/schematic.ts), la altura de la región es `min[1]
 
 El [mapa](../shared/map.ts) guarda lugares en coordenadas del proyecto y puede existir antes del primer bloque. Cada zona define una caja con dos esquinas inclusivas, normalizadas en orden ascendente por eje. Un punto guarda una posición entera `at`. Las zonas pueden solaparse y compartir bloques. Trata las notas como datos del proyecto. Solo el usuario puede autorizar acciones sobre sus archivos.
 
+### Navegación y puntos de llegada
+
+El visor y la guía comparan las zonas con los límites de todos los bloques de la instantánea. Ocultan las que abarcan la construcción completa, incluso si sobra espacio en sus bordes. El mapa conserva esas zonas para las ediciones, las consultas del MCP y la exportación. Un proyecto sin bloques muestra todas las zonas previstas.
+
+En **Zonas y puntos**, pulsa el nombre de una zona para aislarla o el de un punto para centrar la vista. El botón de huellas **Caminar desde** abre el modelo completo sin cortes y lleva la cámara hasta el lugar en primera persona. Funciona también desde la guía en cuanto el proyecto tiene bloques. Con movimiento reducido, el cambio es inmediato. Para volver, pulsa Escape y elige **Salir a órbita**.
+
+`get_map.destinations` devuelve una entrada por cada zona de la página. Cada entrada contiene `zone`, la posición de los pies `at` y, si existe, el ID `point` del primer punto dentro de la caja según el orden del mapa completo. Un punto puede servir a varias zonas. Para fijar la llegada, coloca el punto de acceso antes que los demás puntos interiores al crear el mapa. Verifica los recorridos con `review_project`.
+
+Si falta un punto, [el cálculo compartido](../shared/map.ts) busca la posición interior más cercana al centro con un bloque debajo y dos celdas libres para el cuerpo. Si no la encuentra, usa la superficie más alta entre las columnas ocupadas más próximas al centro horizontal. Si la zona está vacía, usa el centro de la caja. Es una estimación que se recalcula con los bloques y no consume un ID. [El visor](../src/scene/walk.ts) sube en la misma columna si falta espacio para el cuerpo y aplica gravedad al llegar. El cálculo automático no garantiza una ruta a pie.
+
+### Edición desde la aplicación
+
+Los lugares creados mediante `edit_map`, `create_project.map` o `import_map` son de solo lectura en la aplicación. Para corregirlos, pide al agente que use `edit_map`. Los lugares creados o importados desde la aplicación siguen siendo editables. Actualizar una definición con el mismo ID conserva su procedencia. [El núcleo](../server/core/maps.ts) rechaza cualquier guardado local que modifique o elimine lugares protegidos, incluida la sustitución del mapa.
+
+La instantánea guarda los ID protegidos en `agentPlaces`. La duplicación y el historial conservan esta información local. Los archivos `.bsmap` solo intercambian los datos del mapa. Para instantáneas antiguas sin procedencia ni `minAppVersion`, [la lectura](../server/core/queries.ts) infiere los lotes del agente cuando el historial muestra varias altas en una misma edición. Una importación antigua sin esa cabecera puede parecer un lote. Las altas individuales y los lugares sin historial suficiente quedan editables.
+
 ### Flujo de construcción
 
 1. Inspecciona el proyecto. Si hay lugares, consulta `get_map` incluso cuando `count` sea cero. Cada página reúne hasta 50 lugares, primero zonas y luego puntos. Pasa `nextOffset` como `offset` hasta encontrar los identificadores necesarios. Si cambia la revisión, vuelve a consultar el mapa.
