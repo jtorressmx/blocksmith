@@ -190,11 +190,16 @@ export function App() {
             )
          ) : (
             <>
-               <Header page={page === 'ajustes' || page === 'favoritos' ? page : ''} />
+               <Header settings={page === 'ajustes'} />
                {page === 'ajustes' ? (
                   <Settings app={app} />
                ) : (
-                  <Gallery key={page} favorites={page === 'favoritos'} items={items} app={app} />
+                  <Gallery
+                     key={page}
+                     initialFavorites={page === 'favoritos'}
+                     items={items}
+                     app={app}
+                  />
                )}
             </>
          )}

@@ -1,13 +1,13 @@
-import { Box, Settings, Star } from 'lucide-react';
+import { Box, Settings } from 'lucide-react';
 
 import './header.css';
 
 /** Navigate between the library and application preferences.
  * @param props Navigation context.
- * @param props.page Active library section or settings route.
+ * @param props.settings Whether the settings page is open.
  * @returns Header and primary navigation.
  */
-export function Header({ page }: { page: string }) {
+export function Header({ settings }: { settings: boolean }) {
    return (
       <header className="top">
          <div className="wrap row">
@@ -16,18 +16,16 @@ export function Header({ page }: { page: string }) {
                Blocksmith
             </a>
             <nav className="row grow" aria-label="Principal">
-               {(
-                  [
-                     ['', 'Proyectos', Box],
-                     ['favoritos', 'Favoritos', Star],
-                     ['ajustes', 'Ajustes', Settings],
-                  ] as const
-               ).map(([path, title, Icon]) => (
-                  <a key={path} href={'#' + path} aria-current={page === path ? 'page' : undefined}>
-                     <Icon size={18} />
-                     {title}
+               {settings && (
+                  <a href="#">
+                     <Box size={18} />
+                     Proyectos
                   </a>
-               ))}
+               )}
+               <a href="#ajustes" aria-current={settings ? 'page' : undefined}>
+                  <Settings size={18} />
+                  Ajustes
+               </a>
             </nav>
          </div>
       </header>

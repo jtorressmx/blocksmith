@@ -27,19 +27,20 @@ function saved() {
  * @param props Current library.
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries in recent-first order.
- * @param props.favorites Whether to limit results to starred entries.
+ * @param props.initialFavorites Whether a saved favorites URL opens with the filter active.
  * @returns Project controls, cards and empty states.
  */
 export function Gallery({
    app,
    items,
-   favorites,
+   initialFavorites,
 }: {
    app: Workspace;
    items: Project[];
-   favorites: boolean;
+   initialFavorites: boolean;
 }) {
    const [query, search] = useState('');
+   const [favorites, filterFavorites] = useState(initialFavorites);
    const [order, sort] = useState('recent');
    const [stars, setStars] = useState(saved);
    const [list, layout] = useState(() => localStorage.getItem('layout') === 'list');
@@ -61,10 +62,21 @@ export function Gallery({
    }
    return (
       <main className="wrap gallery">
-         <Banner app={app} favorites={favorites} />
+         <Banner app={app} />
          <div className="library-bar row">
-            <SearchBox label="Buscar proyectos..." value={query} change={search} />
-            <div className="row">
+            <div className="library-search row">
+               <SearchBox label="Buscar proyectos..." value={query} change={search} />
+               <div className="segment library-filters" role="group" aria-label="Filtrar proyectos">
+                  <button aria-pressed={!favorites} onClick={() => filterFavorites(false)}>
+                     Todos
+                  </button>
+                  <button aria-pressed={favorites} onClick={() => filterFavorites(true)}>
+                     <Star size={16} />
+                     Favoritos
+                  </button>
+               </div>
+            </div>
+            <div className="library-options row">
                <Select
                   label="Ordenar por"
                   value={order}
@@ -119,7 +131,7 @@ export function Gallery({
                   {query
                      ? 'Prueba otro nombre o versión.'
                      : favorites
-                       ? 'Marca una estrella en Proyectos para guardar una construcción aquí.'
+                       ? 'Marca la estrella de un proyecto para añadirlo a favoritos.'
                        : 'Crea un proyecto o importa una construcción de Litematica.'}
                </p>
                {query && (

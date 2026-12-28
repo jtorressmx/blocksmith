@@ -3,8 +3,16 @@
 }
 .library-bar {
    justify-content: space-between;
+   flex-wrap: wrap;
    gap: 16px;
    margin-bottom: 22px;
+}
+.library-search,
+.library-options {
+   min-width: 0;
+}
+.library-options {
+   flex-wrap: wrap;
 }
 .segment {
    display: flex;
@@ -26,6 +34,10 @@
 .segment button[aria-pressed='true'] {
    background: #3a4044;
    color: var(--ink);
+}
+.library-filters button {
+   gap: 6px;
+   padding-inline: 10px;
 }
 .cards {
    display: grid;
@@ -250,13 +262,14 @@
    }
 }
 @media (max-width: 740px) {
-   .library-bar {
+   .library-search {
       flex-wrap: wrap;
+      width: 100%;
    }
    .library-bar .search {
       width: 100%;
    }
-   .library-bar > .row:last-child {
+   .library-options {
       width: 100%;
       justify-content: space-between;
    }
