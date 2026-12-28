@@ -41,26 +41,28 @@ export class Grid {
    }
 
    /**
+    * Inspect one occupied position without changing the grid.
+    * @param x Eastward position.
+    * @param y Height.
+    * @param z Southward position.
+    * @returns The current cell including its placement input, absent for air.
+    */
+   at(x: number, y: number, z: number) {
+      return this.cells.get(position(x, y, z));
+   }
+
+   /**
     * Set or clear one position.
     * @param x Eastward position.
     * @param y Height.
     * @param z Southward position.
     * @param state Canonical state, empty for removal.
     * @param input Normalized placement including only explicit overrides.
-    * @param expected Optional exact state to match, empty for air.
     * @returns Whether this instruction changed the cell.
     */
-   place(
-      x: number,
-      y: number,
-      z: number,
-      state: string,
-      input: string,
-      expected?: string
-   ): boolean {
+   place(x: number, y: number, z: number, state: string, input: string): boolean {
       const key = position(x, y, z);
       const current = this.cells.get(key);
-      if (expected !== undefined && expected !== (current?.[3] ?? '')) return false;
       if (!state) return this.cells.delete(key);
       if (current?.[4] === input) return false;
       this.cells.set(key, [x, y, z, state, input]);
