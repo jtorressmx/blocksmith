@@ -16,7 +16,7 @@ const pistonOverhang = 0.25;
 const barrierHeight = 1.5;
 
 /**
- * Move a first-person camera on foot with posture-dependent collisions and a virtual floor.
+ * Move a first-person camera with posture-dependent collisions and column-specific safety floors.
  * @param position Camera eye position updated in place.
  * @param space Indexed project volume.
  * @param shapes Palette entries with their state-specific collision geometry.
@@ -24,10 +24,10 @@ const barrierHeight = 1.5;
  * @returns Walk placement and time-based movement controls.
  */
 export function walker(position: Vector3, space: Space, shapes: Shape[], onStep: Footstep) {
-   const ground = space.bounds.min.y;
+   const { terrain } = space;
    const view = gait();
    const support = { id: -1 };
-   let feet = ground;
+   let feet = terrain.surface;
    let velocity = 0;
    let ceiling = Infinity;
    let posture = standing;
@@ -51,7 +51,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Test against placed collision boxes, including displaced stems, pistons and tall walls.
+    * Test the full footprint against virtual terrain and placed collision boxes, including overhangs.
     * @param x Body center on X.
     * @param y Feet height.
     * @param z Body center on Z.
@@ -67,10 +67,17 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       headroom = posture.height,
       surface?: { id: number }
    ) {
-      if (y < ground - 0.0001) return ground;
+      let top: number | undefined;
+      if (y < terrain.level(ceiling) - 0.0001) {
+         for (let cx = Math.floor(x - radius); cx < x + radius; cx++) {
+            for (let cz = Math.floor(z - radius); cz < z + radius; cz++) {
+               const height = terrain.floor(cx, cz, ceiling);
+               if (y < height - 0.0001 && (top === undefined || height > top)) top = height;
+            }
+         }
+      }
       const range = radius + pistonOverhang;
       const limit = Math.min(ceiling, y + headroom + pistonOverhang);
-      let top: number | undefined;
       for (let cy = Math.ceil(y - barrierHeight); cy <= limit; cy++) {
          for (let cx = Math.floor(x - range); cx <= x + range; cx++) {
             for (let cz = Math.floor(z - range); cz <= z + range; cz++) {
@@ -126,30 +133,38 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Start standing on a clear southern terrace or outside the facade when none exists.
-    * @param grounded Whether to search for a walkable entrance.
+    * Start near the southern entrance at grade or frame the visible elevations for flight.
+    * @param grounded Whether to search for a walkable entrance instead of flying.
     * @returns Nothing.
     */
    function place(grounded = true) {
-      const { min, max } = space.bounds;
-      position.set((min.x + max.x) / 2, ground + standing.eye, max.z + 3);
-      stand();
-      if (!grounded) return;
-      const x = Math.floor(position.x);
-      for (let z = max.z - 1; z >= Math.max(min.z, max.z - 4); z--) {
-         for (let y = ground + 1; y <= Math.min(ground + 3, ceiling); y++) {
-            if (
-               !shapes[space.at(x, y, z)]?.collision.length ||
-               !shapes[space.at(x, y, z - 1)]?.collision.length
-            )
+      const { min, max } = space.visibleBounds(ceiling);
+      const ground = terrain.level(ceiling);
+      const start = ground > max.y ? min.y : Math.min(max.y - 1, Math.max(min.y, ground));
+      const center = (min.x + max.x) / 2;
+      position.set(center, ground + standing.eye, max.z + 3);
+      if (!grounded) {
+         const height = max.y - start;
+         position.y = start + standing.eye + Math.max(1, height * 0.4);
+         return;
+      }
+      let best = Infinity;
+      for (const region of space.regions) {
+         if (region.top < start - 1 || region.bottom > Math.min(start + 3, ceiling)) continue;
+         for (const [x, y, z, id] of region.cells) {
+            if (y < start - 1 || y > start + 3 || y > ceiling || !shapes[id].collision.length)
                continue;
+            const terrace = shapes[space.at(x, y, z - 1)]?.collision.length;
+            if (!terrace && ground === start) continue;
+            const distance = (x + 0.5 - center) ** 2 + (max.z - 1 - z) ** 2 + (y - start) ** 2;
+            if (distance >= best) continue;
             const top = contact(x + 0.5, y, z + 0.5, 1);
             if (top === undefined || top > y + 1 || blocked(x + 0.5, top, z + 0.5)) continue;
-            feet = top;
-            position.set(x + 0.5, feet + posture.eye, z + 0.5);
-            return;
+            best = distance;
+            position.set(x + 0.5, top + standing.eye, z + 0.5);
          }
       }
+      stand();
    }
 
    /**
@@ -190,7 +205,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Resolve stance and collisions, emitting footfalls only against real blocks or water.
+    * Resolve stance and floor contact, emitting footfalls only against real blocks or water.
     * @param delta Horizontal displacement in blocks.
     * @param seconds Elapsed time bounded by the frame scheduler.
     * @param jump Whether a jump was requested from rest.
@@ -247,7 +262,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       } else {
          feet += step;
       }
-      feet = Math.max(ground, feet);
+      feet = Math.max(terrain.floor(Math.floor(position.x), Math.floor(position.z), ceiling), feet);
       support.id = -1;
       const supported =
          contact(position.x, feet - 0.005, position.z, posture.height, support) !== undefined;

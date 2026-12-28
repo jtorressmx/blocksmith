@@ -20,7 +20,7 @@ type PointerMode = 'drag' | 'look' | 'locked';
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param activate Uses the current reticle target without arguments.
  * @param onStep Receives the supporting block index, stride force and water contact.
- * @returns Camera controls, including a resumable pause, and an event cleanup function.
+ * @returns Camera controls with layer-aware framing, a resumable pause and event cleanup.
  */
 export function controls(
    canvas: HTMLCanvasElement,
@@ -43,6 +43,7 @@ export function controls(
    let retryTimer: number | undefined;
    let needsGesture = false;
    let fitted = true;
+   let frame = world.bounds;
    orbit.minDistance = 0.1;
    orbit.addEventListener('change', redraw);
 
@@ -303,12 +304,12 @@ export function controls(
    }
 
    /**
-    * Restore the default camera pose for the current mode. Takes no inputs.
+    * Restore the default camera pose for the current mode and visible cut. Takes no inputs.
     * @returns Nothing.
     */
    function reset() {
       if (active === 'orbit') {
-         orbit.target.copy(frameOrbit(camera, world.bounds));
+         orbit.target.copy(frameOrbit(camera, frame, canvas.clientHeight));
          orbit.maxDistance = camera.far * 0.65;
          orbit.update();
          fitted = true;
@@ -325,6 +326,18 @@ export function controls(
     */
    function resize() {
       if (fitted && active === 'orbit') reset();
+   }
+
+   /** Follow visible floors while preserving a hand-positioned orbit.
+    * @param ceiling Highest visible block or Infinity for the full scene with figures.
+    * @returns Nothing.
+    */
+   function layer(ceiling: number) {
+      travel.layer(ceiling);
+      const next = ceiling === Infinity ? world.bounds : world.space.visibleBounds(ceiling);
+      if (frame === next) return;
+      frame = next;
+      resize();
    }
 
    /**
@@ -403,6 +416,6 @@ export function controls(
          return paused;
       },
       walking: travel.walking,
-      layer: travel.layer,
+      layer,
    };
 }

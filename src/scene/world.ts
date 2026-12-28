@@ -97,11 +97,11 @@ export function pose(shape: Shape, yaw: number): Shape {
  * Load local assets and prepare project geometry for a viewer or gallery preview.
  * @param build Complete project snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
- * @returns The scene, occupancy index, chunk and lighting controls and a disposer.
+ * @returns The scene, occupancy and terrain index, chunk and lighting controls and a disposer.
  */
 export async function loadWorld(build: Build, display: DisplayMode) {
    const { atlas, previews, indices, states: palette } = await loadPalette(build);
-   const space = indexSpace(build.blocks, previews.length);
+   const space = indexSpace(build.blocks, previews.length, build.layers);
    const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();

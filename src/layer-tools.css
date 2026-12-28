@@ -42,10 +42,38 @@
 .layer-slice strong {
    padding-left: 9px;
 }
+.layer-slice label,
+.layer-shortcuts {
+   gap: 6px;
+}
+.layer-shortcuts {
+   justify-content: space-between;
+}
+.layer-shortcuts button {
+   padding-inline: 9px;
+}
+.layer-slice .error {
+   padding: 4px 9px;
+}
 .layer-slice input {
    min-height: 0;
    height: 32px;
    padding: 0;
+}
+.layer-slice input[type='number'] {
+   padding-inline: 8px;
+   width: 9ch;
+   text-align: center;
+   border-radius: var(--small);
+   font-variant-numeric: tabular-nums;
+}
+@media (max-width: 360px) {
+   .layer-shortcuts button {
+      padding-inline: 5px;
+   }
+   .layer-shortcuts svg {
+      display: none;
+   }
 }
 @media (max-width: 940px) {
    .layers {

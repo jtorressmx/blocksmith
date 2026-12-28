@@ -1,5 +1,5 @@
-import { BookOpen, ChevronUp, Grid3x3, Layers, Minus, Plus, RotateCcw } from 'lucide-react';
-import { useId } from 'react';
+import { BookOpen, ChevronUp, Grid3x3, Layers, Minus, Plus, RotateCcw, Waves } from 'lucide-react';
+import { useId, useState } from 'react';
 
 import './layer-tools.css';
 
@@ -10,6 +10,7 @@ import './layer-tools.css';
  * @param props.bottom Lowest occupied Y coordinate.
  * @param props.top Highest occupied Y coordinate.
  * @param props.layer Current inclusive height cutoff.
+ * @param props.seaLevel Absolute terrain reference, absent for local schematics.
  * @param props.change Set the cutoff to the supplied Y coordinate.
  * @param props.openGuide Open the step-by-step guide without arguments.
  * @returns View toggles and a dismissible height control with one-block increments.
@@ -20,6 +21,7 @@ export function LayerTools({
    bottom,
    top,
    layer,
+   seaLevel,
    change,
    openGuide,
 }: {
@@ -28,10 +30,24 @@ export function LayerTools({
    bottom: number;
    top: number;
    layer: number;
+   seaLevel?: number;
    change: (height: number) => void;
    openGuide: () => void;
 }) {
    const id = useId();
+   const [draft, edit] = useState<string>();
+   const invalid =
+      draft !== undefined &&
+      (!/^-?\d+$/.test(draft) || Number(draft) < bottom || Number(draft) > top);
+
+   /** Commit a typed inclusive cutoff when it belongs to the occupied range. No inputs.
+    * @returns Nothing. Discards uncommitted text after validation.
+    */
+   function commit() {
+      if (draft !== undefined && !invalid) change(Number(draft));
+      edit(undefined);
+   }
+
    return (
       <div className="layers float row" role="group" aria-label="Cuadrícula y capas">
          <button
@@ -61,8 +77,29 @@ export function LayerTools({
             aria-label="Corte por altura"
          >
             <div className="row">
-               <strong className="grow">Capa superior</strong>
-               <span>Y {layer}</span>
+               <label className="row grow" htmlFor={id + '-height'}>
+                  <strong className="grow">Capa superior</strong>
+                  Y
+                  <input
+                     id={id + '-height'}
+                     type="number"
+                     min={bottom}
+                     max={top}
+                     value={draft ?? layer}
+                     aria-invalid={invalid}
+                     aria-describedby={invalid ? id + '-error' : undefined}
+                     onFocus={(event) => event.currentTarget.select()}
+                     onChange={(event) => edit(event.currentTarget.value)}
+                     onBlur={commit}
+                     onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !invalid) event.currentTarget.blur();
+                        if (event.key === 'Escape') {
+                           event.preventDefault();
+                           edit(undefined);
+                        }
+                     }}
+                  />
+               </label>
                <button
                   title="Mostrar todas las capas"
                   aria-label="Mostrar todas las capas"
@@ -72,6 +109,11 @@ export function LayerTools({
                   <RotateCcw size={16} />
                </button>
             </div>
+            {invalid && (
+               <p className="error" id={id + '-error'} role="alert">
+                  Elige una capa entera entre {bottom} y {top}.
+               </p>
+            )}
             <div className="row">
                <button
                   aria-label="Bajar una capa"
@@ -96,6 +138,27 @@ export function LayerTools({
                   onClick={() => change(layer + 1)}
                >
                   <Plus size={17} />
+               </button>
+            </div>
+            <div className="row layer-shortcuts">
+               <button title="Ver la primera capa" onClick={() => change(bottom)}>
+                  Y {bottom}
+               </button>
+               {seaLevel !== undefined &&
+                  (seaLevel >= bottom && seaLevel <= top ? (
+                     <button
+                        title="Cortar al nivel del mar"
+                        aria-pressed={layer === seaLevel}
+                        onClick={() => change(seaLevel)}
+                     >
+                        <Waves size={16} />
+                        Nivel del mar · Y {seaLevel}
+                     </button>
+                  ) : (
+                     <span className="muted">Nivel del mar · Y {seaLevel}</span>
+                  ))}
+               <button title="Ver la última capa" onClick={() => change(top)}>
+                  Y {top}
                </button>
             </div>
          </div>

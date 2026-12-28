@@ -119,7 +119,7 @@ export function precipitation(scene: Scene, space: Space, table: Texture) {
    particles.visible = false;
    scene.add(particles);
 
-   /** Refresh the local height map only at tile boundaries or after a cut.
+   /** Refresh terrain and visible roofs only at tile boundaries or after a cut.
     * @param position Current camera location in block coordinates.
     * @param maxY Highest visible block coordinate, inclusive.
     * @returns Nothing.
@@ -130,7 +130,12 @@ export function precipitation(scene: Scene, space: Space, table: Texture) {
       if (origin.x === left && origin.y === back && layer === maxY) return;
       origin.set(left, back);
       layer = maxY;
-      heights.fill(space.bounds.min.y);
+      heights.fill(space.terrain.level(maxY));
+      for (let v = 0; v < tile; v++) {
+         if (!space.terrain.rows.has(back + v)) continue;
+         for (let u = 0; u < tile; u++)
+            heights[v * tile + u] = space.terrain.floor(left + u, back + v, maxY);
+      }
       for (const region of space.regions) {
          if (region.bottom > maxY) continue;
          for (const [x, y, z] of region.cells) {
