@@ -94,7 +94,7 @@ function mixer(
       const enabled = !mix.muted && mix.master > 0 && mix.blocks > 0;
       const { x, y, z } = camera.position;
       immersion(inWater(world.space, world.shapes, x, y, z, maxY), enabled);
-      blocks(camera, maxY, enabled);
+      blocks.update(camera, maxY, enabled);
       const amount =
          mix.muted || !mix.master || !mix.weather ? 0 : intensity * (sheltered ? 0.32 : 1);
       rain(weather === 'rain' ? amount : weather === 'thunder' ? amount * 1.25 : 0);
@@ -114,8 +114,17 @@ function mixer(
       }
    }
 
+   /** Transfer the existing mix to the visible geometry.
+    * @param next Prepared world providing water, sound sources and states.
+    * @returns Nothing.
+    */
+   function replace(next: World) {
+      world = next;
+      blocks.replace(next.space, next.states);
+   }
+
    apply();
-   return { update, apply, inputs, trigger: samples.trigger, stop: samples.stop };
+   return { update, apply, inputs, replace, trigger: samples.trigger, stop: samples.stop };
 }
 
 /** Start audio on user activation and follow the lifetime of the live viewport.
@@ -242,5 +251,14 @@ export function createAudio(
       );
    };
 
-   return { visibility, update, step, play, dispose };
+   /** Retain audio permissions and decoded samples across same-version scene updates.
+    * @param next Active project geometry.
+    * @returns Nothing.
+    */
+   function replace(next: World) {
+      world = next;
+      mix?.replace(next);
+   }
+
+   return { visibility, update, step, play, replace, dispose };
 }

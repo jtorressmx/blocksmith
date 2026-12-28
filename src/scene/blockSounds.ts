@@ -40,7 +40,7 @@ function source(state: string): Source | undefined {
  * @param palette Block states in occupancy order.
  * @param samples Shared playback and decoding cache.
  * @param output Block volume channel.
- * @returns A listener update taking the camera, visible layer and channel availability.
+ * @returns Listener updates and world replacement preserving active sound tracks.
  */
 export function blockSounds(
    space: Space,
@@ -48,25 +48,36 @@ export function blockSounds(
    samples: ReturnType<typeof sampler>,
    output: AudioNode
 ) {
-   const families = palette.map(source);
+   let families: (Source | undefined)[];
    const tracks = new Map<Source, ReturnType<typeof samples.repeat>>();
-   for (const family of families) {
-      if (!family || tracks.has(family)) continue;
-      tracks.set(
-         family,
-         samples.repeat(
-            effects[family],
-            output,
-            variants[family],
-            (duration) => duration * (0.72 + Math.random() * 0.12)
-         )
-      );
-   }
    const cell = new Vector3(Infinity, Infinity, Infinity);
    const nearest = new Map<Source, Vector3>();
    const point = new Vector3();
    const right = new Vector3();
    let layer = Infinity;
+
+   /** Reindex sound sources and invalidate the listener cache after a geometry swap.
+    * @param next Occupancy used by the next audio frame.
+    * @param states Palette mapped to this occupancy.
+    * @returns Nothing. Creates at most one recurring track per family over the view lifetime.
+    */
+   function replace(next: Space, states: string[]) {
+      space = next;
+      cell.setScalar(Infinity);
+      families = states.map(source);
+      for (const family of families) {
+         if (!family || tracks.has(family)) continue;
+         tracks.set(
+            family,
+            samples.repeat(
+               effects[family],
+               output,
+               variants[family],
+               (duration) => duration * (0.72 + Math.random() * 0.12)
+            )
+         );
+      }
+   }
 
    /** Scan only a bounded neighborhood when changing cells or clipping the build.
     * @param position Listener position in block coordinates.
@@ -122,5 +133,6 @@ export function blockSounds(
       }
    }
 
-   return update;
+   replace(space, palette);
+   return { update, replace };
 }

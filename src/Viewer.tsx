@@ -6,6 +6,7 @@ import {
    LoaderCircle,
    Map as MapIcon,
    PackageOpen,
+   Send,
    X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,8 +26,11 @@ import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
+import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
+import type { Mode } from './scene/motion.ts';
+import { useLive } from './useLive.ts';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
@@ -48,11 +52,18 @@ function onPlan(build: Build, [x, , z]: Point) {
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
- * @returns Map controls, scoped viewer, empty-project instructions or installation recovery.
+ * @returns Map controls, flight even before placement, saved plans or installation recovery.
  */
 export function Viewer({ app, project }: { app: Workspace; project: Project }) {
-   const [loaded, set] = useState<Build>();
-   const build = loaded?.snapshot === project.snapshot ? loaded : undefined;
+   const [build, set] = useState<Build>();
+   const current = build?.revision === project.revision && build.snapshot === project.snapshot;
+   const [guide, follow] = useState(false);
+   const [mode, select] = useState<Mode>('orbit');
+   const [live, enable] = useState(true);
+   const [messages, showMessages] = useState(true);
+   const available = app.config.versions.some((v) => v.id === project.version);
+   const { notify, refresh } = app;
+   const draft = useLive(build, available && mode === 'fly' && live && !guide, refresh);
    const launcher = useRef<HTMLButtonElement>(null);
    const [directory, showMap] = useState(false);
    const [selection, request] = useState<Selection>();
@@ -61,41 +72,52 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const map = build?.map ?? emptyMap;
    const zones = useMemo(() => (build ? navigationZones(build) : []), [build]);
    const zone = zones.find((entry) => entry.id === scope);
-   const target = useMemo((): Point | undefined => {
+   const destination = useMemo((): Point | undefined => {
       if (!build || !pin) return;
       const point = map.points.find((entry) => entry.id === pin.id);
       if (point) return [...point.at];
       const area = zones.find((entry) => entry.id === pin.id);
       if (area) return [...zoneDestination(build, area).at];
    }, [build, map, pin, zones]);
+   const [x, y, z] = destination ?? [];
+   const target = useMemo<Point | undefined>(() => {
+      if (pin && x !== undefined && y !== undefined && z !== undefined) return [x, y, z];
+   }, [pin, x, y, z]);
    const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
+   const proposal = draft?.build;
+   const model = proposal ?? build;
+   const visible = useMemo(
+      () => (proposal && zone ? crop(proposal, zone) : (proposal ?? view)),
+      [proposal, zone, view]
+   );
    const surroundings = useMemo(() => {
-      if (!build || !zone || !view?.count || view.count === build.count) return;
+      if (!model || !zone || !visible?.count || visible.count === model.count) return;
       const area = box(zone.from, zone.to);
-      const blocks = build.blocks.filter(([x, y, z]) => !inside(area, x, y, z));
+      const blocks = model.blocks.filter(([x, y, z]) => !inside(area, x, y, z));
       return {
-         ...build,
+         ...model,
          blocks,
          count: blocks.length,
          size: extent(blocks).size,
-         entities: build.entities?.filter(({ position }) => !inside(area, ...position)),
+         entities: model.entities?.filter(({ position }) => !inside(area, ...position)),
       };
-   }, [build, zone, view]);
+   }, [model, zone, visible]);
    const focus = useMemo(
       () => (target && view && onPlan(view, target) ? target : undefined),
       [target, view]
    );
    const [error, fail] = useState('');
-   const [guide, follow] = useState(false);
+   const empty = mode === 'orbit' && !view?.count;
    const [cut, slice] = useState<number>();
    const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
-   const available = app.config.versions.some((v) => v.id === project.version);
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
-   const { notify } = app;
+   useEffect(() => {
+      if (!view?.count) follow(false);
+   }, [view?.count]);
    useEffect(() => {
       let active = true;
-      if (available && project.count) {
+      if (available) {
          void blockNames(project.version, locale)
             .then((entries) => {
                if (active) setTitles(entries);
@@ -109,26 +131,54 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       return () => {
          active = false;
       };
-   }, [project.version, project.count, available, locale, notify]);
+   }, [project.version, available, locale, notify]);
    useEffect(() => {
-      let active = true;
+      if (!available || current) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      let retry: number | undefined;
       fail('');
       request(undefined);
-      slice(undefined);
       showMap(false);
-      if (available) {
-         void read(project.id, !!project.count)
-            .then((b) => {
-               if (active) set(b);
-            })
-            .catch((e) => {
-               if (active) fail(message(e));
-            });
+      /** Load the latest complete revision, retrying a transient failure over the last good view.
+       * No inputs.
+       * @returns Completion after the request settles or is cancelled.
+       */
+      async function load() {
+         try {
+            const next = await read(project.id, !!project.count, signal);
+            if (signal.aborted) return;
+            if (next.revision !== project.revision || next.snapshot !== project.snapshot) {
+               await refresh();
+               if (!signal.aborted) retry = window.setTimeout(load, 1000);
+               return;
+            }
+            set(next);
+         } catch (error) {
+            if (signal.aborted) return;
+            if (!build) fail(message(error));
+            else {
+               if (!retry) notify('No se pudo actualizar el modelo. Se volverá a intentar.');
+               retry = window.setTimeout(load, 3000);
+            }
+         }
       }
+      void load();
       return () => {
-         active = false;
+         controller.abort();
+         window.clearTimeout(retry);
       };
-   }, [project.id, project.count, project.snapshot, available]);
+   }, [
+      project.id,
+      project.revision,
+      project.count,
+      project.snapshot,
+      available,
+      current,
+      build,
+      refresh,
+      notify,
+   ]);
    useEffect(() => {
       if (!selection) return;
       /** Cancel a pending canvas pick without closing a layer popover.
@@ -187,7 +237,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    }
 
    const location = zone?.name;
-   const mapPanel = directory && build && (
+   const mapPanel = directory && current && (
       <MapDialog
          project={project}
          map={map}
@@ -221,6 +271,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          aria-label="Zonas y puntos"
          aria-haspopup="dialog"
          aria-expanded={directory}
+         disabled={!current}
          data-active={!!location}
          onClick={(event) => {
             if (directory)
@@ -234,7 +285,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          <MapIcon size={18} />
       </button>
    );
-   const key = project.snapshot + ':' + (zone?.id ?? '');
+   const key = build?.snapshot + ':' + (zone?.id ?? '');
    return (
       <main className="viewer">
          <header className="row">
@@ -276,7 +327,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   project={project}
                   zone={zone}
                   map={map}
-                  disabled={!build || !!selection}
+                  disabled={!current || !!selection}
                   schematic={!!view?.count}
                   support={view?.support}
                />
@@ -292,61 +343,90 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             </div>
          ) : error ? (
             <div className="center error">{error}</div>
-         ) : !project.count ? (
-            <div className="center">
-               <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
-               <h2>En construcción</h2>
-               {!project.canUndo && (
-                  <p>
-                     El nivel del mar está en Y {SEA_LEVEL}. Puedes pedir sótanos o cimientos por
-                     debajo.
-                  </p>
-               )}
-               <p>
-                  Dile a tu IA qué construir en este proyecto de Blocksmith e indica su nombre. Si
-                  hay varios con el mismo nombre, comparte este identificador.
-               </p>
-               <code>{project.id}</code>
-               {build && mapAction}
-               <a className="btn" href="#ajustes">
-                  Ir a ajustes
-               </a>
-            </div>
-         ) : view && !view.count ? (
-            <div className="center">
-               <h2>Esta zona aún no tiene bloques</h2>
-               {mapAction}
-               <p>
-                  Pide a tu IA que construya dentro de «{zone?.name}»
-                  {zone &&
-                     !build?.agentPlaces?.includes(zone.id) &&
-                     ' o ajusta sus esquinas en el mapa'}
-                  .
-               </p>
-               <button className="btn" onClick={() => visit()}>
-                  Ver mapa completo
-               </button>
-            </div>
-         ) : view ? (
+         ) : view && visible ? (
             <BlockNames value={titles}>
                <Viewport
-                  key={project.snapshot}
-                  build={view}
+                  mode={mode}
+                  select={select}
+                  zone={zone}
+                  build={visible}
+                  draft={!!draft}
+                  segment={draft?.segment}
+                  liveOverlay={draft && <LiveStatus draft={draft} messages={messages} />}
+                  liveSettings={
+                     <LiveSettings
+                        live={live}
+                        messages={messages}
+                        enable={enable}
+                        showMessages={showMessages}
+                     />
+                  }
                   surroundings={surroundings}
-                  mapPanel={!guide && mapPanel}
-                  mapAction={mapAction}
+                  mapPanel={!guide && !empty && mapPanel}
+                  mapAction={mode === 'orbit' && !guide && !empty && mapAction}
                   target={target}
                   walk={pin?.walkRevision === view.revision}
                   leavePlace={zone ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}
                   setDisplay={app.setDisplay}
-                  hidden={guide}
+                  hidden={guide || empty}
                   cut={cut}
                   slice={slice}
-                  openGuide={() => follow(true)}
+                  openGuide={() => {
+                     select('orbit');
+                     follow(true);
+                  }}
                />
-               {guide && (
+               {empty && (
+                  <div className="center">
+                     <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
+                     {zone ? (
+                        <>
+                           <h2>Esta zona aún no tiene bloques</h2>
+                           <p>
+                              Pide a tu IA que construya dentro de «{zone.name}»
+                              {!build?.agentPlaces?.includes(zone.id) &&
+                                 ' o ajusta sus esquinas en el mapa'}
+                              .
+                           </p>
+                        </>
+                     ) : (
+                        <>
+                           <h2>En construcción</h2>
+                           <p>
+                              Dile a tu IA qué construir en este proyecto de Blocksmith e indica su
+                              nombre. Si hay varios con el mismo nombre, comparte este
+                              identificador.
+                           </p>
+                           <code>{project.id}</code>
+                           {!project.canUndo && (
+                              <p>
+                                 El nivel del mar está en Y {SEA_LEVEL}. Puedes pedir sótanos o
+                                 cimientos por debajo.
+                              </p>
+                           )}
+                        </>
+                     )}
+                     <button className="btn primary" onClick={() => select('fly')}>
+                        <Send size={18} />
+                        Vuelo libre
+                     </button>
+                     <div className="row">
+                        {mapAction}
+                        {zone ? (
+                           <button className="btn" onClick={() => visit()}>
+                              Ver mapa completo
+                           </button>
+                        ) : (
+                           <a className="btn" href="#ajustes">
+                              Ir a ajustes
+                           </a>
+                        )}
+                     </div>
+                  </div>
+               )}
+               {guide && !!view.count && (
                   <Guide
                      key={key + ':' + pin?.visit}
                      build={view}
@@ -366,7 +446,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <LoaderCircle className="spin" />
             </div>
          )}
-         {(!view?.count || guide) && mapPanel}
+         {(empty || guide) && mapPanel}
       </main>
    );
 }

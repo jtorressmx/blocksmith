@@ -12,6 +12,7 @@ import { entityModel } from './game/entity.ts';
 import { blockNames, catalog, model, sound, texture } from './game/index.ts';
 import { stackSizes } from './game/registry.ts';
 import { json, payload } from './http.ts';
+import { observe } from './live/observers.ts';
 import { starters } from './starters.ts';
 
 const version = z.string().min(1).max(80);
@@ -20,7 +21,7 @@ const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) 
 /** Dispatch same-origin library and rendering requests.
  * @param req Local browser request.
  * @param url Parsed path and query.
- * @returns A JSON response or binary asset.
+ * @returns A JSON response, including bounded live reads, or a binary asset.
  */
 export async function api(req: Request, url: URL): Promise<Response> {
    const { pathname, searchParams: q } = url;
@@ -45,6 +46,8 @@ export async function api(req: Request, url: URL): Promise<Response> {
       }
       case 'POST /api/command':
          return json(command(await payload(req)));
+      case 'POST /api/live':
+         return json(await observe(await payload(req), req.signal));
       case 'GET /api/block-names':
          return json(blockNames(version.parse(q.get('version')), locale.parse(q.get('locale'))));
       case 'GET /api/catalog':

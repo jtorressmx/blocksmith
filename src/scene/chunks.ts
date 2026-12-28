@@ -22,6 +22,7 @@ import type { Block, Region, Space } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
 
 const batchFaces = 64;
+const revealMs = 240;
 const inverse = new Matrix4();
 const localRay = new Ray();
 
@@ -29,6 +30,8 @@ export class ChunkMesh extends Mesh {
    readonly surfaces: Surfaces;
    readonly positions: Float32Array;
    readonly lighting: BufferAttribute;
+   readonly placed: BufferAttribute;
+   deformed = false;
    private readonly batches: Box3[] = [];
 
    /**
@@ -43,6 +46,8 @@ export class ChunkMesh extends Mesh {
       this.positions = positions;
       this.surfaces = surfaces;
       this.lighting = lighting;
+      this.placed = new BufferAttribute(new Uint8Array(surfaces.faces.length * 4), 1);
+      geometry.setAttribute('placed', this.placed);
       this.matrixAutoUpdate = false;
       if (surfaces.faces.length > batchFaces) {
          const stride = batchFaces * 12;
@@ -57,6 +62,7 @@ export class ChunkMesh extends Mesh {
     * @returns Nothing.
     */
    moveVertex(index: number, point: Vector3) {
+      this.deformed = true;
       const position = this.geometry.getAttribute('position');
       position.setXYZ(index, point.x, point.y, point.z);
       if (position instanceof BufferAttribute) position.addUpdateRange(index * 3, 3);
@@ -113,8 +119,10 @@ export function chunkGroup(
    const root = new Group();
    const table = lightmap();
    const unlit = { value: display === 'unlit' };
-   const solid = blockMaterial(atlas.texture, table.texture, false, unlit);
-   const blend = blockMaterial(atlas.texture, table.texture, true, unlit);
+   const glow = { value: 0 };
+   let firstFrame: number | undefined;
+   const solid = blockMaterial(atlas.texture, table.texture, false, unlit, glow);
+   const blend = blockMaterial(atlas.texture, table.texture, true, unlit, glow);
    const chunks = new Map<Region, ChunkMesh[]>();
    const population: Region = { cells: figures, bottom: -Infinity, top: Infinity };
    let figureCut = -Infinity;
@@ -207,6 +215,98 @@ export function chunkGroup(
       relight(local ? affected : undefined);
    }
 
+   /** Remesh changed regions and adjacent faces while retaining unchanged GPU buffers.
+    * @param next Newly indexed cells with the same palette and no figure pass.
+    * @param maxY Existing inclusive cutoff, or Infinity for the full project.
+    * @returns Nothing. Light transport is recalculated across the entire visible volume.
+    */
+   function replace(next: Space, maxY: number) {
+      glow.value = 0;
+      const affected = new Set<Region>();
+      /** Include neighboring meshes whose exposed faces depend on this coordinate.
+       * @param x East coordinate.
+       * @param y Height coordinate.
+       * @param z South coordinate.
+       * @returns Nothing.
+       */
+      function invalidate(x: number, y: number, z: number) {
+         for (const region of [
+            next.regionAt(x, y, z),
+            next.regionAt(x - 1, y, z),
+            next.regionAt(x + 1, y, z),
+            next.regionAt(x, y - 1, z),
+            next.regionAt(x, y + 1, z),
+            next.regionAt(x, y, z - 1),
+            next.regionAt(x, y, z + 1),
+         ])
+            if (region) affected.add(region);
+      }
+      for (const region of space.regions)
+         for (const [x, y, z, state] of region.cells)
+            if (next.at(x, y, z) !== state) invalidate(x, y, z);
+      for (const region of next.regions)
+         for (const [x, y, z] of region.cells) if (space.at(x, y, z) < 0) invalidate(x, y, z);
+      const retained = new Map<Region, ChunkMesh[]>();
+      for (const [before, meshes] of chunks) {
+         const [x, y, z] = before.cells[0];
+         const after = next.regionAt(x, y, z);
+         if (after && meshes.some((mesh) => mesh.deformed)) affected.add(after);
+         if (!after || affected.has(after)) remove(before);
+         else retained.set(after, meshes);
+      }
+      chunks.clear();
+      for (const [region, meshes] of retained) chunks.set(region, meshes);
+      space = next;
+      previous = space.lighting.layer(maxY);
+      for (const region of affected) rebuild(region, previous);
+      sampler = undefined;
+      illuminated = false;
+      relight();
+   }
+
+   /** Mark new and replaced surfaces in a single pass using canonical states, independent of palette order.
+    * @param before Occupancy of the most recently rendered view.
+    * @param original Canonical states of the previous occupancy.
+    * @param current Canonical states of the incoming occupancy.
+    * @returns Nothing. One animation clock covers the entire visible batch.
+    */
+   function reveal(before: Space, original: string[], current: string[]) {
+      firstFrame = undefined;
+      glow.value = 0;
+      for (const [region, meshes] of chunks) {
+         if (region === population) continue;
+         for (const mesh of meshes) {
+            const { owners } = mesh.surfaces;
+            const placed = mesh.placed.array;
+            let changed = false;
+            let value = 0;
+            for (let i = 0; i < owners.length; i++) {
+               if (owners[i] !== owners[i - 1]) {
+                  const [x, y, z, state] = owners[i];
+                  value = Number(original[before.at(x, y, z)] !== current[state]);
+                  if (value) glow.value = 1;
+               }
+               if (placed[i * 4] === value) continue;
+               placed.fill(value, i * 4, i * 4 + 4);
+               changed = true;
+            }
+            if (changed) mesh.placed.needsUpdate = true;
+         }
+      }
+   }
+
+   /** Fade the active placement highlight over the existing render loop.
+    * @param skip Whether to end the effect immediately after a mode or motion preference change.
+    * @returns Whether the shared effect needs another frame.
+    */
+   function animate(skip: boolean) {
+      if (!glow.value) return false;
+      const now = performance.now();
+      firstFrame ??= now;
+      glow.value = skip ? 0 : Math.max(0, 1 - (now - firstFrame) / revealMs) ** 2;
+      return glow.value > 0;
+   }
+
    /**
     * Update surfaces and light only when a cut crosses an occupied layer.
     * @param maxY Highest visible block coordinate, inclusive.
@@ -257,5 +357,17 @@ export function chunkGroup(
    }
 
    layer(Infinity);
-   return { root, positions, change, layer, appearance, table, unlit, dispose };
+   return {
+      root,
+      positions,
+      change,
+      replace,
+      reveal,
+      animate,
+      layer,
+      appearance,
+      table,
+      unlit,
+      dispose,
+   };
 }

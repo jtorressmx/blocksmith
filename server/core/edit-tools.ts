@@ -1,17 +1,19 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import { activity } from '../live/events.ts';
 import { commitPreview, edit } from './edit.ts';
 import { setEntities } from './entities.ts';
 import { entities } from './entity-schema.ts';
 import { undo } from './history.ts';
 import { placeId } from './map-schema.ts';
 import { operations } from './operations.ts';
+import { liveGuidance } from './prompt.ts';
 import { id, modification, previewId, reply, revision } from './protocol.ts';
 
 /**
  * Register scoped block edits, project-wide entity changes and revision-aware undo.
- * @param server Host for handlers receiving a project, revision, optional draft and block or entity operations.
+ * @param server Host for handlers receiving a project, revision, optional draft, public activity and block or entity operations.
  * @returns Nothing.
  */
 export function registerEdits(server: McpServer): void {
@@ -19,12 +21,14 @@ export function registerEdits(server: McpServer): void {
       'edit_blocks',
       {
          description:
-            'Apply 1–2048 ordered edits atomically. Use inspect_project coordinates. Keep every copy and generated half within project.layers when present. Use get_design_guide for redesigns. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. No tick or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project.',
+            'Apply 1–2048 ordered edits atomically. Use inspect_project coordinates. Keep every copy and generated half within project.layers when present. Use get_design_guide for redesigns. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. No tick or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. ' +
+            liveGuidance,
          annotations: modification,
          inputSchema: z.strictObject({
             id,
             revision,
             operations,
+            activity: activity.optional(),
             zone: placeId
                .optional()
                .describe(
@@ -48,8 +52,8 @@ export function registerEdits(server: McpServer): void {
                ),
          }),
       },
-      ({ id, revision, operations, dryRun = false, previewId, zone, origin }) =>
-         reply(() => edit(id, revision, operations, dryRun, previewId, zone, origin))
+      ({ id, revision, operations, dryRun = false, previewId, zone, origin, activity }) =>
+         reply(() => edit(id, revision, operations, dryRun, previewId, zone, origin, activity))
    );
    server.registerTool(
       'commit_preview',

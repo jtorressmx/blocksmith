@@ -3,6 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import { box } from '../../shared/map.ts';
+import { presence } from '../live/session.ts';
 import { creationGuide } from './design.ts';
 import { inspectBuild, reviewProject } from './edit.ts';
 import { type Blueprint, bounds } from './geometry.ts';
@@ -56,7 +57,7 @@ function section(build: Blueprint, throughY?: number, area?: ReturnType<typeof b
  * @param checked.report Accessibility, placement, light and furnishing findings.
  * @param previewId Identifier for an unsaved draft, omitted for the saved project.
  * @param cutaway Whether the client wants a visual floor check.
- * @returns The layer reference, bounded report and an optional labeled image of the interior.
+ * @returns Presence, layer reference, bounded report and an optional labeled image of the interior.
  */
 function reviewResult(
    { build, report, support }: ReturnType<typeof reviewProject>,
@@ -70,6 +71,7 @@ function reviewResult(
             type: 'text',
             text: JSON.stringify({
                id: build.id,
+               live: presence(build.id, build.revision),
                revision: build.revision,
                layers: build.layers,
                previewId,
@@ -113,7 +115,7 @@ function reviewResult(
 }
 
 /**
- * Register zone inspections, full-project route checks and guidance for mapped projects.
+ * Register inspections, route checks and guidance with project-specific audience hints.
  * @param server Host for handlers receiving a project, optional preview, route, offset, view, cut and region.
  * @returns Nothing.
  */
@@ -171,7 +173,8 @@ export function registerInspection(server: McpServer): void {
       ({ id, offset = 0, previewId, zone }) =>
          reply(() => {
             const summary = inspect(id, offset, previewId, zone);
-            if (offset || previewId || zone) return summary;
+            const live = presence(id, summary.revision);
+            if (offset || previewId || zone) return { ...summary, live };
             const guide = summary.count
                ? 'For a substantial redesign read get_design_guide. Use review_project to check the current layout.'
                : creationGuide;
@@ -180,7 +183,7 @@ export function registerInspection(server: McpServer): void {
                   ? 'Use get_map to match existing places before editing. Keep their IDs and project coordinates.\n' +
                     guide
                   : guide;
-            return { ...summary, next };
+            return { ...summary, live, next };
          })
    );
    server.registerTool(

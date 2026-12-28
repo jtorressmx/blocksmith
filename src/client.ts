@@ -1,5 +1,6 @@
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { Setup } from '../shared/api.ts';
+import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 
@@ -19,9 +20,15 @@ type Command =
  * @param options.body Binary file or JSON string.
  * @param options.headers Content metadata.
  * @param options.method Request verb.
+ * @param options.signal Cancel a read superseded by navigation or a newer revision.
+ * @param options.cache Bypass browser storage for transient observations.
+ * @param options.keepalive Let a subscription close finish during page dismissal.
  * @returns A successful response with its body unconsumed.
  */
-async function request(route: string, options?: Pick<RequestInit, 'method' | 'headers' | 'body'>) {
+async function request(
+   route: string,
+   options?: Pick<RequestInit, 'method' | 'headers' | 'body' | 'signal' | 'cache' | 'keepalive'>
+) {
    let response: Response;
    try {
       response = await fetch('/api/' + route, options);
@@ -92,12 +99,37 @@ export async function projects(): Promise<Project[]> {
 /** Read a revision.
  * @param id Project identifier.
  * @param support Include placement checks for the export dialog.
+ * @param signal Abort a superseded revision read.
  * @returns Geometry with palette, project metadata and optional warnings.
  */
-export async function read(id: string, support = false): Promise<Build> {
+export async function read(id: string, support = false, signal?: AbortSignal): Promise<Build> {
    const query = new URLSearchParams({ id });
    if (support) query.set('support', '1');
-   return (await request('build?' + query)).json();
+   return (await request('build?' + query, { signal })).json();
+}
+
+/** Wait for one public draft change, or release the viewer when no signal is supplied.
+ * @param projectId Project open in free flight.
+ * @param viewerId Random identity scoped to one continuous observation.
+ * @param signal Cancellation of the pending read, omitted to close during navigation.
+ * @param cursor Last accepted sequence, omitted when requesting a current snapshot.
+ * @returns A single update or an empty reply on timeout or close.
+ */
+export async function observe(
+   projectId: string,
+   viewerId: string,
+   signal?: AbortSignal,
+   cursor?: LiveCursor
+): Promise<{ event?: LiveEvent }> {
+   const response = await request('live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId, viewerId, cursor, close: signal ? undefined : true }),
+      cache: 'no-store',
+      keepalive: !signal,
+      signal,
+   });
+   return signal ? response.json() : {};
 }
 
 /** Read display names including air for the layer plan.

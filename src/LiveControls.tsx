@@ -1,0 +1,74 @@
+import { MessageSquare, MessageSquareOff, Radio, RadioOff } from 'lucide-react';
+
+import type { Draft } from './live.ts';
+
+const phases = {
+   structure: 'Estructura',
+   interior: 'Interior',
+   landscape: 'Paisaje',
+   lighting: 'Iluminación',
+   correction: 'Corrección',
+};
+
+/** Distinguish unsaved geometry even if the latest message is hidden or expired.
+ * @param props Public status.
+ * @param props.draft Current proposal and optional public activity.
+ * @param props.messages Whether the player wants activity text during flight.
+ * @returns A noninteractive status outside the central reticle.
+ */
+export function LiveStatus({ draft, messages }: { draft: Draft; messages: boolean }) {
+   return (
+      <div className="live-status float" role="status" aria-atomic="true">
+         <div className="row">
+            <Radio size={18} />
+            <strong>{draft.committed ? 'Guardado' : 'Borrador'}</strong>
+            {messages && draft.phase && <span className="muted">{phases[draft.phase]}</span>}
+         </div>
+         {messages && draft.message && <p dir="auto">{draft.message}</p>}
+      </div>
+   );
+}
+
+/** Let the player hide activity independently from the draft during a paused flight.
+ * @param props Flight preferences.
+ * @param props.live Whether visible flights receive drafts.
+ * @param props.messages Whether to show the latest explanation.
+ * @param props.enable Receives the new observation preference.
+ * @param props.showMessages Receives the new activity card preference.
+ * @returns Two independent pause-menu controls.
+ */
+export function LiveSettings({
+   live,
+   messages,
+   enable,
+   showMessages,
+}: {
+   live: boolean;
+   messages: boolean;
+   enable: (value: boolean) => void;
+   showMessages: (value: boolean) => void;
+}) {
+   return (
+      <div className="pause-settings">
+         <button
+            className="btn"
+            aria-pressed={live}
+            onClick={() => enable(!live)}
+            title={live ? 'Ver solo la construcción guardada' : 'Ver el borrador en vuelo libre'}
+         >
+            {live ? <Radio size={18} /> : <RadioOff size={18} />}
+            Vista en vivo
+         </button>
+         <button
+            className="btn"
+            aria-pressed={messages}
+            disabled={!live}
+            onClick={() => showMessages(!messages)}
+            title={messages ? 'Ocultar mensajes de la IA' : 'Mostrar mensajes de la IA'}
+         >
+            {messages ? <MessageSquare size={18} /> : <MessageSquareOff size={18} />}
+            Mensajes
+         </button>
+      </div>
+   );
+}

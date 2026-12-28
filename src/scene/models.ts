@@ -95,19 +95,22 @@ function isModel(model: unknown): model is Model {
  * @param build Palette request including any isolated material previews.
  * @param build.version Installed Java release.
  * @param build.palette Ordered states to resolve.
+ * @param signal Optional cancellation of the remaining palette batches.
  * @returns The version-specific models in palette order.
  */
-export async function loadModels(build: Pick<Build, 'version' | 'palette'>) {
+export async function loadModels(build: Pick<Build, 'version' | 'palette'>, signal?: AbortSignal) {
    const models: Model[] = [];
    for (let start = 0; start < build.palette.length; start += 512) {
       const states = build.palette.slice(start, start + 512);
       const response = await fetch('/api/models', {
+         signal,
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
          body: JSON.stringify({ version: build.version, states }),
       });
       if (!response.ok) throw new Error('No se pudieron leer los modelos de esta versión.');
       const batch: unknown = await response.json();
+      signal?.throwIfAborted();
       if (!Array.isArray(batch) || batch.length !== states.length || !batch.every(isModel)) {
          throw new Error('Los modelos de bloques están incompletos.');
       }
