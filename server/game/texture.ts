@@ -2,14 +2,14 @@ import { UserError } from '../core/limits.ts';
 import { resources, type Resources } from './resources.ts';
 
 /**
- * Check a block or chest sprite against the selected JAR's permitted entries.
+ * Check a block or entity sprite against the selected JAR's permitted entries.
  * @param assets Local assets.
- * @param key Block-relative name or entity/chest sprite path, without extension.
+ * @param key Block-relative name or entity sprite path, without extension.
  * @returns PNG bytes or undefined if unavailable or outside this namespace.
  */
 export function pixels(assets: Resources, key: string): Uint8Array | undefined {
    if (!/^[a-z0-9_/-]+$/.test(key)) return;
-   const path = key.startsWith('entity/chest/') ? key : 'block/' + key;
+   const path = key.startsWith('entity/') ? key : 'block/' + key;
    return assets.files.get('assets/minecraft/textures/' + path + '.png');
 }
 
@@ -35,7 +35,7 @@ export function resolveKey(
 }
 
 /**
- * Read an original block or chest texture for local rendering.
+ * Read an original block or entity texture for local rendering.
  * @param version Exact installed release.
  * @param key Texture key previously resolved from the model.
  * @returns Unmodified PNG bytes from this version of Minecraft.
