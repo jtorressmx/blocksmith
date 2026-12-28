@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Box, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
+import { ArrowDownWideNarrow, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
@@ -153,9 +153,6 @@ export function Gallery({
                               project={p}
                               display={app.display}
                            />
-                           <span className="tag">
-                              {available ? p.version : 'Falta Java ' + p.version}
-                           </span>
                            <button
                               className="favorite"
                               title={favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
@@ -176,9 +173,8 @@ export function Gallery({
                                     <Boxes size={16} />
                                     {number(p.count)} bloques
                                  </span>
-                                 <span title="Ancho × alto × fondo">
-                                    <Box size={15} />
-                                    {p.size.join(' × ')}
+                                 <span>
+                                    {available ? 'Java ' + p.version : 'Falta Java ' + p.version}
                                  </span>
                               </div>
                            </div>
