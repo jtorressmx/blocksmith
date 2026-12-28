@@ -96,15 +96,14 @@ export function inspection(
    }
 
    /**
-    * Pick the closest visible geometry under the cursor or first-person reticle.
-    * @param reach First-person range in blocks.
+    * Pick within the same range for inspection and interaction. Takes no inputs.
     * @returns The surface owner of the first visible texel intersecting the ray.
     */
-   function pick(reach = 12) {
+   function pick() {
       const orbit = navigation.orbit.enabled;
       if (orbit && !inside) return;
       ray.setFromCamera(orbit ? pointer : center, camera);
-      ray.far = orbit ? camera.far : reach;
+      ray.far = orbit ? camera.far : 12;
       const { texture, rgba } = world.atlas;
       const { width, height } = texture.image;
       for (const hit of ray.intersectObject(world.chunks.root, true)) {
@@ -128,7 +127,7 @@ export function inspection(
     * @returns Nothing.
     */
    function activate() {
-      const target = pick(5);
+      const target = pick();
       if (!target) return;
       pulse = 0.2;
       interact(target);
