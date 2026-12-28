@@ -9,6 +9,7 @@ type Command =
    | { action: 'rename'; id: string; name: string }
    | { action: 'remove' | 'duplicate'; id: string }
    | { action: 'undo'; id: string; revision: number }
+   | { action: 'import-map'; name: string; version: string; file: unknown }
    | { action: 'map'; id: string; revision: number; file: unknown }
    | { action: 'settings'; path: string };
 

@@ -23,6 +23,12 @@ const schema = z.discriminatedUnion('action', [
    z.object({ action: z.literal('duplicate'), id }),
    z.object({ action: z.literal('remove'), id }),
    z.object({ action: z.literal('undo'), id, revision: z.int().positive() }),
+   z.object({
+      action: z.literal('import-map'),
+      name,
+      version: z.string(),
+      file: z.nonoptional(z.unknown()),
+   }),
    z.object({ action: z.literal('map'), id, revision: z.int().positive(), file: z.unknown() }),
    z.object({ action: z.literal('settings'), path: z.string().max(4096) }),
    z.object({ action: z.literal('language'), locale }),
@@ -45,6 +51,8 @@ export function command(data: unknown) {
          return remove(op.id);
       case 'undo':
          return undo(op.id, op.revision);
+      case 'import-map':
+         return create(op.name, op.version, { palette: [], blocks: [], map: op.file });
       case 'map':
          return editMap(op.id, op.revision, { file: op.file }).project;
       case 'settings':

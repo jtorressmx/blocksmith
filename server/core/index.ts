@@ -42,15 +42,16 @@ export function dataVersion(version: string): number {
 export function create(
    name: string,
    version: string,
-   seed: Blueprint = { palette: [], blocks: [] }
+   seed: Omit<Blueprint, 'map'> & { map?: unknown } = { palette: [], blocks: [] }
 ): Project & { layers: Layers } {
    const layers = overworld(dataVersion(version));
-   const build = resolveBuild(version, initial(version, { ...seed, layers }));
+   const { map, ...structure } = seed;
+   const build = resolveBuild(version, initial(version, { ...structure, layers }));
    const project = insert(name, version, {
       ...build,
       layers,
       entities: seed.entities,
-      map: seed.map && parseMap(seed.map),
+      map: map === undefined ? undefined : parseMap(map),
    });
    return { ...project, layers };
 }
