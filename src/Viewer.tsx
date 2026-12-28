@@ -98,8 +98,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                <PackageOpen size={44} />
                <h2>Proyecto vacío</h2>
                <p>
-                  Comparte el identificador del proyecto con tu agente MCP. Verás la construcción
-                  aquí cuando añada los primeros bloques.
+                  Dile a tu IA qué construir en este proyecto de Blocksmith e indica su nombre. Si
+                  hay varios con el mismo nombre, comparte este identificador.
                </p>
                <code>{project.id}</code>
                <a className="btn" href="#ajustes">

@@ -44,7 +44,7 @@ function CopyField({ label, text }: { label: string; text: string }) {
       <section className="copy">
          <div className="row">
             <strong className="grow">{label}</strong>
-            <button type="button" onClick={copy}>
+            <button type="button" onClick={copy} aria-live="polite">
                {status === 'Copiado' ? <Check size={16} /> : <Copy size={16} />}
                {status === 'Copiado' ? status : 'Copiar'}
             </button>
@@ -58,7 +58,7 @@ function CopyField({ label, text }: { label: string; text: string }) {
 /** Manage desktop connectors and provide manual configuration for each format.
  * @param props Integration context.
  * @param props.app Local executable and server paths.
- * @returns Installation controls and manual configuration in the settings page.
+ * @returns Connection controls and optional manual configuration.
  */
 export function Connect({ app }: { app: Workspace }) {
    const [selection, select] = useState(0);
@@ -127,15 +127,15 @@ export function Connect({ app }: { app: Workspace }) {
          <div className="row settings-heading">
             <h2 id="connect-title" className="row grow">
                <PlugZap size={21} />
-               Conectores MCP
+               Crear con IA
             </h2>
             {desktop && (
                <button
                   type="button"
                   onClick={refresh}
                   disabled={pending !== null}
-                  aria-label="Actualizar conectores MCP"
-                  title="Actualizar conectores MCP"
+                  aria-label="Actualizar conexiones de IA"
+                  title="Actualizar conexiones de IA"
                >
                   <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
                   <span>Actualizar</span>
@@ -143,7 +143,8 @@ export function Connect({ app }: { app: Workspace }) {
             )}
          </div>
          <p className="muted">
-            Los agentes conectados pueden crear, editar y exportar todos tus proyectos locales.
+            {desktop && 'Elige qué aplicación conectar. '}La conexión incluye una guía de diseño y
+            permite a la IA ver, crear, editar y exportar todos tus proyectos locales.
          </p>
          {desktop && (
             <div className="agent-list" aria-busy={pending !== null}>
@@ -180,13 +181,13 @@ export function Connect({ app }: { app: Workspace }) {
                            <button
                               type="button"
                               className="btn"
-                              aria-label={'Instalar MCP en ' + client.name}
+                              aria-label={'Conectar Blocksmith con ' + client.name}
                               title={client.detail}
                               aria-description={client.detail}
                               disabled={pending !== null}
                               onClick={() => void install(client)}
                            >
-                              {pending === client.id ? 'Instalando…' : 'Instalar'}
+                              {pending === client.id ? 'Conectando…' : 'Conectar'}
                            </button>
                         )}
                      </li>
@@ -199,7 +200,8 @@ export function Connect({ app }: { app: Workspace }) {
                )}
                {clients.some((client) => client.state === 'installed') && (
                   <p className="muted" role="status">
-                     Reinicia el agente y autoriza a Blocksmith si te lo pide.
+                     Tras conectar, reinicia la aplicación y autoriza el acceso a Blocksmith si te
+                     lo pide.
                   </p>
                )}
             </div>
@@ -229,7 +231,7 @@ export function Connect({ app }: { app: Workspace }) {
                <p className="muted">
                   {format.name === 'Codex' && !desktop
                      ? 'Este proyecto ya incluye el servidor. Abre una sesión nueva de Codex en esta carpeta. Copia la configuración solo si quieres usarlo desde otros proyectos.'
-                     : 'Agrega la entrada blocksmith sin sustituir los demás servidores. Reinicia el agente y autoriza el acceso si te lo pide.'}
+                     : 'Agrega la entrada blocksmith sin sustituir los demás servidores. Reinicia la aplicación y autoriza el acceso si te lo pide.'}
                </p>
             </div>
          </details>
