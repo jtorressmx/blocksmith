@@ -8,13 +8,17 @@ import { inspectBuild, reviewProject } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
-import { placeId } from './map-schema.ts';
+import { UserError } from './limits.ts';
+import { findZone, placeId } from './map-schema.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
 import { render, view } from './render.ts';
 import { guidance } from './review.ts';
 import { corners, point } from './selection.ts';
 
 const stop = z.union([point, placeId]);
+const zoneId = placeId
+   .optional()
+   .describe('Zone ID from get_map. Limits the result to that zone in absolute coordinates.');
 
 /**
  * Include a top cut through the most relevant floor without hiding diagnostics if rendering fails.
@@ -133,14 +137,14 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Inspect a saved project or draft. Returns revision, bounds, entities, support, item quantities, block counts and up to 100 states per page. The first page flags flatSpans and includes the design guide for an empty saved project.',
+            'Inspect a saved project or draft. Use zone for isolated bounds, materials and entities, or omit it for whole-project support checks. Includes map counts (get_map for IDs) and up to 100 states per page. The first page flags flatSpans and includes the design guide for an empty saved project.',
          annotations: query,
-         inputSchema: { id, offset, previewId: previewId.optional() },
+         inputSchema: { id, offset, previewId: previewId.optional(), zone: zoneId },
       },
-      ({ id, offset = 0, previewId }) =>
+      ({ id, offset = 0, previewId, zone }) =>
          reply(() => {
-            const summary = inspect(id, offset, previewId);
-            if (offset || previewId) return summary;
+            const summary = inspect(id, offset, previewId, zone);
+            if (offset || previewId || zone) return summary;
             const next = summary.count
                ? 'For a substantial redesign read get_design_guide. Use review_project to check the current layout.'
                : creationGuide;
@@ -151,12 +155,19 @@ export function registerInspection(server: McpServer): void {
       'read_region',
       {
          description:
-            'Read up to 512 occupied cells from inclusive corners as [x,y,z,paletteIndex]. Indices are zero-based and local to the page. Other cells are air after reading all pages of the same revision.',
+            'Read up to 512 occupied cells from a zone ID or two inclusive corners as [x,y,z,paletteIndex]. Indices are zero-based and local to the page. Other cells are air after reading all pages of the same revision.',
          annotations: query,
-         inputSchema: { id, from: point, to: point, offset, previewId: previewId.optional() },
+         inputSchema: {
+            id,
+            zone: zoneId,
+            from: point.optional(),
+            to: point.optional(),
+            offset,
+            previewId: previewId.optional(),
+         },
       },
-      ({ id, from, to, offset = 0, previewId }) =>
-         reply(() => region(id, from, to, offset, previewId))
+      ({ id, from, to, offset = 0, previewId, zone }) =>
+         reply(() => region(id, from, to, offset, previewId, zone))
    );
    server.registerTool(
       'render_project',
@@ -172,19 +183,23 @@ export function registerInspection(server: McpServer): void {
                .describe(
                   'Camera location looking inward. Default southeast (+X,+Z). Top has north up.'
                ),
+            zone: zoneId,
             region: corners
                .optional()
                .describe('Frame only these inclusive corners. Set a low upper Y to see inside.'),
          }),
       },
-      ({ id, previewId, view = 'southeast', region }) => {
+      ({ id, previewId, view = 'southeast', region, zone }) => {
          try {
             const build = inspectBuild(id, previewId);
-            const selection = region ? crop(build, region) : build;
+            if (zone && region) throw new UserError('Elige una zona o una región para la vista.');
+            const area = zone ? findZone(build.map, zone) : region;
+            const selection = area ? crop(build, area) : build;
             const details = {
                id,
                revision: build.revision,
                previewId,
+               zone,
                view,
                count: selection.blocks.length,
                entities: selection.entities?.length ?? 0,
