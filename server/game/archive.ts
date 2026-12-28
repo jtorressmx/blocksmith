@@ -5,6 +5,7 @@ import { unzipSync, type UnzipFileInfo } from 'fflate';
 const block = /^assets\/minecraft\/blockstates\/([a-z0-9_]+)\.json$/;
 const tag = /^data\/minecraft\/tags\/blocks?\/[\w/-]+\.json$/;
 const art = /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/block\/[\w/-]+\.png)$/;
+const chest = /^assets\/minecraft\/textures\/entity\/chest\/[a-z0-9_]+\.png$/;
 const excluded = new Set(['air', 'cave_air', 'void_air', 'item_frame', 'glow_item_frame']);
 
 /**
@@ -27,6 +28,7 @@ export function unpack(file: string, full: boolean): Map<string, Uint8Array> {
          (full &&
             (tag.test(entry.name) ||
                art.test(entry.name) ||
+               chest.test(entry.name) ||
                entry.name === 'assets/minecraft/lang/en_us.json'));
       if (!include) return false;
       remaining -= entry.originalSize;
