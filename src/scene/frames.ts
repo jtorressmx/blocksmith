@@ -1,9 +1,9 @@
 /**
- * Coalesce redraws, bounding elapsed time when a tab resumes after suspension.
- * @param paint Called with elapsed seconds and returns true while motion continues.
- * @returns A cancellable scheduler that sleeps when the scene is idle.
+ * Coalesce redraws and start a fresh clock after a pause.
+ * @param paint Receives bounded simulation seconds and real elapsed seconds, returning true for another frame.
+ * @returns A pausable scheduler that sleeps when the scene is idle.
  */
-export function frameScheduler(paint: (seconds: number) => boolean) {
+export function frameScheduler(paint: (seconds: number, elapsed: number) => boolean) {
    let requested = 0;
    let previous = 0;
    let disposed = false;
@@ -15,9 +15,10 @@ export function frameScheduler(paint: (seconds: number) => boolean) {
     */
    function run(now: number) {
       requested = 0;
-      const seconds = previous ? Math.min(0.05, (now - previous) / 1000) : 1 / 60;
+      const elapsed = previous ? (now - previous) / 1000 : 0;
+      const seconds = previous ? Math.min(0.05, elapsed) : 1 / 60;
       previous = now;
-      if (paint(seconds)) request();
+      if (paint(seconds, elapsed)) request();
       if (!requested) previous = 0;
    }
 
@@ -29,14 +30,22 @@ export function frameScheduler(paint: (seconds: number) => boolean) {
       if (!disposed && !requested) requested = requestAnimationFrame(run);
    }
 
+   /** Discard the pending frame and time spent out of view. Takes no inputs.
+    * @returns Nothing.
+    */
+   function pause() {
+      if (requested) cancelAnimationFrame(requested);
+      requested = previous = 0;
+   }
+
    /**
     * Stop pending and future work. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
       disposed = true;
-      if (requested) cancelAnimationFrame(requested);
+      pause();
    }
 
-   return { request, dispose };
+   return { request, pause, dispose };
 }

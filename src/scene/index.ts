@@ -37,18 +37,20 @@ export async function mountScene(
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    const backdrop = environment(world.scene, world.space.bounds);
    const frames = frameScheduler(paint);
-   const navigation = controls(canvas, camera, world, build.palette, frames.request, onExit);
-   const picker = inspection(
-      canvas,
-      camera,
-      world,
-      build.palette,
-      navigation,
-      onInspect,
-      frames.request
-   );
+   let visible = false;
+   let viewChanged = true;
+   const navigation = controls(canvas, camera, world, build.palette, refresh, onExit);
+   const picker = inspection(canvas, camera, world, build.palette, navigation, onInspect, refresh);
    let maxY = Infinity;
    let requestedLayer = maxY;
+
+   /** Schedule navigation and picking for a changed view or pointer. Takes no inputs.
+    * @returns Nothing.
+    */
+   function refresh() {
+      viewChanged = true;
+      frames.request();
+   }
 
    /**
     * Apply the latest slice once per animation frame and draw the current camera.
@@ -56,16 +58,19 @@ export async function mountScene(
     * @returns Whether navigation is still in motion.
     */
    function paint(seconds: number) {
+      if (!visible) return false;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
          world.layer(maxY);
          navigation.layer(maxY);
       }
-      const moving = navigation.step(seconds);
-      camera.updateMatrixWorld();
-      picker.update();
+      if (viewChanged) {
+         viewChanged = navigation.step(seconds);
+         camera.updateMatrixWorld();
+         picker.update();
+      }
       renderer.render(world.scene, camera);
-      return moving;
+      return viewChanged;
    }
 
    /**
@@ -75,13 +80,17 @@ export async function mountScene(
    function resize() {
       const width = host.clientWidth;
       const height = host.clientHeight;
-      if (!width || !height) return;
+      visible = !document.hidden && width > 0 && height > 0;
+      if (!visible) {
+         frames.pause();
+         return;
+      }
       const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
       renderer.setDrawingBufferSize(width, height, ratio);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       navigation.resize();
-      frames.request();
+      refresh();
    }
 
    /**
@@ -90,7 +99,7 @@ export async function mountScene(
     */
    function restore() {
       world.layer(maxY);
-      frames.request();
+      refresh();
    }
 
    /**
@@ -110,7 +119,7 @@ export async function mountScene(
    function appearance(mode: DisplayMode) {
       world.appearance(mode);
       renderer.shadowMap.enabled = mode === 'lit';
-      frames.request();
+      refresh();
    }
 
    /**
@@ -120,7 +129,7 @@ export async function mountScene(
     */
    function layer(height: number) {
       requestedLayer = Math.floor(height);
-      frames.request();
+      refresh();
    }
 
    /**
@@ -130,6 +139,7 @@ export async function mountScene(
    function dispose() {
       frames.dispose();
       observer.disconnect();
+      document.removeEventListener('visibilitychange', resize);
       canvas.removeEventListener('webglcontextrestored', restore);
       picker.dispose();
       navigation.dispose();
@@ -142,6 +152,7 @@ export async function mountScene(
 
    const observer = new ResizeObserver(resize);
    host.append(canvas);
+   document.addEventListener('visibilitychange', resize);
    canvas.addEventListener('webglcontextrestored', restore);
    observer.observe(host);
    resize();
