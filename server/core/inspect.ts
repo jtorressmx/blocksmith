@@ -1,15 +1,17 @@
 import { quantity } from '../../shared/materials.ts';
 import type { Point } from '../../shared/types.ts';
+import { installations } from '../game/installations.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { read } from './queries.ts';
 import { box } from './selection.ts';
+import { reviewSupport } from './support.ts';
 
 /**
  * Count each exact block state and return a compact project overview.
  * @param id Project identifier.
  * @param offset First state in descending frequency order.
- * @returns Summary, minimum corner and up to 100 states with occupied cells and placement items.
+ * @returns Summary, minimum corner, available support checks and up to 100 states with quantities.
  */
 export function inspect(id: string, offset: number) {
    const { blocks, palette, ...details } = read(id);
@@ -20,6 +22,9 @@ export function inspect(id: string, offset: number) {
       .sort((a, b) => b.count - a.count);
    return {
       ...details,
+      support: installations().some((client) => client.id === details.version)
+         ? reviewSupport(details.version, { blocks, palette })
+         : undefined,
       min: bounds(blocks).min,
       states: materials.length,
       materials: materials.slice(offset, offset + 100),

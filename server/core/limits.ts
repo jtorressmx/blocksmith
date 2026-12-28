@@ -1,4 +1,6 @@
 import type { Point } from '../../shared/types.ts';
+import type { Neighbor } from '../game/neighbors.ts';
+import type { State } from '../game/state.ts';
 
 export class UserError extends Error {}
 
@@ -6,6 +8,32 @@ export const MAX_BLOCKS = 250_000;
 export const MAX_VOLUME = 16_777_216;
 export const MIN_COORD = -32_768;
 export const MAX_COORD = 32_767;
+
+/**
+ * Scope sparse lookups to a block, treating neighbors outside the signed range as air.
+ * @param world States indexed by packed coordinates.
+ * @param x East coordinate of the origin.
+ * @param y Height of the origin.
+ * @param z South coordinate of the origin.
+ * @returns A lookup accepting relative east, height and south offsets.
+ */
+export function neighbors(world: Map<number, State>, x: number, y: number, z: number): Neighbor {
+   return (dx, dy, dz) => {
+      const a = x + dx,
+         b = y + dy,
+         c = z + dz;
+      if (
+         a < MIN_COORD ||
+         a > MAX_COORD ||
+         b < MIN_COORD ||
+         b > MAX_COORD ||
+         c < MIN_COORD ||
+         c > MAX_COORD
+      )
+         return;
+      return world.get(position(a, b, c));
+   };
+}
 
 /**
  * Validate and count all cells in an axis-aligned schematic.

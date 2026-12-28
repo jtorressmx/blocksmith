@@ -1,5 +1,10 @@
 export type Point = [number, number, number];
 
+export type SupportReview = {
+   count: number;
+   examples: { id: string; position: Point; issue: string }[];
+};
+
 export type Face = {
    vertices: Point[];
    uv: [number, number][];

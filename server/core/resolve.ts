@@ -8,7 +8,7 @@ import { surfaceIds, surfaces } from '../game/surfaces.ts';
 import { tracks } from '../game/tracks.ts';
 import { wiring } from '../game/wiring.ts';
 import type { Blueprint } from './geometry.ts';
-import { MAX_COORD, MIN_COORD, position } from './limits.ts';
+import { neighbors, position } from './limits.ts';
 
 type Block = Blueprint['blocks'][number];
 
@@ -105,21 +105,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
    function update(cells: Block[], rule: (state: State, near: Neighbor) => State['fields']) {
       for (const [x, y, z, index] of cells) {
          const state = states[index];
-         const next = rule(state, (dx, dy, dz) => {
-            const a = x + dx,
-               b = y + dy,
-               c = z + dz;
-            if (
-               a < MIN_COORD ||
-               a > MAX_COORD ||
-               b < MIN_COORD ||
-               b > MAX_COORD ||
-               c < MIN_COORD ||
-               c > MAX_COORD
-            )
-               return;
-            return world.get(position(a, b, c));
-         });
+         const next = rule(state, neighbors(world, x, y, z));
          world.set(position(x, y, z), derive(state, next, caches[index]));
       }
    }

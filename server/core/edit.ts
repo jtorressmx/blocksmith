@@ -8,6 +8,7 @@ import { UserError } from './limits.ts';
 import { apply, type operations } from './operations.ts';
 import { stored } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
+import { reviewSupport } from './support.ts';
 
 /**
  * Preview or publish a complete batch with optimistic revision checking.
@@ -15,7 +16,7 @@ import { resolveBuild } from './resolve.ts';
  * @param revision Last revision observed by the agent.
  * @param edits Ordered operations to validate and apply.
  * @param dryRun Return the proposed dimensions without writing a snapshot.
- * @returns Edit statistics and the committed or proposed summary.
+ * @returns Edit statistics, support warnings and the committed or proposed summary.
  */
 export function edit(
    id: string,
@@ -30,12 +31,14 @@ export function edit(
    const grid = new Grid({ blocks, palette, inputs });
    const writes = apply(grid, info.version, edits);
    const updated = writes ? resolveBuild(info.version, grid.compact(true)) : { blocks, palette };
+   const support = reviewSupport(info.version, updated);
    if (dryRun || !writes) {
       return {
          saved: false,
          writes,
+         support,
          project: { ...info, count: updated.blocks.length, size: bounds(updated.blocks).size },
       };
    }
-   return { saved: true, writes, project: save(id, revision, updated) };
+   return { saved: true, writes, support, project: save(id, revision, updated) };
 }
