@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { compareVersions } from 'compare-versions';
 
-import { emptyMap, mapHeader, serializeMap } from '../../shared/map.ts';
+import manifest from '../../package.json' with { type: 'json' };
+import { emptyMap, mapHeader, mapRequirement, serializeMap } from '../../shared/map.ts';
 import { dataDir } from './database.ts';
 import { litematic, UserError } from './index.ts';
 import { appVersion, placeId } from './map-schema.ts';
@@ -29,7 +30,7 @@ function publish(id: string, extension: '.bsmap' | '.litematic', bytes: Buffer) 
 }
 
 /**
- * Register schematic and versioned map exports in the application's managed output folder.
+ * Register schematic and map exports, reporting incompatibility with the current importer.
  * @param server Host for handlers receiving a project ID and optional zone or map requirement.
  * @returns Nothing.
  */
@@ -48,7 +49,7 @@ export function registerExport(server: McpServer): void {
       'export_map',
       {
          description:
-            'Write the complete navigation map as a portable .bsmap JSON file with the minimum Blocksmith version, without blocks or progress. Returns its local path.',
+            'Write all saved zones, points and notes as .bsmap JSON without blocks or progress. Returns the local path and minimum Blocksmith version. Report any compatibilityWarning. Use export_litematic for geometry.',
          annotations: addition,
          inputSchema: {
             id,
@@ -69,6 +70,7 @@ export function registerExport(server: McpServer): void {
             return {
                ...publish(id, '.bsmap', Buffer.from(serializeMap(file))),
                minAppVersion: file.minAppVersion,
+               compatibilityWarning: mapRequirement(file, manifest.version).error,
             };
          })
    );

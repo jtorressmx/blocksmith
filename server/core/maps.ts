@@ -38,14 +38,15 @@ function merge(
  * @param revision Last observed project revision.
  * @param source A complete map file or an incremental MCP batch.
  * @param source.file Untrusted file contents when replacing the map.
+ * @param source.replaceExisting Whether replacement of existing places was authorized.
  * @param source.changes Validated definitions to merge when patching the map.
  * @param dryRun Validate and report changes without saving.
- * @returns Save status, project metadata and resulting place counts.
+ * @returns Save status, project metadata, proposed counts and the impact of replacing places.
  */
 export function editMap(
    id: string,
    revision: number,
-   source: { file: unknown } | { changes: z.infer<typeof mapChanges> },
+   source: { file: unknown; replaceExisting: boolean } | { changes: z.infer<typeof mapChanges> },
    dryRun = false
 ) {
    const {
@@ -61,7 +62,16 @@ export function editMap(
    if (info.revision !== revision)
       throw new UserError('El proyecto cambió. Vuelve a abrir el mapa antes de guardar.');
    const map = parseMap('file' in source ? source.file : merge(current, source.changes));
-   const saved = !dryRun && JSON.stringify(current) !== JSON.stringify(map);
+   const changed = JSON.stringify(current) !== JSON.stringify(map);
+   const replacement =
+      'file' in source && changed && (current.zones.length || current.points.length)
+         ? { zones: current.zones.length, points: current.points.length }
+         : undefined;
+   if (!dryRun && replacement && 'file' in source && !source.replaceExisting)
+      throw new UserError(
+         'El proyecto ya tiene lugares. Confirma con el usuario antes de usar replaceExisting. Para cambios parciales usa edit_map.'
+      );
+   const saved = !dryRun && changed;
    const project = saved
       ? save(id, revision, {
            palette,
@@ -75,6 +85,8 @@ export function editMap(
       : info;
    return {
       saved,
+      changed,
+      replacement,
       project: { ...project, layers },
       zones: map.zones.length,
       points: map.points.length,

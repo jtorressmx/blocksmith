@@ -2,11 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { creationGuide } from './design.ts';
 import { create, duplicate, list, rename } from './index.ts';
+import { mapInput } from './map-schema.ts';
 import { addition, id, modification, name, offset, query, reply, version } from './protocol.ts';
 
 /**
  * Register library tools, returning the absolute layer range when creating a world project.
- * @param server Host for handlers receiving a project id, new name or page offset.
+ * @param server Host for handlers receiving a project id, name, version, optional map or page offset.
  * @returns Nothing.
  */
 export function registerLibrary(server: McpServer): void {
@@ -28,11 +29,15 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start a new Minecraft Java build in the Blocksmith library. Returns an empty project, layers (minY, seaLevel, maxY) and the full minecraft-architect skill in next. Follow it directly. Use inspect_project for an existing target.',
+            'Start a new Minecraft Java project with no blocks. Optionally supply a complete user-provided .bsmap as map to import places atomically. Returns layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
          annotations: addition,
-         inputSchema: { name, version },
+         inputSchema: { name, version, map: mapInput.optional() },
       },
-      ({ name, version }) => reply(() => ({ ...create(name, version), next: creationGuide }))
+      ({ name, version, map }) =>
+         reply(() => ({
+            ...create(name, version, { palette: [], blocks: [], map }),
+            next: creationGuide,
+         }))
    );
    server.registerTool(
       'duplicate_project',

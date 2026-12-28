@@ -34,7 +34,7 @@ const schema = z.discriminatedUnion('action', [
    z.object({ action: z.literal('language'), locale }),
 ]);
 
-/** Apply a single validated operation.
+/** Apply a validated application command, including confirmed full-map replacements.
  * @param data Decoded command request.
  * @returns A project summary or no data for deletion and preferences.
  */
@@ -54,7 +54,7 @@ export function command(data: unknown) {
       case 'import-map':
          return create(op.name, op.version, { palette: [], blocks: [], map: op.file });
       case 'map':
-         return editMap(op.id, op.revision, { file: op.file }).project;
+         return editMap(op.id, op.revision, { file: op.file, replaceExisting: true }).project;
       case 'settings':
          return setGamePath(op.path);
       case 'language':
