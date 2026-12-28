@@ -1,0 +1,35 @@
+.map-coordinates .row {
+   gap: 8px;
+}
+.map-coordinates {
+   padding: 0;
+   border: none;
+   min-width: 0;
+   margin: 0;
+}
+.map-coordinates legend {
+   font-weight: 600;
+   padding: 0 0 6px;
+}
+.map-coordinates .row {
+   align-items: end;
+}
+.map-coordinates label {
+   color: var(--muted);
+   font-size: 13px;
+   gap: 4px;
+}
+.map-coordinates input {
+   padding-inline: 7px;
+   font-variant-numeric: tabular-nums;
+   color: var(--ink);
+}
+.map-form textarea {
+   resize: vertical;
+   font-weight: 400;
+}
+@media (max-width: 680px) {
+   .map-coordinates .btn {
+      padding-inline: 10px;
+   }
+}
