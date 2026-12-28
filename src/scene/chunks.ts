@@ -162,15 +162,15 @@ export function chunkGroup(
 }
 
 /**
- * Stage terrain in interruptible steps, releasing borrowed buffers on cancellation.
+ * Stage terrain independently of light transport, releasing borrowed buffers on cancellation.
  * @param space Indexed project occupancy and bounds.
  * @param palette Preprocessed shapes.
  * @param atlas Shared texture atlas.
  * @param display Lighting mode used for all material passes and layer cuts.
  * @param figures Decorative feet positions and pose indices, outside the collision grid.
  * @param initialCut Highest layer requested while preparing this world.
- * @param lighting Optional vertex samples for the initial cut, in region order.
  * @param inherited Unchanged passes from the preceding view with matching atlas coordinates.
+ * @param deferLight Wait for a concurrent light pass before sampling the initial view.
  * @returns Steps producing a scene group, visibility, lighting and cleanup controls.
  */
 export function* chunkSteps(
@@ -180,8 +180,8 @@ export function* chunkSteps(
    display: DisplayMode,
    figures: Block[] = [],
    initialCut = Infinity,
-   lighting?: Lighting,
-   inherited?: Map<Region, ChunkMesh[]>
+   inherited?: Map<Region, ChunkMesh[]>,
+   deferLight = false
 ) {
    const root = new Group();
    const table = lightmap();
@@ -371,21 +371,35 @@ export function* chunkSteps(
       return glow.value > 0;
    }
 
-   /** Apply a user-selected cut immediately to the interactive view.
+   /** Apply and illuminate a user-selected cut immediately in the interactive view.
     * @param maxY Highest visible block coordinate, inclusive.
     * @returns Nothing.
     */
    function layer(maxY: number) {
       complete(slice(maxY));
+      relight();
+   }
+
+   /** Install the initial light samples, falling back to local lighting if the worker failed.
+    * @param baked Samples prepared alongside the geometry in the same region order.
+    * @returns Steps applying one region at a time before activation.
+    */
+   function* illuminate(baked?: Lighting) {
+      if (!baked) return relight();
+      for (const [index, region] of space.regions.entries()) {
+         applyLight(region, baked[index]);
+         yield;
+      }
+      applyLight(population, baked[space.regions.length]);
+      illuminated = true;
    }
 
    /** Claim shared buffers before yielding and build missing regions in small runs.
     * @param maxY Highest visible block coordinate, inclusive.
-    * @param baked Initial light samples for this exact cut when prepared off the main thread.
     * @param shared Matching meshes for the initial cut, keyed by incoming region.
     * @returns Steps that stop between complete region passes.
     */
-   function* slice(maxY: number, baked?: Lighting, shared?: Map<Region, ChunkMesh[]>) {
+   function* slice(maxY: number, shared?: Map<Region, ChunkMesh[]>) {
       const cut = maxY >= space.bounds.max.y - 1 ? Infinity : maxY;
       const changed = figures.length && cut !== figureCut;
       if (changed) {
@@ -409,19 +423,16 @@ export function* chunkSteps(
             );
          }
       }
-      for (const [index, region] of space.regions.entries()) {
+      for (const region of space.regions) {
          if (region.top < first || region.bottom > Math.max(previous, maxY)) continue;
          const borrowed = shared && chunks.get(region);
          if (borrowed) root.add(...borrowed);
          else if (!shared?.has(region)) rebuild(region, maxY);
-         if (baked) applyLight(region, baked[index]);
          yield;
       }
       previous = maxY;
       sampler = undefined;
-      illuminated = !!baked;
-      if (baked) applyLight(population, baked[space.regions.length]);
-      else relight();
+      illuminated = false;
    }
 
    /**
@@ -447,7 +458,8 @@ export function* chunkSteps(
    }
 
    try {
-      yield* slice(initialCut, lighting, inherited);
+      yield* slice(initialCut, inherited);
+      if (!deferLight) relight();
    } catch (error) {
       dispose();
       throw error;
@@ -463,6 +475,7 @@ export function* chunkSteps(
          );
       },
       positions,
+      illuminate,
       change,
       share,
       reveal,

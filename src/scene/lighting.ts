@@ -1,5 +1,6 @@
+import type { Build } from '../../shared/types.ts';
 import type { Shape } from './palette.ts';
-import type { Block, Space } from './space.ts';
+import type { Block } from './space.ts';
 
 export type LightRequest = {
    cells: Int32Array;
@@ -26,41 +27,46 @@ export function lightingWorker() {
       pending?.();
    }
 
-   /** Transfer a compact copy of the occupied cells, leaving the active scene interactive.
-    * @param space Newly indexed, immutable occupancy.
+   /** Start lighting from the same ordered cells before the viewer has built its own index.
+    * @param build Immutable project or selection with tight dimensions.
     * @param shapes Palette with all local variants and posed figures.
     * @param figures Fractional figure positions and their shape indices.
     * @param cut Inclusive cutoff or Infinity for the whole project.
     * @param signal Cancels this job when the viewer requests a newer model.
-    * @returns Lighting in region and material order, or undefined to sample locally.
+    * @returns Samples in region order, or undefined on cancellation or local fallback.
     */
    async function bake(
-      space: Space,
+      build: Pick<Build, 'blocks' | 'size'>,
       shapes: Shape[],
       figures: Block[],
       cut: number,
       signal: AbortSignal
    ): Promise<Lighting | undefined> {
-      signal.throwIfAborted();
-      const count = space.regions.reduce((total, region) => total + region.cells.length, 0);
-      if (!count || (count < 4096 && space.lighting.size(cut) < 131072)) return;
-      const cells = new Int32Array(count * 4);
-      let offset = 0;
-      for (const region of space.regions) {
-         for (const [x, y, z, id] of region.cells) {
+      const {
+         blocks,
+         size: [width, height, depth],
+      } = build;
+      if (
+         signal.aborted ||
+         !blocks.length ||
+         (blocks.length < 4096 && width * height * depth < 131072)
+      )
+         return;
+      if (pending) dispose();
+      try {
+         const cells = new Int32Array(blocks.length * 4);
+         let offset = 0;
+         for (const [x, y, z, id] of blocks) {
             cells[offset++] = x;
             cells[offset++] = y;
             cells[offset++] = z;
             cells[offset++] = id;
          }
-      }
-      const request: LightRequest = { cells, shapes, figures, cut };
-      if (pending) dispose();
-      try {
+         const request: LightRequest = { cells, shapes, figures, cut };
          const task = (worker ??= new Worker(new URL('./lighting.worker.ts', import.meta.url), {
             type: 'module',
          }));
-         const result = await new Promise<Lighting | undefined>((resolve) => {
+         return await new Promise<Lighting | undefined>((resolve) => {
             pending = (result) => {
                pending = undefined;
                task.onmessage = task.onerror = task.onmessageerror = null;
@@ -72,10 +78,7 @@ export function lightingWorker() {
             task.onerror = task.onmessageerror = dispose;
             task.postMessage(request, [cells.buffer]);
          });
-         signal.throwIfAborted();
-         return result;
       } catch {
-         signal.throwIfAborted();
          dispose();
       }
    }

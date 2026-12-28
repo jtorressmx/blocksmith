@@ -163,7 +163,7 @@ type WorldOptions = {
    };
 };
 
-/** Stage interactive geometry in short runs while sharing compatible terrain and textures.
+/** Build the viewer index and geometry while the worker computes lighting from the same cells.
  * @param build Complete project or scoped snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
  * @param options Optional viewer context.
@@ -184,13 +184,9 @@ export async function loadWorld(
    const shared = await loadPalette(build, signal, source?.assets);
    const { atlas, previews, indices, states: palette } = shared;
    signal?.throwIfAborted();
-   const indexing = indexSteps(build.blocks, previews.length, build.layers, zone);
-   const space = signal ? await schedule(indexing, signal) : complete(indexing);
-   const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();
    const figures: Block[] = [];
-   const point = new Vector3();
    for (const {
       id,
       position: [x, y, z],
@@ -202,22 +198,33 @@ export async function loadWorld(
       const shape = pose(previews[model], yaw);
       figures.push([x, y, z, shapes.push(shape) - 1]);
       states.push(key);
-      for (const face of shape.faces)
-         for (const [a, b, c] of face.corners) bounds.expandByPoint(point.set(x + a, y + b, z + c));
    }
    const lighting =
-      signal && display === 'lit'
-         ? await worker?.bake(space, shapes, figures, cut, signal)
-         : undefined;
+      signal && display === 'lit' ? worker?.bake(build, shapes, figures, cut, signal) : undefined;
+   const indexing = indexSteps(build.blocks, previews.length, build.layers, zone);
+   const space = signal ? await schedule(indexing, signal) : complete(indexing);
    signal?.throwIfAborted();
+   const bounds = space.bounds.clone();
+   const point = new Vector3();
+   for (const [x, y, z, index] of figures)
+      for (const face of shapes[index].faces)
+         for (const [a, b, c] of face.corners) bounds.expandByPoint(point.set(x + a, y + b, z + c));
    const scene = new Scene();
    const inherited =
       source &&
       (source.assets === shared || (source.chunks.pristine && compatible(source.assets, shared)))
          ? source.chunks.share(space, cut)
          : undefined;
-   const meshing = chunkSteps(space, shapes, atlas, display, figures, cut, lighting, inherited);
+   const meshing = chunkSteps(space, shapes, atlas, display, figures, cut, inherited, !!lighting);
    const chunks = signal ? await schedule(meshing, signal) : complete(meshing);
+   if (lighting && signal) {
+      try {
+         await schedule(chunks.illuminate(await lighting), signal);
+      } catch (error) {
+         chunks.dispose();
+         throw error;
+      }
+   }
    shared.users++;
    scene.add(chunks.root);
    return {
