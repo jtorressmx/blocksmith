@@ -29,3 +29,9 @@
 | **Guía por capas**        | Sigue el plano nivel a nivel y marca cada capa al completarla.                           |
 
 Para cargar los bloques y las texturas originales, inicia al menos una vez la versión de Minecraft Java que quieras usar desde el Launcher.
+
+## Desarrollo
+
+Con Node.js 24.12 o posterior, ejecuta `npm ci` y `npm run dev` desde la raíz. Usa `npm run dev:desktop` para abrir la versión de Electron en desarrollo y `npm run mcp` para iniciar el servidor MCP por stdio.
+
+Consulta la arquitectura, los contratos del plano y las comprobaciones para contribuir en la [guía de desarrollo](docs/desarrollo.md).
