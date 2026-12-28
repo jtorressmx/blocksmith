@@ -17,9 +17,9 @@ import type { Climate } from './climate.ts';
 import type { Space } from './space.ts';
 
 const storms = {
-   rain: { count: 6200, velocity: new Vector3(0.9, -11, 0.2) },
-   thunder: { count: 10000, velocity: new Vector3(4, -16, -1) },
-   snow: { count: 4800, velocity: new Vector3(0.4, -1.6, 0.1) },
+   rain: { count: 8400, velocity: new Vector3(0.9, -11, 0.2) },
+   thunder: { count: 14000, velocity: new Vector3(4, -16, -1) },
+   snow: { count: 7200, velocity: new Vector3(0.4, -1.6, 0.1) },
 };
 const tile = 64;
 const stride = 16;
@@ -49,10 +49,12 @@ const vertexShader = `
       opacity = smoothstep(1.5, 5.0, distanceToEye)
               * (1.0 - smoothstep(radius * 0.65, radius, distanceToEye));
       corner = position.xy;
-      vec2 up = snow ? vec2(0.0, 1.0) : -(mat3(viewMatrix) * normalize(velocity)).xy;
-      vec2 right = vec2(up.y, -up.x);
-      vec2 extent = (snow ? vec2(0.035) : vec2(0.009, 0.19)) * (0.65 + 0.7 * seed.w);
       vec4 eye = viewMatrix * vec4(point, 1.0);
+      float angle = seed.x * 6.28 + elapsed * (seed.y - 0.5);
+      vec2 up = snow ? vec2(sin(angle), cos(angle)) : -(mat3(viewMatrix) * normalize(velocity)).xy;
+      vec2 right = vec2(up.y, -up.x);
+      float scale = min(1.0, -eye.z / 8.0) * (0.65 + 0.7 * seed.w);
+      vec2 extent = (snow ? vec2(0.034) : vec2(0.008, 0.16)) * scale;
       eye.xy += right * corner.x * extent.x + up * corner.y * extent.y;
       gl_Position = projectionMatrix * eye;
    }
