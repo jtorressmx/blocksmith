@@ -2,7 +2,7 @@ import { box, crop, inside } from '../../shared/map.ts';
 import { quantity } from '../../shared/materials.ts';
 import type { Point } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
-import { inspectBuild } from './edit.ts';
+import { inspectBuild, recordInspection } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { UserError } from './limits.ts';
@@ -84,5 +84,7 @@ export function region(
       if (total >= offset && page.length < 512) page.push(block);
       total++;
    }
-   return { revision, previewId, layers, total, ...new Grid({ palette, blocks: page }).compact() };
+   const selection = new Grid({ palette, blocks: page }).compact();
+   if (previewId && !offset && total === page.length) recordInspection(previewId, area, false);
+   return { revision, previewId, layers, total, ...selection };
 }

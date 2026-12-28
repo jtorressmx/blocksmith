@@ -1,8 +1,11 @@
 import { MessageSquare, MessageSquareOff, Radio, RadioOff } from 'lucide-react';
 
+import type { LiveActivity } from '../shared/live.ts';
 import type { Draft } from './live.ts';
 
 const phases = {
+   planning: 'Diseño',
+   review: 'Revisión',
    structure: 'Estructura',
    interior: 'Interior',
    landscape: 'Paisaje',
@@ -10,13 +13,42 @@ const phases = {
    correction: 'Corrección',
 };
 
-/** Distinguish unsaved geometry even if the latest message is hidden or expired.
+/** Distinguish an empty flight awaiting an agent from a connected draft.
  * @param props Public status.
- * @param props.draft Current proposal and optional public activity.
+ * @param props.draft Current proposal and optional public activity, absent before the first batch.
+ * @param props.task Public task for the saved model before the first batch.
+ * @param props.connected Authenticated publisher presence, unknown while connecting.
  * @param props.messages Whether the player wants activity text during flight.
  * @returns A noninteractive status outside the central reticle.
  */
-export function LiveStatus({ draft, messages }: { draft: Draft; messages: boolean }) {
+export function LiveStatus({
+   draft,
+   task,
+   connected,
+   messages,
+}: {
+   draft?: Draft;
+   task?: LiveActivity;
+   connected?: boolean;
+   messages: boolean;
+}) {
+   if (!draft) {
+      if (!messages || connected === undefined) return null;
+      return (
+         <div className="live-status float" role="status">
+            <div className="row">
+               {connected ? <Radio size={18} /> : <RadioOff size={18} />}
+               <strong>{connected ? 'IA conectada' : 'Esperando a la IA'}</strong>
+               {connected && task?.phase && <span className="muted">{phases[task.phase]}</span>}
+            </div>
+            <p dir="auto">
+               {connected
+                  ? (task?.message ?? 'Verás los bloques cuando llegue el primer lote.')
+                  : 'Si la IA ya está construyendo, comprueba que use este proyecto y la versión actual de Blocksmith.'}
+            </p>
+         </div>
+      );
+   }
    return (
       <div className="live-status float" role="status" aria-atomic="true">
          <div className="row">

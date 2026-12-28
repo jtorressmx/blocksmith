@@ -76,8 +76,13 @@
    flex: 1;
 }
 .map-form,
+.map-entry,
 .map-form label {
    grid-template-columns: minmax(0, 1fr);
+}
+.map-entry + .map-entry {
+   border-top: 1px solid var(--line);
+   padding-top: 8px;
 }
 .map-form input {
    min-height: 36px;

@@ -17,7 +17,7 @@ export const revision = z
    .describe('Current project revision, obtained from inspect_project or the latest write.');
 export const previewId = z
    .uuid()
-   .describe('Latest unsaved preview from edit_blocks in this MCP session.');
+   .describe('Latest private draft ID from edit_blocks or a staged edit_map in this MCP session.');
 export const query = { readOnlyHint: true, openWorldHint: false };
 export const addition = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const modification = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };

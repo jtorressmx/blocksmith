@@ -9,7 +9,13 @@ export type Route = { entrance: Point; destinations: Point[] };
 export type CellTest = (x: number, y: number, z: number) => boolean;
 type Cell = { at: Point; distance: number; seen: boolean; floor: boolean; room?: boolean };
 type Area = { at: Point; size: number; covered: number; furnished: boolean };
-type Interior = { at: Point; reason: 'empty' | 'sparse' | 'tall' };
+type Interior = {
+   at: Point;
+   reason: 'empty' | 'sparse' | 'open' | 'tall';
+   floorCells: number;
+   fixtures: number;
+   openSide: number;
+};
 const directions = [normals.east, normals.south, normals.west, normals.north];
 
 /**
@@ -124,6 +130,31 @@ function rooms(cells: Map<number, Cell>, coveredAt: CellTest, furnished: CellTes
    return areas.sort((a, b) => a.at[1] - b.at[1] || b.size - a.size);
 }
 
+/** Locate the largest square of clear, sheltered floor even when fixtures cluster along one wall.
+ * @param group Connected feet positions on one level, sorted in place for the scan.
+ * @returns Side length and a standing position near the center of the square.
+ */
+function openFloor(group: Point[]) {
+   const widths = new Map<number, number>();
+   let side = 0;
+   let center = group[0];
+   for (const [x, y, z] of group.sort((a, b) => a[2] - b[2] || a[0] - b[0])) {
+      const width =
+         1 +
+         Math.min(
+            widths.get(key(x - 1, y, z)) ?? 0,
+            widths.get(key(x, y, z - 1)) ?? 0,
+            widths.get(key(x - 1, y, z - 1)) ?? 0
+         );
+      widths.set(key(x, y, z), width);
+      if (width <= side) continue;
+      side = width;
+      const offset = Math.floor(width / 2);
+      center = [x - offset, y, z - offset];
+   }
+   return { side, center };
+}
+
 /**
  * Check sheltered floor groups independently of the courtyard or ramparts they open onto.
  * @param cells Classified walking cells, excluding doorways from room membership.
@@ -154,11 +185,7 @@ function interiors(
          edges = 0;
       const fixtures = new Set<number>();
       const types = new Set<string>();
-      let sx = 0,
-         sz = 0;
       for (const [x, y, z] of group) {
-         sx += x;
-         sz += z;
          for (const [dx, , dz] of directions) {
             const u = x + dx,
                w = z + dz;
@@ -183,31 +210,38 @@ function interiors(
          }
       }
       const size = group.length;
-      if (size < 12 || walls * 2 < edges) continue;
-      const cx = sx / size,
-         cz = sz / size;
-      let at: Point | undefined;
-      let best = Infinity,
-         tall = 0;
-      for (const point of group) {
-         const [x, y, z] = point;
-         let h = 2;
-         while (h < 10 && clear(x, y + h, z)) h++;
-         if (h === 10) tall++;
-         const distance = (x - cx) ** 2 + (z - cz) ** 2;
-         if (distance >= best) continue;
-         if (!directions.every(([dx, , dz]) => cells.get(key(x + dx, y, z + dz))?.room)) continue;
-         best = distance;
-         at = point;
-      }
+      // Large halls can open into galleries without a solid wall on every other edge.
+      if (size < 12 || (walls * 2 < edges && (size < 100 || walls < 12 || walls * 4 < edges)))
+         continue;
+      const { side, center } = openFloor(group);
+      const at =
+         side >= 3
+            ? center
+            : group.find(([x, y, z]) =>
+                 directions.every(([dx, , dz]) => cells.get(key(x + dx, y, z + dz))?.room)
+              );
       if (!at) continue;
-      if (!fixtures.size) issues.push({ at, reason: 'empty' });
+      let reason: Interior['reason'];
+      if (!fixtures.size) reason = 'empty';
       else if (size >= 30 && (fixtures.size * 36 < size || (size >= 64 && types.size < 2)))
-         issues.push({ at, reason: 'sparse' });
-      else if (size >= 24 && tall >= size * 0.7) issues.push({ at, reason: 'tall' });
-      if (issues.length === 24) break;
+         reason = 'sparse';
+      else if (side >= 9) reason = 'open';
+      else {
+         if (size < 24) continue;
+         let tall = 0;
+         for (const [x, y, z] of group) {
+            let h = 2;
+            while (h < 10 && clear(x, y + h, z)) h++;
+            if (h === 10) tall++;
+         }
+         if (tall < size * 0.7) continue;
+         reason = 'tall';
+      }
+      issues.push({ at, reason, floorCells: size, fixtures: fixtures.size, openSide: side });
    }
-   return issues;
+   return issues
+      .sort((a, b) => b.openSide - a.openSide || b.floorCells - a.floorCells)
+      .slice(0, 24);
 }
 
 /**

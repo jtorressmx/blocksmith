@@ -1,6 +1,7 @@
 import { Box, Footprints, MapPin, Maximize, Pencil } from 'lucide-react';
 import { useState } from 'react';
 
+import { MAX_WAYPOINTS } from '../shared/map.ts';
 import type { Project, ProjectMap, Zone } from '../shared/types.ts';
 import { command, message } from './client.ts';
 import { Dialog, SearchBox } from './Controls.tsx';
@@ -109,12 +110,12 @@ export function MapDialog({
       }
    }
 
-   /** Save a complete ordered file after one form change.
-    * @param entry Updated place, absent for removal.
+   /** Save ordered places together, allocating unique IDs against earlier additions.
+    * @param entries One zone, one or more points, or an empty list for removal.
     * @returns Nothing.
     */
-   function submit(entry?: Place) {
-      if (!entry) {
+   function submit(entries: Place[]) {
+      if (!entries.length) {
          const id = editor?.initial?.id;
          void save({
             ...map,
@@ -123,18 +124,22 @@ export function MapDialog({
          });
          return;
       }
-      const place = { ...entry, id: entry.id || identifier(entry.name, map) };
-      const next =
-         'at' in place
-            ? { points: update(map.points, place) }
-            : { zones: update(map.zones, place) };
-      void save({ ...map, ...next }, place);
+      const next = { ...map };
+      let first: Place | undefined;
+      for (const entry of entries) {
+         const place = { ...entry, id: entry.id || identifier(entry.name, next) };
+         first ??= place;
+         if ('at' in place) next.points = update(next.points, place);
+         else next.zones = update(next.zones, place);
+      }
+      void save(next, first);
    }
 
    if (editor)
       return (
          <MapEditor
             editor={editor}
+            remaining={MAX_WAYPOINTS - map.points.length}
             busy={busy}
             error={error}
             close={back}
@@ -155,7 +160,11 @@ export function MapDialog({
                   <Box size={17} />
                   Zona
                </button>
-               <button className="btn" onClick={() => edit({ kind: 'point' })}>
+               <button
+                  className="btn"
+                  disabled={map.points.length >= MAX_WAYPOINTS}
+                  onClick={() => edit({ kind: 'point' })}
+               >
                   <MapPin size={17} />
                   Punto
                </button>

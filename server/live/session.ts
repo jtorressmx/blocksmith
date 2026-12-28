@@ -8,7 +8,8 @@ import { difference, geometry } from './geometry.ts';
 
 const sessionId = randomUUID();
 const publications = new Map<string, ReturnType<typeof publish>>();
-let draft: { cursor: LiveCursor; build: Build } | undefined;
+const plans = new Map<string, Extract<LiveEvent, { type: 'planning' }>>();
+let draft: { cursor: LiveCursor; build: Build; activity?: LiveActivity } | undefined;
 
 /** Isolate the optional local transport from all editor and stdio responses.
  * @param action Synchronous operation receiving no arguments, returning an optional public value.
@@ -20,6 +21,7 @@ function observe<T>(action: () => T): T | undefined {
    } catch {
       for (const channel of publications.values()) channel.close();
       publications.clear();
+      plans.clear();
       return undefined;
    }
 }
@@ -46,16 +48,21 @@ function retire(type: 'discarded' | 'stale', saved?: Project): void {
 
 /** Recheck the saved reference before admitting a late subscriber.
  * @param id Project selected by this authenticated subscription.
- * @returns Current effective public geometry, absent when there is no valid proposal.
+ * @returns Current geometry and latest public task, or only the task before drafting.
  */
 function snapshot(id: string): LiveEvent | undefined {
-   if (draft?.build.id !== id) return;
-   const { cursor, build } = draft;
+   if (draft?.build.id !== id) {
+      const plan = plans.get(id);
+      if (plan && project(id).revision === plan.baseRevision) return plan;
+      plans.delete(id);
+      return;
+   }
+   const { cursor, build, activity } = draft;
    if (project(build.id).revision !== cursor.baseRevision) {
       retire('stale');
       return;
    }
-   return { ...cursor, type: 'snapshot', geometry: geometry(build) };
+   return { ...cursor, type: 'snapshot', geometry: geometry(build), activity };
 }
 
 /** Keep the active draft discoverable while a second project awaits its first batch.
@@ -68,6 +75,7 @@ function announce(id: string) {
    for (const [projectId, channel] of publications) {
       if (draft?.build.id === projectId) continue;
       publications.delete(projectId);
+      plans.delete(projectId);
       channel.close();
    }
    const channel = publish(sessionId, id, () => snapshot(id));
@@ -84,9 +92,88 @@ function announce(id: string) {
 export function presence(id: string, revision: number) {
    const observed = observe(() => {
       if (draft?.build.id === id && draft.cursor.baseRevision !== revision) retire('stale');
+      if (plans.get(id)?.baseRevision !== revision) plans.delete(id);
       return announce(id).observed();
    });
    return { observed: observed ?? false };
+}
+
+/** Announce a public task without creating a draft, writing history or transferring blocks.
+ * @param id Project currently being worked on.
+ * @param revision Current saved revision, verified by the caller.
+ * @param message Validated public sentence, never a prompt or private tool output.
+ * @param phase Optional stage label for the flight overlay.
+ * @returns Current subscriber presence. Only the latest task is kept in session memory.
+ */
+export function progress(
+   id: string,
+   revision: number,
+   message: string,
+   phase?: LiveActivity['phase']
+) {
+   const live = presence(id, revision);
+   observe(() => {
+      const channel = publications.get(id);
+      if (!channel) return;
+      if (draft?.build.id === id) {
+         const cursor = { ...draft.cursor, seq: draft.cursor.seq + 1 };
+         draft.cursor = cursor;
+         draft.activity = { message, phase };
+         if (live.observed) channel.send({ ...cursor, type: 'activity', message, phase });
+         return;
+      }
+      const last = plans.get(id);
+      const event = {
+         type: 'planning' as const,
+         projectId: id,
+         sessionId,
+         baseRevision: revision,
+         draftId: last?.draftId ?? randomUUID(),
+         seq: (last?.seq ?? 0) + 1,
+         message,
+         phase,
+      };
+      plans.set(id, event);
+      if (live.observed) channel.send(event);
+   });
+   return live;
+}
+
+/** Describe only observable geometry when the client provided no public caption.
+ * @param delta Changed cells and removals of an accepted batch.
+ * @returns Concise Spanish fallback independent of map names, notes and prompts.
+ */
+function describeBatch(delta: ReturnType<typeof difference>): string {
+   const { blocks, removed, palette } = delta;
+   if (!blocks.length && !removed.length) return 'Lote revisado sin cambios visibles.';
+   let low = Infinity,
+      high = -Infinity;
+   for (const cells of [blocks, removed]) {
+      for (const [, y] of cells) {
+         low = Math.min(low, y);
+         high = Math.max(high, y);
+      }
+   }
+   const layers = low === high ? 'Y ' + low : 'Y ' + low + ' a ' + high;
+   const states = palette.map((state) => state.split('[')[0]);
+   const details = [
+      [/(?:bed|bookshelf|lectern|chest|barrel|furnace|table)$/, 'mobiliario'],
+      [/(?:stairs|ladder)$/, 'escaleras'],
+      [/(?:lantern|torch|glowstone|froglight|end_rod)$/, 'iluminación'],
+      [/(?:glass|glass_pane)$/, 'cristal'],
+      [/(?:grass_block|dirt|sand|water|leaves)$/, 'paisaje'],
+   ] as const;
+   const parts = details
+      .filter(([pattern]) => states.some((state) => pattern.test(state)))
+      .map(([, name]) => name);
+   const count = blocks.length + removed.length;
+   return (
+      (count === 1 ? '1 cambio' : count + ' cambios') +
+      ' en ' +
+      layers +
+      (parts.length ? ' · ' + parts.slice(0, 3).join(', ') : '') +
+      '.'
+   );
 }
 
 /** Advance the public draft only after all validation and geometry resolution succeeded.
@@ -95,7 +182,7 @@ export function presence(id: string, revision: number) {
  * @param refining Whether the caller supplied the preceding private preview token.
  * @param zone Optional restriction for this batch.
  * @param origin Optional coordinate reference for this batch.
- * @param activity Optional player-facing description, never retained for replay.
+ * @param activity Optional player-facing description for this stage.
  * @returns Nothing. Diffing is deferred until after the tool handler returns.
  */
 export function showBatch(
@@ -112,37 +199,26 @@ export function showBatch(
       const cursor = draft
          ? { ...draft.cursor, seq: draft.cursor.seq + 1 }
          : { projectId, sessionId, draftId: randomUUID(), baseRevision, seq: 1 };
-      draft = { cursor, build };
+      plans.delete(projectId);
+      draft = { cursor, build, activity };
       const channel = announce(projectId);
       channel.touch(true);
       if (!channel.observed()) return;
       setImmediate(() => {
          observe(() => {
             if (draft?.cursor !== cursor || !channel.observed()) return;
+            const delta = difference(previous, build);
+            if (!activity?.message) draft.activity = { ...activity, message: describeBatch(delta) };
             channel.send({
                ...cursor,
                type: 'segment',
-               ...difference(previous, build),
+               ...delta,
                zone,
                origin,
-               activity,
+               activity: draft.activity,
             });
          });
       });
-   });
-}
-
-/** Emit a real review state without replaying inspection output or map notes.
- * @param build Exact draft that completed its review.
- * @returns Nothing.
- */
-export function reviewed(build: Build): void {
-   observe(() => {
-      const channel = publications.get(build.id);
-      if (draft?.build !== build || !channel?.observed()) return;
-      const cursor = { ...draft.cursor, seq: draft.cursor.seq + 1 };
-      draft.cursor = cursor;
-      channel.send({ ...cursor, type: 'activity', message: 'Revisión completada' });
    });
 }
 

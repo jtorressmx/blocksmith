@@ -3,9 +3,9 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import { box } from '../../shared/map.ts';
-import { presence } from '../live/session.ts';
+import { presence, progress } from '../live/session.ts';
 import { creationGuide } from './design.ts';
-import { inspectBuild, reviewProject } from './edit.ts';
+import { inspectBuild, recordInspection, reviewProject } from './edit.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
@@ -84,23 +84,37 @@ function reviewResult(
    };
    if (!cutaway || !build.blocks.length) return result;
    const target = access.destinations?.find(({ status }) => status !== 'reachable');
+   const focus = !target && !access.lowFixtures.length ? report.designChecks[0]?.at : undefined;
+   const openSide =
+      report.furnishing.issues.find(({ at }) => at.every((value, i) => value === focus?.[i]))
+         ?.openSide ?? 0;
+   const radius = Math.min(32, Math.max(12, openSide + 3));
    const y = target
       ? target.at[1] + 1
       : (access.lowFixtures[0]?.at[1] ??
-        (report.furnishing.issues[0]?.at[1] ??
+        (focus?.[1] ??
+           report.furnishing.issues[0]?.at[1] ??
            access.examples[0]?.at[1] ??
            access.levels[0] ??
            access.origin?.[1] ??
            bounds(build.blocks).min[1]) + 1);
    try {
       const cut = Math.min(y, build.layers?.maxY ?? MAX_COORD);
-      const data = render(section(build, cut), build.version, 'top');
+      const area =
+         focus &&
+         box(
+            [focus[0] - radius, focus[1] - 2, focus[2] - radius],
+            [focus[0] + radius, cut, focus[2] + radius]
+         );
+      const data = render(section(build, cut, area), build.version, 'top');
+      if (previewId && area) recordInspection(previewId, area, true);
       result.content.push(
          {
             type: 'text',
             text:
                'Top cutaway through Y=' +
                cut +
+               (focus ? ' around [' + focus.join(',') + '] (' + radius + ' blocks each way)' : '') +
                ', north up. Use render_project with throughY for other floors.',
          },
          { type: 'image', mimeType: 'image/png', data }
@@ -124,7 +138,7 @@ export function registerInspection(server: McpServer): void {
       'review_project',
       {
          description:
-            'Check the full draft before commit_preview and the saved revision before delivery. Connect zones using waypoint IDs or project feet coordinates. Tests walking without jumps, headroom, bed and door pairs, supports, covered night lighting and repeated or missing furnishings. Includes an interior cutaway. Floor detection is approximate.',
+            'Check the full draft before commit_preview and the saved revision before delivery. Use waypoint IDs or feet coordinates. Checks walking without jumps, clearance, pairs, supports, night lighting, floating lamps and sparse or repeated interiors. Inspect designChecks with close cutaways. Floor detection is approximate. Passing routes alone does not certify a finished design.',
          annotations: query,
          inputSchema: z.strictObject({
             id,
@@ -246,7 +260,8 @@ export function registerInspection(server: McpServer): void {
                );
             if (zone && region) throw new UserError('Elige una zona o una región para la vista.');
             const area = zone ? findZone(build.map, zone) : region;
-            const selection = section(build, throughY, area && box(area.from, area.to));
+            const scope = area && box(area.from, area.to);
+            const selection = section(build, throughY, scope);
             const details = {
                id,
                revision: build.revision,
@@ -260,6 +275,28 @@ export function registerInspection(server: McpServer): void {
                ...bounds(selection.blocks),
             };
             const data = render(selection, build.version, view);
+            if (previewId) {
+               if (scope || throughY !== undefined) {
+                  const frame =
+                     scope ??
+                     box([MIN_COORD, MIN_COORD, MIN_COORD], [MAX_COORD, MAX_COORD, MAX_COORD]);
+                  recordInspection(
+                     previewId,
+                     { ...frame, y1: Math.min(frame.y1, throughY ?? Infinity) },
+                     true
+                  );
+               }
+               progress(
+                  id,
+                  build.revision,
+                  throughY !== undefined
+                     ? 'Corte generado hasta la capa Y ' + throughY + '.'
+                     : area
+                       ? 'Vista de detalle generada para revisar la zona.'
+                       : 'Vista general generada para revisar el conjunto.',
+                  'review'
+               );
+            }
             return {
                content: [
                   { type: 'text', text: JSON.stringify(details) },

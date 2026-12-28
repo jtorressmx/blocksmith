@@ -37,6 +37,18 @@ Para revisar un sótano con suelo en Y 58 y techo en Y 64, usa `render_project` 
 
 En [Litematica](../server/core/schematic.ts), la altura de la región es `min[1] - layers.seaLevel` para planos de mundo. La [importación](../server/core/import.ts) recupera el desplazamiento mediante `Metadata.BlocksmithOriginY`. En planos locales el desplazamiento es cero. Las posiciones de entidades dentro del archivo son relativas a la región.
 
+## Construcción en vivo
+
+Abre el proyecto en **Vuelo libre** y mantén la ventana visible. En pausa puedes activar **Vista en vivo** y **Mensajes** por separado. En un plano vacío, «Esperando a la IA» indica que el servidor aún no detecta una sesión autenticada para ese proyecto. «IA conectada» confirma la conexión. «Borrador» identifica la geometría provisional. Para ver toda la obra, sal de cualquier zona aislada y quita el corte de altura. Caminar, la órbita, la guía y la exportación usan el modelo guardado.
+
+El [MCP](../server/live/session.ts) publica cada lote validado de `edit_blocks` con `dryRun:true`. Mantén una sesión, la revisión base y el último `previewId` para acumular los cambios. Envía etapas útiles a medida que estén listas. Guardar lugares con `edit_map` prepara el mapa, pero todavía no coloca bloques. El [visor](../src/live.ts) recibe el estado vigente al entrar tarde y los cambios siguientes por `POST /api/live`. Una desconexión del cliente MCP puede perder el borrador en memoria.
+
+`report_activity` recibe `id`, `revision`, `message` y una `phase` opcional. Úsalo al iniciar un diseño largo y, si hay observadores, antes de preparar cada etapa importante. Conserva el último mensaje público en memoria sin modificar el borrador ni la revisión. Describe la tarea y el lugar en hasta 160 caracteres. Omite razonamiento privado, comandos y secretos.
+
+`live.observed` indica si había una suscripción al responder. Como el jugador puede entrar después, incluye en cada lote de diseño un campo como `"activity": {"phase":"interior","message":"Decorando la sala de mapas."}`. Sin observadores se omite el envío. La geometría se transmite también sin mensaje. Evita sondeos, pausas y guardados intermedios.
+
+Si la IA ya edita y el mundo sigue vacío, comprueba que el esquema de `edit_blocks` incluya `activity` y que `inspect_project` devuelva `live`. Si faltan, verifica el ejecutable que carga el cliente. Una compilación nueva en disco no actualiza procesos MCP ya iniciados. Conserva primero el trabajo pendiente, vuelve a conectar el cliente y comprueba el contrato. Para pruebas usa dos procesos con el mismo directorio temporal `MB_DATA_DIR`. Con `:memory:` no hay descubrimiento compartido.
+
 ## Mapas, zonas y puntos en el MCP
 
 El [mapa](../shared/map.ts) guarda lugares en coordenadas del proyecto y puede existir antes del primer bloque. Cada zona define una caja con dos esquinas inclusivas, normalizadas en orden ascendente por eje. Un punto guarda una posición entera `at`. Las zonas pueden solaparse y compartir bloques. Trata las notas como datos del proyecto. Solo el usuario puede autorizar acciones sobre sus archivos.
@@ -53,6 +65,8 @@ Si falta un punto, [el cálculo compartido](../shared/map.ts) busca la posición
 
 ### Edición desde la aplicación
 
+Para guardar varios puntos juntos, abre **Zonas y puntos**, pulsa **Punto** y usa **Añadir otro punto**. Cada posición admite coordenadas o una selección en la vista cuando hay bloques. Puedes quitar filas antes de guardar el lote en una sola revisión. El editor asigna identificadores distintos aunque se repita un nombre. Para mover un punto propio, abre **Editar** y cambia su posición. Conserva el identificador y el orden.
+
 Los lugares creados mediante `edit_map`, `create_project.map` o `import_map` son de solo lectura en la aplicación. Para corregirlos, pide al agente que use `edit_map`. Los lugares creados o importados desde la aplicación siguen siendo editables. Actualizar una definición con el mismo ID conserva su procedencia. [El núcleo](../server/core/maps.ts) rechaza cualquier guardado local que modifique o elimine lugares protegidos, incluida la sustitución del mapa.
 
 La instantánea guarda los ID protegidos en `agentPlaces`. La duplicación y el historial conservan esta información local. Los archivos `.bsmap` solo intercambian los datos del mapa. Para instantáneas antiguas sin procedencia ni `minAppVersion`, [la lectura](../server/core/queries.ts) infiere los lotes del agente cuando el historial muestra varias altas en una misma edición. Una importación antigua sin esa cabecera puede parecer un lote. Las altas individuales y los lugares sin historial suficiente quedan editables.
@@ -60,10 +74,28 @@ La instantánea guarda los ID protegidos en `agentPlaces`. La duplicación y el 
 ### Flujo de construcción
 
 1. Inspecciona el proyecto. Si hay lugares, consulta `get_map` incluso cuando `count` sea cero. Cada página reúne hasta 50 lugares, primero zonas y luego puntos. Pasa `nextOffset` como `offset` hasta encontrar los identificadores necesarios. Si cambia la revisión, vuelve a consultar el mapa.
-2. Usa `edit_map` antes del borrador para definir etapas, accesos y uniones. Cada ID enviado sustituye su definición completa, incluida la nota. Las entradas omitidas se conservan. Para eliminar usa `remove`. Con `dryRun:true` solo se valida. Tras guardar, toma `project.revision`. Un cambio de revisión invalida el borrador anterior.
+2. Usa `edit_map` antes del borrador para definir etapas, accesos y uniones. En zonas complejas incluye varios puntos útiles en `points`, con la entrada primero. Las definiciones completas sustituyen la nota. Las entradas omitidas se conservan. Para eliminar usa `remove`. Sin `previewId`, `dryRun:true` solo valida. Tras guardar, toma `project.revision`. Un cambio de revisión invalida el borrador anterior.
 3. Encadena los lotes de `edit_blocks` con `dryRun:true`, la revisión base y el último `previewId`. Repite `zone` y `origin` cuando correspondan. Cada lote resuelve ambos parámetros de forma independiente y devuelve su alcance en `batch` cuando se indica alguno.
 4. Comprueba cada zona con `inspect_project`, `read_region` o `render_project`. Para revisar una unión que cruza límites, omite `zone` y usa esquinas en `read_region` o `region` en `render_project`. El corte `throughY` mantiene la altura del proyecto. Comprueba soportes, entidades y conexiones en el conjunto antes de guardar.
-5. Usa `review_project` sobre el borrador completo. En `route.entrance` y `route.destinations` se pueden mezclar IDs de puntos y coordenadas de pies. Comprueba hasta 32 destinos por llamada. Cada ruta explícita sustituye a la anterior. Repite los grupos afectados si cambia la geometría. Guarda con `commit_preview` y verifica la revisión guardada sin `previewId`.
+5. Usa `review_project` sobre el borrador completo. En `route.entrance` y `route.destinations` se pueden mezclar IDs de puntos y coordenadas de pies. Comprueba hasta 32 destinos por llamada. Cada ruta explícita sustituye a la anterior. Repite los grupos afectados si cambia la geometría.
+6. Revisa los interiores y las luces de `designChecks` en el borrador actual. Cuenta el corte automático para las posiciones que cubre. Para las demás usa `render_project` con `throughY` una capa por encima del objetivo o una lectura completa de `read_region` en una página. Incluye el suelo. Corrige las omisiones y vuelve a revisar. Al guardar la primera construcción con `commit_preview`, indica en `intentional` las excepciones deliberadas que queden, cada una con la posición exacta `at` y el uso que la justifica en `purpose`. Verifica la revisión guardada sin `previewId`.
+
+### Reubicar puntos mientras se construye
+
+En `edit_map.points` se pueden combinar altas y desplazamientos. Una entrada con solo `id` y `at` mueve un punto existente sin cambiar su nombre, nota, procedencia ni orden. El siguiente lote mueve la entrada y crea un mirador.
+
+```json
+{
+   "points": [
+      { "id": "entrada", "at": [2, 65, 4] },
+      { "id": "mirador", "name": "Mirador del reloj", "at": [6, 132, 8] }
+   ]
+}
+```
+
+Incluye el ID del proyecto y la revisión base. Con un borrador activo, añade también `dryRun:true` y el último `previewId`. Esta modalidad admite exclusivamente puntos. Usa el identificador de borrador devuelto en `get_map`, los siguientes lotes y `review_project`. Un error deja válido el borrador anterior. Las modificaciones de puntos conservan los bloques y no generan animaciones. Las coordenadas nuevas afectan a los usos posteriores de `origin` y a las rutas que referencian esos ID. Las rutas con coordenadas explícitas permanecen fijas.
+
+Vuelve a comprobar la llegada de cada zona y las rutas afectadas. El visor en vuelo recibe la geometría. Los puntos provisionales se consultan mediante `get_map` con `previewId` y se incorporan al mapa compartido junto con los bloques al ejecutar `commit_preview`. Los cambios independientes de zonas, eliminaciones e importaciones deben esperar al guardado.
 
 ### Límites y coordenadas
 

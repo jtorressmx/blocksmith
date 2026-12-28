@@ -167,7 +167,7 @@ type WorldOptions = {
  * @param build Complete project or scoped snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
  * @param options Optional viewer context.
- * @param options.zone Optional selection defining the entrance while empty.
+ * @param options.zone Selection defining the empty entrance, defaulting to the first planned zone.
  * @param options.signal Cancels superseded views before allocating geometry.
  * @param options.worker Background light solver owned by the interactive viewer.
  * @param options.cut Initial inclusive layer cutoff or Infinity for the entire build.
@@ -201,7 +201,12 @@ export async function loadWorld(
    }
    const lighting =
       signal && display === 'lit' ? worker?.bake(build, shapes, figures, cut, signal) : undefined;
-   const indexing = indexSteps(build.blocks, previews.length, build.layers, zone);
+   const indexing = indexSteps(
+      build.blocks,
+      previews.length,
+      build.layers,
+      zone ?? build.map?.zones[0]
+   );
    const space = signal ? await schedule(indexing, signal) : complete(indexing);
    signal?.throwIfAborted();
    const bounds = space.bounds.clone();

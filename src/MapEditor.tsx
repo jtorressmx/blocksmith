@@ -1,4 +1,4 @@
-import { Crosshair, Trash2 } from 'lucide-react';
+import { Crosshair, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { MAX_COORD, MIN_COORD } from '../shared/map.ts';
@@ -26,19 +26,21 @@ function position([x, y, z]: Coordinates): Point {
    return [Number(x), Number(y), Number(z)];
 }
 
-/** Edit one destination or both inclusive corners and retain the form while picking.
+/** Add a batch of points or edit one place, retaining all values while picking.
  * @param props Editor state and actions.
  * @param props.editor Form mode and optional existing place.
+ * @param props.remaining Number of additional points allowed on this map.
  * @param props.picking Whether the canvas is awaiting a selection.
  * @param props.pick Receives a field label and callback accepting the selected voxel.
  * @param props.busy Whether a previous submission is pending.
  * @param props.error Public error from the last submission.
  * @param props.close Returns to the place list without arguments.
- * @param props.submit Receives a complete place or no value to remove the original.
+ * @param props.submit Receives ordered definitions or an empty list to remove the original.
  * @returns The coordinate editor or delete confirmation, hidden while choosing on the canvas.
  */
 export function MapEditor({
    editor,
+   remaining,
    picking,
    pick,
    busy,
@@ -47,18 +49,22 @@ export function MapEditor({
    submit,
 }: {
    editor: Editor;
+   remaining: number;
    picking: boolean;
    pick?: (request: Selection) => void;
    busy: boolean;
    error: string;
    close: () => void;
-   submit: (entry?: Place) => void;
+   submit: (entries: Place[]) => void;
 }) {
    const { initial, kind } = editor;
-   const [name, rename] = useState(initial?.name ?? '');
-   const [first, setFirst] = useState(() =>
-      fields(initial && ('at' in initial ? initial.at : initial.from))
-   );
+   const [rows, setRows] = useState(() => [
+      {
+         key: 'first',
+         name: initial?.name ?? '',
+         at: fields(initial && ('at' in initial ? initial.at : initial.from)),
+      },
+   ]);
    const [second, setSecond] = useState(() =>
       fields(initial && 'to' in initial ? initial.to : undefined)
    );
@@ -70,7 +76,9 @@ export function MapEditor({
          : 'Nueva zona'
       : initial
         ? 'Editar punto'
-        : 'Nuevo punto';
+        : rows.length > 1
+          ? 'Nuevos puntos'
+          : 'Nuevo punto';
    if (picking) return null;
    if (remove && initial)
       return (
@@ -93,7 +101,7 @@ export function MapEditor({
                >
                   Cancelar
                </button>
-               <button className="btn danger" disabled={busy} onClick={() => submit()}>
+               <button className="btn danger" disabled={busy} onClick={() => submit([])}>
                   Eliminar
                </button>
             </div>
@@ -155,30 +163,71 @@ export function MapEditor({
                if (busy) return;
                const common = {
                   id: initial?.id ?? '',
-                  name: name.trim(),
                   note: initial?.note,
                };
                submit(
-                  zone
-                     ? { ...common, from: position(first), to: position(second) }
-                     : { ...common, at: position(first) }
+                  rows.map(({ name, at }) =>
+                     zone
+                        ? { ...common, name: name.trim(), from: position(at), to: position(second) }
+                        : { ...common, name: name.trim(), at: position(at) }
+                  )
                );
             }}
          >
-            <label>
-               Nombre
-               <input
-                  value={name}
-                  required
-                  pattern=".*\S.*"
-                  title="Escribe un nombre que incluya algún carácter distinto de un espacio."
-                  maxLength={80}
-                  placeholder={zone ? 'Casa del lago' : 'Entrada principal'}
-                  onChange={(e) => rename(e.target.value)}
-               />
-            </label>
-            {coordinates(zone ? 'Esquina 1' : 'Posición', first, setFirst)}
+            {rows.map((row, index) => (
+               <div key={row.key} className="stack map-entry">
+                  {rows.length > 1 && (
+                     <div className="row">
+                        <strong className="grow">Punto {index + 1}</strong>
+                        <button
+                           type="button"
+                           className="icon"
+                           disabled={busy}
+                           aria-label={'Quitar punto ' + (index + 1)}
+                           onClick={() => setRows(rows.filter((entry) => entry !== row))}
+                        >
+                           <X size={16} />
+                        </button>
+                     </div>
+                  )}
+                  <label>
+                     Nombre
+                     <input
+                        value={row.name}
+                        required
+                        pattern=".*\S.*"
+                        title="Escribe un nombre que incluya algún carácter distinto de un espacio."
+                        maxLength={80}
+                        placeholder={zone ? 'Casa del lago' : 'Entrada principal'}
+                        onChange={(e) =>
+                           setRows(
+                              rows.map((entry) =>
+                                 entry === row ? { ...row, name: e.target.value } : entry
+                              )
+                           )
+                        }
+                     />
+                  </label>
+                  {coordinates(
+                     zone ? 'Esquina 1' : rows.length > 1 ? 'Posición ' + (index + 1) : 'Posición',
+                     row.at,
+                     (at) => setRows(rows.map((entry) => (entry === row ? { ...row, at } : entry)))
+                  )}
+               </div>
+            ))}
             {zone && coordinates('Esquina 2', second, setSecond)}
+            {!initial && !zone && rows.length < remaining && (
+               <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                     setRows([...rows, { key: crypto.randomUUID(), name: '', at: fields() }])
+                  }
+               >
+                  <Plus size={16} /> Añadir otro punto
+               </button>
+            )}
             {error && (
                <p role="alert" className="error">
                   {error}
@@ -198,7 +247,13 @@ export function MapEditor({
                   </button>
                )}
                <button className="btn primary grow" disabled={busy}>
-                  {initial ? 'Guardar cambios' : zone ? 'Crear zona' : 'Crear punto'}
+                  {initial
+                     ? 'Guardar cambios'
+                     : zone
+                       ? 'Crear zona'
+                       : rows.length > 1
+                         ? 'Crear ' + rows.length + ' puntos'
+                         : 'Crear punto'}
                </button>
             </div>
          </form>
