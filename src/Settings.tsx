@@ -1,4 +1,4 @@
-import { FolderOpen, Keyboard, Library, Monitor, RefreshCw, RotateCcw } from 'lucide-react';
+import { FolderOpen, Keyboard, Library, Monitor, RefreshCw, RotateCcw, Volume2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { BlockLanguage } from './BlockLanguage.tsx';
@@ -6,6 +6,7 @@ import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
+import { SoundControls } from './SoundControls.tsx';
 import { number, type Workspace } from './workspace.ts';
 import './settings.css';
 
@@ -174,7 +175,7 @@ function Installations({ app }: { app: Workspace }) {
 /** Present application preferences as a full page.
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
- * @returns Display preferences, local installation settings, MCP connectors and movement controls.
+ * @returns Display, sound, installation, MCP and movement controls.
  */
 export function Settings({ app }: { app: Workspace }) {
    return (
@@ -186,6 +187,13 @@ export function Settings({ app }: { app: Workspace }) {
          <div className="settings-grid">
             <div className="stack">
                <DisplaySettings app={app} />
+               <section className="settings-panel stack" aria-labelledby="sound-title">
+                  <h2 id="sound-title" className="row">
+                     <Volume2 size={21} />
+                     Sonido
+                  </h2>
+                  <SoundControls />
+               </section>
                <Installations app={app} />
             </div>
             <Connect app={app} />

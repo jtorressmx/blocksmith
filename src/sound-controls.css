@@ -1,0 +1,25 @@
+.sound-controls {
+   display: grid;
+   gap: 8px;
+   font-size: 13px;
+}
+.view-panel .sound-controls {
+   margin-top: 12px;
+}
+.sound-controls .percentage:first-child {
+   border-bottom: 1px solid var(--line);
+   padding-bottom: 8px;
+}
+.sound-controls .row {
+   flex-wrap: wrap;
+   gap: 8px;
+   margin-top: 8px;
+}
+.sound-controls .btn {
+   flex: 1;
+   height: 36px;
+   padding: 0 10px;
+}
+.sound-controls p {
+   color: var(--warning);
+}

@@ -28,6 +28,7 @@ import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
+import { SoundPanel } from './SoundControls.tsx';
 import { useBindings } from './useBindings.ts';
 
 /** Describe the primary keys for each movement mode while the cursor is captured.
@@ -56,7 +57,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
    );
 }
 
-/** Mount the interactive model and display camera, environment, grid and layer controls.
+/** Mount the interactive model and display camera, environment, sound, grid and layer controls.
  * @param props View context.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model and its brightness controls.
@@ -254,6 +255,7 @@ export function Viewport({
                               <ClimateControls climate={scene.climate} lit={display === 'lit'} />
                            )}
                         </div>
+                        <SoundPanel />
                         <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
                            <Keyboard size={19} />
                         </button>
