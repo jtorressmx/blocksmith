@@ -17,7 +17,7 @@ import { lightmap } from './lightmap.ts';
 import { blockMaterial } from './material.ts';
 import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
-import type { Region, Space } from './space.ts';
+import type { Block, Region, Space } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
 
 const batchFaces = 64;
@@ -133,6 +133,40 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
       relight();
    }
 
+   /** Rebuild the two material passes for one region at the current cut.
+    * @param region Occupied region affected by the cut or an interaction.
+    * @param maxY Highest visible block coordinate.
+    * @returns Nothing.
+    */
+   function rebuild(region: Region, maxY: number) {
+      remove(region);
+      if (region.bottom > maxY) return;
+      const surfaces = visibleSurfaces(region, space, palette, maxY);
+      const meshes: ChunkMesh[] = [];
+      if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
+      if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
+      if (meshes.length) {
+         root.add(...meshes);
+         chunks.set(region, meshes);
+      }
+   }
+
+   /** Swap local variants with unchanged neighbor culling, such as both halves of a door.
+    * @param changes Occupied positions and target palette indices.
+    * @returns Nothing. Hidden regions keep their changes until exposed.
+    */
+   function change(changes: Block[]) {
+      const affected = new Set<Region>();
+      for (const block of changes) {
+         const region = space.replace(block);
+         if (region && block[1] <= previous) affected.add(region);
+      }
+      if (!affected.size) return;
+      for (const region of affected) rebuild(region, previous);
+      illuminated = false;
+      relight();
+   }
+
    /**
     * Update surfaces and light only when a cut crosses an occupied layer.
     * @param maxY Highest visible block coordinate, inclusive.
@@ -145,16 +179,7 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
       const first = space.lighting.layer(lower + 1) === lower ? lower + 1 : lower;
       for (const region of space.regions) {
          if (region.top < first || region.bottom > Math.max(previous, maxY)) continue;
-         remove(region);
-         if (region.bottom > maxY) continue;
-         const surfaces = visibleSurfaces(region, space, palette, maxY);
-         const meshes: ChunkMesh[] = [];
-         if (surfaces.solid.faces.length) meshes.push(new ChunkMesh(surfaces.solid, solid));
-         if (surfaces.blend.faces.length) meshes.push(new ChunkMesh(surfaces.blend, blend));
-         if (meshes.length) {
-            root.add(...meshes);
-            chunks.set(region, meshes);
-         }
+         rebuild(region, maxY);
       }
       previous = maxY;
       illuminated = false;
@@ -183,5 +208,5 @@ export function chunkGroup(space: Space, palette: Shape[], atlas: Atlas, display
    }
 
    layer(Infinity);
-   return { root, positions, layer, appearance, table, unlit, dispose };
+   return { root, positions, change, layer, appearance, table, unlit, dispose };
 }

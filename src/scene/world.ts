@@ -74,7 +74,7 @@ export function createRenderer() {
  */
 export async function loadWorld(build: Build, display: DisplayMode) {
    const { atlas, shapes } = await loadPalette(build);
-   const space = indexSpace(build.blocks);
+   const space = indexSpace(build.blocks, shapes.length);
    const scene = new Scene();
    const chunks = chunkGroup(space, shapes, atlas, display);
    scene.add(chunks.root);
