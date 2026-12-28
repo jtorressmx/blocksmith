@@ -53,7 +53,7 @@ function VersionHelp() {
  * @param props Dialog context.
  * @param props.app Active workspace.
  * @param props.panel Operation and target.
- * @returns An action-specific form.
+ * @returns An action-specific form with guidance for building in a blank project.
  */
 export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) {
    const versionId = useId();
@@ -184,7 +184,7 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                   </label>
                   {!template && (
                      <p className="muted">
-                        Puedes darle el proyecto vacío a tu agente MCP para que construya en él.
+                        Puedes pedirle a tu IA que construya en este proyecto. Conéctala en Ajustes.
                      </p>
                   )}
                </>

@@ -8,13 +8,12 @@
    padding: 13px;
    background: var(--bg);
    border-radius: var(--small);
-   color: #dce2e6;
+   user-select: all;
    white-space: pre-wrap;
    overflow-wrap: anywhere;
    font:
       13px/1.55 Consolas,
       monospace;
-   user-select: all;
    max-height: 200px;
    overflow: auto;
 }
