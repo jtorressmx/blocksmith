@@ -1,7 +1,6 @@
 import { Info } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
-import { overworld } from '../shared/layers.ts';
 import { command, message, upload } from './client.ts';
 import { Dialog, Select } from './Controls.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
@@ -53,7 +52,7 @@ function VersionHelp() {
  * @param props Dialog context.
  * @param props.app Active workspace.
  * @param props.panel Operation and target.
- * @returns An action-specific form with the layer range of the chosen Java release for new builds.
+ * @returns A form for the selected project action.
  */
 export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) {
    const versionId = useId();
@@ -65,8 +64,7 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
    const { kind } = panel;
    const [title, action] = labels[kind];
    const creating = kind === 'create' || kind === 'import';
-   const client = app.config.versions.find(({ id }) => id === version);
-   const layers = client && overworld(client.dataVersion);
+
    /** Execute the selected command and refresh the library. No inputs.
     * @returns Completion after the dialog closes or validation fails.
     */
@@ -160,12 +158,6 @@ export function ProjectDialog({ app, panel }: { app: Workspace; panel: Panel }) 
                      ))}
                   </Select>
                </div>
-            )}
-            {kind === 'create' && layers && (
-               <p className="muted">
-                  Nivel del mar en Y {layers.seaLevel}. Puedes construir desde Y {layers.minY} hasta
-                  Y {layers.maxY}.
-               </p>
             )}
             {panel.kind === 'remove' && (
                <p>
