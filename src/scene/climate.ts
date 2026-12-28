@@ -1,0 +1,96 @@
+export type Weather = 'clear' | 'rain' | 'thunder' | 'snow';
+
+export type Climate = Readonly<{
+   minute: number;
+   playing: boolean;
+   speed: number;
+   weather: Weather;
+   clouds: number;
+   intensity: number;
+   animate: boolean;
+}>;
+
+export const dayMinutes = 24 * 60;
+export const cycleSeconds = 20 * 60;
+const cloudCover = { clear: 0.3, rain: 0.75, thunder: 1, snow: 0.6 };
+
+/**
+ * Keep one clock and weather selection for the lifetime of a 3D view.
+ * @param redraw Request a frame without arguments after a manual edit.
+ * @param reducedMotion Whether precipitation should start still.
+ * @returns Frame advancement, panel subscriptions and controls for this view only.
+ */
+export function createClimate(redraw: () => void, reducedMotion: boolean) {
+   const initial: Climate = {
+      minute: 12 * 60,
+      playing: false,
+      speed: 1,
+      weather: 'clear',
+      clouds: cloudCover.clear,
+      intensity: 0.7,
+      animate: !reducedMotion,
+   };
+   const listeners = new Set<() => void>();
+   let state = initial;
+   let minute = state.minute;
+
+   /** Read the most recent controls. Takes no inputs.
+    * @returns A stable snapshot with whole minutes since midnight.
+    */
+   function read() {
+      return state;
+   }
+
+   /** Follow manual changes and whole-minute transitions.
+    * @param listener Called without arguments when the snapshot changes.
+    * @returns A function taking no inputs that removes the subscription.
+    */
+   function subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+   }
+
+   /** Publish an immutable snapshot to the panel.
+    * @param next New control values.
+    * @returns Nothing.
+    */
+   function publish(next: Climate) {
+      state = next;
+      for (const listener of listeners) listener();
+   }
+
+   /** Edit the environment, restoring the preset cloud cover when weather changes.
+    * @param values Changed controls with minutes in [0, 1440) and fractions in [0, 1].
+    * @returns Nothing.
+    */
+   function change(values: Partial<Climate>) {
+      if (values.minute !== undefined) minute = values.minute;
+      const clouds =
+         values.weather && values.weather !== state.weather
+            ? cloudCover[values.weather]
+            : state.clouds;
+      publish({ ...state, clouds, ...values });
+      redraw();
+   }
+
+   /** Restore a still, clear noon without changing the model. Takes no inputs.
+    * @returns Nothing.
+    */
+   function reset() {
+      change(initial);
+   }
+
+   /** Advance the repeating clock independently of the precipitation animation.
+    * @param seconds Elapsed time while the viewport was visible, in seconds.
+    * @returns Fractional minutes since midnight for smooth sky transitions.
+    */
+   function advance(seconds: number) {
+      if (state.playing) {
+         minute = (minute + (seconds * dayMinutes * state.speed) / cycleSeconds) % dayMinutes;
+         if (Math.floor(minute) !== state.minute) publish({ ...state, minute: Math.floor(minute) });
+      }
+      return minute;
+   }
+
+   return { read, subscribe, change, reset, advance };
+}
