@@ -106,12 +106,12 @@ export function inspection(
    }
 
    /**
-    * Pick within the same range for inspection and interaction. Takes no inputs.
+    * Pick within interaction range, skipping the camera approach. Takes no inputs.
     * @returns The surface owner of the first visible texel intersecting the ray.
     */
    function pick() {
       const orbit = navigation.orbit.enabled;
-      if (orbit && !inside) return;
+      if (orbit ? !inside : navigation.orbitWeight() > 0) return;
       ray.setFromCamera(orbit ? pointer : center, camera);
       ray.far = orbit ? camera.far : 12;
       const { texture, rgba } = world.atlas;

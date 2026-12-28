@@ -395,6 +395,7 @@ export function controls(
       focus,
       dispose,
       orbit,
+      orbitWeight: travel.orbitWeight,
       step,
       /** Report whether the menu has suspended first-person input. No inputs.
        * @returns True until navigation resumes or returns to orbit.

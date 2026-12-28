@@ -7,6 +7,8 @@ import type { World } from './world.ts';
 
 export type Mode = 'orbit' | 'walk' | 'fly';
 
+const entrySeconds = 0.5;
+
 /**
  * Simulate keyboard navigation independently of input events and render rate.
  * @param camera Viewpoint moved in place.
@@ -22,6 +24,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    const keys = new Set<Action>();
    let jump = false;
    let mode: Mode = 'orbit';
+   let entry: { from: PerspectiveCamera; to: PerspectiveCamera; elapsed: number } | undefined;
 
    /**
     * Clear input after a focus or control change. Takes no inputs.
@@ -47,15 +50,18 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    }
 
    /**
-    * Place a first-person camera at the south entrance or cede control to orbit.
+    * Approach the first-person entrance from orbit or cede control back to orbit.
     * @param value Requested camera mode.
     * @returns Nothing.
     */
    function enter(value: Mode) {
       const previous = mode;
+      entry = undefined;
       mode = value;
       if (previous === 'orbit' && mode !== 'orbit') {
+         const from = reduced.matches ? undefined : camera.clone();
          reset();
+         if (from) entry = { from, to: camera.clone(), elapsed: 0 };
          return;
       }
       clear();
@@ -70,6 +76,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
     * @returns Nothing.
     */
    function reset() {
+      entry = undefined;
       clear();
       camera.fov = 72;
       camera.updateProjectionMatrix();
@@ -83,23 +90,35 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    }
 
    /**
-    * Rotate without rolling or turning upside down.
+    * Turn the destination during entry or the live view after arrival, without rolling.
     * @param dx Horizontal pointer displacement in pixels.
     * @param dy Vertical pointer displacement in pixels.
     * @returns Nothing.
     */
    function look(dx: number, dy: number) {
-      camera.rotation.y -= dx * 0.0025;
-      camera.rotation.x = MathUtils.clamp(camera.rotation.x - dy * 0.0025, -1.55, 1.55);
+      const rotation = (entry?.to ?? camera).rotation;
+      rotation.y -= dx * 0.0025;
+      rotation.x = MathUtils.clamp(rotation.x - dy * 0.0025, -1.55, 1.55);
    }
 
    /**
-    * Ease flight velocity or resolve grounded movement and secondary camera motion.
+    * Finish the camera approach before applying flight or grounded movement.
     * @param seconds Time elapsed since the previous frame.
     * @returns Whether another frame is needed.
     */
    function step(seconds: number) {
       if (mode === 'orbit') return false;
+      if (entry) {
+         const { from, to } = entry;
+         entry.elapsed += seconds;
+         const t = 1 - orbitWeight();
+         camera.position.lerpVectors(from.position, to.position, t);
+         camera.quaternion.slerpQuaternions(from.quaternion, to.quaternion, t);
+         camera.fov = MathUtils.lerp(from.fov, to.fov, t * t);
+         camera.updateProjectionMatrix();
+         if (t < 1) return true;
+         entry = undefined;
+      }
       const flying = mode === 'fly';
       const crouch = keys.has('crouch');
       const speed = flying ? 7 : crouch ? 1.3 : keys.has('run') ? 7.4 : 4.3;
@@ -126,12 +145,21 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       return moving || direction.lengthSq() > 0;
    }
 
-   /** Expose ground contact only during walking. No inputs.
+   /** Expose ground contact only after the walking camera has arrived. No inputs.
     * @returns Active walker or undefined in orbit and flight.
     */
    function walking() {
-      return mode === 'walk' ? walk : undefined;
+      return mode === 'walk' && !entry ? walk : undefined;
    }
 
-   return { enter, reset, clear, key, look, step, layer: walk.layer, walking };
+   /** Ease the camera and horizon together during the approach. No inputs.
+    * @returns One in orbit, decreasing to zero at the entrance.
+    */
+   function orbitWeight() {
+      if (mode === 'orbit') return 1;
+      if (!entry || reduced.matches) return 0;
+      return 1 - MathUtils.smoothstep(entry.elapsed, 0, entrySeconds);
+   }
+
+   return { enter, reset, clear, key, look, step, layer: walk.layer, walking, orbitWeight };
 }

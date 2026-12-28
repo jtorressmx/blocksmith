@@ -178,7 +178,7 @@ export async function mountScene(
             ? elapsed
             : 0
       );
-      backdrop.update(camera, navigation.orbit.enabled, minute, conditions);
+      backdrop.update(camera, navigation.orbitWeight(), minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
       audio.update(conditions, particles.sheltered(camera.position, maxY), camera, maxY);
       const feedback = picker.animate(seconds);

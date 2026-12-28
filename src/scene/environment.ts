@@ -194,12 +194,17 @@ export function environment(scene: Scene, bounds: Box3) {
 
    /** Blend the backdrop and grid without modifying materials or lights on the model.
     * @param camera Updated camera used to keep the horizon visible in a downward orbit.
-    * @param orbit Whether the viewer is inspecting the build from outside.
+    * @param orbitWeight Horizon lift fraction from zero in first person to one in orbit.
     * @param minute Fractional minutes since midnight in the repeating day.
     * @param climate Current weather and intensity settings.
     * @returns Nothing.
     */
-   function update(camera: PerspectiveCamera, orbit: boolean, minute: number, climate: Climate) {
+   function update(
+      camera: PerspectiveCamera,
+      orbitWeight: number,
+      minute: number,
+      climate: Climate
+   ) {
       const hour = minute / 60;
       const index = colors.findIndex((phase) => phase.hour > hour);
       const from = colors[index - 1];
@@ -210,9 +215,8 @@ export function environment(scene: Scene, bounds: Box3) {
 
       const { weather, intensity } = climate;
       const cover = weather === 'clear' ? 0 : 0.5 + 0.5 * intensity;
-      uniforms.lift.value = orbit
-         ? MathUtils.clamp(camera.matrixWorld.elements[9] * 0.8, 0, 0.4)
-         : 0;
+      uniforms.lift.value =
+         orbitWeight * MathUtils.clamp(camera.matrixWorld.elements[9] * 0.8, 0, 0.4);
       uniforms.overcast.value = cover;
       uniforms.brightness.value = 1 - shade[weather] * cover;
       uniforms.coverage.value = climate.clouds;
