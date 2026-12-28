@@ -1,14 +1,14 @@
 import { box, extent, inside } from '../../shared/map.ts';
 import type { Build, Zone } from '../../shared/types.ts';
 
-const sources = new WeakMap<Build, Build>();
+const sources = new WeakMap<Build, { model: Build; zone: Zone }>();
 
-/** Find the complete palette and entity set shared by both render passes.
+/** Find the project owning the palette and entity set for a render pass.
  * @param build Whole model or one side of a zone cut.
  * @returns The original immutable model for this snapshot.
  */
 export function assetSource(build: Build) {
-   return sources.get(build) ?? build;
+   return sources.get(build)?.model ?? build;
 }
 
 /** Check actual exterior cells and figure identities, including implicit neighbor edits.
@@ -41,19 +41,49 @@ export function sameExterior(previous: Build, next: Build) {
    return true;
 }
 
-/** Split a view in one pass without copying coordinates or renumbering states.
+/** Keep the saved exterior while a draft preserves its cells, material indices and figures.
  * @param model Saved or provisional whole project.
  * @param zone Optional inclusive selection in project coordinates.
+ * @param saved Exterior of the saved selection, when available.
  * @returns Interactive geometry and the exterior only when both sides have blocks.
  */
-export function splitView(model: Build, zone?: Zone): { build: Build; surroundings?: Build } {
+export function splitView(
+   model: Build,
+   zone?: Zone,
+   saved?: Build
+): { build: Build; surroundings?: Build } {
    if (!zone) return { build: model };
    const area = box(zone.from, zone.to);
+   const source = { model, zone };
+   const prior = saved && sources.get(saved);
+   let reference =
+      prior?.zone === zone &&
+      prior.model.version === model.version &&
+      prior.model.palette === model.palette &&
+      prior.model.entities === model.entities
+         ? saved
+         : undefined;
    const interior: Build['blocks'] = [];
-   const exterior: Build['blocks'] = [];
+   let exterior: Build['blocks'] = [];
+   let matched = 0;
    for (const cell of model.blocks) {
-      const [x, y, z] = cell;
-      (inside(area, x, y, z) ? interior : exterior).push(cell);
+      if (reference?.blocks[matched] === cell) {
+         matched++;
+         continue;
+      }
+      if (inside(area, cell[0], cell[1], cell[2])) {
+         interior.push(cell);
+         continue;
+      }
+      if (reference) {
+         exterior = reference.blocks.slice(0, matched);
+         reference = undefined;
+      }
+      exterior.push(cell);
+   }
+   if (reference && matched < reference.count) {
+      exterior = reference.blocks.slice(0, matched);
+      reference = undefined;
    }
 
    /** Keep only figures on the same side of the cut as this pass.
@@ -71,12 +101,11 @@ export function splitView(model: Build, zone?: Zone): { build: Build; surroundin
          ),
          support: undefined,
       };
-      sources.set(view, model);
+      sources.set(view, source);
       return view;
    }
 
-   return {
-      build: part(interior),
-      surroundings: interior.length && exterior.length ? part(exterior) : undefined,
-   };
+   const build = part(interior);
+   if (!interior.length) return { build };
+   return { build, surroundings: reference ?? (exterior.length ? part(exterior) : undefined) };
 }

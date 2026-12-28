@@ -49,7 +49,7 @@ function onPlan(build: Build, [x, , z]: Point) {
    return x >= left && x < left + width && z >= north && z < north + depth;
 }
 
-/** Pass the active proposal and selection to the viewer, keeping the layer guide on saved data.
+/** Reuse the saved zone surroundings during live edits and keep the guide on saved data.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
@@ -88,7 +88,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const view = saved?.build;
    const proposal = draft?.build;
    const visible = useMemo(
-      () => (proposal ? splitView(proposal, zone) : saved),
+      () => (proposal ? splitView(proposal, zone, saved?.surroundings) : saved),
       [proposal, zone, saved]
    );
    const plan = useMemo(
