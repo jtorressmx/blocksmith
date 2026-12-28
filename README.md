@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <strong>Windows x64</strong> · <a href="https://github.com/jtorressmx/blocksmith/releases/latest">Descargar la última versión</a>
+  <strong>Blocksmith v2.2.0 para Windows x64</strong><br>
+  <a href="https://github.com/jtorressmx/blocksmith/releases/download/v2.2.0/Blocksmith-Setup-2.2.0-x64.exe">Descargar instalador</a> · <a href="https://github.com/jtorressmx/blocksmith/releases/latest">Ver la última versión en GitHub</a>
 </p>
 
 ## Interfaz
@@ -32,7 +33,7 @@ Para cargar los bloques y las texturas originales, inicia al menos una vez la ve
 
 ## Construir por alturas
 
-En la versión de desarrollo, abre **Ajustes → Crear con IA**, conecta tu aplicación y reiníciala. La conexión incluye la guía de arquitectura. Puedes pedirle algo como «Crea una casa junto al mar con una bodega seis bloques más abajo y una escalera desde la cocina».
+Abre **Ajustes → Crear con IA**, conecta tu aplicación y reiníciala. La conexión incluye la guía de arquitectura. Puedes pedirle algo como «Crea una casa junto al mar con una bodega seis bloques más abajo y una escalera desde la cocina».
 
 En los proyectos nuevos, Blocksmith propone **Y 64** para los bloques del terreno. Si la planta baja tiene el suelo en Y 64, los pies quedan en Y 65 y el suelo de esa bodega en Y 58. Puedes construir directamente por debajo del terreno. El suelo virtual evita caídas fuera de la construcción y queda fuera de la lista de materiales y de la exportación. Construye pisos y escaleras reales para recorrer el plano en Minecraft.
 
@@ -42,19 +43,13 @@ Los proyectos anteriores con bloques y los planos importados sin la referencia d
 
 ## Organizar una construcción por zonas
 
-En la rama de mapas, puedes pedirle a la IA «Divide el castillo en murallas, patio y torre. Marca la entrada y el acceso a la torre. Construye solo el patio y deja espacio para conectar las otras zonas». Después puedes referirte a cada lugar por su nombre.
+Puedes pedirle a la IA «Divide el castillo en murallas, patio y torre. Marca la entrada y el acceso a la torre. Construye solo el patio y deja espacio para conectar las otras zonas». Después puedes referirte a cada lugar por su nombre.
 
 En **Zonas y puntos**, selecciona una zona para aislarla o un punto para visitar esa posición. La guía registra por separado las capas completadas de cada zona. La plantilla **Cabaña del bosque** incluye tres etapas y puntos junto al porche, los cofres y la chimenea.
 
 Para compartir la distribución, exporta el mapa `.bsmap`. Incluye los nombres, las coordenadas y las notas de todos los lugares. Revisa las anotaciones si quieres mantener alguna ubicación en secreto. Para compartir los bloques de una zona o de todo el proyecto, exporta un `.litematic`.
 
 Los mapas nuevos requieren **Blocksmith 2.1.0** como mínimo para importarlos. Puedes crear un proyecto vacío a partir de un mapa compatible o reemplazar los lugares de un proyecto existente. Los bloques y las entidades se conservan. El archivo de mapa no incluye el progreso de la guía.
-
-## Desarrollo
-
-Con Node.js 24.12 o posterior, ejecuta `npm ci` y `npm run dev` desde la raíz. Usa `npm run dev:desktop` para abrir la versión de Electron en desarrollo y `npm run mcp` para iniciar el servidor MCP por stdio.
-
-Consulta la arquitectura, los contratos del plano y las comprobaciones para contribuir en la [guía de desarrollo](docs/desarrollo.md).
 
 ## Licencia
 
