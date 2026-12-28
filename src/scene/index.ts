@@ -14,12 +14,54 @@ import { type LightingWorker, lightingWorker } from './lighting.ts';
 import { daylight } from './lightmap.ts';
 import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
+import { assetSource, sameExterior } from './scope.ts';
 import { createRenderer, loadWorld, type World } from './world.ts';
 
 export { thumbnail } from './preview.ts';
 export type Scene = Awaited<ReturnType<typeof mountScene>>;
 
 type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; segment: boolean };
+type Background = { world: World; reference: WebGLRenderTarget; users: number };
+type Source = { world: World; model: Model; background?: Background };
+
+/** Retain the unlit exterior while only the isolated interior changes.
+ * @param build Geometry outside the current selection.
+ * @param source Active view whose exterior may be shared.
+ * @param signal Cancels loading when a newer batch arrives.
+ * @param cut Initial layer cutoff for a newly allocated exterior.
+ * @returns A leased background with an independent offscreen render target.
+ */
+async function backgroundFor(
+   build: Build,
+   source: Source | undefined,
+   signal: AbortSignal,
+   cut: number
+): Promise<Background> {
+   if (
+      source?.background &&
+      source.model.surroundings &&
+      sameExterior(source.model.surroundings, build)
+   ) {
+      source.background.users++;
+      return source.background;
+   }
+   const world = await loadWorld(build, 'unlit', {
+      signal,
+      cut,
+      source: source?.background?.world ?? source?.world,
+   });
+   return { world, reference: new WebGLRenderTarget(1, 1), users: 1 };
+}
+
+/** Free a background after both the visible and retained views leave it.
+ * @param background Leased exterior, absent for a full model.
+ * @returns Nothing.
+ */
+function release(background?: Background) {
+   if (!background || --background.users) return;
+   background.reference.dispose();
+   background.world.dispose();
+}
 
 /** Prepare both passes from the preceding view without replacing visible resources.
  * @param model Geometry to display.
@@ -34,7 +76,8 @@ type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; 
  * @param cut Initial inclusive layer cutoff or Infinity for the entire build.
  * @param source Previous view, when available.
  * @param source.world Interactive model to reuse, also covering the exterior on first entry.
- * @param source.exterior Previously isolated background.
+ * @param source.model Previously displayed selection and geometry.
+ * @param source.background Previously isolated background.
  * @returns Complete view resources with one shared cleanup operation.
  */
 async function prepare(
@@ -43,7 +86,7 @@ async function prepare(
    signal: AbortSignal,
    worker: LightingWorker,
    cut = Infinity,
-   source?: { world: World; exterior?: World }
+   source?: Source
 ) {
    const [main, context] = await Promise.allSettled([
       loadWorld(model.build, display, {
@@ -53,44 +96,37 @@ async function prepare(
          cut,
          source: source?.world,
       }),
-      model.surroundings &&
-         loadWorld(model.surroundings, 'unlit', {
-            signal,
-            cut,
-            source: source?.exterior ?? source?.world,
-         }),
+      model.surroundings && backgroundFor(model.surroundings, source, signal, cut),
    ]);
    if (main.status === 'rejected' || context.status === 'rejected' || signal.aborted) {
       if (main.status === 'fulfilled') main.value.dispose();
-      if (context.status === 'fulfilled') context.value?.dispose();
+      if (context.status === 'fulfilled') release(context.value);
       if (main.status === 'rejected') throw main.reason;
       if (context.status === 'rejected') throw context.reason;
       signal.throwIfAborted();
    }
    const world = main.value;
-   const exterior = context.value;
-   const reference = exterior && new WebGLRenderTarget(1, 1);
+   const background = context.value;
+   const exterior = background?.world;
+   const reference = background?.reference;
    const backdrop = environment(world.scene, world.space, reference?.texture);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
-   const resources = { model, world, exterior, reference, backdrop, particles, emitters, dispose };
-
-   /** Release resources belonging to this view only. No inputs.
+   /** Release this view and its reference to any shared background. No inputs.
     * @returns Nothing.
     */
    function dispose() {
-      resources.particles.dispose();
-      resources.backdrop.dispose();
-      reference?.dispose();
-      exterior?.dispose();
+      particles.dispose();
+      backdrop.dispose();
+      release(background);
       world.dispose();
    }
 
-   return resources;
+   return { model, world, background, exterior, reference, backdrop, particles, emitters, dispose };
 }
 
 /**
- * Mount an on-demand WebGL viewer with a shared background lighting worker.
+ * Mount the viewer, retaining at most one saved flight base and one full project view.
  * @param host Element sized by the application layout.
  * @param model Initial scene inputs.
  * @param model.build Project snapshot including palette and occupied cells.
@@ -125,6 +161,7 @@ export async function mountScene(
    });
    let { world, exterior, reference, backdrop, particles, emitters } = current;
    let saved: typeof current | undefined;
+   let overview: typeof current | undefined;
    let destination: Point | undefined;
    let renderer: ReturnType<typeof createRenderer>;
    try {
@@ -239,7 +276,7 @@ export async function mountScene(
       navigation.visit(at, from);
    }
 
-   /** Stage an independent view while reusing unchanged terrain and preserving the camera.
+   /** Restore a matching saved view or stage new geometry while preserving the camera.
     * @param next Complete incoming view.
     * @param next.build Project or selection in project coordinates.
     * @param next.zone Optional zone providing the frame for an empty selection.
@@ -257,22 +294,32 @@ export async function mountScene(
       if (previous !== next) {
          const before = world.space;
          const states = world.states;
-         const restore =
-            !next.draft &&
-            saved &&
-            saved.model.build.snapshot === next.build.snapshot &&
-            saved.model.build.revision === next.build.revision &&
-            saved.model.zone?.id === next.zone?.id;
+         const base = assetSource(next.build);
+         const restore = next.draft
+            ? undefined
+            : [saved, overview].find(
+                 (entry) =>
+                    entry &&
+                    assetSource(entry.model.build) === base &&
+                    entry.model.zone?.id === next.zone?.id
+              );
+         const source = travel && overview?.model.build === base ? overview : current;
          const ready =
-            restore && saved
-               ? saved
-               : await prepare(next, display, signal, worker, requestedLayer, current);
+            restore ?? (await prepare(next, display, signal, worker, requestedLayer, source));
          if (signal.aborted) {
-            if (ready !== saved && ready !== current) ready.dispose();
+            if (!restore) ready.dispose();
             signal.throwIfAborted();
          }
          const from = travel && pose();
          const old = current;
+         const keepFull =
+            !previous.zone &&
+            !previous.draft &&
+            next.zone &&
+            !next.draft &&
+            previous.build === base &&
+            maxY === Infinity &&
+            old.world.chunks.pristine;
          const gridVisible = backdrop.plane.visible;
          current = ready;
          current.model = next;
@@ -297,8 +344,13 @@ export async function mountScene(
          if (!next.draft) {
             if (saved !== current) saved?.dispose();
             saved = undefined;
+            if (overview === current || overview?.model.build !== base) {
+               if (overview !== current) overview?.dispose();
+               overview = undefined;
+            }
          }
          if (!previous.draft && next.draft) saved = old;
+         else if (keepFull) overview = old;
          else old.dispose();
          if (from) locate(target, from);
          refresh();
@@ -485,7 +537,7 @@ export async function mountScene(
    }
 
    /**
-    * Stop input, lighting and redraws, release GPU resources and detach the canvas. No inputs.
+    * Stop input, lighting and redraws and release current and retained views. No inputs.
     * @returns Nothing.
     */
    function dispose() {
@@ -501,6 +553,7 @@ export async function mountScene(
       navigation.dispose();
       current.dispose();
       saved?.dispose();
+      overview?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();

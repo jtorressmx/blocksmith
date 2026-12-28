@@ -169,6 +169,7 @@ export function chunkGroup(
    let figureCut = -Infinity;
    let previous = -Infinity;
    let illuminated = false;
+   let edited = false;
    let sampler: ReturnType<typeof cornerSampler> | undefined;
 
    /**
@@ -269,7 +270,7 @@ export function chunkGroup(
       }
    }
 
-   /** Swap local variants with unchanged neighbor culling, such as both halves of a door.
+   /** Swap local variants and prevent retaining simulated interactions as saved geometry.
     * @param changes Occupied positions and target palette indices.
     * @returns Nothing. Hidden regions keep their changes until exposed.
     */
@@ -280,6 +281,7 @@ export function chunkGroup(
          const [x, y, z, target] = block;
          const before = palette[space.at(x, y, z)];
          const region = space.replace(block);
+         if (region) edited = true;
          if (!region || y > previous) continue;
          affected.add(region);
          const after = palette[target];
@@ -411,6 +413,14 @@ export function chunkGroup(
    layer(initialCut, lighting, inherited);
    return {
       root,
+      /** Check for local state or pose changes before caching a complete view. No inputs.
+       * @returns Whether the view still matches its source snapshot.
+       */
+      get pristine() {
+         return (
+            !edited && !root.children.some((mesh) => mesh instanceof ChunkMesh && mesh.deformed)
+         );
+      },
       positions,
       change,
       share,

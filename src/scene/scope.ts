@@ -11,6 +11,36 @@ export function assetSource(build: Build) {
    return sources.get(build) ?? build;
 }
 
+/** Check actual exterior cells and figure identities, including implicit neighbor edits.
+ * @param previous Exterior associated with the last displayed view.
+ * @param next Exterior requested by a new model.
+ * @returns Whether the previous unlit pass still represents the entire exterior.
+ */
+export function sameExterior(previous: Build, next: Build) {
+   if (previous === next) return true;
+   if (
+      previous.version !== next.version ||
+      previous.count !== next.count ||
+      previous.entities?.length !== next.entities?.length ||
+      previous.entities?.some((entity, i) => entity !== next.entities?.[i])
+   )
+      return false;
+   const samePalette = previous.palette === next.palette;
+   for (let i = 0; i < next.count; i++) {
+      const a = previous.blocks[i];
+      const b = next.blocks[i];
+      if (samePalette && a === b) continue;
+      if (
+         a[0] !== b[0] ||
+         a[1] !== b[1] ||
+         a[2] !== b[2] ||
+         previous.palette[a[3]] !== next.palette[b[3]]
+      )
+         return false;
+   }
+   return true;
+}
+
 /** Split a view in one pass without copying coordinates or renumbering states.
  * @param model Saved or provisional whole project.
  * @param zone Optional inclusive selection in project coordinates.
