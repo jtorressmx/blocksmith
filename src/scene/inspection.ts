@@ -218,6 +218,22 @@ export function inspection(
       return true;
    }
 
+   /** Keep the pointer and outline while forcing the next pick to verify its owner.
+    * @param next Prepared model receiving the outline.
+    * @returns Nothing.
+    */
+   function replace(next: World) {
+      cancel();
+      world = next;
+      states = next.states;
+      next.scene.add(edges);
+      if (current) {
+         current = undefined;
+         edges.visible = false;
+         if (!update()) onInspect(null);
+      }
+   }
+
    /**
     * Remove listeners, detach the outline and release its resources. Takes no inputs.
     * @returns Nothing.
@@ -240,5 +256,5 @@ export function inspection(
    canvas.addEventListener('pointerleave', leave);
    canvas.addEventListener('click', click);
    canvas.addEventListener('auxclick', click);
-   return { update, animate, activate, dispose };
+   return { update, animate, activate, replace, dispose };
 }

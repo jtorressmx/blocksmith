@@ -25,7 +25,7 @@ const barrierHeight = 1.5;
  * @returns Walk placement and time-based movement controls.
  */
 export function walker(position: Vector3, space: Space, shapes: Shape[], onStep: Footstep) {
-   const { terrain } = space;
+   let { terrain } = space;
    const view = gait();
    const support = { id: -1 };
    let feet = terrain.surface;
@@ -187,6 +187,17 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       ceiling = maxY;
    }
 
+   /** Retain stance and momentum while the next step resolves new support or obstructions.
+    * @param next Indexed replacement geometry and terrain.
+    * @param palette Resolved shapes matching the new space.
+    * @returns Nothing.
+    */
+   function replace(next: Space, palette: Shape[]) {
+      space = next;
+      terrain = next.terrain;
+      shapes = palette;
+   }
+
    /** Look ahead along the approach, leaving low steps and stairs to the walking solver.
     * @param delta Horizontal displacement for this frame.
     * @param seconds Frame duration used to estimate the distance traveled during ascent.
@@ -303,5 +314,5 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       return !supported || velocity !== 0 || pose.active;
    }
 
-   return { place, stand, layer, move, fits, footing };
+   return { place, stand, layer, replace, move, fits, footing };
 }

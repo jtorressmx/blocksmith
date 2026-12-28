@@ -197,6 +197,15 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       return mode === 'walk' && !entry ? walk : undefined;
    }
 
+   /** Retarget collisions and flight limits without interrupting input or a camera transition.
+    * @param next Prepared world in the same project coordinate system.
+    * @returns Nothing.
+    */
+   function replace(next: World) {
+      world = next;
+      walk.replace(next.space, next.shapes);
+   }
+
    /** Sample the shared walk, flight and orbit transition curve. No inputs.
     * @returns Fraction of the camera journey completed.
     */
@@ -221,6 +230,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       key,
       look,
       step,
+      replace,
       layer: walk.layer,
       walking,
       orbitWeight,

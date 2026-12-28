@@ -346,6 +346,25 @@ export function controls(
       resize();
    }
 
+   /** Keep camera, controls and pointer capture when a different model occupies the same view.
+    * @param next Prepared project or isolated zone.
+    * @param ceiling Highest visible block layer or Infinity for the full model.
+    * @returns Nothing. Updated bounds apply to the next explicit reset.
+    */
+   function replace(next: World, ceiling: number) {
+      world = next;
+      travel.replace(next);
+      travel.layer(ceiling);
+      frame = ceiling === Infinity ? next.bounds : next.space.visibleBounds(ceiling);
+      const far =
+         2 * Math.max(camera.position.distanceTo(frame.min), camera.position.distanceTo(frame.max));
+      if (far > camera.far) {
+         camera.far = far;
+         orbit.maxDistance = far * 0.65;
+         camera.updateProjectionMatrix();
+      }
+   }
+
    /**
     * Move along the orbital radius, or adjust first-person field of view.
     * @param factor Positive magnification, above one to move closer.
@@ -428,6 +447,7 @@ export function controls(
    return {
       reset: restore,
       mode,
+      replace,
       pause,
       resize,
       zoom,
