@@ -1,0 +1,93 @@
+import { z } from 'zod';
+
+import { cellKey, type LiveEvent, phases } from '../../shared/live.ts';
+import { extent } from '../../shared/map.ts';
+import { entities } from '../core/entity-schema.ts';
+import { MAX_BLOCKS, MAX_COORD, MAX_VOLUME, MIN_COORD } from '../core/limits.ts';
+import { placeId } from '../core/map-schema.ts';
+
+const message = z
+   .string()
+   .trim()
+   .min(1)
+   .max(160)
+   .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]+$/u);
+export const activity = z.strictObject({
+   phase: z.enum(phases).optional(),
+   message: message.optional().describe('One short public sentence in the player’s language.'),
+   point: placeId.optional().describe('Existing waypoint ID only. Never moves the camera.'),
+});
+
+const revision = z.int().positive();
+export const cursor = z.strictObject({
+   projectId: z.uuid(),
+   sessionId: z.uuid(),
+   draftId: z.uuid(),
+   baseRevision: revision,
+   seq: revision,
+});
+
+const coord = z.int().min(MIN_COORD).max(MAX_COORD);
+const length = z
+   .int()
+   .min(0)
+   .max(MAX_COORD - MIN_COORD + 1);
+const state = z
+   .string()
+   .max(512)
+   .regex(/^(?:minecraft:)?[a-z0-9_]+(?:\[[a-z0-9_=,]+\])?$/);
+const cells = {
+   size: z.tuple([length, length, length]),
+   palette: z.array(state).max(MAX_BLOCKS),
+   blocks: z.array(z.tuple([coord, coord, coord, z.int().min(0).lt(MAX_BLOCKS)])).max(MAX_BLOCKS),
+};
+const geometry = z.strictObject({
+   ...cells,
+   layers: z.strictObject({ minY: coord, seaLevel: coord, maxY: coord }).optional(),
+   entities: entities.optional(),
+   snapshot: revision,
+});
+
+/** Validate references and cell uniqueness after checking the transport envelope.
+ * @param event A structurally valid, bounded local message.
+ * @returns Whether the effective positions and palette form one coherent update.
+ */
+function validCells(event: LiveEvent): boolean {
+   if (event.type !== 'segment' && event.type !== 'snapshot') return true;
+   const { palette, blocks, size } = event.type === 'segment' ? event : event.geometry;
+   if (new Set(palette).size !== palette.length || size[0] * size[1] * size[2] > MAX_VOLUME)
+      return false;
+   const seen = new Set<number>();
+   for (const block of blocks) {
+      const key = cellKey(block);
+      if (block[3] >= palette.length || seen.has(key)) return false;
+      seen.add(key);
+   }
+   if (event.type === 'snapshot') {
+      const actual = extent(blocks).size;
+      return actual.every((side, index) => side === size[index]);
+   }
+   for (const position of event.removed) {
+      const key = cellKey(position);
+      if (seen.has(key)) return false;
+      seen.add(key);
+   }
+   return true;
+}
+
+export const eventSchema = z
+   .discriminatedUnion('type', [
+      cursor.extend({ type: z.literal('snapshot'), geometry }),
+      cursor.extend({
+         type: z.literal('segment'),
+         ...cells,
+         removed: z.array(z.tuple([coord, coord, coord])).max(MAX_BLOCKS),
+         zone: placeId.optional(),
+         origin: placeId.optional(),
+         activity: activity.optional(),
+      }),
+      cursor.extend({ type: z.literal('activity'), message }),
+      cursor.extend({ type: z.literal('committed'), revision, snapshot: revision }),
+      cursor.extend({ type: z.literal(['discarded', 'stale']) }),
+   ])
+   .refine(validCells);
