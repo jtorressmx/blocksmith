@@ -12,7 +12,7 @@ export function geometry(build: Build): LiveGeometry {
    return { blocks, palette, size, layers, entities, snapshot };
 }
 
-/** Compare the effective states of two complete builds across independent palettes.
+/** Compare effective states across independent palettes, indexing only displaced cells.
  * @param previous Saved geometry or the preceding proposal before applying the batch.
  * @param next Resolved proposal after all implicit placements and connections.
  * @returns Only changed cells, compact canonical states, air positions and final dimensions.
@@ -22,18 +22,23 @@ export function difference(
    next: Build
 ): Pick<LiveSegment, 'blocks' | 'palette' | 'removed' | 'size'> {
    const before = new Map<number, Build['blocks'][number]>();
-   for (const cell of previous.blocks) before.set(cellKey(cell), cell);
+   for (let i = 0; i < previous.blocks.length; i++) {
+      const cell = previous.blocks[i];
+      const key = cellKey(cell);
+      if (!next.blocks[i] || cellKey(next.blocks[i]) !== key) before.set(key, cell);
+   }
    const states = new Map<string, number>();
    const blocks: Build['blocks'] = [];
-   for (const cell of next.blocks) {
+   for (let i = 0; i < next.blocks.length; i++) {
+      const cell = next.blocks[i];
       const key = cellKey(cell);
-      const original = before.get(key);
+      const prior = previous.blocks[i];
+      const aligned = prior && cellKey(prior) === key;
+      const original = aligned ? prior : before.get(key);
+      if (original && !aligned) before.delete(key);
       const [x, y, z, index] = cell;
       const state = next.palette[index];
-      if (original) {
-         before.delete(key);
-         if (previous.palette[original[3]] === state) continue;
-      }
+      if (original && previous.palette[original[3]] === state) continue;
       const local = states.get(state) ?? states.size;
       if (local === states.size) states.set(state, local);
       blocks.push([x, y, z, local]);

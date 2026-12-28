@@ -58,38 +58,57 @@ export function cellKey([x, y, z]: [number, number, number, number?]): number {
    return (y * 65536 + z) * 65536 + x;
 }
 
-/** Merge effective cells without interpreting authoring operations or retaining unused states.
+/** Merge effective cells in one scan, probing only keys inside the changed range.
  * @param geometry Full saved or provisional geometry before this batch.
  * @param segment Next contiguous batch with an independent palette.
  * @returns A new whole-project geometry retaining the saved map reference and entity positions.
  */
 export function applySegment(geometry: LiveGeometry, segment: LiveSegment): LiveGeometry {
-   const changed = new Set(segment.removed.map(cellKey));
-   for (const cell of segment.blocks) changed.add(cellKey(cell));
-   const remaining = geometry.blocks.filter((cell) => !changed.has(cellKey(cell)));
-   const used = new Set(remaining.map((cell) => cell[3]));
-   const palette = geometry.palette.filter((_, index) => used.has(index));
-   const states = new Map(palette.map((state, index) => [state, index]));
-   const blocks: Build['blocks'] = remaining;
-   if (palette.length !== geometry.palette.length) {
-      const indices = geometry.palette.map((state) => states.get(state));
-      for (let i = 0; i < blocks.length; i++) {
-         const [x, y, z, index] = blocks[i];
-         const next = indices[index];
-         if (next === undefined) throw new RangeError('Invalid base palette');
-         if (index !== next) blocks[i] = [x, y, z, next];
+   const changed = new Set<number>();
+   let lower = Infinity,
+      upper = -Infinity;
+   for (const cells of [segment.removed, segment.blocks]) {
+      for (const cell of cells) {
+         const key = cellKey(cell);
+         lower = Math.min(lower, key);
+         upper = Math.max(upper, key);
+         changed.add(key);
       }
+   }
+   const blocks: Build['blocks'] = new Array(geometry.blocks.length + segment.blocks.length);
+   let count = 0;
+   const states = new Map(geometry.palette.map((state, index) => [state, index]));
+   const used = new Uint8Array(states.size);
+   for (const cell of geometry.blocks) {
+      const key = cellKey(cell);
+      if (key >= lower && key <= upper && changed.has(key)) continue;
+      used[cell[3]] = 1;
+      blocks[count++] = cell;
    }
    for (const [x, y, z, index] of segment.blocks) {
       const state = segment.palette[index];
       if (state === undefined) throw new RangeError('Invalid segment palette');
       const local = states.get(state) ?? states.size;
-      if (local === states.size) {
-         palette.push(state);
-         states.set(state, local);
-      }
-      blocks.push([x, y, z, local]);
+      if (local === states.size) states.set(state, local);
+      if (local < used.length) used[local] = 1;
+      blocks[count++] = [x, y, z, local];
    }
+   blocks.length = count;
+   let palette = geometry.palette;
+   if (used.includes(0)) {
+      const indices = new Int32Array(states.size).fill(-1);
+      palette = [];
+      for (const [state, index] of states) {
+         if (used[index] === 0) continue;
+         indices[index] = palette.push(state) - 1;
+      }
+      for (let i = 0; i < blocks.length; i++) {
+         const [x, y, z, index] = blocks[i];
+         const next = indices[index];
+         if (next === undefined || next < 0) throw new RangeError('Invalid base palette');
+         if (index !== next) blocks[i] = [x, y, z, next];
+      }
+   } else if (states.size !== palette.length) palette = [...states.keys()];
    const { layers, entities, snapshot } = geometry;
    return { blocks, palette, size: segment.size, layers, entities, snapshot };
 }

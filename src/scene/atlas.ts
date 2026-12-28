@@ -6,11 +6,13 @@ const pixels = 16;
 const gutter = 4;
 type Tile = { x: number; y: number; size: number; translucent: boolean };
 
-/** Pack large entity sprites before block tiles to keep rows compact.
+/** Pack large sprites first, keeping existing tiles in order as a viewer palette grows.
  * @param models Resolved palette entries sharing the same atlas.
+ * @param viewer Reserve rows and columns in the viewer without enlarging server renders.
+ * @param previous Normalized tile positions in the viewer's previous atlas.
  * @returns One slot per texture and a square canvas side, in pixels.
  */
-export function layout(models: Model[]) {
+export function layout(models: Model[], viewer = false, previous?: Map<string, Tile>) {
    const tiles = new Map<string, Tile>();
    let area = 0;
    for (const model of models) {
@@ -22,11 +24,21 @@ export function layout(models: Model[]) {
       }
    }
    const stride = pixels + 2 * gutter;
-   const width = Math.max(1, Math.ceil(Math.sqrt(area) / stride)) * stride;
+   const columns = Math.ceil(Math.sqrt(area) / stride);
+   const width = (viewer ? Math.max(8, Math.ceil(columns / 4) * 4) : Math.max(1, columns)) * stride;
+   const entries = [...tiles].sort(([a, left], [b, right]) => {
+      const first = previous?.get(a);
+      const second = previous?.get(b);
+      return (
+         right.size - left.size ||
+         (first?.y ?? 1) - (second?.y ?? 1) ||
+         (first?.x ?? 1) - (second?.x ?? 1)
+      );
+   });
    let x = 0,
       y = 0,
       row = 0;
-   for (const tile of Array.from(tiles.values()).sort((a, b) => b.size - a.size)) {
+   for (const [, tile] of entries) {
       const span = tile.size + 2 * gutter;
       if (x + span > width) {
          x = 0;
@@ -100,15 +112,21 @@ async function drawTile(
 }
 
 /**
- * Pack raw display-space texels for multiplication by Java tints and light colors.
+ * Copy reusable tiles with their mip gutters and fetch only newly introduced textures.
  * @param version Java installation identifier.
  * @param models Resolved palette entries.
  * @param signal Cancels pending work when the draft is replaced or closed.
+ * @param previous Decoded atlas from the same Java installation.
  * @returns GPU texture, texels, normalized tile rectangles and guide resolution.
  */
-export async function loadAtlas(version: string, models: Model[], signal?: AbortSignal) {
+export async function loadAtlas(
+   version: string,
+   models: Model[],
+   signal?: AbortSignal,
+   previous?: Atlas
+) {
    signal?.throwIfAborted();
-   const { tiles, side } = layout(models);
+   const { tiles, side } = layout(models, true, previous?.tiles);
    const atlas = document.createElement('canvas');
    atlas.width = atlas.height = side;
    const context = atlas.getContext('2d', { willReadFrequently: true });
@@ -116,6 +134,22 @@ export async function loadAtlas(version: string, models: Model[], signal?: Abort
    context.imageSmoothingEnabled = false;
    const pending: Promise<void>[] = [];
    for (const [key, tile] of tiles) {
+      const old = previous?.tiles.get(key);
+      if (old && previous) {
+         const span = tile.size + 2 * gutter;
+         context.drawImage(
+            previous.texture.image,
+            Math.round(old.x * previous.side) - gutter,
+            Math.round(old.y * previous.side) - gutter,
+            span,
+            span,
+            tile.x - gutter,
+            tile.y - gutter,
+            span,
+            span
+         );
+         continue;
+      }
       pending.push(drawTile(context, version, key, tile, signal));
       if (pending.length === 8) await Promise.all(pending.splice(0));
    }
@@ -153,4 +187,4 @@ export function normalizeTiles(tiles: Map<string, Tile>, side: number, rgba: Uin
    return { rgba, tiles, pixels, side };
 }
 
-export type Atlas = Awaited<ReturnType<typeof loadAtlas>>;
+export type Atlas = ReturnType<typeof normalizeTiles> & { texture: CanvasTexture };

@@ -4,6 +4,7 @@ import { type Layers, terrain } from '../../shared/layers.ts';
 import { box } from '../../shared/map.ts';
 import type { Build, Corners } from '../../shared/types.ts';
 import { lightGrid } from './lightGrid.ts';
+import { complete } from './work.ts';
 
 export type Block = Build['blocks'][number];
 
@@ -29,7 +30,7 @@ function regionKey(x: number, y: number, z: number) {
 }
 
 /**
- * Group sparse cells by render region and index the compact export volume for lookups.
+ * Build a complete spatial index for synchronous consumers.
  * @param blocks Occupied coordinates and palette indices in a validated build.
  * @param capacity Number of states including optional viewer-only alternatives.
  * @param layers Absolute layer reference for Overworld projects, omitted for local schematics.
@@ -37,12 +38,25 @@ function regionKey(x: number, y: number, z: number) {
  * @returns Occupancy queries, terrain, regions, lighting and full or clipped bounds.
  */
 export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?: Corners) {
+   return complete(indexSteps(blocks, capacity, layers, zone));
+}
+
+/** Group cells and populate occupancy in bounded runs, without exposing partial indices.
+ * @param blocks Sparse positions with palette indices.
+ * @param capacity State count including viewer-only alternatives.
+ * @param layers Absolute layer reference for Overworld projects.
+ * @param zone Optional frame for an empty isolated selection.
+ * @returns Steps yielding between runs with the complete spatial index as their final value.
+ */
+export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, zone?: Corners) {
    const bounds = new Box3();
    const sections = new Map<number, Box3>();
    const chunks = new Map<number, Region>();
    const point = new Vector3();
    let largest = capacity;
-   for (const block of blocks) {
+   for (let i = 0; i < blocks.length; i++) {
+      if (i && !(i % 8192)) yield;
+      const block = blocks[i];
       const [x, y, z, state] = block;
       largest = Math.max(largest, state + 1);
       bounds.expandByPoint(point.set(x, y, z));
@@ -104,7 +118,9 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?
       return (y - min.y) * width * depth + (z - min.z) * width + x - min.x;
    }
 
-   for (const [x, y, z, id] of blocks) {
+   for (let i = 0; i < blocks.length; i++) {
+      if (!(i % 8192)) yield;
+      const [x, y, z, id] = blocks[i];
       const index = offset(x, y, z);
       if (ids instanceof Map) ids.set(index, id);
       else ids[index] = id + 1;
@@ -166,3 +182,60 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?
 }
 
 export type Space = ReturnType<typeof indexSpace>;
+
+/** Match regions with the same cell order, visible cut and six neighboring regions.
+ * @param before Previously rendered occupancy, including local interactions.
+ * @param after Newly indexed occupancy with compatible palette indices.
+ * @param previous Effective previous ceiling.
+ * @param cut Requested ceiling for the incoming view.
+ * @returns Incoming regions mapped to reusable predecessors, excluding exposed seams.
+ */
+export function unchangedRegions(before: Space, after: Space, previous: number, cut: number) {
+   const matches = new Map<Region, Region>();
+   const changed = new Set<Region>();
+   const ceiling = after.lighting.layer(cut);
+
+   /** Exclude adjoining chunks whose boundary faces or liquid heights may have changed.
+    * @param cell Any cell in the changed, added or removed chunk.
+    * @returns Nothing.
+    */
+   function excludeNeighbors([x, y, z]: Block) {
+      for (const region of [
+         after.regionAt(x - chunkSize, y, z),
+         after.regionAt(x + chunkSize, y, z),
+         after.regionAt(x, y - chunkSize, z),
+         after.regionAt(x, y + chunkSize, z),
+         after.regionAt(x, y, z - chunkSize),
+         after.regionAt(x, y, z + chunkSize),
+      ])
+         if (region) changed.add(region);
+   }
+
+   for (const next of after.regions) {
+      const [x, y, z] = next.cells[0];
+      const prior = before.regionAt(x, y, z);
+      if (
+         prior &&
+         Math.min(previous, prior.top) === Math.min(ceiling, next.top) &&
+         prior.cells.length === next.cells.length &&
+         next.cells.every((cell, i) => {
+            const old = prior.cells[i];
+            return (
+               cell === old ||
+               (cell[0] === old[0] &&
+                  cell[1] === old[1] &&
+                  cell[2] === old[2] &&
+                  cell[3] === old[3])
+            );
+         })
+      )
+         matches.set(next, prior);
+      else excludeNeighbors(next.cells[0]);
+   }
+   for (const prior of before.regions) {
+      const [x, y, z] = prior.cells[0];
+      if (!after.regionAt(x, y, z)) excludeNeighbors(prior.cells[0]);
+   }
+   for (const region of changed) matches.delete(region);
+   return matches;
+}

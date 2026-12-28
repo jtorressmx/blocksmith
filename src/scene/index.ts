@@ -10,17 +10,61 @@ import { frameScheduler } from './frames.ts';
 import { hinges } from './hinges.ts';
 import { type Inspect, inspection } from './inspection.ts';
 import { interactions } from './interactions.ts';
+import { type LightingWorker, lightingWorker } from './lighting.ts';
 import { daylight } from './lightmap.ts';
 import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
-import { createRenderer, loadWorld } from './world.ts';
+import { assetSource, sameExterior } from './scope.ts';
+import { uploadTerrain } from './upload.ts';
+import { createRenderer, loadWorld, type World } from './world.ts';
 
 export { thumbnail } from './preview.ts';
 export type Scene = Awaited<ReturnType<typeof mountScene>>;
 
 type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; segment: boolean };
+type Background = { world: World; reference: WebGLRenderTarget; users: number };
+type Source = { world: World; model: Model; background?: Background };
 
-/** Prepare both passes before replacing any visible resources.
+/** Retain the unlit exterior while only the isolated interior changes.
+ * @param build Geometry outside the current selection.
+ * @param source Active view whose exterior may be shared.
+ * @param signal Cancels loading when a newer batch arrives.
+ * @param cut Initial layer cutoff for a newly allocated exterior.
+ * @returns A leased background with an independent offscreen render target.
+ */
+async function backgroundFor(
+   build: Build,
+   source: Source | undefined,
+   signal: AbortSignal,
+   cut: number
+): Promise<Background> {
+   if (
+      source?.background &&
+      source.model.surroundings &&
+      sameExterior(source.model.surroundings, build)
+   ) {
+      source.background.users++;
+      return source.background;
+   }
+   const world = await loadWorld(build, 'unlit', {
+      signal,
+      cut,
+      source: source?.background?.world ?? source?.world,
+   });
+   return { world, reference: new WebGLRenderTarget(1, 1), users: 1 };
+}
+
+/** Free a background after both the visible and retained views leave it.
+ * @param background Leased exterior, absent for a full model.
+ * @returns Nothing.
+ */
+function release(background?: Background) {
+   if (!background || --background.users) return;
+   background.reference.dispose();
+   background.world.dispose();
+}
+
+/** Prepare both passes from the preceding view without replacing visible resources.
  * @param model Geometry to display.
  * @param model.build Main project or zone.
  * @param model.surroundings Noninteractive geometry outside the selection.
@@ -29,44 +73,61 @@ type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; 
  * @param model.segment Whether this is an accepted batch eligible for a reveal.
  * @param display Requested lighting mode.
  * @param signal Cancels a superseded or closed view.
+ * @param worker Background light solver shared by successive models.
+ * @param cut Initial inclusive layer cutoff or Infinity for the entire build.
+ * @param source Previous view, when available.
+ * @param source.world Interactive model to reuse, also covering the exterior on first entry.
+ * @param source.model Previously displayed selection and geometry.
+ * @param source.background Previously isolated background.
  * @returns Complete view resources with one shared cleanup operation.
  */
-async function prepare(model: Model, display: DisplayMode, signal: AbortSignal) {
+async function prepare(
+   model: Model,
+   display: DisplayMode,
+   signal: AbortSignal,
+   worker: LightingWorker,
+   cut = Infinity,
+   source?: Source
+) {
    const [main, context] = await Promise.allSettled([
-      loadWorld(model.build, display, model.zone, signal),
-      model.surroundings && loadWorld(model.surroundings, 'unlit', undefined, signal),
+      loadWorld(model.build, display, {
+         zone: model.zone,
+         signal,
+         worker,
+         cut,
+         source: source?.world,
+      }),
+      model.surroundings && backgroundFor(model.surroundings, source, signal, cut),
    ]);
    if (main.status === 'rejected' || context.status === 'rejected' || signal.aborted) {
       if (main.status === 'fulfilled') main.value.dispose();
-      if (context.status === 'fulfilled') context.value?.dispose();
+      if (context.status === 'fulfilled') release(context.value);
       if (main.status === 'rejected') throw main.reason;
       if (context.status === 'rejected') throw context.reason;
       signal.throwIfAborted();
    }
    const world = main.value;
-   const exterior = context.value;
-   const reference = exterior && new WebGLRenderTarget(1, 1);
+   const background = context.value;
+   const exterior = background?.world;
+   const reference = background?.reference;
    const backdrop = environment(world.scene, world.space, reference?.texture);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
-   const resources = { model, world, exterior, reference, backdrop, particles, emitters, dispose };
-
-   /** Release resources belonging to this view only. No inputs.
+   /** Release this view and its reference to any shared background. No inputs.
     * @returns Nothing.
     */
    function dispose() {
-      resources.particles.dispose();
-      resources.backdrop.dispose();
-      reference?.dispose();
-      exterior?.dispose();
+      particles.dispose();
+      backdrop.dispose();
+      release(background);
       world.dispose();
    }
 
-   return resources;
+   return { model, world, background, exterior, reference, backdrop, particles, emitters, dispose };
 }
 
 /**
- * Mount a read-only, on-demand WebGL viewer in a dedicated host.
+ * Keep the displayed cut interactive while staging a new project, proposal or selection.
  * @param host Element sized by the application layout.
  * @param model Initial scene inputs.
  * @param model.build Project snapshot including palette and occupied cells.
@@ -94,18 +155,29 @@ export async function mountScene(
    onSelect: (at: Point) => boolean,
    signal: AbortSignal
 ) {
-   let current = await prepare(model, display, signal);
+   const worker = lightingWorker();
+   let current = await prepare(model, display, signal, worker).catch((error: unknown) => {
+      worker.dispose();
+      throw error;
+   });
    let { world, exterior, reference, backdrop, particles, emitters } = current;
    let saved: typeof current | undefined;
+   let overview: typeof current | undefined;
    let destination: Point | undefined;
-   let renderer: ReturnType<typeof createRenderer>;
+   let surface: ReturnType<typeof createRenderer> | undefined;
    try {
       signal.throwIfAborted();
-      renderer = createRenderer();
+      surface = createRenderer();
+      await uploadTerrain(surface, exterior ? [world, exterior] : [world], signal);
+      signal.throwIfAborted();
    } catch (error) {
+      surface?.dispose();
+      surface?.forceContextLoss();
+      worker.dispose();
       current.dispose();
       throw error;
    }
+   const renderer = surface;
    const canvas = renderer.domElement;
    const lens = document.createElement('div');
    lens.className = 'focus-lens';
@@ -144,6 +216,7 @@ export async function mountScene(
    );
    let maxY = Infinity;
    let requestedLayer = maxY;
+   let incomingLayer = maxY;
    let elevation: number | undefined;
    let ambient: number | undefined;
 
@@ -210,7 +283,7 @@ export async function mountScene(
       navigation.visit(at, from);
    }
 
-   /** Swap geometry while preserving the canvas, pointer lock, camera and render clock.
+   /** Prepare the destination at its own height without recutting the view being left.
     * @param next Complete incoming view.
     * @param next.build Project or selection in project coordinates.
     * @param next.zone Optional zone providing the frame for an empty selection.
@@ -228,36 +301,41 @@ export async function mountScene(
       if (previous !== next) {
          const before = world.space;
          const states = world.states;
-         const restore =
-            !next.draft &&
-            saved &&
-            saved.model.build.snapshot === next.build.snapshot &&
-            saved.model.build.revision === next.build.revision &&
-            saved.model.zone?.id === next.zone?.id;
-         const reuse =
-            previous.draft &&
-            next.draft &&
-            !travel &&
-            !exterior &&
-            !next.surroundings &&
-            world.replace(next.build, next.zone, maxY);
-         if (reuse) {
-            current.backdrop = environment(world.scene, world.space);
-            current.particles = precipitation(world.scene, world.space, world.chunks.table.texture);
-            backdrop.dispose();
-            particles.dispose();
-         }
-         const ready = reuse
-            ? current
-            : restore && saved
-              ? saved
-              : await prepare(next, display, signal);
-         if (signal.aborted) {
-            if (ready !== saved && ready !== current) ready.dispose();
+         const base = assetSource(next.build);
+         const restore = next.draft
+            ? undefined
+            : [saved, overview].find(
+                 (entry) =>
+                    entry &&
+                    assetSource(entry.model.build) === base &&
+                    entry.model.zone?.id === next.zone?.id
+              );
+         const source = travel && overview?.model.build === base ? overview : current;
+         const ready =
+            restore ?? (await prepare(next, display, signal, worker, incomingLayer, source));
+         try {
+            if (!restore) {
+               if (next.draft && next.segment && flying && !reduced.matches && !travel)
+                  ready.world.chunks.reveal(before, states, ready.world.states);
+               const pending = [ready.world];
+               if (ready.exterior && ready.exterior !== exterior) pending.push(ready.exterior);
+               await uploadTerrain(renderer, pending, signal);
+            }
             signal.throwIfAborted();
+         } catch (error) {
+            if (!restore) ready.dispose();
+            throw error;
          }
          const from = travel && pose();
          const old = current;
+         const keepFull =
+            !previous.zone &&
+            !previous.draft &&
+            next.zone &&
+            !next.draft &&
+            previous.build === base &&
+            maxY === Infinity &&
+            old.world.chunks.pristine;
          const gridVisible = backdrop.plane.visible;
          current = ready;
          current.model = next;
@@ -266,12 +344,11 @@ export async function mountScene(
          backdrop.plane.visible = gridVisible;
          canvas.setAttribute('aria-label', 'Vista 3D de ' + next.build.name);
          world.appearance(display);
+         requestedLayer = incomingLayer;
          maxY = requestedLayer;
          world.layer(maxY);
          exterior?.layer(maxY);
          backdrop.layer(maxY);
-         if (next.draft && next.segment && flying && !reduced.matches && !travel)
-            world.chunks.reveal(before, states, world.states);
          actions.dispose();
          motion = hinges(world);
          actions = interactions(world, audio, refresh);
@@ -282,9 +359,14 @@ export async function mountScene(
          if (!next.draft) {
             if (saved !== current) saved?.dispose();
             saved = undefined;
+            if (overview === current || overview?.model.build !== base) {
+               if (overview !== current) overview?.dispose();
+               overview = undefined;
+            }
          }
          if (!previous.draft && next.draft) saved = old;
-         else if (!reuse) old.dispose();
+         else if (keepFull) overview = old;
+         else old.dispose();
          if (from) locate(target, from);
          refresh();
       }
@@ -460,20 +542,23 @@ export async function mountScene(
    }
 
    /**
-    * Slice the model horizontally, preserving the cutoff across changes in occupied height.
+    * Stage a cutoff for the incoming build, applying it directly only to the matching view.
     * @param height Highest visible Y coordinate, inclusive, or Infinity to show every layer.
+    * @param build Destination build, defaulting to the currently displayed model.
     * @returns Nothing.
     */
-   function layer(height: number) {
-      requestedLayer = Math.floor(height);
-      refresh();
+   function layer(height: number, build = current.model.build) {
+      incomingLayer = Math.floor(height);
+      requestedLayer = build === current.model.build ? incomingLayer : maxY;
+      if (requestedLayer !== maxY) refresh();
    }
 
    /**
-    * Stop input and redraws, release GPU resources and detach the canvas. Takes no inputs.
+    * Stop input, lighting and redraws and release current and retained views. No inputs.
     * @returns Nothing.
     */
    function dispose() {
+      worker.dispose();
       frames.dispose();
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);
@@ -485,6 +570,7 @@ export async function mountScene(
       navigation.dispose();
       current.dispose();
       saved?.dispose();
+      overview?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();

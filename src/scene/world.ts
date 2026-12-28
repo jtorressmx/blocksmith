@@ -1,25 +1,42 @@
 import { Scene, Vector3, WebGLRenderer } from 'three';
 
-import type { Build, Point, Zone } from '../../shared/types.ts';
-import { loadAtlas } from './atlas.ts';
-import { chunkGroup } from './chunks.ts';
+import type { Build, Model, Point, Zone } from '../../shared/types.ts';
+import { type Atlas, loadAtlas } from './atlas.ts';
+import { type chunkGroup, chunkSteps } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
 import { action, pressure } from './interactions.ts';
+import type { LightingWorker } from './lighting.ts';
 import { loadModels } from './models.ts';
 import { bakePalette, type Shape } from './palette.ts';
-import { type Block, indexSpace } from './space.ts';
+import { assetSource } from './scope.ts';
+import { type Block, indexSteps } from './space.ts';
+import { complete, schedule } from './work.ts';
+
+type Assets = {
+   version: string;
+   atlas: Atlas;
+   models: Model[];
+   states: string[];
+   shapes: Shape[];
+};
 
 const palettes = new WeakMap<
-   Build,
-   { task: ReturnType<typeof preparePalette>; signal?: AbortSignal }
+   Build['palette'],
+   {
+      version: string;
+      entities: Build['entities'];
+      task: ReturnType<typeof preparePalette>;
+      signal?: AbortSignal;
+   }
 >();
 
-/** Bake interaction variants and complete chest models for isolated inventory swatches.
+/** Resolve new variants while retaining installed models for states already on screen.
  * @param build Immutable project snapshot.
  * @param signal Cancels pending model and texture reads for a superseded draft.
- * @returns Shared atlas, original project shapes and a separate preview lookup.
+ * @param previous Assets from the same Java release, if available.
+ * @returns Shared atlas with its active world count, project shapes and preview lookup.
  */
-async function preparePalette(build: Build, signal?: AbortSignal) {
+async function preparePalette(build: Build, signal?: AbortSignal, previous?: Assets) {
    const palette = build.palette.slice();
    const indices = new Map<string, number>();
    for (const [index, state] of build.palette.entries()) {
@@ -44,30 +61,45 @@ async function preparePalette(build: Build, signal?: AbortSignal) {
       const key = 'entity:' + entity.id;
       if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
    }
-   const models = await loadModels({ version: build.version, palette }, signal);
-   const atlas = await loadAtlas(build.version, models, signal);
+   const { version } = build;
+   const known = new Map(previous?.states.map((state, i) => [state, previous.models[i]]));
+   const missing = palette.filter((state) => !known.has(state));
+   const added = await loadModels({ version, palette: missing }, signal);
+   let index = 0;
+   const models = palette.map((state) => known.get(state) ?? added[index++]);
+   const atlas = await loadAtlas(version, models, signal, previous?.atlas);
    const previews = bakePalette(models, atlas, palette);
    const shapes =
       palette.length === build.palette.length ? previews : previews.slice(0, build.palette.length);
-   return { atlas, shapes, previews, indices, states: palette };
+   return { version, models, atlas, shapes, previews, indices, states: palette, users: 0 };
 }
 
-/** Share one pending palette load across consumers of the same snapshot.
+/** Share one load across selections, seeding palette changes from the displayed assets.
  * @param build Project owning the palette.
  * @param signal Cancels pending asset requests when their owning draft is superseded.
+ * @param previous Previously displayed models and atlas, never reused across versions.
  * @returns Prepared assets, allowing retries after failed loads.
  */
-export function loadPalette(build: Build, signal?: AbortSignal) {
-   const cached = palettes.get(build);
-   if (cached && !cached.signal?.aborted) return cached.task;
-   const entry = { task: preparePalette(build, signal), signal };
-   palettes.set(build, entry);
+export function loadPalette(build: Build, signal?: AbortSignal, previous?: Assets) {
+   const source = assetSource(build);
+   const { palette, version, entities } = source;
+   const cached = palettes.get(palette);
+   if (
+      cached &&
+      !cached.signal?.aborted &&
+      cached.version === version &&
+      cached.entities === entities
+   )
+      return cached.task;
+   const prior = previous?.version === version ? previous : undefined;
+   const entry = { version, entities, task: preparePalette(source, signal, prior), signal };
+   palettes.set(palette, entry);
    void entry.task.then(
       () => {
          entry.signal = undefined;
       },
       () => {
-         if (palettes.get(build) === entry) palettes.delete(build);
+         if (palettes.get(palette) === entry) palettes.delete(palette);
       }
    );
    return entry.task;
@@ -103,29 +135,58 @@ export function pose(shape: Shape, yaw: number): Shape {
    };
 }
 
-/**
- * Load local assets and prepare project geometry for a viewer or gallery preview.
- * @param build Complete project snapshot.
+/** Check state meanings and texture coordinates before borrowing visible surface buffers.
+ * @param before Assets used by the old chunks.
+ * @param after Assets for the incoming geometry.
+ * @returns Whether all shared terrain indices and texture rectangles remain compatible.
+ */
+function compatible(before: Assets, after: Assets) {
+   if (before === after) return true;
+   if (before.version !== after.version || before.atlas.side !== after.atlas.side) return false;
+   const length = Math.min(before.shapes.length, after.shapes.length);
+   for (let i = 0; i < length; i++) if (before.states[i] !== after.states[i]) return false;
+   for (const [key, tile] of before.atlas.tiles) {
+      const next = after.atlas.tiles.get(key);
+      if (next && (tile.x !== next.x || tile.y !== next.y || tile.size !== next.size)) return false;
+   }
+   return true;
+}
+
+type WorldOptions = {
+   zone?: Zone;
+   signal?: AbortSignal;
+   worker?: LightingWorker;
+   cut?: number;
+   source?: {
+      assets: Assets;
+      chunks: ReturnType<typeof chunkGroup>;
+   };
+};
+
+/** Build the viewer index and geometry while the worker computes lighting from the same cells.
+ * @param build Complete project or scoped snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
- * @param zone Optional selection defining the entrance while its project cells are empty.
- * @param signal Cancels superseded views before allocating geometry.
+ * @param options Optional viewer context.
+ * @param options.zone Optional selection defining the entrance while empty.
+ * @param options.signal Cancels superseded views before allocating geometry.
+ * @param options.worker Background light solver owned by the interactive viewer.
+ * @param options.cut Initial inclusive layer cutoff or Infinity for the entire build.
+ * @param options.source Previously displayed terrain available for reuse.
+ * @param options.source.assets Installed models and atlas for the previous view.
+ * @param options.source.chunks Source passes for unchanged regions.
  * @returns The scene, occupancy and terrain index, chunk and lighting controls and a disposer.
  */
 export async function loadWorld(
    build: Build,
    display: DisplayMode,
-   zone?: Zone,
-   signal?: AbortSignal
+   { zone, signal, worker, cut = Infinity, source }: WorldOptions = {}
 ) {
-   const assets = loadPalette(build, signal);
-   const { atlas, previews, indices, states: palette } = await assets;
+   const shared = await loadPalette(build, signal, source?.assets);
+   const { atlas, previews, indices, states: palette } = shared;
    signal?.throwIfAborted();
-   let space = indexSpace(build.blocks, previews.length, build.layers, zone);
-   const bounds = space.bounds.clone();
    const shapes = previews.slice();
    const states = palette.slice();
    const figures: Block[] = [];
-   const point = new Vector3();
    for (const {
       id,
       position: [x, y, z],
@@ -137,25 +198,43 @@ export async function loadWorld(
       const shape = pose(previews[model], yaw);
       figures.push([x, y, z, shapes.push(shape) - 1]);
       states.push(key);
-      for (const face of shape.faces)
-         for (const [a, b, c] of face.corners) bounds.expandByPoint(point.set(x + a, y + b, z + c));
    }
+   const lighting =
+      signal && display === 'lit' ? worker?.bake(build, shapes, figures, cut, signal) : undefined;
+   const indexing = indexSteps(build.blocks, previews.length, build.layers, zone);
+   const space = signal ? await schedule(indexing, signal) : complete(indexing);
+   signal?.throwIfAborted();
+   const bounds = space.bounds.clone();
+   const point = new Vector3();
+   for (const [x, y, z, index] of figures)
+      for (const face of shapes[index].faces)
+         for (const [a, b, c] of face.corners) bounds.expandByPoint(point.set(x + a, y + b, z + c));
    const scene = new Scene();
-   const chunks = chunkGroup(space, shapes, atlas, display, figures);
+   const inherited =
+      source &&
+      (source.assets === shared || (source.chunks.pristine && compatible(source.assets, shared)))
+         ? source.chunks.share(space, cut)
+         : undefined;
+   const meshing = chunkSteps(space, shapes, atlas, display, figures, cut, inherited, !!lighting);
+   const chunks = signal ? await schedule(meshing, signal) : complete(meshing);
+   if (lighting && signal) {
+      try {
+         await schedule(chunks.illuminate(await lighting), signal);
+      } catch (error) {
+         chunks.dispose();
+         throw error;
+      }
+   }
+   shared.users++;
    scene.add(chunks.root);
    return {
+      assets: shared,
       atlas,
       bounds,
       figures,
       scene,
       chunks,
-      /** Read current occupancy after any compatible replacement. No inputs.
-       * @returns The active grid in project coordinates.
-       */
-      get space() {
-         return space;
-      },
-      replace,
+      space,
       shapes,
       indices,
       states,
@@ -164,37 +243,13 @@ export async function loadWorld(
       dispose,
    };
 
-   /** Apply a block-only refinement to a compatible world without fetching its assets again.
-    * @param next Proposed geometry containing canonical states.
-    * @param selection Optional zone retained through the update.
-    * @param maxY Active layer cutoff, or Infinity for a complete project.
-    * @returns Whether the update fit this palette and could reuse the existing meshes.
-    */
-   function replace(next: Build, selection: Zone | undefined, maxY: number) {
-      if (
-         figures.length ||
-         next.entities?.length ||
-         next.version !== build.version ||
-         build.palette.length !== next.palette.length ||
-         next.palette.some((state, index) => state !== build.palette[index])
-      )
-         return false;
-      const indexed = indexSpace(next.blocks, previews.length, next.layers, selection);
-      chunks.replace(indexed, maxY);
-      bounds.copy(indexed.bounds);
-      space = indexed;
-      build = next;
-      palettes.set(build, { task: assets });
-      return true;
-   }
-
    /**
-    * Release geometry, light textures and the project atlas. Takes no inputs.
+    * Release geometry, light textures and this world's atlas lease. Takes no inputs.
     * @returns Nothing.
     */
    function dispose() {
       chunks.dispose();
-      atlas.texture.dispose();
+      if (--shared.users === 0) atlas.texture.dispose();
       scene.clear();
    }
 }
