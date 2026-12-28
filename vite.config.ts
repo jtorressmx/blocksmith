@@ -1,5 +1,7 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
+
+const projectRoot = normalizePath(import.meta.dirname).replace(/[()[\]{}*?!+@]/g, '\\$&');
 
 export default defineConfig({
    plugins: [react()],
@@ -21,7 +23,7 @@ export default defineConfig({
          deny: [
             '**/.env*',
             '**/.git/**',
-            '**/.codex/**',
+            projectRoot + '/**/.codex/**',
             '**/.data/**',
             '**/.desktop/**',
             '**/desktop/**',
