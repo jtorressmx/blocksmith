@@ -32,6 +32,7 @@ type Drag = { id: number; x: number; y: number; start: Camera; moved: boolean };
 /** Draw an indexed north-up plan, clipping work to the visible cells.
  * @param props Plan context.
  * @param props.build Snapshot with canonical states.
+ * @param props.context Complete snapshot for rendering surrounding tiles only.
  * @param props.grid Precomputed project index.
  * @param props.height Selected Y coordinate.
  * @param props.highlight Optional block ID to isolate.
@@ -41,6 +42,7 @@ type Drag = { id: number; x: number; y: number; start: Camera; moved: boolean };
  */
 export function Plan({
    build,
+   context,
    grid,
    height,
    highlight,
@@ -48,6 +50,7 @@ export function Plan({
    pick,
 }: {
    build: Build;
+   context?: Build;
    grid: Grid;
    height: number;
    highlight: string;
@@ -80,7 +83,7 @@ export function Plan({
    useEffect(() => {
       let active = true;
       import('./sprites.ts')
-         .then((m) => m.sprites(build))
+         .then((m) => m.sprites(context ?? build))
          .then((result) => {
             if (active) load(result);
          })
@@ -90,7 +93,7 @@ export function Plan({
       return () => {
          active = false;
       };
-   }, [build]);
+   }, [build, context]);
    useLayoutEffect(() => {
       const node = canvas.current;
       if (!node) return;
@@ -111,11 +114,14 @@ export function Plan({
       pending.current = null;
       const node = canvas.current;
       if (!node || !cells || !frame.width || !frame.height) return;
-      paint(node, view, cells, grid.names, images, highlight, cursor);
+      const source = grid.context ?? grid;
+      const visible = source.levels.get(height)?.cells;
+      if (visible)
+         paint(node, view, visible, source.names, images, highlight, cursor, grid.context && cells);
    });
    useLayoutEffect(() => {
       pending.current ??= requestAnimationFrame(draw);
-   }, [cells, frame, view, grid, images, highlight, cursor]);
+   }, [cells, frame, view, grid, height, images, highlight, cursor]);
    useEffect(() => {
       const node = canvas.current;
       if (!node) return;
@@ -265,7 +271,14 @@ export function Plan({
                   if (action.moved) return;
                   const box = e.currentTarget.getBoundingClientRect();
                   const point = hit(view, e.clientX - box.left, e.clientY - box.top);
-                  if (point) {
+                  if (
+                     point &&
+                     (!grid.context ||
+                        (point.x >= grid.left &&
+                           point.x < grid.left + grid.width &&
+                           point.z >= grid.top &&
+                           point.z < grid.top + grid.depth))
+                  ) {
                      select(point);
                      pick?.([point.x, height, point.z]);
                   }

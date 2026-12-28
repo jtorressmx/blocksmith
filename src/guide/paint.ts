@@ -12,6 +12,7 @@ type Tiles = Awaited<ReturnType<typeof sprites>>;
  * @param names Base block IDs indexed by state.
  * @param images North-up state projections or undefined while loading.
  * @param highlight Optional base ID to isolate.
+ * @param active Occupied cells of the selected zone, absent on the whole map.
  * @param cursor Selected block, absent when navigating to an area.
  * @returns Nothing.
  */
@@ -22,7 +23,8 @@ export function paint(
    names: string[],
    images: Tiles | undefined,
    highlight: string,
-   cursor: Cell | undefined
+   cursor: Cell | undefined,
+   active?: Level['cells']
 ) {
    const ctx = canvas.getContext('2d');
    if (!ctx) return;
@@ -68,7 +70,10 @@ export function paint(
       const dx = Math.max(1, Math.round(ox + (x + 1) * unit) - px - gap);
       const dy = Math.max(1, Math.round(oz + (z + 1) * unit) - py - gap);
       const image = images?.tiles[at];
-      ctx.globalAlpha = highlight && names[at] !== highlight ? 0.17 : 1;
+      ctx.globalAlpha =
+         (active && !active.has(address(x, z))) || (highlight && names[at] !== highlight)
+            ? 0.17
+            : 1;
       if (image && images)
          ctx.drawImage(
             images.sheet,

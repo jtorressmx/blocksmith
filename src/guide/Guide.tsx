@@ -14,6 +14,7 @@ import './guide.css';
  * @param props Guide context.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Nonempty project snapshot.
+ * @param props.context Full project for the faded layer outside a selected zone.
  * @param props.cut Optional viewer cutoff to open at the highest visible occupied layer.
  * @param props.zone Optional isolated zone with its own instructions and progress.
  * @param props.visit Switches to the selected zone or the full map when passed undefined.
@@ -24,6 +25,7 @@ import './guide.css';
 export function Guide({
    mapAction,
    build,
+   context,
    cut,
    zone,
    visit,
@@ -32,13 +34,17 @@ export function Guide({
 }: {
    mapAction: ReactNode;
    build: Build;
+   context?: Build;
    cut?: number;
    zone?: Zone;
    visit: (zone?: Zone) => void;
    target?: Point;
    pick?: (at: Point) => void;
 }) {
-   const grid = useMemo(() => sections(build), [build]);
+   const grid = useMemo(
+      () => ({ ...sections(build), context: context && sections(context) }),
+      [build, context]
+   );
    const zones = build.map?.zones;
    const { levels, heights } = grid;
    const key = 'guide:' + build.id + (zone ? ':zone:' + zone.id : '');
@@ -94,6 +100,7 @@ export function Guide({
       <section className="guide">
          <Plan
             build={build}
+            context={context}
             grid={grid}
             height={height}
             highlight={highlight}

@@ -318,6 +318,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   <Guide
                      key={key + ':' + pin?.visit}
                      build={view}
+                     context={surroundings ? build : undefined}
                      zone={zone}
                      cut={cut}
                      visit={visit}

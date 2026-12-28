@@ -1,6 +1,6 @@
 import type { sections } from './levels.ts';
 
-export type Grid = ReturnType<typeof sections>;
+export type Grid = ReturnType<typeof sections> & { context?: ReturnType<typeof sections> };
 export type Cell = { x: number; z: number };
 export type Frame = { width: number; height: number };
 export type Camera = Cell & { zoom: number };
@@ -65,16 +65,18 @@ export function project(grid: Grid, frame: Frame, camera: Camera) {
       top = 30;
    const width = Math.max(1, frame.width - left - 46);
    const height = Math.max(1, frame.height - top - 28);
-   const base = Math.min(64, width / grid.width, height / grid.depth);
+   const margin = grid.context ? 1.35 : 1;
+   const base = Math.min(64, width / (grid.width * margin), height / (grid.depth * margin));
    const maxZoom = 160 / base;
    const zoom = Math.max(0.5, Math.min(camera.zoom, maxZoom));
    const unit = base * zoom;
    const ox = left + width / 2 - camera.x * unit;
    const oz = top + height / 2 - camera.z * unit;
-   const x0 = Math.max(grid.left, Math.floor((left - ox) / unit));
-   const z0 = Math.max(grid.top, Math.floor((top - oz) / unit));
-   const x1 = Math.min(grid.left + grid.width, Math.ceil((left + width - ox) / unit));
-   const z1 = Math.min(grid.top + grid.depth, Math.ceil((top + height - oz) / unit));
+   const bounds = grid.context ?? grid;
+   const x0 = Math.max(bounds.left, Math.floor((left - ox) / unit));
+   const z0 = Math.max(bounds.top, Math.floor((top - oz) / unit));
+   const x1 = Math.min(bounds.left + bounds.width, Math.ceil((left + width - ox) / unit));
+   const z1 = Math.min(bounds.top + bounds.depth, Math.ceil((top + height - oz) / unit));
    return { left, top, width, height, zoom, maxZoom, unit, ox, oz, x0, z0, x1, z1 };
 }
 
