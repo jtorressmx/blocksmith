@@ -58,6 +58,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.slice Receives a cutoff or undefined to restore the full model.
  * @param props.openGuide Show the guide at the shared cutoff or resume saved progress. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
+ * @param props.walk Enter the full scene on foot when a new destination arrives.
  * @param props.leavePlace Return from the current zone to the complete project.
  * @param props.pick Receives a clicked voxel while editing map coordinates.
  * @returns A 3D view with first-person controls available through the pause menu.
@@ -74,6 +75,7 @@ export function Viewport({
    slice,
    openGuide,
    target,
+   walk,
    leavePlace,
    pick: choose,
 }: {
@@ -88,6 +90,7 @@ export function Viewport({
    slice: (cut?: number) => void;
    openGuide: () => void;
    target?: Point;
+   walk: boolean;
    leavePlace?: () => void;
    pick?: (at: Point) => void;
 }) {
@@ -180,15 +183,15 @@ export function Viewport({
       scene?.appearance(display);
    }, [scene, display]);
    useLayoutEffect(() => {
-      if (!scene || scene.build !== build) return;
-      scene.mode('orbit');
-      select('orbit');
-      scene.locate(target, departure.current);
-      departure.current = undefined;
-   }, [scene, build, target]);
-   useEffect(() => {
       if (scene?.build === build) scene.layer(layer);
    }, [scene, build, layer]);
+   useLayoutEffect(() => {
+      if (!scene || scene.build !== build) return;
+      scene.mode('orbit');
+      select(walk && target ? 'walk' : 'orbit');
+      scene.locate(target, departure.current);
+      departure.current = undefined;
+   }, [scene, build, target, walk]);
    useEffect(() => {
       if (choosing) select('orbit');
    }, [choosing]);

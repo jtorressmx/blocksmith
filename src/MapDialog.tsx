@@ -1,4 +1,4 @@
-import { Box, MapPin, Maximize, Pencil } from 'lucide-react';
+import { Box, Footprints, MapPin, Maximize, Pencil } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Project, ProjectMap, Zone } from '../shared/types.ts';
@@ -46,6 +46,7 @@ function update<T extends Place>(places: T[], entry: T) {
  * @param props.picking Whether the editor is waiting for a canvas selection.
  * @param props.pick Receives a labeled cell selection request when a model is available.
  * @param props.visit Receives the selected place, or no value to restore the full project.
+ * @param props.walk Receives the zone or point to enter in first person.
  * @param props.refresh Reloads project metadata without arguments after a successful save.
  * @param props.close Dismisses the dialog without arguments.
  * @returns A searchable list or place editor.
@@ -59,6 +60,7 @@ export function MapDialog({
    picking,
    pick,
    visit,
+   walk,
    refresh,
    close,
 }: {
@@ -70,6 +72,7 @@ export function MapDialog({
    picking: boolean;
    pick?: (request: Selection) => void;
    visit: (entry?: Place) => void;
+   walk: (entry: Place) => void;
    refresh: () => Promise<void>;
    close: () => void;
 }) {
@@ -179,6 +182,7 @@ export function MapDialog({
                   {matches.map((item) => {
                      const point = 'at' in item;
                      const action = (point ? 'Ir a ' : 'Aislar ') + item.name;
+                     const travel = 'Caminar desde ' + item.name;
                      const coordinates = point
                         ? item.at.join(', ')
                         : item.from.join(', ') + ' → ' + item.to.join(', ');
@@ -207,6 +211,15 @@ export function MapDialog({
                                  <Pencil size={16} />
                               </button>
                            )}
+                           <button
+                              className="icon"
+                              aria-label={travel}
+                              title={project.count ? travel : 'Añade bloques para poder caminar'}
+                              disabled={!project.count}
+                              onClick={() => walk(item)}
+                           >
+                              <Footprints size={17} />
+                           </button>
                         </div>
                      );
                   })}

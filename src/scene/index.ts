@@ -120,11 +120,12 @@ export async function mountScene(
       onPause();
    }
 
-   /** Enter or resume the chosen camera mode and restore audio for the visible scene.
+   /** Apply any pending cut before placing the walker and restore audio for the visible scene.
     * @param value Requested movement mode.
     * @returns Nothing.
     */
    function mode(value: Mode) {
+      if (value !== 'orbit' && requestedLayer !== maxY) navigation.layer(requestedLayer);
       navigation.mode(value);
       syncAudio();
    }

@@ -11,8 +11,16 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
-import { box, crop, emptyMap, extent, inside, navigationZones } from '../shared/map.ts';
-import type { Build, Point, Project, Waypoint } from '../shared/types.ts';
+import {
+   box,
+   crop,
+   emptyMap,
+   extent,
+   inside,
+   navigationZones,
+   zoneDestination,
+} from '../shared/map.ts';
+import type { Build, Point, Project } from '../shared/types.ts';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
@@ -49,16 +57,17 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [directory, showMap] = useState(false);
    const [selection, request] = useState<Selection>();
    const [scope, isolate] = useState<string>();
-   const [pin, locate] = useState<{ place: Waypoint; visit: number }>();
+   const [pin, locate] = useState<{ id: string; visit: number; walkRevision?: number }>();
    const map = build?.map ?? emptyMap;
    const zones = useMemo(() => (build ? navigationZones(build) : []), [build]);
    const zone = zones.find((entry) => entry.id === scope);
-   const point = useMemo(() => {
-      const current = map.points.find((entry) => entry.id === pin?.place.id);
-      if (!current) return;
-      const at: Point = [...current.at];
-      return { ...current, at };
-   }, [map, pin]);
+   const target = useMemo((): Point | undefined => {
+      if (!build || !pin) return;
+      const point = map.points.find((entry) => entry.id === pin.id);
+      if (point) return [...point.at];
+      const area = zones.find((entry) => entry.id === pin.id);
+      if (area) return [...zoneDestination(build, area).at];
+   }, [build, map, pin, zones]);
    const view = useMemo(() => (build && zone ? crop(build, zone) : build), [build, zone]);
    const surroundings = useMemo(() => {
       if (!build || !zone || !view?.count || view.count === build.count) return;
@@ -73,8 +82,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       };
    }, [build, zone, view]);
    const focus = useMemo(
-      () => (point && view && onPlan(view, point.at) ? point.at : undefined),
-      [point, view]
+      () => (target && view && onPlan(view, target) ? target : undefined),
+      [target, view]
    );
    const [error, fail] = useState('');
    const [guide, follow] = useState(false);
@@ -143,13 +152,29 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       if (entry && 'at' in entry) {
          const local = zone && view?.count && inside(box(zone.from, zone.to), ...entry.at);
          if (!local) isolate(undefined);
-         locate((previous) => ({ place: entry, visit: (previous?.visit ?? 0) + 1 }));
+         locate((previous) => ({ id: entry.id, visit: (previous?.visit ?? 0) + 1 }));
          const destination = local ? view : build;
          if (guide && destination && !onPlan(destination, entry.at)) follow(false);
       } else {
          isolate(entry?.id);
          locate(undefined);
       }
+   }
+
+   /** Start walking on the full model without replaying the trip on a later revision.
+    * @param entry Selected point or zone, resolved against the active snapshot.
+    * @returns Nothing.
+    */
+   function walk(entry: Place) {
+      slice(undefined);
+      showMap(false);
+      follow(false);
+      isolate(undefined);
+      locate((previous) => ({
+         id: entry.id,
+         visit: (previous?.visit ?? 0) + 1,
+         walkRevision: build?.revision,
+      }));
    }
 
    /** Return a clicked model or plan cell to the pending coordinate field.
@@ -172,6 +197,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          picking={!!selection}
          pick={view?.count ? request : undefined}
          visit={visit}
+         walk={walk}
          refresh={app.refresh}
          close={() => {
             showMap(false);
@@ -309,7 +335,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   surroundings={surroundings}
                   mapPanel={!guide && mapPanel}
                   mapAction={mapAction}
-                  target={point?.at}
+                  target={target}
+                  walk={pin?.walkRevision === view.revision}
                   leavePlace={zone ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}
