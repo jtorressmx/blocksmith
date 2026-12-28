@@ -54,6 +54,7 @@
    gap: var(--gap);
 }
 .card {
+   cursor: pointer;
    position: relative;
    min-width: 0;
    background: var(--panel);
@@ -161,13 +162,7 @@
    color: var(--ink);
    text-decoration: none;
 }
-.summary a::after {
-   content: '';
-   position: absolute;
-   inset: 0;
-   border-radius: var(--radius);
-}
-.summary a:focus-visible::after {
+.card:has(.summary a:focus-visible) {
    outline: 2px solid var(--green);
 }
 .stats,

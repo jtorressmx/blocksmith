@@ -153,7 +153,19 @@ export function Gallery({
                   const favorite = stars.has(p.id);
                   const available = app.config.versions.some((v) => v.id === p.version);
                   return (
-                     <article key={p.id} className="card">
+                     <article
+                        key={p.id}
+                        className="card"
+                        onClick={(event) => {
+                           if (
+                              event.target instanceof Element &&
+                              !event.target.closest('a, button, .actions-menu') &&
+                              !window.getSelection()?.toString()
+                           ) {
+                              event.currentTarget.querySelector<HTMLAnchorElement>('h2 a')?.click();
+                           }
+                        }}
+                     >
                         <div className="cover">
                            <Preview
                               key={p.snapshot + ':' + app.display}
