@@ -1,7 +1,7 @@
 import { Box, MapPin, Maximize, Pencil } from 'lucide-react';
 import { useState } from 'react';
 
-import type { Project, ProjectMap } from '../shared/types.ts';
+import type { Project, ProjectMap, Zone } from '../shared/types.ts';
 import { command, message } from './client.ts';
 import { Dialog, SearchBox } from './Controls.tsx';
 import { type Editor, MapEditor, type Place, type Selection } from './MapEditor.tsx';
@@ -39,7 +39,8 @@ function update<T extends Place>(places: T[], entry: T) {
 /** Browse and edit the current project's zones and points.
  * @param props Map context.
  * @param props.project Active project and expected revision.
- * @param props.map Complete navigation file.
+ * @param props.map Complete navigation file for saves and ID allocation.
+ * @param props.zones Visible zones excluding duplicates of the full project.
  * @param props.active Current saved destination ID.
  * @param props.picking Whether the editor is waiting for a canvas selection.
  * @param props.pick Receives a labeled cell selection request when a model is available.
@@ -51,6 +52,7 @@ function update<T extends Place>(places: T[], entry: T) {
 export function MapDialog({
    project,
    map,
+   zones,
    active,
    picking,
    pick,
@@ -60,6 +62,7 @@ export function MapDialog({
 }: {
    project: Project;
    map: ProjectMap;
+   zones: Zone[];
    active?: string;
    picking: boolean;
    pick?: (request: Selection) => void;
@@ -71,7 +74,7 @@ export function MapDialog({
    const [editor, edit] = useState<Editor>();
    const [busy, setBusy] = useState(false);
    const [error, fail] = useState('');
-   const populated = !!(map.zones.length || map.points.length);
+   const populated = !!(zones.length || map.points.length);
    /** Return to the directory without publishing changes. No inputs.
     * @returns Nothing.
     */
@@ -135,7 +138,7 @@ export function MapDialog({
          />
       );
    const term = fold(query);
-   const matches = [...map.zones, ...map.points].filter((item) =>
+   const matches = [...zones, ...map.points].filter((item) =>
       fold([item.name, item.id].join(' ')).includes(term)
    );
    return (

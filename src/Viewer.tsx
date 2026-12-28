@@ -11,7 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
-import { box, crop, emptyMap, extent, inside } from '../shared/map.ts';
+import { box, crop, emptyMap, extent, inside, navigationZones } from '../shared/map.ts';
 import type { Build, Point, Project, Waypoint } from '../shared/types.ts';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
@@ -51,7 +51,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [scope, isolate] = useState<string>();
    const [pin, locate] = useState<{ place: Waypoint; visit: number }>();
    const map = build?.map ?? emptyMap;
-   const zone = map.zones.find((entry) => entry.id === scope);
+   const zones = useMemo(() => (build ? navigationZones(build) : []), [build]);
+   const zone = zones.find((entry) => entry.id === scope);
    const point = useMemo(() => {
       const current = map.points.find((entry) => entry.id === pin?.place.id);
       if (!current) return;
@@ -165,6 +166,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       <MapDialog
          project={project}
          map={map}
+         zones={zones}
          active={zone?.id}
          picking={!!selection}
          pick={view?.count ? request : undefined}
@@ -318,6 +320,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                      key={key + ':' + pin?.visit}
                      build={view}
                      context={surroundings ? build : undefined}
+                     zones={zones}
                      zone={zone}
                      cut={cut}
                      visit={visit}

@@ -115,6 +115,19 @@ export function extent(blocks: Build['blocks']): { min: Point; size: Point } {
    return { min: [x0, y0, z0], size: [x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1] };
 }
 
+/** List distinct navigation scopes without removing saved zones from the map.
+ * @param build Complete project snapshot, including plans without any blocks yet.
+ * @returns Zones that leave at least one block outside, or all planned zones before building.
+ */
+export function navigationZones(build: Build) {
+   const zones = build.map?.zones ?? [];
+   if (!zones.length || !build.blocks.length) return zones;
+   const { min, size } = extent(build.blocks);
+   return zones.filter(({ from, to }) =>
+      min.some((start, axis) => from[axis] > start || to[axis] < start + size[axis] - 1)
+   );
+}
+
 /** Isolate an inclusive selection, retaining absolute positions and resolved block states.
  * @param build Complete snapshot, never mutated.
  * @param corners Selection in either order.

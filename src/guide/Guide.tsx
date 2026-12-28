@@ -16,6 +16,7 @@ import './guide.css';
  * @param props.build Nonempty project snapshot.
  * @param props.context Full project for the faded layer outside a selected zone.
  * @param props.cut Optional viewer cutoff to open at the highest visible occupied layer.
+ * @param props.zones Distinct navigation scopes measured against the full project.
  * @param props.zone Optional isolated zone with its own instructions and progress.
  * @param props.visit Switches to the selected zone or the full map when passed undefined.
  * @param props.target Optional destination column and desired height.
@@ -27,6 +28,7 @@ export function Guide({
    build,
    context,
    cut,
+   zones,
    zone,
    visit,
    target,
@@ -36,6 +38,7 @@ export function Guide({
    build: Build;
    context?: Build;
    cut?: number;
+   zones: Zone[];
    zone?: Zone;
    visit: (zone?: Zone) => void;
    target?: Point;
@@ -45,7 +48,6 @@ export function Guide({
       () => ({ ...sections(build), context: context && sections(context) }),
       [build, context]
    );
-   const zones = build.map?.zones;
    const { levels, heights } = grid;
    const key = 'guide:' + build.id + (zone ? ':zone:' + zone.id : '');
    const revision = useMemo(() => guideVersion(build, zone), [build, zone]);
@@ -113,7 +115,7 @@ export function Guide({
                   <h2 className="grow">Guía por capas</h2>
                   {mapAction}
                </div>
-               {!!zones?.length && !pick && (
+               {!!zones.length && !pick && (
                   <Select
                      label="Zona de construcción"
                      value={zone?.id ?? ''}
