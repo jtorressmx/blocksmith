@@ -1,4 +1,5 @@
 import {
+   ArrowLeft,
    BookOpen,
    Footprints,
    Keyboard,
@@ -39,6 +40,8 @@ import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
 import { useBindings } from './useBindings.ts';
 
+type Panel = 'pause' | 'controls' | 'appearance';
+
 /** Describe the primary keys for each movement mode while the cursor is captured.
  * @param props Immersive view state.
  * @param props.mode Active first-person camera mode.
@@ -72,7 +75,7 @@ function MovementHints({ mode }: { mode: Exclude<Mode, 'orbit'> }) {
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.openGuide Show the layer guide without arguments.
- * @returns A resizable 3D view with navigation help and a first-person pause menu.
+ * @returns A 3D view with controls and appearance settings accessible from orbit and pause.
  */
 export function Viewport({
    build,
@@ -93,9 +96,8 @@ export function Viewport({
    const initialDisplay = useRef(display);
    const [scene, set] = useState<Scene>();
    const [mode, select] = useState<Mode>('orbit');
-   const [paused, setPaused] = useState(false);
+   const [panel, setPanel] = useState<Panel | null>(null);
    const [grid, toggle] = useState(true);
-   const [help, show] = useState(false);
    const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
    const [error, fail] = useState('');
    const [inspect, pick] = useState<Inspection | null>(null);
@@ -122,7 +124,7 @@ export function Viewport({
       if (!grid) instance.grid(false);
       if (layer !== top) instance.layer(layer);
       select('orbit');
-      setPaused(false);
+      setPanel(null);
       pick(null);
       fail('');
       set(instance);
@@ -134,7 +136,7 @@ export function Viewport({
          view: Scene | undefined;
       void import('./scene/index.ts')
          .then(({ mountScene }) =>
-            mountScene(node, build, initialDisplay.current, pick, () => setPaused(true))
+            mountScene(node, build, initialDisplay.current, pick, () => setPanel('pause'))
          )
          .then((instance) => {
             if (!active) {
@@ -156,14 +158,20 @@ export function Viewport({
       scene?.appearance(display);
    }, [scene, display]);
    useLayoutEffect(() => {
-      if (!paused) scene?.mode(mode);
-   }, [mode, paused, scene]);
+      if (!panel) scene?.mode(mode);
+   }, [mode, panel, scene]);
+   /** Dismiss settings to the originating view or resume from the pause menu. No inputs.
+    * @returns Nothing.
+    */
+   function back() {
+      setPanel(mode === 'orbit' || panel === 'pause' ? null : 'pause');
+   }
    /** Close the menu and return to the saved orbit position. No inputs.
     * @returns Nothing.
     */
    function exit() {
       select('orbit');
-      setPaused(false);
+      setPanel(null);
    }
    /** Leave a fullscreen canvas before switching to the guide. No inputs.
     * @returns Completion once the guide can be displayed.
@@ -172,6 +180,18 @@ export function Viewport({
       if (document.fullscreenElement) await document.exitFullscreen();
       openGuide();
    }
+   const appearance = scene && (
+      <>
+         <DisplayOptions display={display} setDisplay={setDisplay} />
+         <ClimateControls climate={scene.climate} lit={display === 'lit'} />
+      </>
+   );
+   const returnToMenu = mode !== 'orbit' && (
+      <button className="btn" onClick={back}>
+         <ArrowLeft size={18} />
+         Volver al menú
+      </button>
+   );
    return (
       <section className="viewport" hidden={hidden}>
          <div ref={host} className="canvas" />
@@ -263,12 +283,13 @@ export function Viewport({
                            onBeforeToggle={(event) => setAppearanceOpen(event.newState === 'open')}
                         >
                            <strong>Apariencia</strong>
-                           <DisplayOptions display={display} setDisplay={setDisplay} />
-                           {appearanceOpen && (
-                              <ClimateControls climate={scene.climate} lit={display === 'lit'} />
-                           )}
+                           {appearanceOpen && appearance}
                         </div>
-                        <button title="Controles" aria-label="Controles" onClick={() => show(true)}>
+                        <button
+                           title="Controles"
+                           aria-label="Controles"
+                           onClick={() => setPanel('controls')}
+                        >
                            <Keyboard size={19} />
                         </button>
                      </div>
@@ -288,36 +309,55 @@ export function Viewport({
                         openGuide={guide}
                      />
                   </>
-               ) : paused ? (
-                  <Dialog title="Pausa" close={() => setPaused(false)}>
-                     <button className="btn primary" onClick={() => setPaused(false)}>
-                        <Play size={18} />
-                        Reanudar
-                     </button>
-                     <button className="btn" onClick={exit}>
-                        <Orbit size={18} />
-                        Salir a órbita
-                     </button>
-                  </Dialog>
                ) : (
-                  <>
-                     <button
-                        className="escape float"
-                        onClick={scene.pause}
-                        aria-keyshortcuts="Escape"
-                     >
-                        <Pause size={16} />
-                        Pausa · Esc
-                     </button>
-                     <div className="crosshair" aria-hidden="true" />
-                     <MovementHints mode={mode} />
-                  </>
+                  !panel && (
+                     <>
+                        <button
+                           className="escape float"
+                           onClick={scene.pause}
+                           aria-keyshortcuts="Escape"
+                        >
+                           <Pause size={16} />
+                           Pausa · Esc
+                        </button>
+                        <div className="crosshair" aria-hidden="true" />
+                        <MovementHints mode={mode} />
+                     </>
+                  )
                )}
                <BlockPanel build={build} block={inspect} immersive={mode !== 'orbit'} />
             </>
          )}
-         {help && (
-            <Dialog title="Controles de la vista" close={() => show(false)}>
+         {panel === 'pause' && (
+            <Dialog title="Pausa" close={back}>
+               <button className="btn primary" onClick={back}>
+                  <Play size={18} />
+                  Reanudar
+               </button>
+               <div className="pause-settings">
+                  <button className="btn" onClick={() => setPanel('controls')}>
+                     <Keyboard size={18} />
+                     Controles
+                  </button>
+                  <button className="btn" onClick={() => setPanel('appearance')}>
+                     <Palette size={18} />
+                     Apariencia
+                  </button>
+               </div>
+               <button className="btn" onClick={exit}>
+                  <Orbit size={18} />
+                  Salir a órbita
+               </button>
+            </Dialog>
+         )}
+         {panel === 'appearance' && (
+            <Dialog title="Apariencia" close={back}>
+               <div>{appearance}</div>
+               {returnToMenu}
+            </Dialog>
+         )}
+         {panel === 'controls' && (
+            <Dialog title="Controles de la vista" close={back}>
                <KeyBindings />
                <details className="view-help">
                   <summary>Ratón y cámara</summary>
@@ -331,6 +371,7 @@ export function Viewport({
                      pausar. Desde el menú puedes reanudar o salir a órbita.
                   </p>
                </details>
+               {returnToMenu}
             </Dialog>
          )}
       </section>
