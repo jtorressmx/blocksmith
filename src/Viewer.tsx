@@ -62,9 +62,9 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             <a className="icon" href="#" aria-label="Volver a proyectos">
                <ArrowLeft size={22} />
             </a>
-            <div className="grow">
+            <div className="project-heading grow row">
                <h1 className="ellipsis">{project.name}</h1>
-               <div className="muted ellipsis">Java {project.version}</div>
+               <span className="muted ellipsis">Java {project.version}</span>
             </div>
             <button
                className="icon"
