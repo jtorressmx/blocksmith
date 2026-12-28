@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { z } from 'zod';
 
+import type { LiveActivity } from '../../shared/live.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { committed, presence, reviewed as showReview, showBatch } from '../live/session.ts';
 import type { Route } from './access.ts';
@@ -135,6 +136,10 @@ export function commitPreview(id: string, revision: number, token: string) {
  * @param token Optional preview to refine in another dry run.
  * @param zone Optional saved zone restricting all authored writes in this batch.
  * @param origin Optional point ID or zone ID for relative edit coordinates.
+ * @param activity Optional public stage description for observers.
+ * @param activity.phase Building stage for this batch.
+ * @param activity.message Short plain text for the player.
+ * @param activity.point Existing waypoint ID without automatic navigation.
  * @returns Whole-project diagnostics and summary, presence and any resolved batch scope.
  */
 export function edit(
@@ -144,7 +149,8 @@ export function edit(
    dryRun: boolean,
    token?: string,
    zone?: string,
-   origin?: string
+   origin?: string,
+   activity?: LiveActivity
 ) {
    if (token !== undefined && !dryRun)
       throw new UserError(
@@ -158,6 +164,7 @@ export function edit(
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    dataVersion(info.version);
    const area = zone === undefined ? undefined : findZone(map, zone);
+   if (activity?.point) resolvePoint(map, activity.point);
    const anchor =
       origin === undefined
          ? undefined
@@ -189,7 +196,7 @@ export function edit(
          reviewed: false,
          writes: (base?.writes ?? 0) + writes,
       };
-      showBatch({ blocks, palette }, build, !!base, zone, origin);
+      showBatch({ blocks, palette }, build, !!base, zone, origin, activity);
       return {
          live: presence(id, revision),
          saved: false,

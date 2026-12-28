@@ -11,7 +11,13 @@ const message = z
    .trim()
    .min(1)
    .max(160)
-   .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]+$/u);
+   .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]+$/u)
+   .refine(
+      (text) =>
+         !/https?:\/\/|[a-z]:\\|(?:^|\s)\/\S|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(
+            text
+         )
+   );
 export const activity = z.strictObject({
    phase: z.enum(phases).optional(),
    message: message.optional().describe('One short public sentence in the player’s language.'),
