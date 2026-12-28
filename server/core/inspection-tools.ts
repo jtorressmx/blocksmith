@@ -7,10 +7,39 @@ import { inspectBuild, reviewProject } from './edit.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
+import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
 import { render, view } from './render.ts';
 import { guidance } from './review.ts';
 import { box, point } from './selection.ts';
+
+/**
+ * Crop resolved blocks and decorative feet together, retaining project coordinates.
+ * @param build Saved or proposed geometry.
+ * @param throughY Inclusive upper layer, independent of the project's lowest block.
+ * @param area Optional normalized inclusive region intersected with the layer cut.
+ * @returns A compact selection, or the original geometry for a full view.
+ */
+function section(build: Blueprint, throughY?: number, area?: ReturnType<typeof box>): Blueprint {
+   if (!area && throughY === undefined) return build;
+   const top = Math.min(throughY ?? Infinity, area?.y1 ?? Infinity);
+
+   /** Test a block or fractional feet position against the same half-open bounds.
+    * @param position Project coordinates, optionally followed by a palette index.
+    * @returns Whether the cell is visible in this section.
+    */
+   function visible([x, y, z]: [number, number, number, number?]): boolean {
+      return (
+         y < top + 1 &&
+         (!area ||
+            (x >= area.x0 && x < area.x1 + 1 && y >= area.y0 && z >= area.z0 && z < area.z1 + 1))
+      );
+   }
+   const blocks = build.blocks.filter(visible);
+   const selected = new Grid({ blocks, palette: build.palette }).compact();
+   selected.entities = build.entities?.filter(({ position }) => visible(position));
+   return selected;
+}
 
 /**
  * Include a top cut through the most relevant floor without hiding diagnostics if rendering fails.
@@ -55,17 +84,15 @@ function reviewResult(
            access.origin?.[1] ??
            bounds(build.blocks).min[1]) + 1);
    try {
-      const blocks = build.blocks.filter((block) => block[1] <= y);
-      const section = new Grid({ blocks, palette: build.palette }).compact();
-      section.entities = build.entities?.filter(({ position }) => position[1] < y + 1);
-      const data = render(section, build.version, 'top');
+      const cut = Math.min(y, build.layers?.maxY ?? MAX_COORD);
+      const data = render(section(build, cut), build.version, 'top');
       result.content.push(
          {
             type: 'text',
             text:
                'Top cutaway through Y=' +
-               y +
-               ', north up. Use render_project with region for other floors.',
+               cut +
+               ', north up. Use render_project with throughY for other floors.',
          },
          { type: 'image', mimeType: 'image/png', data }
       );
@@ -80,7 +107,7 @@ function reviewResult(
 
 /**
  * Register read tools exposing project layers and the design workflow for blank projects.
- * @param server Host for handlers receiving a project, optional preview, route, offset, view and selection.
+ * @param server Host for handlers receiving a project, optional preview, route, offset, view, cut and region.
  * @returns Nothing.
  */
 export function registerInspection(server: McpServer): void {
@@ -130,7 +157,7 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Inspect a saved project or draft. Returns revision, occupied bounds, layers (minY, seaLevel, maxY) for world projects, entities, support, item quantities, block counts and up to 100 states per page. Projects without layers use local coordinates. The first page flags flatSpans and includes the design guide for an empty saved project.',
+            'Inspect a saved project or draft. Returns revision, bounds, world layers (minY, seaLevel, maxY), entities, support, item quantities and up to 100 states per page. Without layers, keep local coordinates. Page one includes occupiedLayerCount, sorted occupiedY for up to 384 distinct block heights, flatSpans and the guide for an empty saved project.',
          annotations: query,
          inputSchema: { id, offset, previewId: previewId.optional() },
       },
@@ -159,7 +186,7 @@ export function registerInspection(server: McpServer): void {
       'render_project',
       {
          description:
-            'See a textured PNG of the saved project or a dry run. Check silhouette and proportions from opposite corners, facade depth in elevation and paths in a top cutaway. Fix visible problems before committing.',
+            'See a textured PNG of the saved project or a dry run. Check silhouette from opposite corners and interiors with view top and throughY in project coordinates. Fix visible problems before committing.',
          annotations: query,
          inputSchema: z.strictObject({
             id,
@@ -169,33 +196,40 @@ export function registerInspection(server: McpServer): void {
                .describe(
                   'Camera location looking inward. Default southeast (+X,+Z). Top has north up.'
                ),
+            throughY: z
+               .int()
+               .min(MIN_COORD)
+               .max(MAX_COORD)
+               .optional()
+               .describe(
+                  'Show everything up to and including this Y, intersected with region if supplied.'
+               ),
             region: z
                .strictObject({ from: point, to: point })
                .optional()
                .describe('Frame only these inclusive corners. Set a low upper Y to see inside.'),
          }),
       },
-      ({ id, previewId, view = 'southeast', region }) => {
+      ({ id, previewId, view = 'southeast', throughY, region }) => {
          try {
             const build = inspectBuild(id, previewId);
-            let selection: Blueprint = build;
-            if (region) {
-               const { x0, x1, y0, y1, z0, z1 } = box(region.from, region.to);
-               const blocks = build.blocks.filter(
-                  ([x, y, z]) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1
+            const { layers } = build;
+            if (
+               layers &&
+               throughY !== undefined &&
+               (throughY < layers.minY || throughY > layers.maxY)
+            )
+               throw new UserError(
+                  `El corte debe estar entre Y ${layers.minY} y Y ${layers.maxY}.`
                );
-               selection = new Grid({ blocks, palette: build.palette }).compact();
-               selection.entities = build.entities?.filter(
-                  ({ position: [x, y, z] }) =>
-                     x >= x0 && x < x1 + 1 && y >= y0 && y < y1 + 1 && z >= z0 && z < z1 + 1
-               );
-            }
+            const selection = section(build, throughY, region && box(region.from, region.to));
             const details = {
                id,
                revision: build.revision,
                layers: build.layers,
                previewId,
                view,
+               throughY,
                count: selection.blocks.length,
                entities: selection.entities?.length ?? 0,
                ...bounds(selection.blocks),

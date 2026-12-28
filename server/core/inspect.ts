@@ -13,12 +13,16 @@ import { reviewSupport } from './support.ts';
  * @param id Project identifier.
  * @param offset First state in descending frequency order.
  * @param previewId Optional identifier of the draft to inspect.
- * @returns Summary, layer reference, minimum corner, support observations and up to 100 states with quantities.
+ * @returns Summary, layer reference, first-page occupied heights and up to 100 states with quantities.
  */
 export function inspect(id: string, offset: number, previewId?: string) {
    const { blocks, palette, entities = [], ...details } = inspectBuild(id, previewId);
    const counts = new Uint32Array(palette.length);
-   for (const block of blocks) counts[block[3]]++;
+   const heights = offset === 0 ? new Set<number>() : undefined;
+   for (const [, y, , index] of blocks) {
+      counts[index]++;
+      heights?.add(y);
+   }
    const materials = palette
       .map((state, i) => ({ state, count: counts[i], items: counts[i] * quantity(state) }))
       .sort((a, b) => b.count - a.count);
@@ -30,6 +34,8 @@ export function inspect(id: string, offset: number, previewId?: string) {
          ? reviewSupport(details.version, { blocks, palette, layers: details.layers })
          : undefined,
       min: bounds(blocks).min,
+      occupiedY: heights && heights.size <= 384 ? [...heights].sort((a, b) => a - b) : undefined,
+      occupiedLayerCount: heights?.size,
       flatSpans: offset === 0 ? flatSpans({ blocks, palette }) : undefined,
       states: materials.length,
       materials: materials.slice(offset, offset + 100),
