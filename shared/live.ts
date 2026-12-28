@@ -1,6 +1,14 @@
 import type { Build, Point } from './types.ts';
 
-export const phases = ['structure', 'interior', 'landscape', 'lighting', 'correction'] as const;
+export const phases = [
+   'planning',
+   'structure',
+   'interior',
+   'landscape',
+   'lighting',
+   'review',
+   'correction',
+] as const;
 export type LiveActivity = {
    phase?: (typeof phases)[number];
    message?: string;
@@ -31,8 +39,9 @@ export type LiveSegment = LiveCursor &
 
 export type LiveEvent =
    | LiveSegment
-   | (LiveCursor & { type: 'snapshot'; geometry: LiveGeometry })
-   | (LiveCursor & { type: 'activity'; message: string })
+   | (LiveCursor & { type: 'snapshot'; geometry: LiveGeometry; activity?: LiveActivity })
+   | (LiveCursor & { type: 'planning'; message: string; phase?: LiveActivity['phase'] })
+   | (LiveCursor & { type: 'activity'; message: string; phase?: LiveActivity['phase'] })
    | (LiveCursor & { type: 'committed'; revision: number; snapshot: number })
    | (LiveCursor & { type: 'discarded' | 'stale' });
 

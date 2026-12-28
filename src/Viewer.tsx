@@ -63,7 +63,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [messages, showMessages] = useState(true);
    const available = app.config.versions.some((v) => v.id === project.version);
    const { notify, refresh } = app;
-   const { draft, connected } = useLive(
+   const { draft, task, connected } = useLive(
       build,
       available && mode === 'fly' && live && !guide,
       refresh
@@ -358,8 +358,13 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   segment={draft?.segment}
                   liveOverlay={
                      live &&
-                     (draft || !view.count) && (
-                        <LiveStatus draft={draft} connected={connected} messages={messages} />
+                     (draft || task || !view.count) && (
+                        <LiveStatus
+                           draft={draft}
+                           task={task}
+                           connected={connected}
+                           messages={messages}
+                        />
                      )
                   }
                   liveSettings={

@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
-import { presence } from '../live/session.ts';
+import { progress } from '../live/session.ts';
 import { creationGuide } from './design.ts';
 import { create, duplicate, list, rename } from './index.ts';
 import { mapInput } from './map-schema.ts';
@@ -39,7 +39,12 @@ export function registerLibrary(server: McpServer): void {
             const project = create(name, version, { palette: [], blocks: [], map }, 'mcp');
             return {
                ...project,
-               live: presence(project.id, project.revision),
+               live: progress(
+                  project.id,
+                  project.revision,
+                  'Proyecto creado. La construcción empieza con el trazado del plano.',
+                  'planning'
+               ),
                next: creationGuide,
             };
          })

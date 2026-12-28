@@ -5,7 +5,7 @@ import { creationGuide, heightInstructions } from './design.ts';
 import { query } from './protocol.ts';
 
 export const liveGuidance =
-   'Free flight with Live view shows accepted edit_blocks dry runs before commit, even without messages. Send useful stages as ready in one session, chaining previewId. Only when the latest live.observed is true, add a short public activity.message in the player’s language at stage changes. Keep atomic edits together. Never include reasoning, prompts, chat, commands, notes or secrets. Never wait or poll for viewers.';
+   'Free flight shows accepted dry runs. Start long builds with report_activity for the design task. Send useful stages early in one session, chaining previewId. Include activity.phase and activity.message with each design batch, even if the last live.observed was false. For viewers announce long steps before preparing blocks via report_activity. Name the specific task and place in the player’s language. Never send reasoning, prompts, chat, commands, notes or secrets. Never wait or poll for viewers.';
 
 export const instructions = [
    'The minecraft-architect skill is built in. Use create_project.next or get_design_guide once. No filesystem search or installation needed.',

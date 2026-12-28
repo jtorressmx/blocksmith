@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import type { LiveActivity } from '../../shared/live.ts';
 import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
-import { committed, presence, reviewed as showReview, showBatch } from '../live/session.ts';
+import { committed, presence, progress, showBatch } from '../live/session.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -145,7 +145,9 @@ export function stagePoints(
       points: map.points.length,
       zones: map.zones.length,
       heightWarnings: mapHeightWarnings(map, build.layers),
-      live: presence(id, revision),
+      live: changed
+         ? progress(id, revision, 'Puntos de recorrido actualizados en el borrador.', 'planning')
+         : presence(id, revision),
       next: 'Keep this previewId and base revision. Check get_map with previewId and review_project with point IDs before commit_preview.',
    };
 }
@@ -172,7 +174,20 @@ export function reviewProject(id: string, token?: string, stops?: Stops) {
       draft.stops = stops;
    }
    draft.reviewed = true;
-   showReview(draft.build);
+   const { access, designChecks, failedRoute } = draft.report;
+   let routeStatus = 'Recorrido estimado.';
+   if (failedRoute) routeStatus = 'Hay destinos sin acceso.';
+   else if (access.destinations) {
+      const count = access.destinations.length;
+      routeStatus = count === 1 ? 'Un destino accesible.' : count + ' destinos accesibles.';
+   }
+   const findings =
+      designChecks.length === 1
+         ? 'Queda una zona o luz por revisar.'
+         : designChecks.length
+           ? 'Quedan ' + designChecks.length + ' zonas o luces por revisar.'
+           : 'Se comprobaron los interiores y las luces.';
+   progress(id, build.revision, routeStatus + ' ' + findings, 'review');
    return { build: draft.build, support: draft.support, report: draft.report };
 }
 

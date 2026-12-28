@@ -3,7 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import { box } from '../../shared/map.ts';
-import { presence } from '../live/session.ts';
+import { presence, progress } from '../live/session.ts';
 import { creationGuide } from './design.ts';
 import { inspectBuild, recordInspection, reviewProject } from './edit.ts';
 import { type Blueprint, bounds } from './geometry.ts';
@@ -286,6 +286,16 @@ export function registerInspection(server: McpServer): void {
                      true
                   );
                }
+               progress(
+                  id,
+                  build.revision,
+                  throughY !== undefined
+                     ? 'Corte generado hasta la capa Y ' + throughY + '.'
+                     : area
+                       ? 'Vista de detalle generada para revisar la zona.'
+                       : 'Vista general generada para revisar el conjunto.',
+                  'review'
+               );
             }
             return {
                content: [

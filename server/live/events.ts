@@ -18,8 +18,13 @@ const message = z
             text
          )
    );
-export const activity = z.strictObject({
+export const status = z.strictObject({
    phase: z.enum(phases).optional(),
+   message: message.describe(
+      'Short public task and place in the player’s language. No private reasoning or secrets.'
+   ),
+});
+export const activity = status.extend({
    message: message.optional().describe('One short public sentence in the player’s language.'),
    point: placeId.optional().describe('Existing waypoint ID only. Never moves the camera.'),
 });
@@ -83,7 +88,7 @@ function validCells(event: LiveEvent): boolean {
 
 export const eventSchema = z
    .discriminatedUnion('type', [
-      cursor.extend({ type: z.literal('snapshot'), geometry }),
+      cursor.extend({ type: z.literal('snapshot'), geometry, activity: activity.optional() }),
       cursor.extend({
          type: z.literal('segment'),
          ...cells,
@@ -92,7 +97,8 @@ export const eventSchema = z
          origin: placeId.optional(),
          activity: activity.optional(),
       }),
-      cursor.extend({ type: z.literal('activity'), message }),
+      cursor.extend({ type: z.literal('planning'), ...status.shape }),
+      cursor.extend({ type: z.literal('activity'), ...status.shape }),
       cursor.extend({ type: z.literal('committed'), revision, snapshot: revision }),
       cursor.extend({ type: z.literal(['discarded', 'stale']) }),
    ])

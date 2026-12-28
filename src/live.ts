@@ -21,30 +21,30 @@ export type Draft = {
  * @param display Receives a new whole-project draft, or undefined to restore the saved scene.
  * @param refresh Reloads the library without arguments after a revision change.
  * @param connection Receives authenticated publisher presence, or undefined when unknown.
+ * @param planning Shows the current task before the first block without introducing a draft.
  * @returns A saved-model handoff and an explicit unsubscribe operation.
  */
 export function subscribe(
    saved: Build,
    display: (draft?: Draft) => void,
    refresh: () => Promise<void>,
-   connection: (connected?: boolean) => void
+   connection: (connected?: boolean) => void,
+   planning: (activity?: LiveActivity) => void
 ) {
    const viewerId = crypto.randomUUID();
    const controller = new AbortController();
    const { signal } = controller;
    let timer: ReturnType<typeof setTimeout> | undefined;
-   let expiry: ReturnType<typeof setTimeout> | undefined;
    let cursor: LiveCursor | undefined;
    let draft: Draft | undefined;
 
-   /** Replace the single public message, expiring it without changing the model or cursor.
+   /** Keep the last real task until a new one arrives or the flight leaves the proposal.
     * @param next Complete state, omitted to withdraw the current proposal.
+    * @param task Current pre-draft task, absent when the proposal supplies its own activity.
     * @returns Nothing.
     */
-   function show(next?: Draft) {
-      clearTimeout(expiry);
-      if (next?.message)
-         expiry = setTimeout(() => show({ ...next, message: undefined, phase: undefined }), 10000);
+   function show(next?: Draft, task?: LiveActivity) {
+      planning(task);
       if (draft !== next) display(next);
       draft = next;
    }
@@ -85,9 +85,13 @@ export function subscribe(
          if (!draft?.committed) show();
          return true;
       }
+      if (event.type === 'planning') {
+         show(undefined, { message: event.message, phase: event.phase });
+         return false;
+      }
       if (event.type === 'activity') {
          if (!contiguous || !previous) throw new RangeError('Missing proposal');
-         show({ ...previous, message: event.message, phase: undefined });
+         show({ ...previous, message: event.message, phase: event.phase });
          return false;
       }
       if (event.type === 'segment' && seq !== 1 && (!contiguous || !previous))
@@ -104,11 +108,10 @@ export function subscribe(
             stackSizes: undefined,
          },
          segment: event.type === 'segment',
-         phase: event.type === 'segment' ? event.activity?.phase : undefined,
+         phase: event.activity?.phase,
          message:
-            event.type === 'segment'
-               ? (event.activity?.message ?? 'Actualizando bloques')
-               : undefined,
+            event.activity?.message ??
+            'Bloques en el borrador · ' + geometry.blocks.length.toLocaleString('es-MX'),
       });
       return false;
    }
@@ -151,6 +154,7 @@ export function subscribe(
          if (commit && next.revision === commit.revision && next.snapshot !== commit.snapshot)
             cursor = undefined;
          saved = next;
+         if (!draft && cursor?.baseRevision !== next.revision) planning();
          if (draft && draft.build.revision !== saved.revision) show();
       },
       /** Release the pending read and viewer lease. No inputs.

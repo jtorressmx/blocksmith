@@ -51,6 +51,7 @@ function watch(id: string) {
    function receive(event: LiveEvent): void {
       if (
          event.type !== 'snapshot' &&
+         event.type !== 'planning' &&
          latest &&
          sameDraft(latest, event) &&
          latest.seq >= event.seq
@@ -170,6 +171,7 @@ function watch(id: string) {
             }
             if (
                event.type === 'snapshot' ||
+               event.type === 'planning' ||
                (same && event.seq === after.seq + 1) ||
                (fresh && event.type === 'segment' && event.seq === 1)
             )

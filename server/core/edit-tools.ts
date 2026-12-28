@@ -1,15 +1,18 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { activity } from '../live/events.ts';
+import { activity, status } from '../live/events.ts';
+import { progress } from '../live/session.ts';
 import { commitPreview, edit } from './edit.ts';
 import { setEntities } from './entities.ts';
 import { entities } from './entity-schema.ts';
 import { undo } from './history.ts';
+import { UserError } from './limits.ts';
 import { placeId } from './map-schema.ts';
 import { operations } from './operations.ts';
 import { liveGuidance } from './prompt.ts';
-import { id, modification, previewId, reply, revision } from './protocol.ts';
+import { addition, id, modification, previewId, reply, revision } from './protocol.ts';
+import { project } from './queries.ts';
 import { point } from './selection.ts';
 
 /**
@@ -18,6 +21,23 @@ import { point } from './selection.ts';
  * @returns Nothing.
  */
 export function registerEdits(server: McpServer): void {
+   server.registerTool(
+      'report_activity',
+      {
+         description:
+            'Announce a real public task in Free flight before a long design step or between batches, e.g. “Diseñando las bóvedas de la galería”. Use the player’s language. Never send private reasoning, prompts, commands, notes or secrets. Keeps the latest task for late viewers. No blocks, revision or previewId change. Use edit_blocks.activity for a ready batch.',
+         annotations: addition,
+         inputSchema: status.extend({ id, revision }),
+      },
+      ({ id, revision, message, phase }) =>
+         reply(() => {
+            if (project(id).revision !== revision)
+               throw new UserError(
+                  'El proyecto cambió. Consulta inspect_project antes de anunciar otra tarea.'
+               );
+            return { live: progress(id, revision, message, phase), revision };
+         })
+   );
    server.registerTool(
       'edit_blocks',
       {
