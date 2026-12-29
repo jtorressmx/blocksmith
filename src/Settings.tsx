@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { About } from './About.tsx';
 import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
@@ -189,6 +190,7 @@ function Installations({ app }: { app: Workspace }) {
  * @returns A back action, the active preference panel and a sidebar with application information.
  */
 export function Settings({ app, category }: { app: Workspace; category: string }) {
+   const aboutPath = 'acerca-de';
    const categories = [
       {
          path: '',
@@ -225,6 +227,10 @@ export function Settings({ app, category }: { app: Workspace; category: string }
          Icon: PlugZap,
          panel: <Connect app={app} />,
       },
+      {
+         path: aboutPath,
+         panel: <About version={app.config.release} />,
+      },
    ] as const;
    const active = categories.find(({ path }) => path === category) ?? categories[0];
 
@@ -245,6 +251,7 @@ export function Settings({ app, category }: { app: Workspace; category: string }
             <aside className="settings-sidebar">
                <nav aria-label="Categorías de ajustes">
                   {categories
+                     .filter((item) => 'Icon' in item)
                      .map(({ path, label, Icon }) => (
                         <a
                            key={path}
@@ -258,6 +265,12 @@ export function Settings({ app, category }: { app: Workspace; category: string }
                </nav>
                <footer className="settings-about">
                   <p className="muted settings-version">v{app.config.release}</p>
+                  <a
+                     href={'#ajustes/' + aboutPath}
+                     aria-current={active.path === aboutPath ? 'page' : undefined}
+                  >
+                     Acerca de Blocksmith
+                  </a>
                </footer>
             </aside>
             <div>
