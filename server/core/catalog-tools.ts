@@ -2,8 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { overworld } from '../../shared/layers.ts';
+import type { BlockInfo } from '../../shared/types.ts';
+import { index } from '../game/catalog.ts';
 import { catalog, installations } from '../game/index.ts';
+import { resources } from '../game/resources.ts';
 import { blockLanguage } from './database.ts';
+import { UserError } from './limits.ts';
 import { planPalette, roles } from './palette.ts';
 import { offset, query, reply, version } from './protocol.ts';
 
@@ -17,8 +21,33 @@ function key(value: string): string {
 }
 
 /**
+ * Check exact registry IDs in one lookup, sharing identical state definitions.
+ * @param version Installed Java release.
+ * @param ids Bare or Minecraft-qualified names in request order.
+ * @returns Distinct bare IDs grouped by allowed states and defaults, plus unknown IDs.
+ */
+function lookup(version: string, ids: string[]) {
+   const entries = index(resources(version));
+   const groups = new Map<string, Pick<BlockInfo, 'properties' | 'defaults'> & { ids: string[] }>();
+   const missing: string[] = [];
+   for (const id of new Set(ids.map((name) => name.replace(/^minecraft:/, '')))) {
+      const entry = entries.get(id);
+      if (!entry) {
+         missing.push(id);
+         continue;
+      }
+      const { properties, defaults } = entry.info;
+      const signature = JSON.stringify([properties, defaults]);
+      const group = groups.get(signature) ?? { ids: [], properties, defaults };
+      group.ids.push(id);
+      groups.set(signature, group);
+   }
+   return { version, groups: [...groups.values()], missing };
+}
+
+/**
  * Register installed client discovery, material planning and localized block searches.
- * @param server Local MCP host. Handlers receive filters, a version ID or material roles.
+ * @param server Local MCP host. Handlers receive filters, exact IDs, a version ID or material roles.
  * @returns Nothing.
  */
 export function registerCatalog(server: McpServer): void {
@@ -51,22 +80,46 @@ export function registerCatalog(server: McpServer): void {
       'search_blocks',
       {
          description:
-            'Find up to 25 blocks by id or localized name. Returns every allowed property value and default for that installation. Use offset for more.',
+            'Use ids for one batch of exact blocks grouped by allowed properties and defaults. For discovery use query by ID or localized name, 25 results per page.',
          annotations: query,
-         inputSchema: { version, query: z.string().max(100).optional(), offset },
+         inputSchema: {
+            version,
+            ids: z
+               .array(
+                  z
+                     .string()
+                     .trim()
+                     .max(100)
+                     .regex(/^(?:minecraft:)?[a-z0-9_]+$/)
+               )
+               .min(1)
+               .max(64)
+               .optional(),
+            query: z.string().max(100).optional(),
+            offset,
+         },
       },
-      ({ version, query = '', offset = 0 }) =>
+      ({ version, ids, query, offset }) =>
          reply(() => {
-            const needle = key(query);
+            if (ids) {
+               if (query !== undefined || offset !== undefined)
+                  throw new UserError(
+                     'Usa ids sin query ni offset para consultar bloques exactos.'
+                  );
+               return lookup(version, ids);
+            }
+            const term = query?.trim() ?? '';
+            const start = offset ?? 0;
+            const needle = key(term);
             const matches = catalog(version, blockLanguage() ?? undefined).filter(
                (block) => key(block.id).includes(needle) || key(block.name).includes(needle)
             );
             matches.sort((a, b) => Number(key(b.name) === needle) - Number(key(a.name) === needle));
             const exactId = matches.findIndex(
-               (block) => block.id === 'minecraft:' + query.trim() || block.id === query.trim()
+               (block) => block.id === 'minecraft:' + term || block.id === term
             );
             if (exactId > 0) matches.unshift(...matches.splice(exactId, 1));
-            return { version, total: matches.length, blocks: matches.slice(offset, offset + 25) };
+            return { version, total: matches.length, blocks: matches.slice(start, start + 25) };
          })
    );
 }

@@ -1,4 +1,4 @@
-import { box, crop, inside } from '../../shared/map.ts';
+import { box, cellKey, crop, inside } from '../../shared/map.ts';
 import { quantity } from '../../shared/materials.ts';
 import type { Point } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
@@ -6,7 +6,7 @@ import { inspectBuild, recordInspection } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { UserError } from './limits.ts';
-import { findZone } from './map-schema.ts';
+import { findZone, resolvePoint } from './map-schema.ts';
 import { flatSpans } from './review.ts';
 import { reviewSupport } from './support.ts';
 
@@ -52,24 +52,39 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
 }
 
 /**
- * Read only occupied cells inside an inclusive selection, with a local palette.
+ * Read one page of a box or probe exact cells without crediting them as area inspections.
  * @param id Project identifier.
  * @param from First selection corner unless using a zone.
  * @param to Opposite selection corner unless using a zone.
- * @param offset Number of matching cells already fetched.
+ * @param offset Number of matching cells already fetched for a box.
  * @param previewId Optional identifier of the draft to inspect.
  * @param zone Optional zone ID instead of explicit corners.
- * @returns Up to 512 block placements, layer reference, total matches and revision for consistency.
+ * @param positions Absolute coordinates or map point IDs instead of a box.
+ * @returns Up to 512 occupied placements or ordered probes including air, with layer and revision context.
  */
 export function region(
    id: string,
    from: Point | undefined,
    to: Point | undefined,
-   offset: number,
+   offset: number | undefined,
    previewId?: string,
-   zone?: string
+   zone?: string,
+   positions?: (Point | string)[]
 ) {
    const { revision, layers, blocks, palette, map } = inspectBuild(id, previewId);
+   if (positions) {
+      if (zone !== undefined || from || to || offset !== undefined)
+         throw new UserError('Usa positions sin zona, esquinas ni offset.');
+      const points = positions.map((stop) => resolvePoint(map, stop));
+      const states = new Map(points.map((at) => [cellKey(...at), 'air']));
+      for (const [x, y, z, index] of blocks) {
+         const key = cellKey(x, y, z);
+         if (states.has(key)) states.set(key, palette[index]);
+      }
+      const cells = points.map((at) => ({ at, state: states.get(cellKey(...at)) }));
+      return { revision, previewId, layers, cells };
+   }
+   offset ??= 0;
    if (zone !== undefined && !from && !to) {
       ({ from, to } = findZone(map, zone));
    } else if (!from || !to || zone !== undefined) {

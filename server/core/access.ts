@@ -7,7 +7,14 @@ import { direction } from './placement.ts';
 
 export type Route = { entrance: Point; destinations: Point[] };
 export type CellTest = (x: number, y: number, z: number) => boolean;
-type Cell = { at: Point; distance: number; seen: boolean; floor: boolean; room?: boolean };
+type Cell = {
+   at: Point;
+   distance: number;
+   seen: boolean;
+   floor: boolean;
+   room?: boolean;
+   previous?: Cell;
+};
 type Area = { at: Point; size: number; covered: number; furnished: boolean };
 type Interior = {
    at: Point;
@@ -253,7 +260,7 @@ function interiors(
  * @param route Optional explicit accessibility checks.
  * @param route.entrance Standing position on the approach.
  * @param route.destinations Standing positions in rooms, on landings or beside furniture.
- * @returns Walkable cells, reachability lookup, candidate empty rooms and a bounded route report.
+ * @returns Walkable cells, distinct steps on shortest paths to reachable stops, reachability lookup, candidate empty rooms and a bounded route report.
  */
 export function access(
    build: Build,
@@ -369,6 +376,7 @@ export function access(
             if (!next || next.distance >= 0 || !connected(cell.at, next.at, states, space, clear))
                continue;
             next.distance = cell.distance + 1;
+            if (route) next.previous = cell;
             queue.push(next);
          }
       }
@@ -376,6 +384,7 @@ export function access(
          const next = cells.get(key(x, h, z));
          if (!next || next.distance >= 0 || !climbable(x, Math.min(h, y), z)) continue;
          next.distance = cell.distance + 1;
+         if (route) next.previous = cell;
          queue.push(next);
       }
    }
@@ -391,6 +400,7 @@ export function access(
       return (cells.get(key(x, y, z))?.distance ?? -1) >= 0;
    }
 
+   const paths = new Set<Point>();
    const destinations = route?.destinations.map((at) => {
       const target = cells.get(key(...at));
       const steps = target?.distance;
@@ -401,6 +411,10 @@ export function access(
            : target.distance < 0
              ? 'unreachable'
              : 'reachable';
+      if (status === 'reachable') {
+         for (let cell = target; cell && !paths.has(cell.at); cell = cell.previous)
+            paths.add(cell.at);
+      }
       return { at, status, steps: steps !== undefined && steps >= 0 ? steps : undefined };
    });
    const disconnected = areas.filter((area) => !reachable(...area.at));
@@ -414,6 +428,7 @@ export function access(
       if (cell.floor && (cell.room || cell.distance >= 0)) floors.push(cell.at);
    return {
       floors,
+      paths: route ? [...paths] : undefined,
       reachable,
       coveredAt,
       empty,

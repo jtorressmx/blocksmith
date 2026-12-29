@@ -5,6 +5,7 @@ import { emission, lightMask } from '../game/light.ts';
 import { model } from '../game/model.ts';
 import type { State } from '../game/state.ts';
 import type { CellTest } from './access.ts';
+import { MAX_VOLUME } from './limits.ts';
 
 const steps = [normals.west, normals.east, normals.down, normals.up, normals.north, normals.south];
 
@@ -25,17 +26,18 @@ function profile(version: string, state: State) {
 }
 
 /**
- * Spread block light in descending strength inside the validated project bounds.
+ * Spread block light in descending strength inside the bounded analysis volume.
  * @param build Compact project snapshot.
  * @param space Indexed occupancy with exclusive maximum coordinates.
  * @param palette Light transport properties in palette order.
+ * @param top Exclusive height including an optional air layer over the highest floor.
  * @returns Local block levels indexed by X, then Z, then Y.
  */
-function field(build: Build, space: Space, palette: ReturnType<typeof profile>[]) {
+function field(build: Build, space: Space, palette: ReturnType<typeof profile>[], top: number) {
    const { min, max } = space.bounds;
    const width = max.x - min.x;
    const plane = width * (max.z - min.z);
-   const size = plane * (max.y - min.y);
+   const size = plane * (top - min.y);
    const levels = new Uint8Array(size);
    const filter = new Uint8Array(size);
    const barriers = new Uint8Array(size);
@@ -61,7 +63,7 @@ function field(build: Build, space: Space, palette: ReturnType<typeof profile>[]
             x + dx >= min.x &&
             x + dx < max.x &&
             y + dy >= min.y &&
-            y + dy < max.y &&
+            y + dy < top &&
             z + dz >= min.z &&
             z + dz < max.z
          )
@@ -111,12 +113,13 @@ function field(build: Build, space: Space, palette: ReturnType<typeof profile>[]
 }
 
 /**
- * Estimate night lighting on covered walkable cells, excluding open terrain and skylight.
+ * Estimate night lighting on covered floors and explicit walking paths without skylight.
  * @param build Validated project or draft with its complete palette.
  * @param space Indexed occupancy of the same snapshot.
  * @param floors Walkable foot positions including passable floor coverings.
  * @param states Parsed block states in palette order.
  * @param coveredAt Tests for structural cover at or above the supplied X, Y and Z.
+ * @param paths Unique foot cells on one shortest path per reachable destination, including outdoors.
  * @returns Source and coverage counts, dark and dim totals, and bounded repair coordinates.
  */
 export function lighting(
@@ -124,7 +127,8 @@ export function lighting(
    space: Space,
    floors: Point[],
    states: State[],
-   coveredAt: CellTest
+   coveredAt: CellTest,
+   paths?: Point[]
 ) {
    const palette = states.map((state) => profile(build.version, state));
    const { min, max } = space.bounds;
@@ -147,37 +151,53 @@ export function lighting(
       if (detachedExamples.length < 8) detachedExamples.push([x, y, z]);
    }
    const covered = floors.filter(([x, y, z]) => coveredAt(x, y + 2, z));
-   const levels = sources && covered.length ? field(build, space, palette) : undefined;
-   const worst = new Map<number, { at: Point; level: number }>();
+   const extend = paths?.some(([, y]) => y === max.y) && plane * (max.y + 1 - min.y) <= MAX_VOLUME;
+   const top = max.y + (extend ? 1 : 0);
+   const levels =
+      sources && (covered.length || paths?.length) ? field(build, space, palette, top) : undefined;
 
    /**
     * Read the computed foot-level light, which is zero in a project with no emitters.
-    * @param at Covered foot position inside the project bounds.
+    * @param at Foot position inside the analysis volume.
     * @returns Estimated light from zero to fifteen.
     */
    function levelAt([x, y, z]: Point): number {
       return levels?.[(y - min.y) * plane + (z - min.z) * width + x - min.x] ?? 0;
    }
 
-   let dark = 0;
-   let dim = 0;
-   for (const at of covered) {
-      const y = at[1];
-      const level = levelAt(at);
-      if (level >= 8) continue;
-      if (level === 0) dark++;
-      else dim++;
-      if (level < (worst.get(y)?.level ?? Infinity)) worst.set(y, { at, level });
+   /**
+    * Select the darkest spots by level, then additional separated examples.
+    * @param cells Distinct feet inside the analysis volume.
+    * @returns Totals and up to eight repair locations.
+    */
+   function exposure(cells: Point[]) {
+      const worst = new Map<number, { at: Point; level: number }>();
+      let dark = 0;
+      let dim = 0;
+      for (const at of cells) {
+         const y = at[1];
+         const level = levelAt(at);
+         if (level >= 8) continue;
+         if (level === 0) dark++;
+         else dim++;
+         if (level < (worst.get(y)?.level ?? Infinity)) worst.set(y, { at, level });
+      }
+      const examples = [...worst.values()].sort((a, b) => a.level - b.level).slice(0, 8);
+      for (const at of cells) {
+         if (!examples.length || examples.length === 8) break;
+         const [x, y, z] = at;
+         const level = levelAt(at);
+         if (level !== worst.get(y)?.level) continue;
+         if (
+            examples.every(
+               ({ at: [a, b, c] }) => y !== b || Math.abs(x - a) + Math.abs(z - c) >= 10
+            )
+         )
+            examples.push({ at, level });
+      }
+      return { checked: cells.length, dark, dim, examples };
    }
-   const examples = [...worst.values()].sort((a, b) => a.level - b.level).slice(0, 8);
-   for (const at of covered) {
-      if (!examples.length || examples.length === 8) break;
-      const [x, y, z] = at;
-      const level = levelAt(at);
-      if (level !== worst.get(y)?.level) continue;
-      if (examples.every(({ at: [a, b, c] }) => y !== b || Math.abs(x - a) + Math.abs(z - c) >= 10))
-         examples.push({ at, level });
-   }
+   const measured = paths?.filter(([, y]) => y < top);
    return {
       model: 'Estimated block light at covered feet without skylight. Dark 0, dim 1–7.',
       inferred: states.some(
@@ -186,10 +206,15 @@ export function lighting(
       sources,
       detached,
       detachedExamples,
-      checked: covered.length,
+      ...exposure(covered),
       uncovered: floors.length - covered.length,
-      dark,
-      dim,
-      examples,
+      paths:
+         paths && measured
+            ? {
+                 model: 'Distinct steps on one shortest path per reachable destination, including outdoors. Estimated block light only.',
+                 ...exposure(measured),
+                 unchecked: paths.length - measured.length,
+              }
+            : undefined,
    };
 }

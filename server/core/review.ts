@@ -157,7 +157,7 @@ export function review(build: Build, route?: Route, checks: MaterialChecks = [])
    const shell = enclosure(build, space, states, walk.floors, walk.coveredAt);
    const materials = reviewMaterials(build, space, states, checks);
    const placement = placements(build, space, states, walk.reachable, walk.coveredAt);
-   const light = lighting(build, space, walk.floors, states, walk.coveredAt);
+   const light = lighting(build, space, walk.floors, states, walk.coveredAt, walk.paths);
    const decor = arrangements(build, space, states, furniture);
    const failedRoute =
       walk.report.destinations?.some((destination) => destination.status !== 'reachable') ?? false;
@@ -178,7 +178,14 @@ export function review(build: Build, route?: Route, checks: MaterialChecks = [])
       access: walk.report,
       enclosure: shell,
       materials,
-      viewpoints: viewpoints(build, space, states, walk, shell),
+      viewpoints: viewpoints(
+         build,
+         space,
+         states,
+         walk,
+         shell,
+         light.paths?.examples[0]?.at ?? light.examples[0]?.at
+      ),
       placement,
       lighting: light,
       furnishing: {
@@ -274,18 +281,22 @@ export function guidance(
             lighting.dim +
             ' dim, estimated).'
       );
+   if (lighting.paths?.dark || lighting.paths?.unchecked)
+      checks.push('Check lighting.paths for unlit or unmeasured steps, including outdoors.');
    if (access.inferred && access.levels.length)
       checks.push('For buildings supply a route with the actual entrance and destinations.');
    if (stage === 'draft')
       checks.push(
-         'Run render_project and review_project with materialChecks on this previewId. For buildings inspect viewpoints and use view_first_person inside rooms and at stair landings. Check lighting with climate.minute=0. Refine with dryRun:true and the same previewId.'
+         'Continue with this previewId. When ready use review_project with walkthrough="tour", route and materialChecks. Inspect only missing or changed views separately.'
       );
    if (stage === 'review') {
       if (report.designChecks.length)
          checks.push(
             'Inspect each designChecks location on this previewId. The automatic close cutaway counts. For other targets include the floor and use render_project throughY at target Y + 1 or a small read_region fitting one page. Correct omissions first. For new builds commit_preview needs intentional entries only for remaining deliberate features.'
          );
-      checks.push('Review any refinement again before commit_preview.');
+      checks.push(
+         'After fixes review the latest previewId. If complete, commit_preview with compact:true.'
+      );
    }
    if (stage === 'saved')
       checks.push(

@@ -13,9 +13,10 @@ import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 import { findZone, placeId, resolvePoint } from './map-schema.ts';
 import { materialChecks } from './material-review.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
-import { climate as conditions, render, view } from './render.ts';
+import { climate as conditions, render, tour, view } from './render.ts';
 import { guidance } from './review.ts';
 import { corners, point } from './selection.ts';
+import { tourCameras } from './viewpoints.ts';
 
 const stop = z.union([point, placeId]);
 const perspective = z.strictObject({
@@ -121,14 +122,14 @@ function section(build: Blueprint, throughY?: number, area?: ReturnType<typeof b
  * @param checked.report Access, enclosure, material, placement, light and furnishing findings.
  * @param previewId Identifier for an unsaved draft, omitted for the saved project.
  * @param cutaway Whether the client wants a visual floor check.
- * @param walkthrough Maximum number of automatic player-height views.
+ * @param walkthrough Maximum number of automatic player-height views or a four-panel tour.
  * @returns Presence, layer reference, bounded report and optional labeled images of the interior.
  */
 function reviewResult(
    { build, report, support }: ReturnType<typeof reviewProject>,
    previewId: string | undefined,
    cutaway: boolean,
-   walkthrough: number
+   walkthrough: number | 'tour'
 ): CallToolResult {
    const { access } = report;
    const result: CallToolResult = {
@@ -148,7 +149,34 @@ function reviewResult(
          },
       ],
    };
-   for (const camera of report.viewpoints.slice(0, walkthrough)) {
+   if (walkthrough === 'tour' && (build.blocks.length || build.entities?.length)) {
+      try {
+         const { panels, data } = tour(build, build.version, tourCameras(report.viewpoints));
+         result.content.push(
+            {
+               type: 'text',
+               text: JSON.stringify({
+                  order: 'top left, top right, bottom left, bottom right',
+                  panels,
+               }),
+            },
+            { type: 'image', mimeType: 'image/png', data }
+         );
+      } catch (error) {
+         result.content.push(
+            {
+               type: 'text',
+               text: 'Tour unavailable. Use individual views for the affected spaces.',
+            },
+            ...failure(error).content
+         );
+      }
+   }
+   const day =
+      walkthrough === 'tour'
+         ? []
+         : report.viewpoints.filter(({ reason }) => reason !== 'night').slice(0, walkthrough);
+   for (const camera of day) {
       try {
          const data = render(build, build.version, 'southeast', undefined, camera);
          result.content.push(
@@ -216,7 +244,7 @@ function reviewResult(
 
 /**
  * Register inspections, design checks and guidance with project-specific audience hints.
- * @param server Host for handlers receiving a project, optional preview, route, material checks, camera options, offset, cut and region.
+ * @param server Host for handlers receiving a project, optional preview, route, material checks, camera options, offset, cut, positions and region.
  * @returns Nothing.
  */
 export function registerInspection(server: McpServer): void {
@@ -224,7 +252,7 @@ export function registerInspection(server: McpServer): void {
       'review_project',
       {
          description:
-            'Review the full draft before commit_preview and the saved revision before delivery. Check routes, material requirements, exposed sides, odd rotations, repeated lights, clearance, pairs, supports and furnishings. Includes player views and a floor cut. Inspect designChecks with close cutaways. Geometry and lighting findings are estimates.',
+            'Review the complete draft before commit_preview. Check routes, materials, openings, rotations, motifs, clearance, pairs, supports and furnishings. Includes player views and a cutaway. Inspect designChecks. Explicit routes add lighting.paths for reachable walks including outdoors. Geometry and block light are estimates.',
          annotations: query,
          inputSchema: z.strictObject({
             id,
@@ -235,12 +263,10 @@ export function registerInspection(server: McpServer): void {
                   'Verify material families from plan_palette. These explicit requirements must pass before commit_preview. Each list replaces earlier targets on this draft and persists across refinements. Use [] to clear, resupply when reviewing saved blocks.'
                ),
             walkthrough: z
-               .int()
-               .min(0)
-               .max(3)
+               .union([z.int().min(0).max(3), z.literal('tour')])
                .optional()
                .describe(
-                  'Up to three suggested eye-level PNGs with intact walls. Defaults to one when cutaway is enabled, zero otherwise. Reuse viewpoints.from and target in view_first_person for other angles or night.'
+                  'Use "tour" for one overview, room, circulation and night sheet with exterior fallbacks. Or request 0–3 full-size player views. Defaults to one with cutaway, zero otherwise.'
                ),
             route: z
                .strictObject({
@@ -308,10 +334,11 @@ export function registerInspection(server: McpServer): void {
       'read_region',
       {
          description:
-            'Read up to 512 occupied cells from a zone ID or two inclusive corners as [x,y,z,paletteIndex]. Indices are zero-based and local to the page. Other cells are air after reading all pages of the same revision.',
+            'Use positions alone to check exact states including air at up to 64 cells or waypoint IDs. For an area use a zone or two inclusive corners. Returns 512 occupied [x,y,z,paletteIndex] per page with zero-based local indices. Complete area reads can satisfy designChecks, probes cannot.',
          annotations: query,
          inputSchema: {
             id,
+            positions: z.array(stop).min(1).max(64).optional(),
             zone: zoneId,
             from: point.optional(),
             to: point.optional(),
@@ -319,8 +346,8 @@ export function registerInspection(server: McpServer): void {
             previewId: previewId.optional(),
          },
       },
-      ({ id, from, to, offset = 0, previewId, zone }) =>
-         reply(() => region(id, from, to, offset, previewId, zone))
+      ({ id, from, to, offset, previewId, zone, positions }) =>
+         reply(() => region(id, from, to, offset, previewId, zone, positions))
    );
    server.registerTool(
       'view_first_person',

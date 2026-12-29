@@ -209,21 +209,12 @@ function precipitation(
 }
 
 /**
- * Render a local project or cutaway using the same block models and shading as gallery previews.
+ * Prepare shared textures and occupancy for one or more views of a snapshot.
  * @param build Nonempty compact selection with a local palette.
  * @param version Java installation used to resolve block states and textures.
- * @param angle Camera position relative to the selection.
- * @param conditions Optional local time, weather, intensity and brightness for this image only.
- * @param eye Player camera with feet coordinates, target cell and optional vertical field of view.
- * @returns A base64 PNG suitable for an MCP image response.
+ * @returns Baked shapes, texture atlas, occupancy and render regions.
  */
-export function render(
-   build: Blueprint,
-   version: string,
-   angle: z.infer<typeof view>,
-   conditions?: Conditions,
-   eye?: Camera
-): string {
+function prepare(build: Blueprint, version: string) {
    if (!build.blocks.length && !build.entities?.length)
       throw new UserError('No hay bloques en la selección.');
    if (build.palette.length > 4096)
@@ -248,8 +239,28 @@ export function render(
       }
       regions.push({ cells, bottom: -Infinity, top: Infinity });
    }
-   const width = 896;
-   const height = eye ? 560 : 768;
+   return { atlas, shapes, space, regions };
+}
+
+/**
+ * Rasterize one frame using the same block models and shading as gallery previews.
+ * @param scene Prepared project shared across the requested views.
+ * @param width Output width in pixels.
+ * @param height Output height in pixels.
+ * @param angle Camera position relative to the selection.
+ * @param conditions Local time, weather, intensity and brightness for this image only.
+ * @param eye Player camera with feet coordinates, target cell and optional vertical field of view.
+ * @returns Uncompressed RGBA frame for standalone encoding or a tour.
+ */
+function frame(
+   scene: ReturnType<typeof prepare>,
+   width: number,
+   height: number,
+   angle: z.infer<typeof view>,
+   conditions?: Conditions,
+   eye?: Camera
+): PNG {
+   const { atlas, shapes, space, regions } = scene;
    const camera = eye
       ? new PerspectiveCamera(eye.fov ?? 70, width / height, 0.05, 100000)
       : frameThumbnail(
@@ -326,7 +337,70 @@ export function render(
       if (depth && camera instanceof PerspectiveCamera && weather !== 'clear')
          precipitation(png, depth, camera, space, weather, intensity);
    }
+   return png;
+}
+
+/**
+ * Encode a completed frame for the MCP image content type.
+ * @param png Single view or assembled tour.
+ * @returns Base64 PNG bytes.
+ */
+function encode(png: PNG): string {
    return PNG.sync
       .write(png, { filterType: 0, deflateStrategy: 0, deflateLevel: 6 })
       .toString('base64');
+}
+
+/**
+ * Render a local project or cutaway at full inspection resolution.
+ * @param build Nonempty compact selection with a local palette.
+ * @param version Java installation used to resolve block states and textures.
+ * @param angle Camera position relative to the selection.
+ * @param conditions Optional local time, weather, intensity and brightness for this image only.
+ * @param eye Player camera with feet coordinates, target cell and optional vertical field of view.
+ * @returns A base64 PNG suitable for an MCP image response.
+ */
+export function render(
+   build: Blueprint,
+   version: string,
+   angle: z.infer<typeof view>,
+   conditions?: Conditions,
+   eye?: Camera
+): string {
+   return encode(frame(prepare(build, version), 896, eye ? 560 : 768, angle, conditions, eye));
+}
+
+/**
+ * Combine four small views of the same geometry using one texture atlas and spatial index.
+ * @param build Complete project or draft.
+ * @param version Installed Java version for this build.
+ * @param cameras Ordered room, circulation and night cameras. Missing views use exterior angles.
+ * @returns A single PNG and its row-major camera and time labels.
+ */
+export function tour(build: Blueprint, version: string, cameras: (Camera | undefined)[]) {
+   const scene = prepare(build, version);
+   const width = 512;
+   const height = 320;
+   const gap = 4;
+   const png = new PNG({ width: width * 2 + gap, height: height * 2 + gap });
+   png.data.fill(32);
+   for (let i = 3; i < png.data.length; i += 4) png.data[i] = 255;
+   const angles: z.infer<typeof view>[] = ['southeast', 'northwest', 'southwest', 'northeast'];
+   const panels = angles.map((angle, i) => {
+      const camera = i ? cameras[i - 1] : undefined;
+      const minute = i === 3 ? 0 : 720;
+      const tile = frame(scene, width, height, angle, climate.parse({ minute }), camera);
+      PNG.bitblt(
+         tile,
+         png,
+         0,
+         0,
+         width,
+         height,
+         (i % 2) * (width + gap),
+         Math.floor(i / 2) * (height + gap)
+      );
+      return { view: camera ? 'perspective' : angle, camera, minute };
+   });
+   return { panels, data: encode(png) };
 }
