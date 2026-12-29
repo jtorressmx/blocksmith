@@ -1,4 +1,5 @@
 import { UserError } from '../core/limits.ts';
+import { record } from './json.ts';
 import { resources, type Resources } from './resources.ts';
 
 /**
@@ -16,8 +17,8 @@ export function pixels(assets: Resources, key: string): Uint8Array | undefined {
 /**
  * Follow a chain of model texture variables with bounded depth.
  * @param assets Installation containing the actual pixels.
- * @param variables Flattened child and ancestor texture assignments.
- * @param reference Literal block or chest resource name or #variable.
+ * @param variables Flattened texture assignments including object-valued sprite bindings.
+ * @param reference Literal resource name, sprite binding or #variable.
  * @returns Texture key suitable for the viewer, if it exists in this version.
  */
 export function resolveKey(
@@ -25,7 +26,9 @@ export function resolveKey(
    variables: Record<string, unknown>,
    reference: unknown
 ): string | undefined {
-   for (let depth = 0; depth < 32 && typeof reference === 'string'; depth++) {
+   for (let depth = 0; depth < 32; depth++) {
+      if (record(reference)) reference = reference.sprite;
+      if (typeof reference !== 'string') return;
       if (!reference.startsWith('#') && !Object.hasOwn(variables, reference)) {
          const key = reference.replace(/^(?:minecraft:)?block\//, '');
          return pixels(assets, key) && key;
