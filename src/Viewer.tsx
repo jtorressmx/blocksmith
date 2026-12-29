@@ -1,5 +1,6 @@
 import {
    Box,
+   ChevronRight,
    Crosshair,
    Map as MapIcon,
    Navigation,
@@ -32,10 +33,9 @@ import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
-import { useBlockOption } from './useBlockOption.ts';
 import { useLive } from './useLive.ts';
 import { ViewerNavigation } from './ViewerNavigation.tsx';
-import { Viewport } from './Viewport.tsx';
+import { type SidebarLayout, Viewport } from './Viewport.tsx';
 import { blockLocale, settingsLink, type Workspace } from './workspace.ts';
 import './viewer.css';
 
@@ -158,9 +158,7 @@ export function Viewer({
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const [guide, follow] = useState(false);
-   const [docked, toggleDock] = useBlockOption('sidebar');
-   const [sidebarClosed, setSidebarClosed] = useState(false);
-   const blockLayout = sidebarClosed ? 'hidden' : docked ? 'sidebar' : 'floating';
+   const [blockLayout, setBlockLayout] = useState<SidebarLayout>('hidden');
    const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
    const [live, enable] = useState(true);
@@ -360,6 +358,7 @@ export function Viewer({
    }
 
    const location = zone?.name;
+   const menu = blockLayout !== 'hidden' && !guide && !empty;
    const mapPanel = directory && current && (
       <MapDialog
          project={project}
@@ -367,6 +366,7 @@ export function Viewer({
          zones={zones}
          agentPlaces={build.agentPlaces}
          active={zone?.id}
+         menu={menu}
          picking={!!selection}
          pick={view?.count ? request : undefined}
          visit={visit}
@@ -374,7 +374,7 @@ export function Viewer({
          refresh={app.refresh}
          close={() => {
             showMap(false);
-            launcher.current?.focus();
+            requestAnimationFrame(() => launcher.current?.focus());
          }}
       />
    );
@@ -389,7 +389,7 @@ export function Viewer({
    ) : (
       <button
          ref={launcher}
-         className="icon map-trigger"
+         className={menu ? 'menu-entry map-trigger' : 'icon map-trigger'}
          title={location ? 'Mapa · ' + location : 'Mapa · Zonas y puntos'}
          aria-label="Zonas y puntos"
          aria-haspopup="dialog"
@@ -406,6 +406,12 @@ export function Viewer({
          }}
       >
          <MapIcon size={18} />
+         {menu && (
+            <>
+               <span className="grow">Zonas y puntos</span>
+               <ChevronRight size={16} />
+            </>
+         )}
       </button>
    );
    const key = build?.snapshot + ':' + (zone?.id ?? '');
@@ -472,11 +478,10 @@ export function Viewer({
                   project={project}
                   guide={guide}
                   follow={follow}
-                  sidebar={blockLayout === 'sidebar'}
-                  toggleSidebar={() => {
-                     if (!sidebarClosed) toggleDock();
-                     setSidebarClosed(false);
-                  }}
+                  sidebar={blockLayout !== 'hidden'}
+                  toggleSidebar={() =>
+                     setBlockLayout(blockLayout === 'hidden' ? 'floating' : 'hidden')
+                  }
                   canSwitch={available && !!view?.count && !directory}
                />
             </div>
@@ -497,9 +502,9 @@ export function Viewer({
                   key={attempt}
                   movementBar={movementBar}
                   blockLayout={blockLayout}
-                  toggleSidebar={() => {
-                     if (!docked) toggleDock();
-                     setSidebarClosed(blockLayout === 'sidebar');
+                  changeSidebar={(layout) => {
+                     if (layout === 'hidden') showMap(false);
+                     setBlockLayout(layout);
                   }}
                   onOpen={finishOpening}
                   mode={mode}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-type Option = 'panel' | 'sidebar' | 'wide' | 'quantities' | 'inspection' | 'coordinates';
+type Option = 'panel' | 'wide' | 'quantities';
 
 /** Keep a block panel preference for this window, even when switching projects.
  * @param option Preference name within the block panel.

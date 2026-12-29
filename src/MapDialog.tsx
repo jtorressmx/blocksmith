@@ -44,6 +44,7 @@ function update<T extends Place>(places: T[], entry: T) {
  * @param props.zones Visible zones excluding duplicates of the full project.
  * @param props.agentPlaces IDs managed through MCP, omitted for wholly manual maps.
  * @param props.active Current saved destination ID.
+ * @param props.menu Return to the sidebar menu when leaving the directory.
  * @param props.picking Whether the editor is waiting for a canvas selection.
  * @param props.pick Receives a labeled cell selection request when a model is available.
  * @param props.visit Receives the selected place, or no value to restore the full project.
@@ -58,6 +59,7 @@ export function MapDialog({
    zones,
    agentPlaces,
    active,
+   menu,
    picking,
    pick,
    visit,
@@ -70,6 +72,7 @@ export function MapDialog({
    zones: Zone[];
    agentPlaces?: string[];
    active?: string;
+   menu: boolean;
    picking: boolean;
    pick?: (request: Selection) => void;
    visit: (entry?: Place) => void;
@@ -153,7 +156,7 @@ export function MapDialog({
       fold([item.name, item.id].join(' ')).includes(term)
    );
    return (
-      <Dialog side title="Zonas y puntos" close={close}>
+      <Dialog side title="Zonas y puntos" variant={menu ? 'back' : 'panel'} close={close}>
          <div className="map-directory stack">
             <div className="row map-actions">
                <button className="btn" onClick={() => edit({ kind: 'zone' })}>

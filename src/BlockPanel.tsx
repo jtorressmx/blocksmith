@@ -1,13 +1,14 @@
 import {
+   ArrowLeft,
    Box,
    Boxes,
    ChevronDown,
+   ChevronRight,
    Maximize2,
    PanelLeftClose,
    PanelLeftOpen,
-   SlidersHorizontal,
 } from 'lucide-react';
-import { useContext, useId } from 'react';
+import { type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
 
 import type { Build } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
@@ -18,29 +19,66 @@ import { Swatch } from './Swatch.tsx';
 import { useBlockOption } from './useBlockOption.ts';
 import './block-panel.css';
 
-/** Show a docked or floating inventory and the block under the pointer.
+/** Keep block details visible independently of the sidebar.
+ * @param props Inspection data.
+ * @param props.build Current project or zone supplying block previews.
+ * @param props.block Current hit, or null when pointing at empty space.
+ * @returns The block name and coordinates or an idle prompt.
+ */
+export function BlockInfo({ build, block }: { build: Build; block: Inspection | null }) {
+   const titles = useContext(BlockNames);
+   return (
+      <div className="block-hit float">
+         {block ? (
+            <Swatch build={build} state={block.state} />
+         ) : (
+            <span className="swatch muted" aria-hidden="true">
+               <Box size={28} />
+            </span>
+         )}
+         <strong className="ellipsis" dir="auto">
+            {block ? blockLabel(titles, block.state.split('[')[0]) : 'Apunta al modelo'}
+         </strong>
+         <div className="row">
+            {['X', 'Y', 'Z'].map((axis, index) => (
+               <span key={axis}>
+                  <b>{axis}</b> {block?.position[index] ?? '—'}
+               </span>
+            ))}
+         </div>
+      </div>
+   );
+}
+
+/** Show a docked or floating inventory.
  * @param props Inspection panel data.
  * @param props.build Project providing the block count and model palette.
- * @param props.block Current hit, or null when pointing at empty space.
  * @param props.sidebar Prefer a sidebar when the camera and map permit it.
+ * @param props.mapAction Directory button for the sidebar menu.
+ * @param props.inventoryOpen Whether materials are selected in the sidebar.
+ * @param props.showInventory Select materials with true or return to the menu with false.
  * @param props.openMaterials Open the materials page without arguments.
  * @param props.minimized Temporarily collapse the inventory without changing the saved preference.
  * @param props.mode Camera mode controlling inventory and elevation visibility.
  * @param props.elevation Current feet or flight layer, absent before the first frame.
- * @returns Block details, inventory controls and a materials page launcher.
+ * @returns A menu or inventory with a page launcher and a quantity switch in expanded layouts.
  */
 export function BlockPanel({
    build,
-   block,
    sidebar,
+   mapAction,
+   inventoryOpen,
+   showInventory,
    openMaterials,
    minimized,
    mode,
    elevation,
 }: {
    build: Build;
-   block: Inspection | null;
    sidebar: boolean;
+   mapAction: ReactNode;
+   inventoryOpen: boolean;
+   showInventory: (open: boolean) => void;
    openMaterials: () => void;
    minimized: boolean;
    mode: Mode;
@@ -51,15 +89,18 @@ export function BlockPanel({
    const [open, toggle] = useBlockOption('panel');
    const [wide, resize] = useBlockOption('wide', false);
    const [quantities, toggleQuantities] = useBlockOption('quantities');
-   const [inspection, toggleInspection] = useBlockOption('inspection');
-   const [coordinates, toggleCoordinates] = useBlockOption('coordinates');
-   const titles = useContext(BlockNames);
    const id = useId();
-   const options = useId();
    const label = open ? 'Ocultar materiales' : 'Mostrar materiales';
    const resizeLabel = wide ? 'Contraer barra de bloques' : 'Ampliar barra de bloques';
-   const compact = docked && !wide;
-   const showList = docked || (!minimized && !immersive && open);
+   const menu = docked && !inventoryOpen;
+   const sectionButton = useRef<HTMLButtonElement>(null);
+   const previous = useRef(inventoryOpen);
+   useLayoutEffect(() => {
+      if (docked && previous.current !== inventoryOpen) sectionButton.current?.focus();
+      previous.current = inventoryOpen;
+   }, [docked, inventoryOpen]);
+   const compact = docked && !menu && !wide;
+   const showList = docked ? inventoryOpen : !minimized && !immersive && open;
    const summary = (
       <>
          <Boxes size={18} aria-hidden="true" />
@@ -83,10 +124,36 @@ export function BlockPanel({
          className={docked ? 'block-panel block-sidebar' : 'block-panel float'}
          data-compact={compact || undefined}
          data-immersive={immersive}
-         aria-label="Información de bloques"
+         data-menu={menu || undefined}
+         aria-label={menu ? 'Menú lateral' : 'Información de bloques'}
       >
-         {docked ? (
+         {menu ? (
+            <nav className="sidebar-menu" aria-label="Secciones">
+               <h2>Menú</h2>
+               <button
+                  ref={sectionButton}
+                  className="menu-entry"
+                  onClick={() => showInventory(true)}
+               >
+                  <Boxes size={18} />
+                  <span className="grow">Materiales</span>
+                  <ChevronRight size={16} />
+               </button>
+               {mapAction}
+            </nav>
+         ) : docked ? (
             <div className="sidebar-heading">
+               <button
+                  ref={sectionButton}
+                  className="icon"
+                  title="Volver al menú"
+                  aria-label="Volver al menú"
+                  onClick={() => showInventory(false)}
+               >
+                  <ArrowLeft size={20} />
+               </button>
+               {wide && <strong className="grow ellipsis">Materiales</strong>}
+               {wide && materialsButton}
                <button
                   className="icon"
                   aria-label={resizeLabel}
@@ -101,7 +168,6 @@ export function BlockPanel({
                      <PanelLeftOpen size={19} aria-hidden="true" />
                   )}
                </button>
-               {wide && <strong>Materiales</strong>}
             </div>
          ) : immersive ? (
             <div className="block-heading row">
@@ -135,83 +201,28 @@ export function BlockPanel({
          )}
          <div className="block-details" id={id} hidden={!showList}>
             {showList && (
-               <MaterialList build={build} compact={compact} quantities={!docked || quantities} />
+               <>
+                  {!compact && (
+                     <label
+                        className="quantity-toggle row"
+                        title={quantities ? 'Ocultar cantidades' : 'Mostrar cantidades'}
+                     >
+                        <span>Cantidades</span>
+                        <input
+                           className="switch"
+                           type="checkbox"
+                           role="switch"
+                           aria-label="Mostrar cantidades"
+                           checked={quantities}
+                           onChange={toggleQuantities}
+                        />
+                     </label>
+                  )}
+                  <MaterialList build={build} compact={compact} quantities={quantities} />
+               </>
             )}
          </div>
-         {(!docked || (inspection && (!compact || block))) && (
-            <div className={compact ? 'block-hit float' : 'block-hit'}>
-               {block ? (
-                  <Swatch build={build} state={block.state} />
-               ) : (
-                  <span className="swatch muted" aria-hidden="true">
-                     <Box size={28} />
-                  </span>
-               )}
-               <strong dir="auto">
-                  {block ? blockLabel(titles, block.state.split('[')[0]) : 'Apunta al modelo'}
-               </strong>
-               {(!docked || coordinates) && (
-                  <div className="row">
-                     {['X', 'Y', 'Z'].map((axis, index) => (
-                        <span key={axis}>
-                           <b>{axis}</b> {block?.position[index] ?? '—'}
-                        </span>
-                     ))}
-                  </div>
-               )}
-            </div>
-         )}
-         {docked && (
-            <footer className="sidebar-actions">
-               <button
-                  className="icon"
-                  aria-label="Ajustes de bloques"
-                  title="Ajustes de bloques"
-                  popoverTarget={options}
-               >
-                  <SlidersHorizontal size={18} />
-                  {wide && <span>Ajustes de bloques</span>}
-               </button>
-               <div
-                  id={options}
-                  popover="auto"
-                  className="block-options float"
-                  role="group"
-                  aria-label="Ajustes de bloques"
-               >
-                  <strong>Ajustes de bloques</strong>
-                  <label className="row">
-                     Cantidades
-                     <input
-                        className="switch"
-                        type="checkbox"
-                        checked={quantities}
-                        onChange={toggleQuantities}
-                     />
-                  </label>
-                  <label className="row">
-                     Información al apuntar
-                     <input
-                        className="switch"
-                        type="checkbox"
-                        checked={inspection}
-                        onChange={toggleInspection}
-                     />
-                  </label>
-                  <label className="row">
-                     Coordenadas
-                     <input
-                        className="switch"
-                        type="checkbox"
-                        checked={coordinates}
-                        disabled={!inspection}
-                        onChange={toggleCoordinates}
-                     />
-                  </label>
-               </div>
-               {materialsButton}
-            </footer>
-         )}
+         {compact && <footer className="sidebar-actions">{materialsButton}</footer>}
       </aside>
    );
 }

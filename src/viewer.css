@@ -101,7 +101,7 @@
    border-top: 1px solid var(--line);
    background: var(--panel);
 }
-.viewer-toolbar :is(.sidebar-trigger, .settings-trigger) {
+.viewer-toolbar :is(.sidebar-controls .icon, .settings-trigger) {
    width: 36px;
    height: 36px;
    outline-offset: 1px;
@@ -114,10 +114,18 @@
    align-items: center;
    gap: 16px;
 }
-.sidebar-trigger {
+.sidebar-controls.row {
    position: relative;
+   gap: 2px;
 }
-.sidebar-trigger::after {
+.mode .sidebar-controls {
+   margin-right: 8px;
+}
+.sidebar-controls .icon {
+   width: 36px;
+   padding: 0;
+}
+.sidebar-controls::after {
    content: '';
    position: absolute;
    right: -8px;
@@ -134,7 +142,7 @@
    color: var(--muted);
    outline-offset: -3px;
 }
-.sidebar-trigger:where(:enabled):hover,
+.sidebar-controls .icon:where(:enabled):hover,
 .movement-slot .mode > button:where(:enabled:hover) {
    color: var(--ink);
    background: var(--surface);
@@ -370,7 +378,7 @@
 }
 .viewer-bar > :not(.projects-back, [popover]),
 .viewer-toolbar > *,
-.map-dock > .block-panel {
+.map-dock > .block-panel.float {
    animation: appear var(--panel-motion);
 }
 .view-panel.float {
@@ -488,6 +496,7 @@
       visibility: hidden;
    }
    .viewport:has(.view-panel:popover-open) .canvas {
+      left: 0;
       right: calc(var(--view-panel-width) + 20px);
    }
    .view-panel.float {
@@ -518,7 +527,7 @@
    .viewport > .mode {
       top: 12px;
    }
-   .viewport:has(.block-sidebar:not([data-compact])) > .mode {
+   .viewport:not([data-pinned]):has(.block-sidebar:not([data-compact])) > .mode {
       left: max(50%, 440px);
    }
    .mode button {
@@ -605,8 +614,11 @@
    }
 }
 @media (max-width: 800px) {
-   .viewport:has(.block-sidebar:not([data-compact]))
-      :is(.view-tools, .mode, .focus-exit, .map-controls) {
+   .viewport .mode button[aria-pressed] span {
+      display: none;
+   }
+   .viewport:not([data-pinned]):has(.block-sidebar:not([data-compact]))
+      :is(.view-tools, .focus-exit, .map-controls) {
       visibility: hidden;
    }
 }

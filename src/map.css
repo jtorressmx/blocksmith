@@ -165,7 +165,7 @@
    position: absolute;
    top: calc(20px + var(--back-space, 0px));
    left: 20px;
-   bottom: 88px;
+   bottom: var(--inspection-space);
    display: flex;
    flex-direction: column;
    gap: 8px;
@@ -176,9 +176,6 @@
    width: 100%;
    max-width: none;
    max-height: none;
-}
-.viewport[data-map='true'] .block-hit {
-   display: none;
 }
 .map-dock dialog[data-side] {
    position: static;
@@ -228,7 +225,7 @@
    .map-dock[data-open='true'] {
       top: var(--inventory-top);
       left: 12px;
-      bottom: 76px;
+      bottom: var(--inspection-space);
    }
 }
 @media (max-width: 650px) {

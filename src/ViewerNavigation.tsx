@@ -71,8 +71,8 @@ function ProjectInfo({ project }: { project: Project }) {
  * @param props.project Summary of the saved project.
  * @param props.guide Whether the layer guide is active.
  * @param props.follow Receives true for the guide and false for the 3D view.
- * @param props.sidebar Whether the block inventory is docked in orbit mode.
- * @param props.toggleSidebar Switch between docked and floating blocks. No inputs.
+ * @param props.sidebar Whether the sidebar menu is open.
+ * @param props.toggleSidebar Open the floating menu or close the current sidebar. No inputs.
  * @param props.canSwitch Whether a nonempty model is ready and the map is closed.
  * @returns The settings shortcut and two disclosure controls.
  */
@@ -125,7 +125,7 @@ export function ViewerNavigation({
                      onClick={toggleSidebar}
                   >
                      <PanelLeft size={17} aria-hidden="true" />
-                     <span className="grow">Barra de bloques</span>
+                     <span className="grow">Menú lateral</span>
                      {sidebar && <Check size={17} aria-hidden="true" />}
                   </button>
                </>

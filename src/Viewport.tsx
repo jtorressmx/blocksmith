@@ -12,7 +12,9 @@ import {
    Navigation,
    Orbit,
    Palette,
+   PanelLeftClose,
    Pause,
+   Pin,
    Play,
    Plus,
    RotateCcw,
@@ -33,7 +35,7 @@ import { createPortal } from 'react-dom';
 
 import type { Build, Point, Zone } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
-import { BlockPanel } from './BlockPanel.tsx';
+import { BlockInfo, BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
@@ -49,6 +51,8 @@ import type { Mode } from './scene/motion.ts';
 import { SoundControls, SoundPanel } from './SoundControls.tsx';
 import { useBindings } from './useBindings.ts';
 
+export type SidebarLayout = 'hidden' | 'floating' | 'pinned';
+
 type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
 /** Distinguish viewer fullscreen from the native window's F11 mode. No inputs.
@@ -63,7 +67,7 @@ function fullscreenMode() {
  * @param props View context.
  * @param props.movementBar Header slot for the sidebar toggle, movement modes or map selection.
  * @param props.blockLayout Placement of block information while orbiting outside the map.
- * @param props.toggleSidebar Open or close the sidebar without changing its width. No inputs.
+ * @param props.changeSidebar Receives the requested closed, floating or pinned menu layout.
  * @param props.onOpen Reveal the first rendered frame or the initial error. No inputs.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
@@ -73,7 +77,7 @@ function fullscreenMode() {
  * @param props.liveSettings Observation preferences accessible while flight is paused.
  * @param props.segment Whether the current model represents a newly accepted live batch.
  * @param props.draftId Identifier of the active proposal, absent outside live flight.
- * @param props.mapPanel Navigation tools displayed below the minimized inventory in orbit mode.
+ * @param props.mapPanel Directory or editor replacing the sidebar menu in orbit mode.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model and its brightness controls.
@@ -89,7 +93,7 @@ function fullscreenMode() {
 export function Viewport({
    movementBar,
    blockLayout,
-   toggleSidebar,
+   changeSidebar,
    onOpen,
    surroundings,
    zone,
@@ -112,8 +116,8 @@ export function Viewport({
    pick: choose,
 }: {
    movementBar: HTMLDivElement | null;
-   blockLayout: 'sidebar' | 'floating' | 'hidden';
-   toggleSidebar: () => void;
+   blockLayout: SidebarLayout;
+   changeSidebar: (layout: SidebarLayout) => void;
    onOpen: () => void;
    surroundings?: Build;
    zone?: Zone;
@@ -153,6 +157,30 @@ export function Viewport({
    const [grid, toggle] = useState(true);
    const [fullscreen, setFullscreen] = useState(fullscreenMode);
    const [error, fail] = useState('');
+   const [inventoryOpen, showInventory] = useState(false);
+   const sidebar = blockLayout !== 'hidden';
+   const trigger = useRef<HTMLButtonElement>(null);
+   const dock = useRef<HTMLDivElement>(null);
+   const [displayed, setDisplayed] = useState(blockLayout);
+   if (sidebar && displayed !== blockLayout) setDisplayed(blockLayout);
+   const pinned = displayed === 'pinned';
+   const closing = !sidebar && displayed !== 'hidden';
+   const leaving = closing && mode === 'orbit' && !mapPanel;
+   useLayoutEffect(() => {
+      if (!closing) return;
+      let active = true;
+      const panel = leaving ? dock.current?.querySelector('.block-sidebar') : null;
+      const transitions = panel?.getAnimations().map((motion) => motion.finished) ?? [];
+      void Promise.allSettled(transitions).then(() => {
+         if (!active) return;
+         setDisplayed('hidden');
+         showInventory(false);
+      });
+      return () => {
+         active = false;
+      };
+   }, [closing, leaving]);
+   const inInventory = sidebar && inventoryOpen && mode === 'orbit';
    const [expanded, setExpanded] = useState(false);
    const returnButton = useRef<HTMLButtonElement>(null);
    const opener = useRef<HTMLElement | null>(null);
@@ -275,9 +303,14 @@ export function Viewport({
       else if (!panel) scene?.mode(error ? 'orbit' : mode);
    }, [hidden, mode, panel, scene, error]);
    const canLeave =
-      !materials && !hidden && mode === 'orbit' && !mapPanel && !choosing && !!leavePlace;
+      !materials &&
+      !hidden &&
+      mode === 'orbit' &&
+      !mapPanel &&
+      !choosing &&
+      (inInventory || !!leavePlace);
    useEffect(() => {
-      if (!canLeave || !leavePlace) return;
+      if (!canLeave) return;
       /** Leave one level of focus after any open dialog or popover has been dismissed.
        * @param event Keyboard input from the active window.
        * @returns Nothing.
@@ -288,16 +321,18 @@ export function Viewport({
             event.defaultPrevented ||
             event.repeat ||
             document.querySelector('dialog[open], :popover-open') ||
-            (event.target instanceof HTMLElement &&
+            (!inInventory &&
+               event.target instanceof HTMLElement &&
                event.target.closest('input,textarea,select,[contenteditable]'))
          )
             return;
          event.preventDefault();
-         leavePlace?.();
+         if (inInventory) showInventory(false);
+         else leavePlace?.();
       }
       window.addEventListener('keydown', escape);
       return () => window.removeEventListener('keydown', escape);
-   }, [canLeave, leavePlace]);
+   }, [canLeave, inInventory, leavePlace]);
    /** Dismiss settings to the originating view or resume from the pause menu. No inputs.
     * @returns Nothing.
     */
@@ -343,28 +378,58 @@ export function Viewport({
       </button>
    );
    const toolbar = fullscreen ? null : movementBar;
-   const sidebar = blockLayout === 'sidebar';
-   const sidebarOpen = sidebar && !mapPanel;
-   const sidebarLabel = sidebarOpen ? 'Cerrar barra lateral' : 'Abrir barra lateral';
-   const SidebarIcon = sidebarOpen ? X : Menu;
+   const sidebarLabel = !sidebar
+      ? 'Abrir menú flotante'
+      : pinned
+        ? 'Cerrar barra lateral'
+        : 'Fijar menú lateral';
+   const SidebarIcon = !sidebar ? Menu : pinned ? PanelLeftClose : Pin;
+   /** Close either menu layout and return focus to the main trigger. No inputs.
+    * @returns Nothing.
+    */
+   function closeSidebar() {
+      trigger.current?.focus();
+      changeSidebar('hidden');
+   }
+   const sidebarControls = (
+      <div className="sidebar-controls row" role="group" aria-label="Menú lateral">
+         <button
+            ref={trigger}
+            className="icon sidebar-trigger"
+            aria-label={sidebarLabel}
+            title={sidebarLabel}
+            aria-expanded={sidebar}
+            disabled={!!mapPanel && !sidebar}
+            onClick={() => {
+               if (!sidebar) {
+                  showInventory(false);
+                  changeSidebar('floating');
+               } else if (!pinned) changeSidebar('pinned');
+               else closeSidebar();
+            }}
+         >
+            <SidebarIcon size={20} aria-hidden="true" />
+         </button>
+         {sidebar && (
+            <button
+               className="icon"
+               title="Cerrar menú"
+               aria-label="Cerrar menú"
+               onClick={closeSidebar}
+            >
+               <X size={18} aria-hidden="true" />
+            </button>
+         )}
+      </div>
+   );
    const movementClass = toolbar ? 'mode' : 'mode float';
    const movement = choose ? (
       <div className={movementClass}>{mapAction}</div>
    ) : (
       <>
-         {toolbar && (
-            <button
-               className="icon sidebar-trigger"
-               aria-label={sidebarLabel}
-               title={sidebarLabel}
-               aria-expanded={sidebarOpen}
-               disabled={!!mapPanel}
-               onClick={toggleSidebar}
-            >
-               <SidebarIcon size={20} aria-hidden="true" />
-            </button>
-         )}
+         {toolbar && sidebarControls}
          <div className={movementClass + ' row'} role="group" aria-label="Movimiento">
+            {!toolbar && sidebarControls}
             {(
                [
                   ['orbit', 'Órbita', Orbit],
@@ -402,7 +467,16 @@ export function Viewport({
    const viewport = (
       <section
          className="viewport"
-         data-map={!!mapPanel && !choosing}
+         data-pinned={
+            (!!scene &&
+               !error &&
+               (sidebar || leaving) &&
+               pinned &&
+               mode === 'orbit' &&
+               !choosing) ||
+            undefined
+         }
+         data-closing={leaving || undefined}
          data-immersive={!error && mode !== 'orbit'}
          hidden={hidden || materials}
       >
@@ -459,21 +533,24 @@ export function Viewport({
                            {controls}
                         </ViewPanel>
                      </div>
-                     {canLeave && (
+                     {canLeave && leavePlace && (
                         <div className="focus-exit float">
-                           <button onClick={leavePlace} aria-keyshortcuts="Escape">
+                           <button
+                              onClick={leavePlace}
+                              aria-keyshortcuts={inInventory ? undefined : 'Escape'}
+                           >
                               <X size={16} />
                               Salir de la zona
-                              <kbd aria-hidden="true">Esc</kbd>
+                              {!inInventory && <kbd aria-hidden="true">Esc</kbd>}
                            </button>
                         </div>
                      )}
                      <div
                         className="map-controls float row"
                         role="group"
-                        aria-label="Mapa y cuadrícula"
+                        aria-label={sidebar ? 'Cuadrícula' : 'Mapa y cuadrícula'}
                      >
-                        {!choose && mapAction}
+                        {!choose && !sidebar && !leaving && mapAction}
                         <button
                            title="Cuadrícula"
                            aria-label="Cuadrícula"
@@ -508,25 +585,37 @@ export function Viewport({
                )}
             </>
          )}
+         {scene && !error && <BlockInfo build={inventoryBuild} block={inspect} />}
          {!error && mode === 'orbit' && <ProjectsLink />}
-         <div className="map-dock" data-open={!!mapPanel}>
-            {scene && !error && (blockLayout !== 'hidden' || mode !== 'orbit' || !!mapPanel) && (
-               <BlockPanel
-                  build={inventoryBuild}
-                  openMaterials={() => {
-                     opener.current =
-                        document.activeElement instanceof HTMLElement
-                           ? document.activeElement
-                           : null;
-                     setExpanded(true);
-                  }}
-                  block={inspect}
-                  sidebar={sidebar}
-                  mode={mode}
-                  elevation={elevation}
-                  minimized={!!mapPanel}
-               />
-            )}
+         <div
+            ref={dock}
+            className="map-dock"
+            inert={leaving}
+            data-open={!!mapPanel}
+            data-menu={sidebar || leaving || undefined}
+         >
+            {scene &&
+               !error &&
+               !(sidebar && mapPanel) &&
+               (blockLayout !== 'hidden' || leaving || mode !== 'orbit' || !!mapPanel) && (
+                  <BlockPanel
+                     build={inventoryBuild}
+                     openMaterials={() => {
+                        opener.current =
+                           document.activeElement instanceof HTMLElement
+                              ? document.activeElement
+                              : null;
+                        setExpanded(true);
+                     }}
+                     sidebar={sidebar || leaving}
+                     mapAction={mapAction}
+                     inventoryOpen={inventoryOpen}
+                     showInventory={showInventory}
+                     mode={mode}
+                     elevation={elevation}
+                     minimized={!!mapPanel}
+                  />
+               )}
             {!error && mapPanel}
          </div>
          {!hidden && panel === 'pause' && (
