@@ -11,6 +11,7 @@ import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
+import { pruneThumbnails } from './thumbnails.ts';
 import { Viewer } from './Viewer.tsx';
 import type { Panel, Workspace } from './workspace.ts';
 
@@ -52,6 +53,9 @@ export function App() {
    const [toast, notify] = useState('');
    const current = useRef(0);
    const loading = !config && !error;
+   useEffect(() => {
+      if (config) void pruneThumbnails(items);
+   }, [config, items]);
    useLayoutEffect(
       /** Remove the static loading screen after the library or error renders. No inputs.
        * @returns Nothing.

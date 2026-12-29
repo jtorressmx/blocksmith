@@ -1,3 +1,4 @@
+import type { Project } from '../shared/types.ts';
 import { read } from './client.ts';
 import type { DisplayMode } from './scene/display.ts';
 
@@ -55,6 +56,28 @@ async function access<T>(
    } catch {
       return undefined;
    }
+}
+
+/** Keep only the current nonempty snapshots, including both lighting variants.
+ * @param projects Complete library before filtering or pagination.
+ * @returns Completion after obsolete image keys have been removed.
+ */
+export async function pruneThumbnails(projects: Project[]) {
+   const active = new Set<string>();
+   for (const { id, snapshot, count } of projects) {
+      if (!count) continue;
+      active.add(imageKey(id, snapshot, 'lit'));
+      active.add(imageKey(id, snapshot, 'unlit'));
+   }
+   for (const key of images.keys()) if (!active.has(key)) images.delete(key);
+   await access('readwrite', (store) => {
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+         for (const key of keys.result)
+            if (typeof key !== 'string' || !active.has(key)) store.delete(key);
+      };
+      return keys;
+   });
 }
 
 /** Read visible images in parallel and serialize only the missing models on the GPU.
