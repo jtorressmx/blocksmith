@@ -151,12 +151,16 @@ export function App() {
       function poll() {
          if (!document.hidden) void refresh().catch((e) => fail(message(e)));
       }
-      const id = setInterval(poll, import.meta.hot ? 15000 : 2500);
+      const id = setInterval(poll, 2000);
       import.meta.hot?.on('blocksmith:library', poll);
+      window.addEventListener('hashchange', poll);
+      window.addEventListener('focus', poll);
       document.addEventListener('visibilitychange', poll);
       return () => {
          clearInterval(id);
          import.meta.hot?.off('blocksmith:library', poll);
+         window.removeEventListener('hashchange', poll);
+         window.removeEventListener('focus', poll);
          document.removeEventListener('visibilitychange', poll);
       };
    }, [config, refresh]);

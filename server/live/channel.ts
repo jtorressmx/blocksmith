@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type Server, Socket } from 'node:net';
 
+import type { McpStatus } from '../../shared/api.ts';
 import type { LiveEvent } from '../../shared/live.ts';
 import { eventSchema } from './events.ts';
 import { discover, type Endpoint, reserve } from './registry.ts';
@@ -203,12 +204,13 @@ export function publish(sessionId: string, projectId: string, snapshot: Snapshot
       send(event: LiveEvent): void {
          for (const enqueue of observers.values()) enqueue(event);
       },
-      /** Update discovery priority after an accepted edit.
-       * @param drafting Whether the project holds an active draft.
+      /** Update discovery priority after a public activity change.
+       * @param status Current work or idle connection.
+       * @param revision Saved revision for active work.
        * @returns Nothing.
        */
-      touch(drafting: boolean): void {
-         lease?.touch(drafting);
+      touch(status: McpStatus, revision?: number): void {
+         lease?.touch(status, revision);
       },
       close,
    };
@@ -307,7 +309,7 @@ export function subscribe(
       const now = Date.now();
       for (const [path, until] of failures) if (until <= now) failures.delete(path);
       const next = discover(projectId).find((entry) => !failures.has(entry.path));
-      if (!next || current?.path === next.path || (current && !next.drafting)) return;
+      if (!next || current?.path === next.path || (current && next.status === 'connected')) return;
       current?.close();
       try {
          const peer = connect(next, receive, () => {

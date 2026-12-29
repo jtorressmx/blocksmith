@@ -7,7 +7,7 @@ import manifest from '../../package.json' with { type: 'json' };
 import type { LiveActivity } from '../../shared/live.ts';
 import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
-import { committed, presence, progress, showBatch } from '../live/session.ts';
+import { finishActivity, presence, progress, showBatch } from '../live/session.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -295,7 +295,7 @@ export function commitPreview(
    if (changed && !writes) seed.guideRevision ??= build.snapshot;
    const result = changed ? save(id, revision, seed) : project(id);
    latest = undefined;
-   committed(changed ? result : undefined);
+   finishActivity(id, changed ? result : undefined);
    const verified =
       result.revision === revision + (changed ? 1 : 0) && matchesSaved(build, result.revision);
    return {

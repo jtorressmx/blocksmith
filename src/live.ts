@@ -69,7 +69,7 @@ export function subscribe(
          case 'discarded':
             if (event.type === 'discarded') cursor = undefined;
             show();
-            return event.type === 'stale';
+            return true;
          case 'committed': {
             const { revision, snapshot } = event;
             if (previous && saved.revision < revision)

@@ -18,15 +18,22 @@ export type Workspace = {
    copyId: (id: string) => Promise<void>;
 };
 
-/** Describe project activity consistently in the library and the empty viewer.
+export const workingTitle = 'Construyendo con MCP';
+
+/** Describe public work consistently in the library, viewer and paused flight.
  * @param status Activity of the current MCP session, absent before an agent connects.
- * @returns The heading and public session state in Spanish.
+ * @returns Whether live controls apply, the heading and public session state in Spanish.
  */
 export function constructionStatus(status?: McpStatus) {
-   if (status === 'drafting') {
-      return { title: 'Construyendo con MCP', detail: 'Borrador en curso' };
+   if (status === 'planning' || status === 'drafting') {
+      return {
+         working: true,
+         title: workingTitle,
+         detail: status === 'planning' ? 'Diseño en curso' : 'Borrador en curso',
+      };
    }
    return {
+      working: false,
       title: 'Construcción con MCP',
       detail: status === 'connected' ? 'Agente conectado' : 'Esperando al agente',
    };

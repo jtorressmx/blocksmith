@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { emptyMap, mapHeader, zoneDestination } from '../../shared/map.ts';
-import { presence, progress } from '../live/session.ts';
+import { isPlanning, presence, progress } from '../live/session.ts';
 import { inspectBuild, stagePoints } from './edit.ts';
 import { UserError } from './limits.ts';
 import { mapChanges, mapHeightWarnings, mapInput } from './map-schema.ts';
@@ -83,18 +83,21 @@ export function registerMaps(server: McpServer): void {
                return stagePoints(id, revision, previewId, changes.points);
             }
             const result = editMap(id, revision, { changes }, dryRun);
-            const live = result.saved
-               ? progress(
-                    id,
-                    result.project.revision,
-                    'Plano actualizado con ' +
-                       result.zones +
-                       (result.zones === 1 ? ' zona y ' : ' zonas y ') +
-                       result.points +
-                       (result.points === 1 ? ' punto de referencia.' : ' puntos de referencia.'),
-                    'planning'
-                 )
-               : presence(id, result.project.revision);
+            const live =
+               result.saved && isPlanning(id, revision)
+                  ? progress(
+                       id,
+                       result.project.revision,
+                       'Plano actualizado con ' +
+                          result.zones +
+                          (result.zones === 1 ? ' zona y ' : ' zonas y ') +
+                          result.points +
+                          (result.points === 1
+                             ? ' punto de referencia.'
+                             : ' puntos de referencia.'),
+                       'planning'
+                    )
+                  : presence(id, result.project.revision);
             return { ...result, live };
          })
    );

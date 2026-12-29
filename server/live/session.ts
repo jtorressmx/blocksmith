@@ -27,19 +27,22 @@ function observe<T>(action: () => T): T | undefined {
    }
 }
 
-/** Retire the public proposal without affecting the private preview or undo history.
+/** Retire only this project's public task or proposal, leaving private previews intact.
+ * @param id Project whose activity should end.
  * @param type Reason to return to the saved model.
  * @param saved Confirmed revision and snapshot for a successful commit.
  * @returns Nothing.
  */
-function retire(type: 'discarded' | 'stale', saved?: Project): void {
-   if (!draft) return;
-   const { cursor } = draft;
-   draft = undefined;
-   const channel = publications.get(cursor.projectId);
-   channel?.touch(false);
+function retire(id: string, type: 'discarded' | 'stale', saved?: Project): void {
+   const cursor = draft?.build.id === id ? draft.cursor : plans.get(id);
+   if (!cursor) return;
+   if (draft?.build.id === id) draft = undefined;
+   plans.delete(id);
+   const channel = publications.get(id);
+   channel?.touch('connected');
    if (!channel?.observed()) return;
-   const end = { ...cursor, seq: cursor.seq + 1 };
+   const { projectId, sessionId, draftId, baseRevision, seq, mcpVersion } = cursor;
+   const end = { projectId, sessionId, draftId, baseRevision, seq: seq + 1, mcpVersion };
    channel.send(
       saved
          ? { ...end, type: 'committed', revision: saved.revision, snapshot: saved.snapshot }
@@ -55,12 +58,12 @@ function snapshot(id: string): LiveEvent | undefined {
    if (draft?.build.id !== id) {
       const plan = plans.get(id);
       if (plan && project(id).revision === plan.baseRevision) return plan;
-      plans.delete(id);
+      if (plan) retire(id, 'stale');
       return;
    }
    const { cursor, build, activity } = draft;
    if (project(build.id).revision !== cursor.baseRevision) {
-      retire('stale');
+      retire(id, 'stale');
       return;
    }
    return { ...cursor, type: 'snapshot', geometry: geometry(build), activity };
@@ -81,7 +84,7 @@ function announce(id: string) {
    }
    const channel = publish(sessionId, id, () => snapshot(id));
    publications.set(id, channel);
-   if (draft?.build.id === id) channel.touch(true);
+   if (draft?.build.id === id) channel.touch('drafting', draft.cursor.baseRevision);
    return channel;
 }
 
@@ -92,11 +95,20 @@ function announce(id: string) {
  */
 export function presence(id: string, revision: number) {
    const observed = observe(() => {
-      if (draft?.build.id === id && draft.cursor.baseRevision !== revision) retire('stale');
-      if (plans.get(id)?.baseRevision !== revision) plans.delete(id);
+      const cursor = draft?.build.id === id ? draft.cursor : plans.get(id);
+      if (cursor && cursor.baseRevision !== revision) retire(id, 'stale');
       return announce(id).observed();
    });
    return { observed: observed ?? false, mcpVersion: manifest.version };
+}
+
+/** Check whether a saved map change is part of an announced design task.
+ * @param id Project being edited in this session.
+ * @param revision Saved revision immediately before the map change.
+ * @returns Whether the task can continue on the new revision.
+ */
+export function isPlanning(id: string, revision: number): boolean {
+   return plans.get(id)?.baseRevision === revision;
 }
 
 /** Announce a public task without creating a draft, writing history or transferring blocks.
@@ -120,6 +132,7 @@ export function progress(
          const cursor = { ...draft.cursor, seq: draft.cursor.seq + 1 };
          draft.cursor = cursor;
          draft.activity = { message, phase };
+         channel.touch('drafting', revision);
          if (live.observed) channel.send({ ...cursor, type: 'activity', message, phase });
          return;
       }
@@ -136,6 +149,7 @@ export function progress(
          phase,
       };
       plans.set(id, event);
+      channel.touch('planning', revision);
       if (live.observed) channel.send(event);
    });
    return live;
@@ -197,7 +211,8 @@ export function showBatch(
 ): void {
    observe(() => {
       const { id: projectId, revision: baseRevision } = build;
-      if (!refining) retire('discarded');
+      if (!refining && draft) retire(draft.build.id, 'discarded');
+      const resuming = refining && !draft;
       const cursor = draft
          ? { ...draft.cursor, seq: draft.cursor.seq + 1 }
          : {
@@ -211,11 +226,15 @@ export function showBatch(
       plans.delete(projectId);
       draft = { cursor, build, activity };
       const channel = announce(projectId);
-      channel.touch(true);
+      channel.touch('drafting', baseRevision);
       if (!channel.observed()) return;
       setImmediate(() => {
          observe(() => {
             if (draft?.cursor !== cursor || !channel.observed()) return;
+            if (resuming) {
+               channel.send({ ...cursor, type: 'snapshot', geometry: geometry(build), activity });
+               return;
+            }
             const delta = difference(previous, build);
             if (!activity?.message) draft.activity = { ...activity, message: describeBatch(delta) };
             channel.send({
@@ -231,10 +250,11 @@ export function showBatch(
    });
 }
 
-/** End a proposal only after the saved revision has been confirmed.
- * @param saved Committed summary, absent for a preview with no writes.
+/** End public work after saving or explicitly stopping an update in this session.
+ * @param id Project whose public work should stop.
+ * @param saved Committed summary, absent when there were no writes.
  * @returns Nothing.
  */
-export function committed(saved?: Project): void {
-   observe(() => retire('discarded', saved));
+export function finishActivity(id: string, saved?: Project): void {
+   observe(() => retire(id, 'discarded', saved));
 }

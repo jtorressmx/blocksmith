@@ -38,7 +38,7 @@ export function EmptyProject({
                   </p>
                   <h1 id="empty-title">{status.title}</h1>
                   <p className="empty-description">
-                     {project.mcpStatus === 'drafting'
+                     {status.working
                         ? 'Sigue el avance en vuelo libre. Los primeros bloques aparecerán aquí cuando tu agente los guarde.'
                         : project.mcpStatus === 'connected'
                           ? 'Describe a tu agente qué quieres construir. Podrás ver los primeros bloques en vuelo libre.'

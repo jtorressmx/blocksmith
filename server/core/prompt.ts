@@ -6,7 +6,7 @@ import { creationGuide, heightInstructions } from './design.ts';
 import { query } from './protocol.ts';
 
 export const liveGuidance =
-   'Stream useful dry runs in one session with activity.phase and activity.message on each batch. Reserve report_activity for long gaps with viewers. Use the player’s language. Never broadcast reasoning, prompts, chat, commands, notes or secrets. Never poll for viewers.';
+   'When asked to update a project by ID, inspect_project with that exact ID and call report_activity with its revision before designing, even without viewers. Keep the same project. Stream dry runs in one session with activity.phase and activity.message on each batch. Saving blocks ends activity. Use finish_activity when stopping without a block save. Use the player’s language. Never broadcast reasoning, prompts, chat, commands, notes or secrets. Never poll for viewers.';
 
 export const instructions = [
    'Active Blocksmith MCP ' +

@@ -1,6 +1,6 @@
 import type { Installation, Project } from './types.ts';
 
-export type McpStatus = 'connected' | 'drafting';
+export type McpStatus = 'connected' | 'planning' | 'drafting';
 export type LibraryProject = Project & { mcpStatus?: McpStatus };
 
 export const manualProjectCreation = {

@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { activity, status } from '../live/events.ts';
-import { progress } from '../live/session.ts';
+import { finishActivity, progress } from '../live/session.ts';
 import { commitPreview, edit } from './edit.ts';
 import { setEntities } from './entities.ts';
 import { entities } from './entity-schema.ts';
@@ -25,7 +25,7 @@ export function registerEdits(server: McpServer): void {
       'report_activity',
       {
          description:
-            'Announce a real public task in Free flight before a long design step or between batches, e.g. “Diseñando las bóvedas de la galería”. Use the player’s language. Never send private reasoning, prompts, commands, notes or secrets. Keeps the latest task for late viewers. No blocks, revision or previewId change. Use edit_blocks.activity for a ready batch.',
+            'Start or update public work on an existing project after inspect_project, even with the viewer closed. Use its exact id and revision. Describe the current task in the player’s language. Never send private reasoning, prompts, commands, notes or secrets. Use edit_blocks.activity for a ready batch. No blocks, revision or previewId change. Saving blocks ends the activity. Call finish_activity if stopping without saving.',
          annotations: addition,
          inputSchema: status.extend({ id, revision }),
       },
@@ -36,6 +36,24 @@ export function registerEdits(server: McpServer): void {
                   'El proyecto cambió. Consulta inspect_project antes de anunciar otra tarea.'
                );
             return { live: progress(id, revision, message, phase), revision };
+         })
+   );
+   server.registerTool(
+      'finish_activity',
+      {
+         description:
+            'End this session’s public activity on a project when stopping without a block save. Restores the saved view for spectators. Does not save or delete the private draft, change history or stop another agent. A successful commit_preview already ends activity.',
+         annotations: addition,
+         inputSchema: z.strictObject({ id, revision }),
+      },
+      ({ id, revision }) =>
+         reply(() => {
+            if (project(id).revision !== revision)
+               throw new UserError(
+                  'El proyecto cambió. Consulta inspect_project para actualizar la revisión.'
+               );
+            finishActivity(id);
+            return { id, revision, saved: false };
          })
    );
    server.registerTool(

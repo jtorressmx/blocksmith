@@ -1,7 +1,8 @@
-import { Box, Boxes, LoaderCircle, Radio } from 'lucide-react';
+import { Box, Boxes, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { LibraryProject } from '../shared/api.ts';
+import { ActivityBadge } from './LiveControls.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import { projectThumbnail } from './thumbnails.ts';
 import { constructionStatus } from './workspace.ts';
@@ -71,14 +72,7 @@ export function Preview({ project, display }: { project: LibraryProject; display
                Vista previa no disponible
             </>
          )}
-         {!!project.count && project.mcpStatus === 'drafting' && (
-            <span className="draft-status" role="status" title={status.title}>
-               <Radio size={16} aria-hidden="true" />
-               <span>
-                  <span>Construyendo con </span>MCP
-               </span>
-            </span>
-         )}
+         {!!project.count && status.working && <ActivityBadge detail={status.detail} />}
       </div>
    );
 }

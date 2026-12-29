@@ -279,6 +279,19 @@
    white-space: nowrap;
    font-size: 12px;
 }
+.viewer-activity {
+   display: inline-flex;
+   align-items: center;
+   flex-shrink: 0;
+   gap: 7px;
+   color: var(--green);
+   font-size: 13px;
+   font-weight: 600;
+   white-space: nowrap;
+}
+.viewer-activity span:last-of-type {
+   display: none;
+}
 .viewer > header h1 {
    font-size: 18px;
 }
@@ -656,6 +669,12 @@
    }
 }
 @media (max-width: 540px) {
+   .viewer-activity span:first-of-type {
+      display: none;
+   }
+   .viewer-activity span:last-of-type {
+      display: inline;
+   }
    .movement-slot .mode button[aria-pressed] span {
       display: none;
    }

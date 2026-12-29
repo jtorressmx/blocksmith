@@ -1,6 +1,7 @@
 import { MessageSquare, MessageSquareOff, Radio, RadioOff } from 'lucide-react';
 
 import type { Draft, Task } from './live.ts';
+import { workingTitle } from './workspace.ts';
 
 const phases = {
    planning: 'Diseño',
@@ -12,7 +13,28 @@ const phases = {
    correction: 'Corrección',
 };
 
-/** Distinguish an empty flight awaiting an agent from a connected draft.
+/** Identify an active project in a thumbnail or the model header.
+ * @param props Badge context.
+ * @param props.detail Public stage description.
+ * @param props.viewer Use the inline header treatment instead of the card overlay.
+ * @returns A status with the full accessible name even in compact layouts.
+ */
+export function ActivityBadge({ detail, viewer }: { detail: string; viewer?: boolean }) {
+   return (
+      <span
+         className={viewer ? 'viewer-activity' : 'draft-status'}
+         role="status"
+         aria-label={workingTitle}
+         title={detail}
+      >
+         <Radio size={16} aria-hidden="true" />
+         <span>{workingTitle}</span>
+         <span aria-hidden="true">MCP</span>
+      </span>
+   );
+}
+
+/** Show only an announced task or an actual draft in the current flight.
  * @param props Public status.
  * @param props.draft Current proposal and optional public activity, absent before the first batch.
  * @param props.task Public task for the saved model before the first batch.
@@ -34,39 +56,22 @@ export function LiveStatus({
    connected?: boolean;
    messages: boolean;
 }) {
-   const mcp = draft?.mcpVersion ?? task?.mcpVersion;
-   const versions = mcp && (
-      <div className="muted">
-         MCP {mcp} · Minecraft Java {version}
-      </div>
-   );
-   if (!draft) {
-      if (!messages || connected === undefined) return null;
-      return (
-         <div className="live-status float" role="status">
-            <div className="row">
-               {connected ? <Radio size={18} /> : <RadioOff size={18} />}
-               <strong>{connected ? 'IA conectada' : 'Esperando a la IA'}</strong>
-               {connected && task?.phase && <span className="muted">{phases[task.phase]}</span>}
-            </div>
-            {connected && versions}
-            <p dir="auto">
-               {connected
-                  ? (task?.message ?? 'Verás los bloques cuando llegue el primer lote.')
-                  : 'Si la IA ya está construyendo, comprueba que use este proyecto y la versión actual de Blocksmith.'}
-            </p>
-         </div>
-      );
-   }
+   const activity = draft ?? task;
+   if (!activity || (!draft && (!messages || !connected))) return null;
+   const { mcpVersion, message, phase } = activity;
    return (
       <div className="live-status float" role="status" aria-atomic="true">
          <div className="row">
-            <Radio size={18} />
-            <strong>{draft.committed ? 'Guardado' : 'Borrador'}</strong>
-            {messages && draft.phase && <span className="muted">{phases[draft.phase]}</span>}
+            <Radio size={18} aria-hidden="true" />
+            <strong>{draft ? (draft.committed ? 'Guardado' : 'Borrador') : workingTitle}</strong>
+            {messages && phase && <span className="muted">{phases[phase]}</span>}
          </div>
-         {versions}
-         {messages && draft.message && <p dir="auto">{draft.message}</p>}
+         {mcpVersion && (
+            <div className="muted">
+               MCP {mcpVersion} · Minecraft Java {version}
+            </div>
+         )}
+         {messages && message && <p dir="auto">{message}</p>}
       </div>
    );
 }
@@ -92,7 +97,7 @@ export function LiveSettings({
 }) {
    return (
       <fieldset className="pause-settings pause-live">
-         <legend>Construcción con MCP</legend>
+         <legend>{workingTitle}</legend>
          <button
             className="btn"
             aria-pressed={live}
@@ -104,12 +109,18 @@ export function LiveSettings({
          </button>
          <button
             className="btn"
-            aria-pressed={messages}
+            aria-pressed={live && messages}
             disabled={!live}
             onClick={() => showMessages(!messages)}
-            title={messages ? 'Ocultar mensajes de la IA' : 'Mostrar mensajes de la IA'}
+            title={
+               !live
+                  ? 'Activa la vista en vivo para ver mensajes'
+                  : messages
+                    ? 'Ocultar mensajes de la IA'
+                    : 'Mostrar mensajes de la IA'
+            }
          >
-            {messages ? <MessageSquare size={18} /> : <MessageSquareOff size={18} />}
+            {live && messages ? <MessageSquare size={18} /> : <MessageSquareOff size={18} />}
             Mensajes
          </button>
       </fieldset>

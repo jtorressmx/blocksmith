@@ -378,7 +378,8 @@
    top: 8px;
    left: 8px;
 }
-.list .draft-status span span {
+.list .draft-status span:first-of-type,
+.cards:not(.list) .draft-status span:last-of-type {
    display: none;
 }
 .list .favorite {

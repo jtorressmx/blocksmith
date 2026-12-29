@@ -14,19 +14,23 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import type { McpStatus } from '../../shared/api.ts';
+import type { Project } from '../../shared/types.ts';
 import { dataDir } from '../storage.ts';
 
 const renewal = 5000;
+const idleMs = 5 * 60_000;
+const priority = { connected: 0, planning: 1, drafting: 2 };
 const windows = process.platform === 'win32';
 const record = z.strictObject({
    projectId: z.uuid(),
    sessionId: z.uuid(),
    secret: z.hex().length(64),
    drafting: z.boolean(),
+   baseRevision: z.int().positive().optional(),
    active: z.int().positive(),
 });
 
-export type Endpoint = z.infer<typeof record> & { path: string };
+export type Endpoint = z.infer<typeof record> & { path: string; status: McpStatus };
 
 /** Locate a private socket namespace shared only by this account and profile.
  * @param create Whether a publisher needs to initialize this directory.
@@ -74,14 +78,16 @@ function withdraw(root: string, id: string): void {
    }
 }
 
-/** Read unexpired publisher leases for this local profile. No inputs.
+/** Read publisher leases, distinguishing actual work from periodic connection renewals.
+ * @param revisions Current saved revisions, when listing projects rather than discovering peers.
  * @returns Available endpoints, empty if discovery is unavailable.
  */
-function endpoints(): Endpoint[] {
+function endpoints(revisions?: ReadonlyMap<string, number>): Endpoint[] {
    const sessions: Endpoint[] = [];
    try {
       const root = directory(false);
-      const cutoff = Date.now() - renewal * 3;
+      const now = Date.now();
+      const cutoff = now - renewal * 3;
       for (const name of readdirSync(root)) {
          const id = name.slice(0, -5);
          if (!name.endsWith('.json') || !z.uuid().safeParse(id).success) continue;
@@ -94,7 +100,15 @@ function endpoints(): Endpoint[] {
                continue;
             }
             const entry = record.parse(JSON.parse(readFileSync(file, 'utf8')));
-            sessions.push({ ...entry, path: address(root, id) });
+            const current =
+               !revisions ||
+               entry.baseRevision === undefined ||
+               entry.baseRevision === revisions.get(entry.projectId);
+            const working = current && now - entry.active < idleMs;
+            let status: McpStatus = 'connected';
+            if (working && entry.drafting) status = 'drafting';
+            else if (working && entry.baseRevision !== undefined) status = 'planning';
+            sessions.push({ ...entry, status, path: address(root, id) });
          } catch {
             continue;
          }
@@ -112,17 +126,19 @@ function endpoints(): Endpoint[] {
 export function discover(projectId: string): Endpoint[] {
    return endpoints()
       .filter((entry) => entry.projectId === projectId)
-      .sort((a, b) => Number(b.drafting) - Number(a.drafting) || b.active - a.active);
+      .sort((a, b) => priority[b.status] - priority[a.status] || b.active - a.active);
 }
 
-/** Summarize MCP activity in one scan without exposing private connection details. No inputs.
+/** Summarize MCP activity in one scan without exposing private connection details.
+ * @param projects Saved revisions to match against public work.
  * @returns A status per project, giving priority to sessions with a draft.
  */
-export function projectActivity() {
+export function projectActivity(projects: Project[]) {
    const activity = new Map<string, McpStatus>();
-   for (const { projectId, drafting } of endpoints()) {
-      if (drafting || !activity.has(projectId))
-         activity.set(projectId, drafting ? 'drafting' : 'connected');
+   const revisions = new Map(projects.map(({ id, revision }) => [id, revision]));
+   for (const { projectId, status } of endpoints(revisions)) {
+      const current = activity.get(projectId);
+      if (!current || priority[status] > priority[current]) activity.set(projectId, status);
    }
    return activity;
 }
@@ -139,6 +155,7 @@ export function reserve(sessionId: string, projectId: string) {
    const secret = randomBytes(32).toString('hex');
    let active = Date.now();
    let drafting = false;
+   let baseRevision: number | undefined;
    let timer: NodeJS.Timeout | undefined;
    let pending: NodeJS.Immediate | undefined;
 
@@ -150,7 +167,14 @@ export function reserve(sessionId: string, projectId: string) {
       pending = undefined;
       try {
          directory(true);
-         const body = JSON.stringify({ sessionId, projectId, secret, active, drafting });
+         const body = JSON.stringify({
+            sessionId,
+            projectId,
+            secret,
+            active,
+            drafting,
+            baseRevision,
+         });
          writeFileSync(file, body, { mode: 0o600 });
       } catch {
          return;
@@ -180,12 +204,14 @@ export function reserve(sessionId: string, projectId: string) {
          process.once('exit', close);
       },
       /** Record an accepted operation independently of the heartbeat.
-       * @param draft Whether a current draft can be inspected.
+       * @param status Current public work or idle connection.
+       * @param revision Saved revision for active work, omitted when it ends.
        * @returns Nothing.
        */
-      touch(draft: boolean): void {
+      touch(status: McpStatus, revision?: number): void {
          active = Date.now();
-         drafting = draft;
+         drafting = status === 'drafting';
+         baseRevision = status === 'connected' ? undefined : revision;
          if (timer) pending ??= setImmediate(refresh).unref();
       },
       close,

@@ -320,7 +320,7 @@ export function registerInspection(server: McpServer): void {
             const live = presence(id, summary.revision);
             if (offset || previewId || zone) return { ...summary, live };
             const guide = summary.count
-               ? 'For a substantial redesign read get_design_guide. Use review_project to check the current layout.'
+               ? 'For requested edits, start with report_activity using this ID and revision. Update this project in place. For a substantial redesign read get_design_guide. Use review_project to check the current layout.'
                : creationGuide;
             const next =
                summary.map?.zones || summary.map?.points

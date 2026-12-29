@@ -35,9 +35,10 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(setup);
       }
       case 'GET /api/projects': {
-         const activity = projectActivity();
+         const projects = list();
+         const activity = projectActivity(projects);
          return json(
-            list().map((project) => ({ ...project, mcpStatus: activity.get(project.id) }))
+            projects.map((project) => ({ ...project, mcpStatus: activity.get(project.id) }))
          );
       }
       case 'GET /api/bsmap':

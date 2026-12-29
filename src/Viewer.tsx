@@ -31,7 +31,7 @@ import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { noOffset, type Placement, placementOffset, readPlacement } from './guide/placement.ts';
 import { PlacementDialog } from './guide/PlacementDialog.tsx';
-import { LiveSettings, LiveStatus } from './LiveControls.tsx';
+import { ActivityBadge, LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
 import { ModelError } from './ModelError.tsx';
@@ -42,7 +42,13 @@ import { splitView } from './scene/scope.ts';
 import { useLive } from './useLive.ts';
 import { ViewerNavigation } from './ViewerNavigation.tsx';
 import { type SidebarLayout, Viewport } from './Viewport.tsx';
-import { blockLocale, projectLink, settingsLink, type Workspace } from './workspace.ts';
+import {
+   blockLocale,
+   constructionStatus,
+   projectLink,
+   settingsLink,
+   type Workspace,
+} from './workspace.ts';
 import './viewer.css';
 
 /** Cover the previous error before rebuilding and reveal the result after the first frame.
@@ -182,9 +188,17 @@ export function Viewer({
    const [error, fail] = useState('');
    const available = app.config.versions.some((v) => v.id === project.version);
    const { notify, refresh } = app;
+   const status = constructionStatus(project.mcpStatus);
    const { draft, task, connected } = useLive(
       build,
-      opened && !error && available && mode === 'fly' && live && !guidePage && !hidden,
+      opened &&
+         !error &&
+         available &&
+         mode === 'fly' &&
+         live &&
+         !guidePage &&
+         !hidden &&
+         (status.working || !current),
       refresh
    );
    const launcher = useRef<HTMLButtonElement>(null);
@@ -627,6 +641,7 @@ export function Viewer({
                         {project.name}
                      </h1>
                      <span className="muted">Java {project.version}</span>
+                     {status.working && <ActivityBadge detail={status.detail} viewer />}
                   </div>
                   <CopyProjectId id={project.id} copy={app.copyId} />
                   <BlockNames value={titles}>
@@ -693,7 +708,7 @@ export function Viewer({
                   segment={draft?.segment}
                   liveOverlay={
                      live &&
-                     (draft || task || !view.count) && (
+                     (draft || task) && (
                         <LiveStatus
                            version={project.version}
                            draft={draft}
@@ -704,12 +719,14 @@ export function Viewer({
                      )
                   }
                   liveSettings={
-                     <LiveSettings
-                        live={live}
-                        messages={messages}
-                        enable={enable}
-                        showMessages={showMessages}
-                     />
+                     status.working && (
+                        <LiveSettings
+                           live={live}
+                           messages={messages}
+                           enable={enable}
+                           showMessages={showMessages}
+                        />
+                     )
                   }
                   surroundings={visible.surroundings}
                   mapPanel={!guide && !empty && mapPanel}
