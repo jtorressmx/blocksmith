@@ -86,3 +86,7 @@
    font-size: 13px;
    color: var(--green);
 }
+.agent-disclosure + div:not([hidden]),
+.agent-disclosure + div > div:not([hidden]) {
+   animation: appear var(--motion);
+}

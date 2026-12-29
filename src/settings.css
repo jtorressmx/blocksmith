@@ -237,14 +237,13 @@
    color: var(--green);
    border-color: currentColor;
 }
-.controls-card > [role='tabpanel']:not([hidden]) {
-   animation: controls-enter 180ms ease-out;
+.settings-title,
+.settings-sidebar {
+   animation: fade-in var(--motion);
 }
-@keyframes controls-enter {
-   from {
-      opacity: 0;
-      transform: translateY(5px);
-   }
+.settings-panel,
+.controls-card > [role='tabpanel']:not([hidden]) {
+   animation: appear var(--motion);
 }
 .settings-description {
    margin-block: 4px 24px;
