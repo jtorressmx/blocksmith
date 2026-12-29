@@ -1,8 +1,10 @@
 import {
+   ArrowLeft,
    FolderOpen,
    Keyboard,
    Library,
    Monitor,
+   PlugZap,
    RefreshCw,
    RotateCcw,
    Volume2,
@@ -180,41 +182,91 @@ function Installations({ app }: { app: Workspace }) {
    );
 }
 
-/** Present application preferences as a full page.
+/** Present application preferences with one visible category and keep edits across navigation.
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
- * @returns Display, sound, installation, MCP and movement controls.
+ * @param props.category Category from the current URL, empty for display preferences.
+ * @returns A back action, the active preference panel and a sidebar with application information.
  */
-export function Settings({ app }: { app: Workspace }) {
+export function Settings({ app, category }: { app: Workspace; category: string }) {
+   const categories = [
+      {
+         path: '',
+         label: 'Visualización',
+         Icon: Monitor,
+         panel: <DisplaySettings app={app} />,
+      },
+      {
+         path: 'sonido',
+         label: 'Sonido',
+         Icon: Volume2,
+         panel: (
+            <section className="settings-panel stack" aria-labelledby="sound-title">
+               <h2 id="sound-title">Sonido</h2>
+               <SoundControls />
+            </section>
+         ),
+      },
+      {
+         path: 'controles',
+         label: 'Controles',
+         Icon: Keyboard,
+         panel: <KeyBindings heading={<h2 id="keys-title">Controles</h2>} />,
+      },
+      {
+         path: 'libreria',
+         label: 'Librería',
+         Icon: Library,
+         panel: <Installations app={app} />,
+      },
+      {
+         path: 'ia',
+         label: 'Crear con IA',
+         Icon: PlugZap,
+         panel: <Connect app={app} />,
+      },
+   ] as const;
+   const active = categories.find(({ path }) => path === category) ?? categories[0];
+
    return (
       <main className="wrap settings-page">
-         <div className="row">
-            <h1 className="grow">Ajustes</h1>
-            <span className="muted">Blocksmith v{app.config.release}</span>
-         </div>
-         <div className="settings-grid">
-            <div className="stack">
-               <DisplaySettings app={app} />
-               <section className="settings-panel stack" aria-labelledby="sound-title">
-                  <h2 id="sound-title" className="row">
-                     <Volume2 size={21} />
-                     Sonido
-                  </h2>
-                  <SoundControls />
-               </section>
-               <Installations app={app} />
+         <header className="settings-title row">
+            <a
+               className="icon settings-back"
+               href="#"
+               aria-label="Volver a proyectos"
+               title="Volver a proyectos"
+            >
+               <ArrowLeft size={22} aria-hidden="true" />
+            </a>
+            <h1>Ajustes</h1>
+         </header>
+         <div className="settings-layout">
+            <aside className="settings-sidebar">
+               <nav aria-label="Categorías de ajustes">
+                  {categories
+                     .map(({ path, label, Icon }) => (
+                        <a
+                           key={path}
+                           href={path ? '#ajustes/' + path : '#ajustes'}
+                           aria-current={path === active.path ? 'page' : undefined}
+                        >
+                           <Icon size={18} aria-hidden="true" />
+                           {label}
+                        </a>
+                     ))}
+               </nav>
+               <footer className="settings-about">
+                  <p className="muted settings-version">v{app.config.release}</p>
+               </footer>
+            </aside>
+            <div>
+               {categories.map(({ path, panel }) => (
+                  <div key={path} hidden={path !== active.path}>
+                     {panel}
+                  </div>
+               ))}
             </div>
-            <Connect app={app} />
-            <section className="settings-panel stack binding-settings" aria-labelledby="keys-title">
-               <KeyBindings
-                  heading={
-                     <h2 id="keys-title" className="row grow">
-                        <Keyboard size={21} />
-                        Controles
-                     </h2>
-                  }
-               />
-            </section>
          </div>
       </main>
    );

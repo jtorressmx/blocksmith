@@ -38,7 +38,8 @@ function legacyLocale() {
 }
 
 /** Keep project summaries in sync with MCP, retaining the active zone across edits. No inputs.
- * @returns The library, settings, project workspace or a startup error. The document shows loading.
+ * The document provides the initial loading screen.
+ * @returns The library with its header, standalone settings, a project workspace or a startup error.
  */
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
@@ -177,6 +178,7 @@ export function App() {
    };
    const id = page.startsWith('proyecto/') ? page.slice(9) : '';
    const project = items.find((p) => p.id === id);
+   const settings = page === 'ajustes' || page.startsWith('ajustes/');
    return (
       <>
          {id ? (
@@ -190,19 +192,17 @@ export function App() {
                   </a>
                </div>
             )
+         ) : settings ? (
+            <Settings app={app} category={page.slice('ajustes/'.length)} />
          ) : (
             <>
-               <Header settings={page === 'ajustes'} />
-               {page === 'ajustes' ? (
-                  <Settings app={app} />
-               ) : (
-                  <Gallery
-                     key={page}
-                     initialFavorites={page === 'favoritos'}
-                     items={items}
-                     app={app}
-                  />
-               )}
+               <Header />
+               <Gallery
+                  key={page}
+                  initialFavorites={page === 'favoritos'}
+                  items={items}
+                  app={app}
+               />
             </>
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}

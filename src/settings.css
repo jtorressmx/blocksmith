@@ -1,33 +1,129 @@
+:root:has(.settings-page) {
+   --settings-title-height: 92px;
+}
+:root:has(#window-title:empty + #root > .settings-page),
+:where(#window-title:not(:empty)) + #root:has(> .settings-page) {
+   scroll-padding-top: calc(var(--settings-title-height) + 6px);
+   scrollbar-gutter: stable;
+}
 .settings-page {
    max-width: 1140px;
-   padding-block: clamp(26px, 4vw, 48px) 60px;
+   padding-inline: clamp(8px, 2.4vw, 36px);
+   padding-bottom: 24px;
+}
+.settings-title {
+   position: sticky;
+   top: 0;
+   z-index: 3;
+   gap: 8px;
+   height: var(--settings-title-height);
+   padding-top: 24px;
+   background: var(--bg);
+   border-bottom: 1px solid var(--line);
+}
+.settings-back {
+   display: grid;
+   place-items: center;
+   transition:
+      color var(--motion),
+      background-color var(--motion);
 }
 .settings-page h1 {
-   font-size: clamp(30px, 3vw, 40px);
+   font-size: clamp(26px, 2.6vw, 32px);
+   line-height: 1.1;
 }
-.settings-grid {
+.settings-layout {
    display: grid;
-   grid-template-columns: repeat(2, minmax(0, 1fr));
+   grid-template-columns: minmax(155px, 185px) minmax(0, 1fr);
    align-items: start;
-   gap: var(--gap);
-   margin-top: 26px;
+   gap: clamp(24px, 4vw, 48px);
+   margin-top: 24px;
 }
-.settings-grid > div {
-   gap: var(--gap);
+.settings-sidebar,
+.settings-panel.about {
+   min-height: calc(var(--workspace-height) - var(--settings-title-height) - 48px);
+}
+.settings-sidebar {
+   position: sticky;
+   top: calc(var(--settings-title-height) + 12px);
+   display: flex;
+   flex-direction: column;
+   gap: 20px;
+}
+.settings-sidebar nav {
+   display: grid;
+   gap: 4px;
+}
+.settings-sidebar nav a {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   min-height: 42px;
+   padding-inline: 12px;
+   border-radius: var(--small);
+   color: var(--muted);
+   font-weight: 550;
+   text-decoration: none;
+   transition:
+      color var(--motion),
+      background-color var(--motion);
+}
+.settings-sidebar nav a:hover {
+   background: var(--surface);
+   color: var(--ink);
+}
+.settings-sidebar nav a[aria-current='page'] {
+   background: var(--surface);
+   color: var(--green);
+}
+.settings-version {
+   color: var(--subtle);
+   font-variant-numeric: tabular-nums;
 }
 .settings-panel {
-   padding: clamp(18px, 2vw, 26px);
-   background: var(--panel);
-   border: 1px solid var(--line);
-   border-radius: var(--radius);
+   container-type: inline-size;
+   gap: 18px;
+   max-width: 52rem;
    overflow-wrap: anywhere;
 }
 .settings-panel h2 {
-   font-size: 22px;
-   gap: 10px;
+   font-size: clamp(22px, 2.6vw, 28px);
 }
-.settings-panel h2 svg {
-   color: var(--green);
+.settings-surface > h3 {
+   font-size: 17px;
+   margin-bottom: 18px;
+}
+.settings-card-heading {
+   justify-content: space-between;
+   flex-wrap: wrap;
+   gap: 4px;
+   margin-bottom: 4px;
+}
+.settings-card-heading h3 {
+   font-size: 17px;
+}
+.settings-card-heading .btn {
+   height: 34px;
+   padding-inline: 8px;
+   font-size: 13px;
+   background: transparent;
+   border-color: transparent;
+   color: var(--muted);
+}
+.settings-card-heading .btn:hover:not(:disabled) {
+   color: var(--ink);
+   background: var(--surface);
+}
+@container (max-width: 380px) {
+   .settings-card-heading .btn span {
+      display: none;
+   }
+}
+.settings-surface {
+   padding: clamp(12px, 1.7vw, 20px);
+   background: var(--panel);
+   border: 1px solid var(--line);
+   border-radius: var(--radius);
 }
 .settings-heading button {
    min-height: 34px;
@@ -83,8 +179,34 @@
 .installed .muted {
    font-size: 13px;
 }
-@media (max-width: 880px) {
-   .settings-grid {
+@media (max-width: 760px) {
+   .settings-layout {
       grid-template-columns: minmax(0, 1fr);
+   }
+   .settings-sidebar,
+   .settings-panel.about {
+      min-height: 0;
+   }
+   .settings-sidebar {
+      position: static;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+   }
+   .settings-sidebar nav {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+   }
+   .settings-sidebar nav a {
+      gap: 8px;
+      padding-inline: 8px;
+      font-size: 13px;
+   }
+   .settings-about {
+      padding-inline: 8px;
+   }
+}
+@media (max-width: 420px) {
+   :root:has(.settings-page) {
+      --settings-title-height: 82px;
    }
 }
