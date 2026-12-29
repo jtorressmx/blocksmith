@@ -11,8 +11,10 @@ export type AgentId = (typeof agents)[number];
 export type AgentStatus = {
    id: AgentId;
    name: string;
-   state: 'available' | 'installed' | 'conflict' | 'error';
+   state: 'available' | 'installed' | 'outdated' | 'conflict' | 'error';
+   version?: string;
    detail?: string;
+   restartRequired?: boolean;
 };
 
 /** Describe the local stdio transport shared by manual and automatic registration.
