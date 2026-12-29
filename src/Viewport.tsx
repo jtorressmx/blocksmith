@@ -578,6 +578,7 @@ export function Viewport({
          >
             {scene &&
                !error &&
+               mode !== 'walk' &&
                !(sidebar && mapPanel) &&
                (blockLayout !== 'hidden' || leaving || mode !== 'orbit' || !!mapPanel) && (
                   <BlockPanel

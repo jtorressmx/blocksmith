@@ -172,11 +172,7 @@ export function BlockPanel({
          ) : immersive ? (
             <div className="block-heading row">
                {summary}
-               {elevation !== undefined && (
-                  <span className="muted">
-                     {mode === 'walk' ? 'Pies' : 'Vuelo'} Y {elevation}
-                  </span>
-               )}
+               {elevation !== undefined && <span className="muted">Vuelo Y {elevation}</span>}
             </div>
          ) : (
             <div className="row inventory-heading">
