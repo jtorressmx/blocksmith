@@ -507,6 +507,17 @@ export function Viewport({
                            <Minus size={19} />
                         </button>
                         {!choose && resetPosition}
+                        <button
+                           title="Cuadrícula"
+                           aria-label="Cuadrícula"
+                           aria-pressed={grid}
+                           onClick={() => {
+                              scene.grid(!grid);
+                              toggle(!grid);
+                           }}
+                        >
+                           <Grid3x3 size={18} />
+                        </button>
                      </div>
                      <div className="view-tools float row" role="group" aria-label="Vista">
                         {document.fullscreenEnabled && !choosing && (
@@ -545,24 +556,6 @@ export function Viewport({
                            </button>
                         </div>
                      )}
-                     <div
-                        className="map-controls float row"
-                        role="group"
-                        aria-label={sidebar ? 'Cuadrícula' : 'Mapa y cuadrícula'}
-                     >
-                        {!choose && !sidebar && !leaving && mapAction}
-                        <button
-                           title="Cuadrícula"
-                           aria-label="Cuadrícula"
-                           aria-pressed={grid}
-                           onClick={() => {
-                              scene.grid(!grid);
-                              toggle(!grid);
-                           }}
-                        >
-                           <Grid3x3 size={18} />
-                        </button>
-                     </div>
                   </>
                ) : (
                   !panel && (

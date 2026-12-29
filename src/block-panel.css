@@ -338,7 +338,7 @@
          translate var(--panel-motion),
          opacity var(--panel-motion);
    }
-   .viewport[data-immersive='false'] > :is(.canvas, .block-hit, .map-controls, .focus-exit, .mode) {
+   .viewport[data-immersive='false'] > :is(.canvas, .block-hit, .focus-exit, .mode) {
       transition: left var(--panel-motion);
    }
    .viewport[data-closing] .block-sidebar {
@@ -375,7 +375,7 @@
 .viewport[data-pinned]:where(:not([data-closing])) > .canvas {
    left: var(--pinned-width);
 }
-.viewport[data-pinned]:where(:not([data-closing])) > :is(.map-controls, .focus-exit, .mode) {
+.viewport[data-pinned]:where(:not([data-closing])) > :is(.focus-exit, .mode) {
    left: calc(50% + var(--pinned-width) / 2);
 }
 .viewport[data-pinned] :is(.block-sidebar, .map-dock[data-open='true']) {
@@ -479,12 +479,8 @@
    .viewport[data-pinned] .block-hit {
       width: min(268px, 100% - var(--pinned-width) - 2 * var(--viewer-gutter));
    }
-   .viewport[data-pinned] .map-controls {
-      bottom: var(--inspection-space);
-   }
 }
 @media (max-width: 680px) {
-   .viewport .map-controls,
    .viewport .live-status {
       bottom: var(--inspection-space);
    }

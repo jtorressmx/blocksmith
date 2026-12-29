@@ -9,9 +9,6 @@
    font-size: 13px;
    color: var(--green);
 }
-.map-controls .map-trigger {
-   width: 36px;
-}
 .viewer .map-trigger[data-active='true'],
 .viewer .map-trigger[aria-expanded='true'],
 .map-pick > svg {
