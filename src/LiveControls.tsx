@@ -77,7 +77,7 @@ export function LiveStatus({
  * @param props.messages Whether to show the latest explanation.
  * @param props.enable Receives the new observation preference.
  * @param props.showMessages Receives the new activity card preference.
- * @returns Two independent pause-menu controls.
+ * @returns A labeled group of MCP preview and message toggles.
  */
 export function LiveSettings({
    live,
@@ -91,7 +91,8 @@ export function LiveSettings({
    showMessages: (value: boolean) => void;
 }) {
    return (
-      <div className="pause-settings">
+      <fieldset className="pause-settings pause-live">
+         <legend>Construcción con MCP</legend>
          <button
             className="btn"
             aria-pressed={live}
@@ -111,6 +112,6 @@ export function LiveSettings({
             {messages ? <MessageSquare size={18} /> : <MessageSquareOff size={18} />}
             Mensajes
          </button>
-      </div>
+      </fieldset>
    );
 }

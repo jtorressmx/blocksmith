@@ -33,6 +33,18 @@
 .pause-settings > [value='layers']:nth-child(odd) {
    grid-column: 1 / -1;
 }
+.pause-live {
+   min-width: 0;
+   margin: 10px 0 0;
+   padding: 10px 0 0;
+   border: 0;
+   border-top: 1px solid color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.pause-live legend {
+   margin-inline: auto;
+   padding-inline: 12px;
+   font: 700 15px/1.2 var(--display);
+}
 dialog.dialog-menu :is(button, .btn),
 .dialog-menu .placement-directions label,
 .viewport[data-immersive='true'] > :is(.player-position, .block-hit, .live-status),

@@ -97,7 +97,7 @@ function fullscreenMode() {
  * @param props.cut Highest visible project Y, absent for the entire model.
  * @param props.slice Receives an inclusive Y cutoff or undefined to show all layers.
  * @param props.liveOverlay Noninteractive draft status displayed in flight.
- * @param props.liveSettings Observation preferences accessible while flight is paused.
+ * @param props.liveSettings Observation preferences below the exit actions in paused flight.
  * @param props.segment Whether the current model represents a newly accepted live batch.
  * @param props.draftId Identifier of the active proposal, absent outside live flight.
  * @param props.mapPanel Directory or editor replacing the sidebar menu in orbit mode.
@@ -851,7 +851,6 @@ export function Viewport({
                      )
                   )}
                </div>
-               {mode === 'fly' && liveSettings}
                <div className="pause-settings">
                   <button className="btn" title="Volver a órbita" onClick={exit}>
                      <Orbit size={18} />
@@ -864,6 +863,7 @@ export function Viewport({
                      </button>
                   )}
                </div>
+               {mode === 'fly' && liveSettings}
             </Dialog>
          )}
          {!hidden && panel === 'layers' && (
