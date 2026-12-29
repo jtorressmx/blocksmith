@@ -8,8 +8,8 @@ export type AgentStatus = {
 };
 
 /** Describe the local stdio transport shared by manual and automatic registration.
- * @param node Absolute executable path for this installation.
- * @param mcp Absolute entry point of the bundled or development MCP process.
+ * @param node Absolute executable path or a manual setup placeholder.
+ * @param mcp Absolute MCP entry point or a manual setup placeholder.
  * @param desktop Whether the executable needs Electron's Node mode.
  * @returns The client launch settings without credentials.
  */
@@ -22,10 +22,10 @@ export function mcpSettings(node: string, mcp: string, desktop: boolean) {
 }
 
 /** Format a single named Codex server table for the user configuration.
- * @param node Absolute path to the runtime.
- * @param mcp Absolute server entry point.
+ * @param node Absolute runtime path or a manual setup placeholder.
+ * @param mcp Absolute server entry point or a manual setup placeholder.
  * @param desktop Whether to launch the desktop runtime in Node mode.
- * @returns TOML ready for insertion after existing tables.
+ * @returns TOML preserving the supplied paths or placeholders.
  */
 export function codexEntry(node: string, mcp: string, desktop: boolean): string {
    const { command, args, env } = mcpSettings(node, mcp, desktop);
