@@ -11,6 +11,7 @@ import { Grid } from './grid.ts';
 import { inspect, region } from './inspect.ts';
 import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 import { findZone, placeId, resolvePoint } from './map-schema.ts';
+import { materialChecks } from './material-review.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
 import { climate as conditions, render, view } from './render.ts';
 import { guidance } from './review.ts';
@@ -113,19 +114,21 @@ function section(build: Blueprint, throughY?: number, area?: ReturnType<typeof b
 }
 
 /**
- * Include a top cut through the most relevant floor without hiding diagnostics if rendering fails.
+ * Inspect the most relevant spaces without hiding diagnostics if rendering fails.
  * @param checked Geometry and diagnostics for the same revision.
  * @param checked.build Project being checked.
  * @param checked.support Placement support checked on effective block states.
- * @param checked.report Accessibility, placement, light and furnishing findings.
+ * @param checked.report Access, enclosure, material, placement, light and furnishing findings.
  * @param previewId Identifier for an unsaved draft, omitted for the saved project.
  * @param cutaway Whether the client wants a visual floor check.
- * @returns Presence, layer reference, bounded report and an optional labeled image of the interior.
+ * @param walkthrough Maximum number of automatic player-height views.
+ * @returns Presence, layer reference, bounded report and optional labeled images of the interior.
  */
 function reviewResult(
    { build, report, support }: ReturnType<typeof reviewProject>,
    previewId: string | undefined,
-   cutaway: boolean
+   cutaway: boolean,
+   walkthrough: number
 ): CallToolResult {
    const { access } = report;
    const result: CallToolResult = {
@@ -145,6 +148,26 @@ function reviewResult(
          },
       ],
    };
+   for (const camera of report.viewpoints.slice(0, walkthrough)) {
+      try {
+         const data = render(build, build.version, 'southeast', undefined, camera);
+         result.content.push(
+            { type: 'text', text: JSON.stringify({ view: 'perspective', camera, minute: 720 }) },
+            { type: 'image', mimeType: 'image/png', data }
+         );
+      } catch (error) {
+         result.content.push(
+            {
+               type: 'text',
+               text:
+                  'View unavailable at [' +
+                  camera.from.join(',') +
+                  ']. Try view_first_person nearby.',
+            },
+            ...failure(error).content
+         );
+      }
+   }
    if (!cutaway || !build.blocks.length) return result;
    const target = access.destinations?.find(({ status }) => status !== 'reachable');
    const focus = !target && !access.lowFixtures.length ? report.designChecks[0]?.at : undefined;
@@ -192,8 +215,8 @@ function reviewResult(
 }
 
 /**
- * Register inspections, route checks and guidance with project-specific audience hints.
- * @param server Host for handlers receiving a project, optional preview, route, offset, view, cut and region.
+ * Register inspections, design checks and guidance with project-specific audience hints.
+ * @param server Host for handlers receiving a project, optional preview, route, material checks, camera options, offset, cut and region.
  * @returns Nothing.
  */
 export function registerInspection(server: McpServer): void {
@@ -201,11 +224,24 @@ export function registerInspection(server: McpServer): void {
       'review_project',
       {
          description:
-            'Check the full draft before commit_preview and the saved revision before delivery. Use waypoint IDs or feet coordinates. Checks walking without jumps, clearance, pairs, supports, night lighting, floating lamps and sparse or repeated interiors. Inspect designChecks with close cutaways. Floor detection is approximate. Passing routes alone does not certify a finished design.',
+            'Review the full draft before commit_preview and the saved revision before delivery. Check routes, material requirements, exposed sides, odd rotations, repeated lights, clearance, pairs, supports and furnishings. Includes player views and a floor cut. Inspect designChecks with close cutaways. Geometry and lighting findings are estimates.',
          annotations: query,
          inputSchema: z.strictObject({
             id,
             previewId: previewId.optional(),
+            materialChecks: materialChecks
+               .optional()
+               .describe(
+                  'Verify material families from plan_palette. These explicit requirements must pass before commit_preview. Each list replaces earlier targets on this draft and persists across refinements. Use [] to clear, resupply when reviewing saved blocks.'
+               ),
+            walkthrough: z
+               .int()
+               .min(0)
+               .max(3)
+               .optional()
+               .describe(
+                  'Up to three suggested eye-level PNGs with intact walls. Defaults to one when cutaway is enabled, zero otherwise. Reuse viewpoints.from and target in view_first_person for other angles or night.'
+               ),
             route: z
                .strictObject({
                   entrance: stop.describe(
@@ -231,9 +267,14 @@ export function registerInspection(server: McpServer): void {
                ),
          }),
       },
-      ({ id, previewId, route, cutaway = true }) => {
+      ({ id, previewId, route, materialChecks, cutaway = true, walkthrough }) => {
          try {
-            return reviewResult(reviewProject(id, previewId, route), previewId, cutaway);
+            return reviewResult(
+               reviewProject(id, previewId, route, materialChecks),
+               previewId,
+               cutaway,
+               walkthrough ?? (cutaway ? 1 : 0)
+            );
          } catch (error) {
             return failure(error);
          }

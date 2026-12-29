@@ -42,7 +42,7 @@ export function registerEdits(server: McpServer): void {
       'edit_blocks',
       {
          description:
-            'Apply 1–2048 ordered edits atomically. Use inspect_project coordinates. Keep every copy and generated half within project.layers when present. Use get_design_guide for redesigns. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. No tick or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. ' +
+            'Apply 1–2048 ordered edits atomically. Choose materials with plan_palette. Use arches, barrel vaults, gables and domes. Stamp a local pattern across facades with automatic state rotation. Use inspect_project coordinates. Keep every copy and generated half within project.layers when present. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. No tick or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. ' +
             liveGuidance,
          annotations: modification,
          inputSchema: z.strictObject({
@@ -58,7 +58,7 @@ export function registerEdits(server: McpServer): void {
             origin: placeId
                .optional()
                .describe(
-                  'Translate from/to by this point or zone minimum corner for this batch only. This does not restrict writes. Set zone separately. repeat.offset stays relative.'
+                  'Translate root from/to and stamps.at by this point or zone minimum for this batch. Pattern coordinates remain local. Set zone separately to restrict writes.'
                ),
             previewId: previewId
                .optional()
@@ -80,7 +80,7 @@ export function registerEdits(server: McpServer): void {
       'commit_preview',
       {
          description:
-            'Save a finished draft as one undoable edit. Run review_project on this previewId. Fix routes and incomplete rooms. New builds must resolve placement.errors and inspect each designChecks location on the current draft via a cutaway or a complete read_region page. Recheck after refinements and verify the saved revision.',
+            'Save a finished draft as one undoable edit. Run review_project on this previewId. Fix failed routes, materialChecks and incomplete rooms. Inspect enclosure.openSides and rotations. New builds must resolve placement.errors and inspect each designChecks location on the current draft via a cutaway or a complete read_region page. Recheck after refinements and verify the saved revision.',
          annotations: modification,
          inputSchema: z.strictObject({
             id,
@@ -93,10 +93,10 @@ export function registerEdits(server: McpServer): void {
                      purpose: z.string().trim().min(1).max(240),
                   })
                )
-               .max(32)
+               .max(40)
                .optional()
                .describe(
-                  'Only for deliberate features remaining in designChecks on a new project. Use each exact at and describe the visible use or requested effect that warrants keeping it. Never excuse unfinished rooms. Not stored.'
+                  'Only for deliberate features remaining in designChecks on a new project. Use each exact at and describe the visible use or requested effect, such as a sheltered market facing an open plaza. Never excuse unfinished rooms. Not stored.'
                ),
          }),
       },

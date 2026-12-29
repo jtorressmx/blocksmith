@@ -21,6 +21,7 @@ import {
    resolvePoint,
 } from './map-schema.ts';
 import { agentPlaceIds, mergePlaces } from './maps.ts';
+import type { MaterialChecks } from './material-review.ts';
 import { apply, type operations } from './operations.ts';
 import { project, read, stored } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
@@ -36,6 +37,7 @@ type Preview = {
    writes: number;
    report: ReturnType<typeof review>;
    stops?: Stops;
+   materialChecks?: MaterialChecks;
    pointsChanged?: boolean;
    inspected: Set<number>;
    reviewed: boolean;
@@ -129,7 +131,7 @@ export function stagePoints(
       const route = routeFor(map, draft.stops);
       const report =
          route && JSON.stringify(route) !== JSON.stringify(routeFor(current, draft.stops))
-            ? review({ ...build, map }, route)
+            ? review({ ...build, map }, route, draft.materialChecks)
             : draft.report;
       draft.token = randomUUID();
       draft.report = report;
@@ -160,34 +162,42 @@ export function stagePoints(
  * @param stops Optional walking requirements, retained through subsequent refinements.
  * @param stops.entrance Foot position or point ID at the entry.
  * @param stops.destinations Foot positions or point IDs to reach from the entrance.
+ * @param checks Optional replacement material requirements retained for this draft only.
  * @returns Geometry and diagnostics, announcing a completed review for the active draft.
  */
-export function reviewProject(id: string, token?: string, stops?: Stops) {
+export function reviewProject(id: string, token?: string, stops?: Stops, checks?: MaterialChecks) {
    const draft = token ? preview(id, token) : undefined;
    const build = draft?.build ?? read(id);
-   const route = routeFor(build.map, stops);
+   const route = routeFor(build.map, stops ?? draft?.stops);
    if (!draft) {
       bounds(build.blocks);
-      return { build, support: reviewSupport(build.version, build), report: review(build, route) };
+      return {
+         build,
+         support: reviewSupport(build.version, build),
+         report: review(build, route, checks),
+      };
    }
-   if (route) {
-      draft.report = review(draft.build, route);
-      draft.stops = stops;
+   if (stops || checks) {
+      const targets = checks ?? draft.materialChecks;
+      draft.report = review(draft.build, route, targets);
+      draft.stops = stops ?? draft.stops;
+      draft.materialChecks = targets;
    }
    draft.reviewed = true;
-   const { access, designChecks, failedRoute } = draft.report;
+   const { access, designChecks, failedRoute, materials } = draft.report;
    let routeStatus = 'Recorrido estimado.';
    if (failedRoute) routeStatus = 'Hay destinos sin acceso.';
    else if (access.destinations) {
       const count = access.destinations.length;
       routeStatus = count === 1 ? 'Un destino accesible.' : count + ' destinos accesibles.';
    }
-   const findings =
-      designChecks.length === 1
-         ? 'Queda una zona o luz por revisar.'
-         : designChecks.length
-           ? 'Quedan ' + designChecks.length + ' zonas o luces por revisar.'
-           : 'Se comprobaron los interiores y las luces.';
+   const findings = materials.checks.some(({ passed }) => !passed)
+      ? 'Quedan materiales por corregir.'
+      : designChecks.length === 1
+        ? 'Queda una zona o luz por revisar.'
+        : designChecks.length
+          ? 'Quedan ' + designChecks.length + ' zonas o luces por revisar.'
+          : 'Se comprobaron los interiores y las luces.';
    progress(id, build.revision, routeStatus + ' ' + findings, 'review');
    return { build: draft.build, support: draft.support, report: draft.report };
 }
@@ -223,6 +233,10 @@ export function commitPreview(
    if (report.failedRoute)
       throw new UserError(
          'Hay destinos sin acceso. Corrige la construcción o las coordenadas de los pies y repite review_project.'
+      );
+   if (report.materials.checks.some(({ passed }) => !passed))
+      throw new UserError(
+         'Hay requisitos de material sin cumplir. Revisa materials.checks, corrige las zonas afectadas y repite review_project.'
       );
    if (writes && !project(id).count) {
       if (report.placement.errors.length)
@@ -317,7 +331,7 @@ export function edit(
          : new Grid(updated).compact();
    const build = { ...proposed, ...effective, entities, map, guideRevision: updated.guideRevision };
    const support = reviewSupport(build.version, build);
-   const report = review(build, routeFor(map, base?.stops));
+   const report = review(build, routeFor(map, base?.stops), base?.materialChecks);
    const batch = zone || origin ? { zone, origin, anchor } : undefined;
    if (dryRun) {
       latest = {
@@ -327,6 +341,7 @@ export function edit(
          support,
          report,
          stops: base?.stops,
+         materialChecks: base?.materialChecks,
          pointsChanged: base?.pointsChanged,
          inspected: new Set(),
          reviewed: false,

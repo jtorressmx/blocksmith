@@ -3,11 +3,33 @@ import { indexSpace, type Space } from '../../src/scene/space.ts';
 import { resources } from '../game/resources.ts';
 import { parse, type State } from '../game/state.ts';
 import { access, type Route } from './access.ts';
+import { enclosure } from './enclosure.ts';
 import type { Blueprint } from './geometry.ts';
 import { lighting } from './lighting.ts';
+import { type MaterialChecks, reviewMaterials } from './material-review.ts';
 import { placements } from './placement.ts';
+import { viewpoints } from './viewpoints.ts';
 
 type Span = { from: Point; to: Point; facing: string; state: string; width: number };
+
+/**
+ * Select wide, deep openings under a nearby roof for the existing new-build inspection step.
+ * @param space Complete occupied geometry.
+ * @param opening Exposed edge with a clear camera position on the covered floor.
+ * @param opening.at Center feet cell along the gap.
+ * @param opening.lookFrom Inward camera cell.
+ * @param opening.open Number of exposed columns.
+ * @returns Whether to require a close inspection and a purpose if the opening is retained.
+ */
+function inspectOpening(
+   space: Space,
+   { at, lookFrom, open }: ReturnType<typeof enclosure>['openSides'][number]
+) {
+   const [x, y, z] = lookFrom;
+   if (open < 8 || Math.abs(x - at[0]) + Math.abs(z - at[2]) < 5) return false;
+   for (let h = 2; h <= 14; h++) if (space.at(x, y + h, z) >= 0) return true;
+   return false;
+}
 
 /**
  * Flag long single-state surfaces facing air for visual review, including interior walls.
@@ -123,14 +145,17 @@ function arrangements(build: Build, space: Space, states: State[], furniture: bo
  * @param route Optional checks for the intended use of specific rooms.
  * @param route.entrance Foot position on the approach.
  * @param route.destinations Foot positions that must be reachable from the approach.
+ * @param checks Material requirements for selected zones or regions.
  * @returns Block placement errors, route checks and advisory observations with repair locations.
  */
-export function review(build: Build, route?: Route) {
+export function review(build: Build, route?: Route, checks: MaterialChecks = []) {
    const assets = resources(build.version);
    const states = build.palette.map((state) => parse(assets, state));
    const space = indexSpace(build.blocks, 0, build.layers);
    const furniture = states.map(furnishing);
    const walk = access(build, space, states, furniture, route);
+   const shell = enclosure(build, space, states, walk.floors, walk.coveredAt);
+   const materials = reviewMaterials(build, space, states, checks);
    const placement = placements(build, space, states, walk.reachable, walk.coveredAt);
    const light = lighting(build, space, walk.floors, states, walk.coveredAt);
    const decor = arrangements(build, space, states, furniture);
@@ -139,6 +164,9 @@ export function review(build: Build, route?: Route) {
    return {
       failedRoute,
       designChecks: [
+         ...shell.openSides
+            .filter((opening) => inspectOpening(space, opening))
+            .map(({ at }) => ({ at, reason: 'openSide' })),
          ...walk.issues
             .filter(
                ({ floorCells, openSide, reason }) =>
@@ -148,6 +176,9 @@ export function review(build: Build, route?: Route) {
          ...light.detachedExamples.map((at) => ({ at, reason: 'detachedLight' })),
       ],
       access: walk.report,
+      enclosure: shell,
+      materials,
+      viewpoints: viewpoints(build, space, states, walk, shell),
       placement,
       lighting: light,
       furnishing: {
@@ -170,9 +201,48 @@ export function guidance(
    report: ReturnType<typeof review>,
    stage: 'draft' | 'review' | 'saved' | 'verified'
 ): string {
-   const { access, furnishing, lighting, placement } = report;
+   const { access, enclosure, furnishing, lighting, materials, placement } = report;
    const checks: string[] = [];
    if (report.failedRoute) checks.push('Resolve failed routes and recheck the same destinations.');
+   if (materials.checks.some(({ passed }) => !passed))
+      checks.push(
+         'Fix failed materials.checks before commit_preview. Check the reported blocks and air count against the intended feature.'
+      );
+   const opening = enclosure.openSides[0];
+   if (opening)
+      checks.push(
+         'Inspect enclosure.openSides from lookFrom toward at. The ' +
+            opening.facing +
+            ' edge near [' +
+            opening.at.join(',') +
+            '] is open across ' +
+            opening.open +
+            ' of ' +
+            opening.width +
+            ' columns. Complete missing walls, preserving intentional galleries.'
+      );
+   if (enclosure.rotations.length)
+      checks.push(
+         'Compare enclosure.rotations against adjacent states before repeating the module.'
+      );
+   if (materials.blueGlass.length)
+      checks.push(
+         'Check horizontal blue glass at materials.blueGlass. If meant to be water, contain the basin and place water sources.'
+      );
+   if (materials.waterEdges.length)
+      checks.push(
+         'Check materials.waterEdges for missing basin walls or bottoms. Air touches water below or alongside. Flow is not simulated.'
+      );
+   if (materials.repeatedLights.length)
+      checks.push(
+         'Inspect materials.repeatedLights for generic pedestals. Fit lighting to the local structure and task.'
+      );
+   if (materials.heat.length)
+      checks.push(
+         'Review materials.heat for fire or lava touching potentially combustible materials.'
+      );
+   if (materials.isolated.length)
+      checks.push('Inspect materials.isolated for stray blocks without adjacent supports.');
    if (placement.errors.length)
       checks.push('Check placement.errors for invalid pairs or supports.');
    if (access.obstructed || access.low) checks.push('Check clearance at access.lowFixtures.');
@@ -208,7 +278,7 @@ export function guidance(
       checks.push('For buildings supply a route with the actual entrance and destinations.');
    if (stage === 'draft')
       checks.push(
-         'Run render_project and review_project on this previewId. For buildings use view_first_person inside rooms and at stair landings. Check lighting with climate.minute=0. Refine with dryRun:true and the same previewId.'
+         'Run render_project and review_project with materialChecks on this previewId. For buildings inspect viewpoints and use view_first_person inside rooms and at stair landings. Check lighting with climate.minute=0. Refine with dryRun:true and the same previewId.'
       );
    if (stage === 'review') {
       if (report.designChecks.length)
