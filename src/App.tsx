@@ -40,7 +40,7 @@ function legacyLocale() {
 
 /** Keep project summaries in sync with MCP, retaining the active zone across edits. No inputs.
  * The document provides the initial loading screen.
- * @returns The library with its header, standalone settings, a project workspace or a startup error.
+ * @returns The library, settings with an optional suspended viewer, a project or a startup error.
  */
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
@@ -105,10 +105,13 @@ export function App() {
       [saveLanguage]
    );
    useEffect(() => {
-      /** Restore the current URL after browser navigation. No inputs.
+      /** Dismiss transient menus and restore the current URL after navigation. No inputs.
        * @returns Nothing.
        */
       function update() {
+         for (const popup of document.querySelectorAll<HTMLElement>(':popover-open')) {
+            popup.hidePopover();
+         }
          navigate(location.hash.slice(1));
          show(null);
          const page = location.protocol === 'app:' ? document.getElementById('root') : window;
@@ -180,15 +183,17 @@ export function App() {
       refresh,
       notify,
    };
-   const id = page.startsWith('proyecto/') ? page.slice(9) : '';
+   const [section, target, subpage, category] = page.split('/');
+   const id = section === 'proyecto' ? target : undefined;
    const project = items.find((p) => p.id === id);
-   const settings = page === 'ajustes' || page.startsWith('ajustes/');
+   const settings = (id ? subpage : section) === 'ajustes';
    return (
       <>
-         {id ? (
-            project ? (
-               <Viewer key={project.id} app={app} project={project} />
-            ) : (
+         {project && <Viewer key={project.id} app={app} project={project} hidden={settings} />}
+         {settings ? (
+            <Settings app={app} projectId={project?.id} category={(id ? category : target) ?? ''} />
+         ) : id ? (
+            !project && (
                <div className="center">
                   <h2>Proyecto no disponible</h2>
                   <a className="btn" href="#">
@@ -196,8 +201,6 @@ export function App() {
                   </a>
                </div>
             )
-         ) : settings ? (
-            <Settings app={app} category={page.slice('ajustes/'.length)} />
          ) : (
             <>
                <Header favorites={page === 'favoritos'} />

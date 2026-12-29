@@ -62,7 +62,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
- * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
+ * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
  * @param props.cut Current inclusive layer cutoff, absent for the complete model.
  * @param props.slice Receives a cutoff or undefined to restore the full model.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
@@ -249,8 +249,9 @@ export function Viewport({
       if (choosing) select('orbit');
    }, [choosing, select]);
    useLayoutEffect(() => {
-      if (!panel) scene?.mode(error ? 'orbit' : mode);
-   }, [mode, panel, scene, error]);
+      if (hidden) scene?.pause();
+      else if (!panel) scene?.mode(error ? 'orbit' : mode);
+   }, [hidden, mode, panel, scene, error]);
    const canLeave = !hidden && mode === 'orbit' && !mapPanel && !choosing && !!leavePlace;
    useEffect(() => {
       if (!canLeave || !leavePlace) return;
@@ -457,7 +458,7 @@ export function Viewport({
             )}
             {!error && mapPanel}
          </div>
-         {panel === 'pause' && (
+         {!hidden && panel === 'pause' && (
             <Dialog variant="menu" title="Pausa" close={back}>
                <button className="btn primary" onClick={back}>
                   <Play size={18} />
@@ -491,13 +492,13 @@ export function Viewport({
                </div>
             </Dialog>
          )}
-         {panel === 'appearance' && (
+         {!hidden && panel === 'appearance' && (
             <Dialog title="Apariencia" close={back}>
                <div>{appearance}</div>
                {returnToMenu}
             </Dialog>
          )}
-         {panel === 'sound' && (
+         {!hidden && panel === 'sound' && (
             <Dialog title="Sonido" close={back}>
                <SoundControls />
                {soundIssue && (
@@ -508,7 +509,7 @@ export function Viewport({
                {returnToMenu}
             </Dialog>
          )}
-         {panel === 'controls' && (
+         {!hidden && panel === 'controls' && (
             <Dialog variant="back" title="Controles de la vista" close={back}>
                {controls}
             </Dialog>

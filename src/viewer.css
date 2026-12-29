@@ -1,4 +1,4 @@
-.viewer {
+.viewer:not([hidden]) {
    --viewer-gutter: clamp(12px, 1.6vw, 20px);
    display: grid;
    grid-template-columns: minmax(0, 1fr);

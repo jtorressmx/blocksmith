@@ -35,7 +35,7 @@ import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
 import { useLive } from './useLive.ts';
 import { Viewport } from './Viewport.tsx';
-import { blockLocale, type Workspace } from './workspace.ts';
+import { blockLocale, settingsLink, type Workspace } from './workspace.ts';
 import './viewer.css';
 
 /** Cover the previous error before rebuilding and reveal the result after the first frame.
@@ -142,9 +142,18 @@ function onPlan(build: Build, [x, , z]: Point) {
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
+ * @param props.hidden Suspend the viewer while application settings occupy the workspace.
  * @returns Map controls, flight even before placement, saved plans or installation recovery.
  */
-export function Viewer({ app, project }: { app: Workspace; project: Project }) {
+export function Viewer({
+   app,
+   project,
+   hidden,
+}: {
+   app: Workspace;
+   project: Project;
+   hidden: boolean;
+}) {
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const [guide, follow] = useState(false);
@@ -198,7 +207,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [restarting, setRestarting] = useState(false);
    const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !view?.count;
-   const opening = available && !error && !opened && (!view || !empty);
+   const opening = !hidden && available && !error && !opened && (!view || !empty);
    /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
     * @returns Nothing.
     */
@@ -239,7 +248,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       };
    }, [project.version, available, locale, notify]);
    useEffect(() => {
-      if (!available || current) return;
+      if (hidden || !available || current) return;
       const controller = new AbortController();
       const { signal } = controller;
       let retry: number | undefined;
@@ -280,6 +289,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       project.count,
       project.snapshot,
       attempt,
+      hidden,
       available,
       current,
       build,
@@ -287,7 +297,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       notify,
    ]);
    useEffect(() => {
-      if (!selection) return;
+      if (hidden || !selection) return;
       /** Cancel a pending canvas pick without closing a layer popover.
        * @param event Key press in the viewer.
        * @returns Nothing.
@@ -297,7 +307,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       }
       window.addEventListener('keydown', cancel);
       return () => window.removeEventListener('keydown', cancel);
-   }, [selection]);
+   }, [hidden, selection]);
 
    /** Open a zone or point in the current view, using orbit beyond the plan's extents.
     * @param entry Destination, omitted to restore the full map.
@@ -395,7 +405,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const key = build?.snapshot + ':' + (zone?.id ?? '');
    const mcpVersion = draft || task ? (draft?.mcpVersion ?? task?.mcpVersion) : build?.builtWithMcp;
    return (
-      <main className="viewer">
+      <main className="viewer" hidden={hidden}>
          <ModelLoading
             opening={opening}
             restarting={restarting}
@@ -461,7 +471,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             <div className="center">
                <h2>Falta Minecraft Java {project.version}</h2>
                <p>Inicia esa versión desde el Launcher y vuelve a buscar las instalaciones.</p>
-               <a className="btn primary" href="#ajustes">
+               <a className="btn primary" href={settingsLink(project.id, 'libreria')}>
                   Configurar Java
                </a>
             </div>
@@ -507,7 +517,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   pick={selection && pick}
                   display={app.display}
                   setDisplay={app.setDisplay}
-                  hidden={guide || empty}
+                  hidden={hidden || guide || empty}
                   cut={cut}
                   slice={slice}
                   retry={startRetry}
@@ -553,7 +563,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                               Ver mapa completo
                            </button>
                         ) : (
-                           <a className="btn" href="#ajustes">
+                           <a className="btn" href={settingsLink(project.id)}>
                               Ir a ajustes
                            </a>
                         )}

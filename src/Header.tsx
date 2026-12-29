@@ -1,6 +1,25 @@
 import { Settings } from 'lucide-react';
 
+import { settingsLink } from './workspace.ts';
 import './header.css';
+
+/** Open the common settings page from either application header.
+ * @param props Navigation context.
+ * @param props.projectId Project to resume, omitted for the library.
+ * @returns An icon link with an accessible label.
+ */
+export function SettingsLink({ projectId }: { projectId?: string }) {
+   return (
+      <a
+         className="icon settings-trigger"
+         href={settingsLink(projectId)}
+         aria-label="Ajustes"
+         title="Ajustes"
+      >
+         <Settings size={20} aria-hidden="true" />
+      </a>
+   );
+}
 
 /** Present library navigation.
  * @param props Current gallery view.
@@ -23,14 +42,7 @@ export function Header({ favorites }: { favorites: boolean }) {
                >
                   Mis proyectos
                </a>
-               <a
-                  className="icon settings-trigger"
-                  href="#ajustes"
-                  aria-label="Ajustes"
-                  title="Ajustes"
-               >
-                  <Settings size={20} aria-hidden="true" />
-               </a>
+               <SettingsLink />
             </nav>
          </div>
       </header>

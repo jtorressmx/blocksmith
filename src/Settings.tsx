@@ -11,17 +11,17 @@ import {
    RotateCcw,
    Volume2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { About } from './About.tsx';
 import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
-import { DisplayOptions } from './DisplayOptions.tsx';
 import { ControlSettings } from './ControlSettings.tsx';
+import { DisplayOptions } from './DisplayOptions.tsx';
 import { SoundControls } from './SoundControls.tsx';
 import { saveTheme, type Theme } from './theme.ts';
-import { number, type Workspace } from './workspace.ts';
+import { number, projectLink, settingsLink, type Workspace } from './workspace.ts';
 import './settings.css';
 
 const themes = [
@@ -275,9 +275,41 @@ function Installations({ app }: { app: Workspace }) {
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
  * @param props.category Category from the current URL, empty for application preferences.
+ * @param props.projectId Project to resume when leaving settings, absent in the library.
  * @returns A back action, the active preference panel and a sidebar with application information.
  */
-export function Settings({ app, category }: { app: Workspace; category: string }) {
+export function Settings({
+   app,
+   category,
+   projectId,
+}: {
+   app: Workspace;
+   category: string;
+   projectId?: string;
+}) {
+   const back = projectId ? projectLink(projectId) : '#';
+   const backLabel = projectId ? 'Volver al simulador' : 'Volver a proyectos';
+   useEffect(() => {
+      if (!projectId) return;
+      /** Return to the project after nested controls have handled their own dismissal.
+       * @param event Key pressed while settings are open.
+       * @returns Nothing.
+       */
+      function resume(event: KeyboardEvent) {
+         if (
+            event.key !== 'Escape' ||
+            event.defaultPrevented ||
+            event.repeat ||
+            event.isComposing ||
+            document.querySelector('dialog:modal, :popover-open')
+         )
+            return;
+         event.preventDefault();
+         location.hash = back;
+      }
+      window.addEventListener('keydown', resume);
+      return () => window.removeEventListener('keydown', resume);
+   }, [back, projectId]);
    const aboutPath = 'acerca-de';
    const categories = [
       {
@@ -336,9 +368,10 @@ export function Settings({ app, category }: { app: Workspace; category: string }
          <header className="settings-title row">
             <a
                className="icon settings-back"
-               href="#"
-               aria-label="Volver a proyectos"
-               title="Volver a proyectos"
+               href={back}
+               aria-label={backLabel}
+               title={backLabel}
+               aria-keyshortcuts={projectId ? 'Escape' : undefined}
             >
                <ArrowLeft size={22} aria-hidden="true" />
             </a>
@@ -352,7 +385,7 @@ export function Settings({ app, category }: { app: Workspace; category: string }
                      .map(({ path, label, Icon }) => (
                         <a
                            key={path}
-                           href={path ? '#ajustes/' + path : '#ajustes'}
+                           href={settingsLink(projectId, path)}
                            aria-current={path === active.path ? 'page' : undefined}
                         >
                            <Icon size={18} aria-hidden="true" />
@@ -363,7 +396,7 @@ export function Settings({ app, category }: { app: Workspace; category: string }
                <footer className="settings-about">
                   <p className="muted settings-version">v{app.config.release}</p>
                   <a
-                     href={'#ajustes/' + aboutPath}
+                     href={settingsLink(projectId, aboutPath)}
                      aria-current={active.path === aboutPath ? 'page' : undefined}
                   >
                      Acerca de Blocksmith
