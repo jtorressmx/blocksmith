@@ -53,7 +53,9 @@ Los mapas nuevos requieren **Blocksmith 2.1.0** como mínimo para importarlos. P
 
 ## Licencia
 
-El código propio de Blocksmith se distribuye bajo la Licencia Pública General de GNU, versión 3 (GPLv3). Consulta [LICENSE](LICENSE) para ver los términos completos. Las dependencias y los recursos de terceros conservan sus propias licencias y avisos.
+Puedes usar, estudiar, modificar y compartir gratuitamente el código propio de Blocksmith solo con fines no comerciales. Esta condición también se aplica a los forks y sus derivados. El titular se reserva la monetización del proyecto, incluidas las donaciones y los patrocinios. Consulta la [licencia de uso no comercial de Blocksmith](LICENSE).
+
+Las copias distribuidas previamente bajo la GNU GPL v3 conservan los permisos de esa licencia. Las dependencias y los recursos de terceros conservan sus propias licencias y avisos.
 
 Las versiones oficiales se publican en el repositorio de Blocksmith. Las compilaciones de terceros no deben presentarse como versiones oficiales.
 

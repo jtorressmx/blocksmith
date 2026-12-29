@@ -1,7 +1,7 @@
 {
    "name": "blocksmith",
    "version": "2.6.0",
-   "license": "GPL-3.0-only",
+   "license": "SEE LICENSE IN LICENSE",
    "private": true,
    "type": "module",
    "engines": {
