@@ -35,17 +35,15 @@ function lookup(version: string, ids: string[]) {
    const groups = new Map<string, Pick<BlockInfo, 'properties' | 'defaults'> & { ids: string[] }>();
    const missing: string[] = [];
    for (const id of new Set(ids.map((name) => name.replace(/^minecraft:/, '')))) {
-      const entry =
-         entries.get(id) ??
-         (assets.bedrock &&
-            [...entries.values()].find((item) => item.info.bedrock?.id === 'minecraft:' + id));
+      const placement = entries.has(id) ? id : assets.bedrock?.native.get(id)?.placement;
+      const entry = placement && entries.get(placement.split('[')[0]);
       if (!entry) {
          missing.push(id);
          continue;
       }
       const { properties, defaults } = entry.info;
       const designId = entry.info.id.slice(10);
-      if (designId !== id) aliases[id] = designId;
+      if (placement && designId !== id) aliases[id] = placement;
       if (entry.info.bedrock) native[designId] = entry.info.bedrock;
       const signature = JSON.stringify([properties, defaults]);
       const group = groups.get(signature) ?? { ids: [], properties, defaults };
@@ -101,7 +99,7 @@ export function registerCatalog(server: McpServer): void {
       'search_blocks',
       {
          description:
-            'Use ids for exact blocks grouped by Blocksmith placement properties and defaults. For Bedrock, aliases resolve native names and bedrock shows native equivalents of default placements. Use group IDs and properties for editing. Use query for discovery by ID or localized name, 25 per page.',
+            'Use ids for exact blocks grouped by Blocksmith placement properties and defaults. For Bedrock, aliases give editable states for native names, including non-default variants. The bedrock field describes group defaults. Shared IDs take precedence. Use query for discovery by ID or localized name, 25 per page.',
          annotations: query,
          inputSchema: {
             version,
@@ -134,8 +132,11 @@ export function registerCatalog(server: McpServer): void {
             const term = query?.trim() ?? '';
             const start = offset ?? 0;
             const needle = key(term);
+            const native = resources(version).bedrock?.native.get(term.replace(/^minecraft:/, ''));
+            const alias = native?.placement?.split('[')[0];
             const matches = catalog(version, blockLanguage() ?? undefined).filter(
                (block) =>
+                  (alias && block.id === 'minecraft:' + alias) ||
                   key(block.id).includes(needle) ||
                   key(block.name).includes(needle) ||
                   (block.bedrock && key(block.bedrock.id).includes(needle))

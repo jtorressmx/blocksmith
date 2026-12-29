@@ -24,7 +24,10 @@ const permutation = z.object({
 });
 type Fields = Record<string, string>;
 export type Permutation = z.infer<typeof permutation> & { offset: number };
-type NativeBlock = Pick<BlockInfo, 'properties' | 'defaults'> & { size: number };
+type NativeBlock = Pick<BlockInfo, 'properties' | 'defaults'> & {
+   size: number;
+   placement?: string;
+};
 export type BedrockCatalog = {
    installation: Extract<Installation, { edition: 'bedrock' }>;
    dictionary: Map<string, Metadata>;
@@ -101,7 +104,6 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
          const value = String(tag.type === 'byte' ? Boolean(tag.value) : tag.value);
          const options = (block.properties[key] ??= []);
          if (!options.includes(value)) options.push(value);
-         block.defaults[key] ??= value;
          fields[key] = value;
       }
       variants.set(formatState(name, fields), { ...entry, offset: block.size++ });
@@ -119,7 +121,7 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
    const reverse = new Map<string, string>();
    const ranks = new Map<string, number>();
    const families = new Map<string, [string, string][]>();
-   const mapped = new Set<string>();
+   const best = new Map<string, number>();
 
    /** Register a translation only when its native permutation exists.
     * @param input Namespaced Blocksmith state.
@@ -136,13 +138,18 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
       const key = formatState(target.name, target.fields);
       const entry = variants.get(key);
       if (!entry) return;
-      mapped.add(target.name);
       dictionary.set(name, metadata);
       const canonical = input.replace(/\[\]$/, '');
       forward.set(canonical, entry);
+      const changes = Object.entries(fields).filter(([k, value]) => metadata.defaults[k] !== value);
       const score =
-         Object.keys(fields).filter((k) => metadata.defaults[k] !== fields[k]).length +
+         changes.length +
          (name.startsWith('potted_') || (name.endsWith('_bed') && name !== 'red_bed') ? 10 : 0);
+      if (score < (best.get(target.name) ?? Infinity)) {
+         best.set(target.name, score);
+         block.defaults = target.fields;
+         block.placement = formatState(name, Object.fromEntries(changes));
+      }
       if (score < (ranks.get(key) ?? Infinity)) {
          ranks.set(key, score);
          reverse.set(key, canonical);
@@ -171,7 +178,7 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
       families.set(name, entries);
    }
    for (const [name, block] of native) {
-      if (mapped.has(name) || dictionary.has(name) || name.includes('_double_slab')) continue;
+      if (block.placement || dictionary.has(name) || name.includes('_double_slab')) continue;
       const prototype = family(name);
       if (prototype) {
          const [base, replacement] = prototype;
@@ -280,4 +287,40 @@ export function fromBedrock(catalog: BedrockCatalog, name: string, properties: F
          : undefined);
    if (!result) throw new UserError('Estado de Bedrock no compatible: ' + key);
    return result;
+}
+
+/** Resolve a partial native edit without pinning unrelated defaults such as stair corners.
+ * @param catalog Target block registry.
+ * @param id Bare Bedrock identifier.
+ * @param overrides Properties explicitly supplied by the editor.
+ * @returns A shared placement with only the required and expressly constrained properties.
+ */
+export function bedrockInput(catalog: BedrockCatalog, id: string, overrides: Fields): string {
+   const keys = Object.keys(overrides);
+   const placement = catalog.native.get(id)?.placement;
+   if (!keys.length && placement) return placement;
+   const { name, fields } = split(fromBedrock(catalog, id, overrides));
+   const info = catalog.dictionary.get(name);
+   if (!info) throw new UserError('Bloque de Bedrock no compatible: ' + id);
+   const input: Fields = {};
+   for (const [key, value] of Object.entries(fields)) {
+      // A default is explicit only when varying it would change a supplied native property.
+      if (
+         value !== info.defaults[key] ||
+         info.properties[key].some((other) => {
+            if (other === value) return false;
+            const state = formatState('minecraft:' + name, { ...fields, [key]: other });
+            const alternative = catalog.forward.get(state);
+            return keys.some((field) => {
+               const tag = alternative?.states[field];
+               return (
+                  !tag ||
+                  String(tag.type === 'byte' ? Boolean(tag.value) : tag.value) !== overrides[field]
+               );
+            });
+         })
+      )
+         input[key] = value;
+   }
+   return formatState(name, input);
 }

@@ -1,6 +1,6 @@
 import { versionLabel } from '../../shared/versions.ts';
 import { UserError } from '../core/limits.ts';
-import { fromBedrock, nativeState } from './bedrock.ts';
+import { bedrockInput, nativeState } from './bedrock.ts';
 import { index, type Entry } from './catalog.ts';
 import { resources, type Resources } from './resources.ts';
 import { formatState } from './state-key.ts';
@@ -49,14 +49,8 @@ export function parse(assets: Resources, input: string): State {
          !entry.info.properties[key].includes(value)
    );
    if (!entry || invalid) {
-      if (assets.bedrock?.native.has(id)) {
-         const converted = fromBedrock(assets.bedrock, id, explicit);
-         const result = parse(assets, converted);
-         if (result.fields.half === 'lower' && !Object.hasOwn(explicit, 'upper_block_bit'))
-            delete result.explicit.half;
-         if (!Object.hasOwn(explicit, 'head_piece_bit')) delete result.explicit.part;
-         return result;
-      }
+      if (assets.bedrock?.native.has(id))
+         return parse(assets, bedrockInput(assets.bedrock, id, explicit));
       if (invalid && entry)
          throw new UserError(
             'La propiedad ' + invalid.join('=') + ' no es válida para ' + id + '.'
