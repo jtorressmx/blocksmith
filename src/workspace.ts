@@ -1,7 +1,7 @@
 import type { McpStatus, Setup } from '../shared/api.ts';
 import type { WorldType } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
-import type { DisplayMode } from './scene/display.ts';
+import type { DisplayStyle } from './scene/display.ts';
 
 export const worldLabels: Record<WorldType, string> = {
    flat: 'Mundo plano',
@@ -12,12 +12,12 @@ export type Panel = { kind: 'create' | 'import' } | { kind: 'rename' | 'remove';
 
 export type Workspace = {
    config: Setup;
-   display: DisplayMode;
+   display: DisplayStyle;
    brightness: number;
    setBrightness: (value: number) => void;
    locale: string;
    setLocale: (code: string) => void;
-   setDisplay: (next: DisplayMode) => void;
+   setDisplay: (next: DisplayStyle) => void;
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;

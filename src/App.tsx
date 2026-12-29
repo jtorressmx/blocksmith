@@ -8,7 +8,7 @@ import { command, message, projects, setup } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import { Gallery } from './Gallery.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
-import { defaultBrightness, type DisplayMode, displayModes } from './scene/display.ts';
+import { defaultBrightness, type DisplayStyle, displayStyles } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
 import { pruneThumbnails } from './thumbnails.ts';
 import { Viewer } from './Viewer.tsx';
@@ -17,10 +17,10 @@ import type { Panel, Workspace } from './workspace.ts';
 /** Restore the lighting preference on this device. No inputs.
  * @returns The selected mode or Vanilla for legacy, missing or unreadable settings.
  */
-function savedDisplay(): DisplayMode {
+function savedDisplay(): DisplayStyle {
    try {
       const saved = localStorage.getItem('display');
-      return displayModes.find((mode) => mode === saved) ?? 'lit';
+      return displayStyles.find((mode) => mode === saved) ?? 'lit';
    } catch {
       return 'lit';
    }
@@ -183,7 +183,7 @@ export function App() {
     * @param next Mode chosen for project previews and the viewer.
     * @returns Nothing. A failed write leaves the new mode active for this session.
     */
-   function setDisplay(next: DisplayMode) {
+   function setDisplay(next: DisplayStyle) {
       setMode(next);
       try {
          localStorage.setItem('display', next);

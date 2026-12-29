@@ -1,6 +1,6 @@
-import { Lightbulb, LightbulbOff, Sun } from 'lucide-react';
+import { LightbulbOff, Sun } from 'lucide-react';
 
-import { type DisplayMode, displayModes } from './scene/display.ts';
+import { type DisplayStyle, displayStyles } from './scene/display.ts';
 import './display-options.css';
 
 const modes = {
@@ -9,19 +9,14 @@ const modes = {
       detail: 'Texturas originales con brillo constante.',
       Icon: LightbulbOff,
    },
-   blocks: {
-      label: 'Solo luces de bloques',
-      detail: 'Muestra el alcance de antorchas, faroles y otras fuentes sin luz del cielo.',
-      Icon: Lightbulb,
-   },
    lit: {
       label: 'Minecraft Vanilla',
-      detail: 'Luz del cielo y de los bloques.',
+      detail: 'Luz del cielo y sombras según la hora y el clima.',
       Icon: Sun,
    },
 } as const;
 
-/** Choose raw textures, block light alone or combined daylight and block light.
+/** Choose raw textures or Minecraft lighting for models and previews.
  * @param props Display preference controls.
  * @param props.display Currently selected lighting mode.
  * @param props.setDisplay Receives the chosen mode for immediate display and persistence.
@@ -31,12 +26,12 @@ export function DisplayOptions({
    display,
    setDisplay,
 }: {
-   display: DisplayMode;
-   setDisplay: (mode: DisplayMode) => void;
+   display: DisplayStyle;
+   setDisplay: (mode: DisplayStyle) => void;
 }) {
    return (
       <div className="display-options" role="radiogroup" aria-label="Iluminación">
-         {displayModes.map((mode) => {
+         {displayStyles.map((mode) => {
             const { label, detail, Icon } = modes[mode];
             return (
                <label key={mode} className="row">

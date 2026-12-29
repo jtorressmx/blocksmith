@@ -590,7 +590,7 @@ export async function mountScene(
       world.chunks.table.update(
          sun,
          brightness,
-         conditions.playing && emitters && !reduced.matches && !world.chunks.unlit.value
+         conditions.playing && emitters && !reduced.matches && world.chunks.blockLight.value
             ? elapsed
             : 0
       );
@@ -608,10 +608,7 @@ export async function mountScene(
       const exteriorChanged =
          exterior &&
          display !== 'unlit' &&
-         exterior.chunks.table.update(
-            display === 'lit' ? Math.round(sun * 255) / 255 : 1,
-            brightness
-         );
+         exterior.chunks.table.update(Math.round(sun * 255) / 255, brightness);
       if (reference && exterior && (cameraChanged || exteriorChanged)) {
          renderer.setRenderTarget(reference);
          renderer.render(exterior.scene, camera);
