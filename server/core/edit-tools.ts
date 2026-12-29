@@ -17,7 +17,7 @@ import { point } from './selection.ts';
 
 /**
  * Register scoped block edits, project-wide entity changes and revision-aware undo.
- * @param server Host for handlers receiving a project, revision, optional draft, public activity and block or entity operations.
+ * @param server Host for handlers receiving a project, revision, optional draft, compact response flag, public activity and block or entity operations.
  * @returns Nothing.
  */
 export function registerEdits(server: McpServer): void {
@@ -49,6 +49,12 @@ export function registerEdits(server: McpServer): void {
             id,
             revision,
             operations,
+            compact: z
+               .boolean()
+               .optional()
+               .describe(
+                  'Prefer true on draft batches for immediate issues only. Full diagnostics remain available in review_project. Ignored on direct saves.'
+               ),
             activity: activity.optional(),
             zone: placeId
                .optional()
@@ -69,23 +75,31 @@ export function registerEdits(server: McpServer): void {
                .boolean()
                .optional()
                .describe(
-                  'Use true for design work, including scripts. Inspect next and review.furnishing.issues before saving. Returns a new previewId replacing the previous draft. Default false saves immediately.'
+                  'Use true for design work, including scripts. Inspect review_project before saving. Returns a new previewId replacing the previous draft. Default false saves immediately.'
                ),
          }),
       },
-      ({ id, revision, operations, dryRun = false, previewId, zone, origin, activity }) =>
-         reply(() => edit(id, revision, operations, dryRun, previewId, zone, origin, activity))
+      ({ id, revision, operations, dryRun = false, previewId, zone, origin, activity, compact }) =>
+         reply(() =>
+            edit(id, revision, operations, dryRun, previewId, zone, origin, activity, compact)
+         )
    );
    server.registerTool(
       'commit_preview',
       {
          description:
-            'Save a finished draft as one undoable edit. Run review_project on this previewId. Fix failed routes, materialChecks and incomplete rooms. Inspect enclosure.openSides and rotations. New builds must resolve placement.errors and inspect each designChecks location on the current draft via a cutaway or a complete read_region page. Recheck after refinements and verify the saved revision.',
+            'Save a finished draft as one undoable edit. Run review_project on this previewId. Fix failed routes, materialChecks and incomplete rooms. Inspect openings and rotations. New builds must resolve placement.errors and inspect each designChecks location via a cutaway or complete read_region page. verified confirms saved scene equality. Reuse reviewed views and checks on success.',
          annotations: modification,
          inputSchema: z.strictObject({
             id,
             revision,
             previewId,
+            compact: z
+               .boolean()
+               .optional()
+               .describe(
+                  'Prefer true to skip the duplicate report after verified readback of a reviewed draft.'
+               ),
             intentional: z
                .array(
                   z.strictObject({
@@ -100,8 +114,8 @@ export function registerEdits(server: McpServer): void {
                ),
          }),
       },
-      ({ id, revision, previewId, intentional }) =>
-         reply(() => commitPreview(id, revision, previewId, intentional))
+      ({ id, revision, previewId, intentional, compact }) =>
+         reply(() => commitPreview(id, revision, previewId, intentional, compact))
    );
    server.registerTool(
       'set_entities',

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { z } from 'zod';
 
@@ -177,7 +178,10 @@ export function reviewProject(id: string, token?: string, stops?: Stops, checks?
          report: review(build, route, checks),
       };
    }
-   if (stops || checks) {
+   if (
+      (stops && !isDeepStrictEqual(stops, draft.stops)) ||
+      (checks && !isDeepStrictEqual(checks, draft.materialChecks))
+   ) {
       const targets = checks ?? draft.materialChecks;
       draft.report = review(draft.build, route, targets);
       draft.stops = stops ?? draft.stops;
@@ -203,18 +207,46 @@ export function reviewProject(id: string, token?: string, stops?: Stops, checks?
 }
 
 /**
+ * Read back the saved revision and compare the effective scene with the inspected draft.
+ * @param draft Reviewed geometry in snapshot order. JSON metadata omits undefined optional fields.
+ * @param revision Expected saved revision, including any concurrent change check.
+ * @returns False on a mismatch or failed read, without suggesting the write itself failed.
+ */
+function matchesSaved(draft: Build, revision: number): boolean {
+   try {
+      const saved = read(draft.id);
+      return (
+         saved.revision === revision &&
+         saved.version === draft.version &&
+         isDeepStrictEqual(saved.layers, draft.layers) &&
+         JSON.stringify(saved.map) === JSON.stringify(draft.map) &&
+         JSON.stringify(saved.entities) === JSON.stringify(draft.entities) &&
+         saved.blocks.length === draft.blocks.length &&
+         saved.blocks.every(([x, y, z, state], i) => {
+            const [a, b, c, index] = draft.blocks[i];
+            return x === a && y === b && z === c && saved.palette[state] === draft.palette[index];
+         })
+      );
+   } catch {
+      return false;
+   }
+}
+
+/**
  * Publish a reviewed draft as one undoable edit without resending its operations.
  * @param id Target project identifier.
  * @param revision Expected base revision, checked again inside the write transaction.
  * @param token Identifier of the reviewed preview.
  * @param intentional Locations kept by design after inspection, with their purpose. Never saved.
- * @returns The saved summary with its layer reference, cumulative writes, diagnostics and presence.
+ * @param compact Omit repeated diagnostics after a verified review.
+ * @returns Saved summary with layer reference, writes, readback status, diagnostics and presence.
  */
 export function commitPreview(
    id: string,
    revision: number,
    token: string,
-   intentional: { at: Point; purpose: string }[] = []
+   intentional: { at: Point; purpose: string }[] = [],
+   compact = false
 ) {
    const { build, seed, writes, support, report, reviewed, pointsChanged, inspected } = preview(
       id,
@@ -264,14 +296,21 @@ export function commitPreview(
    const result = changed ? save(id, revision, seed) : project(id);
    latest = undefined;
    committed(changed ? result : undefined);
+   const verified =
+      result.revision === revision + (changed ? 1 : 0) && matchesSaved(build, result.revision);
    return {
       live: presence(id, result.revision),
       saved: !!changed,
       writes,
       project: { ...result, layers: build.layers },
       support,
-      next: guidance(report, 'saved'),
-      review: report,
+      verified,
+      next: !verified
+         ? 'Readback did not confirm the draft. Inspect the current revision and repeat affected checks without previewId before any further write. Do not retry this commit.'
+         : reviewed
+           ? 'Saved scene matches the reviewed draft. Reuse its checks and views. No further verification needed.'
+           : guidance(report, 'saved'),
+      review: compact && verified && reviewed ? undefined : report,
    };
 }
 
@@ -288,7 +327,8 @@ export function commitPreview(
  * @param activity.phase Building stage for this batch.
  * @param activity.message Short plain text for the player.
  * @param activity.point Existing waypoint ID without automatic navigation.
- * @returns Whole-project diagnostics and summary, presence and any resolved batch scope.
+ * @param compact Return only immediate draft issues until the full review.
+ * @returns Diagnostics and summary, presence and any resolved batch scope.
  */
 export function edit(
    id: string,
@@ -298,7 +338,8 @@ export function edit(
    token?: string,
    zone?: string,
    origin?: string,
-   activity?: LiveActivity
+   activity?: LiveActivity,
+   compact = false
 ) {
    if (token !== undefined && !dryRun)
       throw new UserError(
@@ -356,14 +397,23 @@ export function edit(
          project: proposed,
          support,
          min,
-         flatSpans: report.flatSpans.length ? report.flatSpans : undefined,
+         flatSpans: !compact && report.flatSpans.length ? report.flatSpans : undefined,
          previewId: latest.token,
          next:
-            guidance(report, 'draft') +
+            (compact
+               ? 'Continue with this previewId. Run review_project when ready to inspect.'
+               : guidance(report, 'draft')) +
             (batch
                ? ' Resupply zone and origin as needed on each batch. Neither is inherited.'
                : ''),
-         review: report,
+         review: compact
+            ? {
+                 placement: report.placement,
+                 failedRoute: report.failedRoute,
+                 failedMaterials: report.materials.checks.filter(({ passed }) => !passed),
+                 designCheckCount: report.designChecks.length,
+              }
+            : report,
       };
    }
    const result = writes ? { ...save(id, revision, seed), layers } : proposed;
