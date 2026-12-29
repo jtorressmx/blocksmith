@@ -89,6 +89,28 @@ async function launch() {
 
    contents.on('before-input-event', handleShortcut);
 
+   /** Forward native Back commands from devices that bypass DOM mouse events.
+    * @param _event Native window notification.
+    * @param command Electron's normalized application command.
+    * @returns Nothing. A closing renderer can discard the command.
+    */
+   function handleAppCommand(_event: Electron.Event, command: string) {
+      if (
+         command !== 'browser-backward' ||
+         contents.isDestroyed() ||
+         !contents.getURL().startsWith(home)
+      )
+         return;
+      void contents
+         .executeJavaScriptInIsolatedWorld(
+            999,
+            [{ code: "window.dispatchEvent(new Event('blocksmith:back'))" }],
+            true
+         )
+         .catch(() => undefined);
+   }
+   window.on('app-command', handleAppCommand);
+
    /** Match native caption buttons to the application's selected palette.
     * @param _event Electron theme change notification.
     * @param color Background reported by the document's theme-color metadata.

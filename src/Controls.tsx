@@ -166,7 +166,7 @@ export function Dialog({
                   <button
                      type="button"
                      className="btn pause-return"
-                     aria-keyshortcuts="Escape"
+                     aria-keyshortcuts="Escape BrowserBack"
                      onClick={() => void dismiss()}
                   >
                      <ArrowLeft size={18} />

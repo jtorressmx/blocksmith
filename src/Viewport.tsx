@@ -374,6 +374,41 @@ export function Viewport({
    function back() {
       setPanel(mode === 'orbit' || panel === 'pause' ? null : 'pause');
    }
+   /** Reset the orbit camera, pause first-person navigation or leave a pause panel. No inputs.
+    * @returns Nothing.
+    */
+   const viewerBack = useEffectEvent(() => {
+      if (mode === 'orbit') scene?.reset();
+      else if (panel) back();
+      else scene?.pause();
+   });
+   useEffect(() => {
+      if (hidden || materials || choosing || error || !scene) return;
+      const controller = new AbortController();
+      const options = { signal: controller.signal, capture: true };
+      /** Consume both halves of a mouse Back click and act only on release.
+       * @param event Mouse button press or release, including during pointer lock.
+       * @returns Nothing.
+       */
+      function mouseBack(event: MouseEvent) {
+         if (event.button !== 3) return;
+         event.preventDefault();
+         if (event.type === 'mouseup') viewerBack();
+      }
+      window.addEventListener('mousedown', mouseBack, options);
+      window.addEventListener('mouseup', mouseBack, options);
+      window.addEventListener('blocksmith:back', viewerBack, options);
+      window.addEventListener(
+         'keydown',
+         (event) => {
+            if (event.key !== 'BrowserBack') return;
+            event.preventDefault();
+            if (!event.repeat) viewerBack();
+         },
+         options
+      );
+      return () => controller.abort();
+   }, [hidden, materials, choosing, error, scene]);
    /** Close the menu and return to the saved orbit position. No inputs.
     * @returns Nothing.
     */
@@ -386,7 +421,7 @@ export function Viewport({
       <button
          className="reset-position"
          type="button"
-         title={'Restablecer posición (' + keyLabel(resetKey) + ')'}
+         title={'Restablecer posición (' + keyLabel(resetKey) + ' o Atrás)'}
          aria-label="Restablecer posición"
          onClick={scene?.reset}
       >
@@ -583,8 +618,8 @@ export function Viewport({
                            <button
                               onClick={scene.pause}
                               aria-label="Pausar"
-                              title="Pausar"
-                              aria-keyshortcuts="Escape"
+                              title="Pausar (Esc o Atrás)"
+                              aria-keyshortcuts="Escape BrowserBack"
                            >
                               <Pause size={18} />
                            </button>
@@ -648,7 +683,11 @@ export function Viewport({
          </div>
          {!hidden && panel === 'pause' && (
             <Dialog variant="menu" title="Pausa" close={back}>
-               <button className="btn primary" aria-keyshortcuts="Escape" onClick={back}>
+               <button
+                  className="btn primary"
+                  aria-keyshortcuts="Escape BrowserBack"
+                  onClick={back}
+               >
                   <Play size={18} />
                   Reanudar
                </button>
