@@ -1,5 +1,4 @@
 import {
-   ArrowLeft,
    BookOpen,
    Box,
    Crosshair,
@@ -30,6 +29,7 @@ import { Guide } from './guide/Guide.tsx';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
+import { ProjectsLink } from './ProjectsLink.tsx';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
 import { useLive } from './useLive.ts';
@@ -65,11 +65,7 @@ function ModelLoading({ preparing, retry }: { preparing: boolean; retry: () => v
    return (
       <div className="startup model-loading">
          <img className="startup-art" src={valley} alt="" />
-         <a className="loading-back" href="#" aria-keyshortcuts="Escape">
-            <ArrowLeft size={18} aria-hidden="true" />
-            Volver a proyectos
-            <kbd aria-hidden="true">Esc</kbd>
-         </a>
+         <ProjectsLink variant="loading" />
          <div className="startup-footer">
             <div className="startup-brand">
                <img src="/block.svg" alt="" width="32" height="32" />
@@ -347,15 +343,18 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
             <ModelLoading key={attempt} preparing={!!view} retry={() => setAttempt(attempt + 1)} />
          )}
          <header className="row">
-            <a className="icon" href="#" aria-label="Volver a proyectos">
-               <ArrowLeft size={22} />
-            </a>
+            <ProjectsLink />
             <div className="project-heading grow row">
-               <h1 className="ellipsis">{project.name}</h1>
-               <span className="muted ellipsis">
-                  Java {project.version}
-                  {mcpVersion && ' · MCP ' + mcpVersion}
-               </span>
+               <img src="/block.svg" width="32" height="36" alt="" />
+               <div className="grow">
+                  <h1 className="ellipsis" title={project.name}>
+                     {project.name}
+                  </h1>
+                  <p className="muted ellipsis">
+                     Java {project.version}
+                     {mcpVersion && ' · MCP ' + mcpVersion}
+                  </p>
+               </div>
             </div>
             {location && !selection && (
                <div className="row map-location">
@@ -373,15 +372,18 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                </div>
             )}
             {guide && selection && mapAction}
-            <button
-               className="icon"
-               title={viewLabel}
-               aria-label={viewLabel}
-               disabled={!view?.count || directory}
-               onClick={() => follow(!guide)}
-            >
-               {guide ? <Box size={19} /> : <BookOpen size={19} />}
-            </button>
+            {!!view?.count && (
+               <button
+                  className="guide-toggle"
+                  title={viewLabel}
+                  aria-label={viewLabel}
+                  disabled={directory}
+                  onClick={() => follow(!guide)}
+               >
+                  {guide ? <Box size={19} /> : <BookOpen size={19} />}
+                  <span>{viewLabel}</span>
+               </button>
+            )}
             <BlockNames value={titles}>
                <Export
                   key={key}

@@ -1,4 +1,5 @@
 .viewer {
+   --viewer-gutter: clamp(12px, 1.6vw, 20px);
    display: grid;
    grid-template-columns: minmax(0, 1fr);
    grid-template-rows: auto 1fr;
@@ -19,40 +20,71 @@
 .model-loading .startup-footer p {
    margin: 0;
 }
-.viewer .loading-back,
+.viewer a.projects-back,
 .model-loading .btn {
    display: inline-flex;
    align-items: center;
+   justify-content: center;
+   flex: none;
    justify-self: center;
    height: 40px;
    gap: 9px;
    padding: 0 12px;
-   background: #081217cc;
-   border: 1px solid #ffffff30;
+   font-weight: 550;
+   white-space: nowrap;
+   color: var(--ink);
+   background: var(--surface);
+   border: 1px solid var(--line);
    border-radius: var(--small);
-   color: inherit;
    transition: background-color var(--motion);
 }
-.viewer .loading-back {
-   position: absolute;
-   top: clamp(12px, 3vh, 28px);
-   left: clamp(12px, 2vw, 28px);
+.viewer a.projects-back:hover,
+.viewer .guide-toggle:hover:not(:disabled) {
+   background: var(--hover);
 }
-.loading-back kbd {
+.viewer .model-loading .projects-back,
+.viewer .model-loading .btn {
+   background: #081217cc;
+   border-color: #ffffff30;
+   color: inherit;
+}
+.model-loading > .projects-back {
+   position: absolute;
+   top: 12px;
+   left: var(--viewer-gutter);
+}
+.projects-back kbd {
    border: 1px solid #ffffff54;
    border-radius: 4px;
    padding: 1px 5px;
    font: inherit;
    font-size: 12px;
 }
-.viewer .loading-back:hover,
+.viewer .model-loading .projects-back:hover,
 .model-loading .btn:hover {
    background-color: #081217;
 }
-.viewer header {
-   padding: 10px 20px 10px 14px;
-   background: var(--panel);
+.viewer > header {
+   padding: 11px var(--viewer-gutter);
+   background: var(--header);
    border-bottom: 1px solid var(--line);
+}
+.viewport > a.projects-back {
+   position: absolute;
+   display: var(--fullscreen-back, none);
+   left: var(--viewer-gutter);
+   top: 20px;
+   background-color: var(--overlay);
+   border-color: var(--overlay-border);
+}
+.viewport:fullscreen {
+   --fullscreen-back: inline-flex;
+   --back-space: 54px;
+}
+.viewer a.pause-back {
+   display: inline-flex;
+   justify-content: center;
+   gap: 9px;
 }
 .viewer:has(> .viewport:is(:fullscreen, [data-immersive='true']):not([hidden])) > header {
    display: none;
@@ -61,30 +93,27 @@
    .viewer:has(> .viewport:not([hidden])) > header {
       display: none;
    }
+   .viewport {
+      --fullscreen-back: inline-flex;
+      --back-space: 54px;
+   }
+}
+.project-heading {
+   gap: 10px;
+   margin-left: 8px;
 }
 .project-heading .muted {
-   flex-shrink: 0;
-   border-left: 1px solid var(--line);
-   padding-left: 12px;
+   margin-top: 2px;
    font-size: 12px;
 }
-.viewer h1 {
-   font-size: 19px;
+.viewer > header h1 {
+   font-size: 18px;
 }
-.viewer header > a.icon {
-   border: 1px solid var(--line);
+.guide-toggle {
+   flex: none;
+   height: 42px;
+   padding: 0 12px;
    border-radius: var(--small);
-}
-@media (max-width: 650px) {
-   .project-heading.row {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 2px;
-   }
-   .project-heading .muted {
-      padding: 0;
-      border: 0;
-   }
 }
 .viewer a {
    display: grid;
@@ -194,7 +223,7 @@
    color: var(--green);
    background: var(--accent-surface);
 }
-.viewer > header,
+.viewer > header > :not(.projects-back, [popover]),
 .map-dock > .block-panel {
    animation: appear var(--panel-motion);
 }
@@ -313,32 +342,30 @@
    }
 }
 @media (max-width: 960px) {
-   .viewer header {
+   .viewer > header {
       gap: 7px;
-      padding: 12px;
    }
-   .viewer header .btn {
-      padding: 0 11px;
+   .viewport > a.projects-back {
+      top: 16px;
    }
 }
 @media (max-width: 940px) {
-   .viewer header .wide {
+   .guide-toggle span {
       display: none;
    }
-   .viewer header {
-      padding: 10px 8px;
-      gap: 5px;
+   .guide-toggle {
+      width: 40px;
+      padding: 0;
    }
-   .viewer header > .btn,
-   .viewer header .icon {
-      width: 34px;
-      height: 36px;
-   }
-   .viewer header .btn {
-      height: 36px;
-   }
-   .viewer h1 {
+   .viewer > header h1 {
       font-size: 17px;
+   }
+   .project-heading {
+      gap: 8px;
+      margin-left: 4px;
+   }
+   .viewer > header .map-location {
+      max-width: 24vw;
    }
    .mode {
       top: 12px;
@@ -357,6 +384,37 @@
    }
    .view-tools {
       top: 12px;
+   }
+}
+@media (max-width: 650px) {
+   .viewport > a.projects-back {
+      top: 76px;
+   }
+   .project-heading img {
+      display: none;
+   }
+   .viewer > header:has(.map-location) {
+      flex-wrap: wrap;
+   }
+   .viewer > header .map-location {
+      order: 1;
+      max-width: 100%;
+      flex-basis: 100%;
+      justify-content: space-between;
+   }
+   .viewer > header .wide {
+      display: none;
+   }
+   .viewer > header .export-trigger,
+   .viewer > header .guide-toggle {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+   }
+   .viewer a.projects-back {
+      padding-inline: 8px;
+      font-size: 13px;
+      gap: 5px;
    }
 }
 @media (max-width: 360px) {

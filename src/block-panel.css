@@ -5,8 +5,8 @@
 .block-panel {
    display: flex;
    flex-direction: column;
-   max-height: calc(100% - 108px);
-   top: 20px;
+   max-height: calc(100% - 108px - var(--back-space, 0px));
+   top: calc(20px + var(--back-space, 0px));
    left: 20px;
    pointer-events: none;
    font-variant-numeric: tabular-nums;

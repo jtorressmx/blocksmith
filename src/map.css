@@ -154,7 +154,7 @@
    }
 }
 @media (max-width: 780px) {
-   .viewer:has(.map-pick) header > :is(.export-trigger, button.icon) {
+   .viewer:has(.map-pick) header > :is(.export-trigger, .guide-toggle) {
       display: none;
    }
 }
@@ -164,7 +164,7 @@
 }
 .map-dock[data-open='true'] {
    position: absolute;
-   top: 20px;
+   top: calc(20px + var(--back-space, 0px));
    left: 20px;
    bottom: 88px;
    display: flex;

@@ -36,6 +36,7 @@ import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
+import { ProjectsLink } from './ProjectsLink.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
@@ -463,6 +464,7 @@ export function Viewport({
                )}
             </>
          )}
+         {mode === 'orbit' && <ProjectsLink />}
          <div className="map-dock" data-open={!!mapPanel}>
             {scene && !error && (
                <BlockPanel
@@ -500,10 +502,13 @@ export function Viewport({
                   Restablecer posición
                </button>
                {mode === 'fly' && liveSettings}
-               <button className="btn" onClick={exit}>
-                  <Orbit size={18} />
-                  Salir a órbita
-               </button>
+               <div className="pause-settings">
+                  <button className="btn" onClick={exit}>
+                     <Orbit size={18} />
+                     Salir a órbita
+                  </button>
+                  <ProjectsLink variant="pause" />
+               </div>
             </Dialog>
          )}
          {panel === 'appearance' && (
