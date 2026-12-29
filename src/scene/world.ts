@@ -212,7 +212,7 @@ export async function loadWorld(
       states.push(key);
    }
    const lighting =
-      signal && display === 'lit' ? worker?.bake(build, shapes, figures, cut, signal) : undefined;
+      signal && display !== 'unlit' ? worker?.bake(build, shapes, figures, cut, signal) : undefined;
    const indexing = indexSteps(
       build.blocks,
       previews.length,

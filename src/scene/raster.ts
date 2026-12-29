@@ -223,7 +223,7 @@ export function rasterPreview(
    const image = context.createImageData(width, height);
    const meshes = world.chunks.root.children.filter((mesh) => mesh instanceof ChunkMesh);
    const pixels = world.chunks.unlit.value ? undefined : world.chunks.table.pixels;
-   rasterize(meshes, camera, world.atlas, image, pixels);
+   rasterize(meshes, camera, world.atlas, image, pixels, Infinity, world.chunks.skylight.value);
    context.putImageData(image, 0, 0);
    return canvas;
 }
@@ -236,6 +236,7 @@ export function rasterPreview(
  * @param image Cleared RGBA output in screen pixels.
  * @param pixels Optional light table, omitted for unlit previews.
  * @param pixelBudget Limit on candidate pixel tests, unlimited for local gallery previews.
+ * @param skylight Whether to include sky light when sampling the light table.
  * @returns False if the budget was exceeded and the partial frame should be discarded.
  */
 export function rasterize(
@@ -244,7 +245,8 @@ export function rasterize(
    atlas: Sheet,
    image: Pixels,
    pixels?: Uint8Array,
-   pixelBudget = Infinity
+   pixelBudget = Infinity,
+   skylight = true
 ) {
    const { width, height } = image;
    const perspective = camera instanceof PerspectiveCamera;
@@ -293,7 +295,7 @@ export function rasterize(
             if (!pixels) continue;
             const { lighting } = mesh;
             const index = i + j;
-            sample(pixels, lighting.getX(index), lighting.getY(index), light);
+            sample(pixels, lighting.getX(index), skylight ? lighting.getY(index) : 0, light);
             corner.multiply(light).multiplyScalar(lighting.getZ(index) / 255);
          }
          if (!draw(a, u, v, corners, uv.array, i * 2)) return false;
