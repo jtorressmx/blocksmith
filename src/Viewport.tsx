@@ -60,6 +60,7 @@ function fullscreenMode() {
 /** Show complete views in sequence, coalescing only pending batches of the same live draft.
  * @param props View context.
  * @param props.movementBar Header slot for movement modes or map selection.
+ * @param props.blockLayout Placement of block information while orbiting outside the map.
  * @param props.onOpen Reveal the first rendered frame or the initial error. No inputs.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
@@ -86,6 +87,7 @@ function fullscreenMode() {
  */
 export function Viewport({
    movementBar,
+   blockLayout,
    onOpen,
    surroundings,
    zone,
@@ -110,6 +112,7 @@ export function Viewport({
    pick: choose,
 }: {
    movementBar: HTMLDivElement | null;
+   blockLayout: 'sidebar' | 'floating';
    onOpen: () => void;
    surroundings?: Build;
    zone?: Zone;
@@ -340,6 +343,7 @@ export function Viewport({
       </button>
    );
    const toolbar = fullscreen ? null : movementBar;
+   const sidebar = blockLayout === 'sidebar';
    const movementClass = toolbar ? 'mode' : 'mode float';
    const movement = choose ? (
       <div className={movementClass}>{mapAction}</div>
@@ -476,6 +480,7 @@ export function Viewport({
                <BlockPanel
                   build={draft ? presented : build}
                   block={inspect}
+                  sidebar={sidebar}
                   scope={inventoryScope}
                   change={slice}
                   mode={mode}

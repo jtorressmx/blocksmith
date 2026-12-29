@@ -33,6 +33,7 @@ import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
+import { useBlockOption } from './useBlockOption.ts';
 import { useLive } from './useLive.ts';
 import { ViewerNavigation } from './ViewerNavigation.tsx';
 import { Viewport } from './Viewport.tsx';
@@ -158,6 +159,8 @@ export function Viewer({
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const [guide, follow] = useState(false);
+   const [docked, toggleDock] = useBlockOption('sidebar');
+   const blockLayout = docked ? 'sidebar' : 'floating';
    const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
    const [live, enable] = useState(true);
@@ -467,6 +470,8 @@ export function Viewer({
                   project={project}
                   guide={guide}
                   follow={follow}
+                  sidebar={blockLayout === 'sidebar'}
+                  toggleSidebar={toggleDock}
                   canSwitch={available && !!view?.count && !directory}
                />
             </div>
@@ -486,6 +491,7 @@ export function Viewer({
                <Viewport
                   key={attempt}
                   movementBar={movementBar}
+                  blockLayout={blockLayout}
                   onOpen={finishOpening}
                   mode={mode}
                   select={select}

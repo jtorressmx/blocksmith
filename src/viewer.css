@@ -153,6 +153,20 @@
    background-color: var(--overlay);
    border-color: var(--overlay-border);
 }
+.viewport:has(.block-sidebar) > a.projects-back {
+   z-index: 1;
+   left: calc(var(--viewer-gutter) + 12px);
+   top: calc(var(--viewer-gutter) + 8px);
+   background: var(--surface);
+   border-color: var(--line);
+}
+.viewport:has(.block-sidebar[data-compact]) > a.projects-back {
+   width: 40px;
+   padding: 0;
+}
+.viewport:has(.block-sidebar[data-compact]) > a.projects-back span {
+   display: none;
+}
 .viewer:fullscreen {
    --fullscreen-back: inline-flex;
    --back-space: 54px;
@@ -282,14 +296,17 @@
    outline: none !important;
    touch-action: none;
 }
-.float {
+.float,
+.block-sidebar {
    position: absolute;
-   padding: 5px;
-   gap: 4px;
    border-radius: 10px;
    background: var(--overlay);
    border: 1px solid var(--overlay-border);
    box-shadow: 0 4px 16px #0002;
+}
+.float {
+   padding: 5px;
+   gap: 4px;
 }
 :is(.float, .climate) button {
    height: 36px;
@@ -475,6 +492,9 @@
    .viewport > .mode {
       top: 12px;
    }
+   .viewport:has(.block-sidebar:not([data-compact])) > .mode {
+      left: max(50%, 440px);
+   }
    .mode button {
       padding: 0 7px;
       gap: 5px;
@@ -556,6 +576,11 @@
       height: var(--view-panel-space);
       max-height: none;
       border-radius: 0;
+   }
+}
+@media (max-width: 800px) {
+   .viewport:has(.block-sidebar:not([data-compact])) :is(.view-tools, .mode, .focus-exit, .layers) {
+      visibility: hidden;
    }
 }
 .material-list {

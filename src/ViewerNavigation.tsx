@@ -1,4 +1,4 @@
-import { BookOpen, Box, Check, ChevronDown, Eye, Info, X } from 'lucide-react';
+import { BookOpen, Box, Check, ChevronDown, Eye, Info, PanelLeft, X } from 'lucide-react';
 import { useId } from 'react';
 
 import type { Project } from '../shared/types.ts';
@@ -71,6 +71,8 @@ function ProjectInfo({ project }: { project: Project }) {
  * @param props.project Summary of the saved project.
  * @param props.guide Whether the layer guide is active.
  * @param props.follow Receives true for the guide and false for the 3D view.
+ * @param props.sidebar Whether the block inventory is docked in orbit mode.
+ * @param props.toggleSidebar Switch between docked and floating blocks. No inputs.
  * @param props.canSwitch Whether a nonempty model is ready and the map is closed.
  * @returns The settings shortcut and two disclosure controls.
  */
@@ -78,11 +80,15 @@ export function ViewerNavigation({
    project,
    guide,
    follow,
+   sidebar,
+   toggleSidebar,
    canSwitch,
 }: {
    project: Project;
    guide: boolean;
    follow: (guide: boolean) => void;
+   sidebar: boolean;
+   toggleSidebar: () => void;
    canSwitch: boolean;
 }) {
    const view = useId();
@@ -109,6 +115,21 @@ export function ViewerNavigation({
                   {guide === next && <Check size={17} aria-hidden="true" />}
                </button>
             ))}
+            {!guide && (
+               <>
+                  <hr />
+                  <button
+                     popoverTarget={view}
+                     popoverTargetAction="hide"
+                     aria-pressed={sidebar}
+                     onClick={toggleSidebar}
+                  >
+                     <PanelLeft size={17} aria-hidden="true" />
+                     <span className="grow">Barra de bloques</span>
+                     {sidebar && <Check size={17} aria-hidden="true" />}
+                  </button>
+               </>
+            )}
          </div>
          <ProjectInfo project={project} />
       </nav>
