@@ -24,16 +24,17 @@ import './settings.css';
 /** Set the appearance of thumbnails and the 3D viewer.
  * @param props Display controls.
  * @param props.app Active lighting mode and persistence action.
- * @returns Display mode controls.
+ * @returns The graphics panel with lighting choices for previews and the viewer.
  */
 function DisplaySettings({ app }: { app: Workspace }) {
    return (
       <section className="settings-panel stack" aria-labelledby="display-title">
-         <h2 id="display-title" className="row">
-            <Monitor size={21} />
-            Visualización
-         </h2>
-         <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
+         <h2 id="display-title">Gráficos</h2>
+         <p className="muted">Elige cómo se iluminan tus construcciones y sus miniaturas.</p>
+         <section className="settings-surface display-settings" aria-labelledby="appearance-title">
+            <h3 id="appearance-title">Aspectos de Minecraft</h3>
+            <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
+         </section>
       </section>
    );
 }
@@ -194,7 +195,7 @@ export function Settings({ app, category }: { app: Workspace; category: string }
    const categories = [
       {
          path: '',
-         label: 'Visualización',
+         label: 'Gráficos',
          Icon: Monitor,
          panel: <DisplaySettings app={app} />,
       },
