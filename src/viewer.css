@@ -305,7 +305,8 @@
    padding: 0 10px;
    font-size: 13px;
 }
-.focus-exit kbd {
+.focus-exit kbd,
+.view-tools > button > kbd {
    border: 1px solid var(--line);
    border-radius: 4px;
    padding: 2px 5px;
@@ -371,6 +372,10 @@
    anchor-name: --view-tools;
    right: 20px;
    top: 20px;
+}
+.view-tools > button:has(> kbd) {
+   padding-inline: 9px;
+   gap: 6px;
 }
 .view-tools > button:has(+ :popover-open) {
    color: var(--green);

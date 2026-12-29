@@ -3,9 +3,6 @@
    gap: 8px;
    font-size: 13px;
 }
-.view-panel .sound-controls {
-   margin-top: 12px;
-}
 .sound-level {
    display: grid;
    grid-template-columns: minmax(0, 1fr) auto;

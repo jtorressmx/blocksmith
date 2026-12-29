@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 
-import { Percentage, ViewPanel } from './Controls.tsx';
+import { Percentage } from './Controls.tsx';
 import { changeVolume, channels, defaults, setVolume, subscribeVolume, volume } from './volume.ts';
 import './sound-controls.css';
 
@@ -80,31 +80,5 @@ export function SoundControls({ detailed = false }: { detailed?: boolean }) {
             {!saved && <p role="status">Los cambios solo se guardarán durante esta sesión.</p>}
          </div>
       </>
-   );
-}
-
-/** Show the sound controls alongside the other orbit tools.
- * @param props Sound state.
- * @param props.issue Localized playback issue, empty when available.
- * @returns A native popover with a trigger reflecting silent output.
- */
-export function SoundPanel({ issue }: { issue: string }) {
-   const mix = useSyncExternalStore(subscribeVolume, volume);
-   const silent =
-      mix.muted || !mix.master || !channels.some(([key]) => key !== 'master' && mix[key]);
-   const label = silent ? 'Sonido silenciado' : 'Sonido';
-   return (
-      <ViewPanel
-         title="Sonido"
-         label={label}
-         icon={silent ? <VolumeX size={19} /> : <Volume2 size={19} />}
-      >
-         <SoundControls />
-         {issue && (
-            <p className="muted" role="status">
-               {issue}
-            </p>
-         )}
-      </ViewPanel>
    );
 }

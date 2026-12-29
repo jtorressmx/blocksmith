@@ -47,7 +47,7 @@ import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
-import { SoundControls, SoundPanel } from './SoundControls.tsx';
+import { SoundControls } from './SoundControls.tsx';
 import { useBindings } from './useBindings.ts';
 
 export type SidebarLayout = 'hidden' | 'floating' | 'pinned';
@@ -514,29 +514,32 @@ export function Viewport({
                         </button>
                      </div>
                      <div className="view-tools float row" role="group" aria-label="Vista">
+                        <ViewPanel title="Clima" icon={<CloudSun size={19} />}>
+                           {climate}
+                        </ViewPanel>
+                        <ViewPanel title="Controles" icon={<Keyboard size={19} />}>
+                           {controls}
+                        </ViewPanel>
                         {document.fullscreenEnabled && !choosing && (
                            <button
                               title={fullscreenLabel}
                               aria-label={fullscreenLabel}
+                              aria-keyshortcuts={fullscreen === 'viewer' ? 'Escape' : undefined}
                               onClick={(e) => {
                                  if (document.fullscreenElement) void document.exitFullscreen();
                                  else void e.currentTarget.closest('.viewer')?.requestFullscreen();
                               }}
                            >
                               {fullscreen === 'viewer' ? (
-                                 <Minimize size={18} />
+                                 <>
+                                    <Minimize size={18} />
+                                    <kbd aria-hidden="true">ESC</kbd>
+                                 </>
                               ) : (
                                  <Maximize size={18} />
                               )}
                            </button>
                         )}
-                        <ViewPanel title="Clima" icon={<CloudSun size={19} />}>
-                           {climate}
-                        </ViewPanel>
-                        <SoundPanel issue={soundIssue} />
-                        <ViewPanel title="Controles" icon={<Keyboard size={19} />}>
-                           {controls}
-                        </ViewPanel>
                      </div>
                      {canLeave && leavePlace && (
                         <div className="focus-exit float">
