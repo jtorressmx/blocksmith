@@ -181,6 +181,7 @@ export function KeyBindings({ section }: { section?: Section }) {
       <label className="row auto-jump">
          <span className="grow">Salto automático</span>
          <input
+            className="switch"
             type="checkbox"
             checked={autoJump}
             onChange={(event) => setJumpSaved(setAutoJump(event.currentTarget.checked))}
