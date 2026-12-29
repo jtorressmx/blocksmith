@@ -89,6 +89,9 @@
    color: var(--ink);
 }
 .library-filter {
+   transition:
+      color var(--motion),
+      background-color var(--motion);
    display: inline-flex;
    align-items: center;
    flex: none;
@@ -211,6 +214,14 @@
 .favorite[aria-pressed='true'] {
    color: #ffc975;
    background: #14181ce0;
+}
+.favorite svg {
+   transition: scale var(--panel-motion);
+}
+@media (prefers-reduced-motion: no-preference) {
+   .favorite[aria-pressed='true'] svg {
+      scale: 1.12;
+   }
 }
 .summary {
    padding: 18px 14px 19px 20px;
@@ -376,4 +387,7 @@
    .stats svg {
       display: none;
    }
+}
+.gallery > :is(.banner, .library-bar, .center) {
+   animation: appear var(--panel-motion);
 }

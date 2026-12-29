@@ -29,6 +29,9 @@
    text-decoration: none;
    gap: 9px;
    color: inherit;
+   transition:
+      color var(--motion),
+      box-shadow var(--motion);
 }
 .brand {
    font: 700 25px var(--brand);
@@ -54,6 +57,14 @@
 }
 .top .settings-trigger:hover {
    color: var(--ink);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+   .settings-trigger svg {
+      transition: rotate var(--panel-motion);
+   }
+   .settings-trigger:hover svg {
+      rotate: 30deg;
+   }
 }
 @media (max-width: 680px) {
    :root {

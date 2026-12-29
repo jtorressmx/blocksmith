@@ -8,7 +8,7 @@ import {
    List,
    Star,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { manualProjectCreation } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
@@ -68,6 +68,7 @@ export function Gallery({
    const [stars, setStars] = useState(saved);
    const [list, layout] = useState(() => localStorage.getItem('layout') === 'list');
    const toolbar = useRef<HTMLDivElement>(null);
+   const results = useRef<HTMLElement>(null);
    const [pagination, setPagination] = useState({ favorites, page: 1 });
    const term = fold(query);
    const filtered = items.filter(
@@ -82,6 +83,18 @@ export function Gallery({
       setPagination({ favorites, page });
    const start = (page - 1) * pageSize;
    const visible = filtered.slice(start, start + pageSize);
+
+   useLayoutEffect(() => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const entry = results.current?.animate(
+         [
+            { opacity: 0.45, translate: '0 6px' },
+            { opacity: 1, translate: '0 0' },
+         ],
+         { duration: 180, easing: 'ease-out' }
+      );
+      return () => entry?.cancel();
+   }, [favorites, list, order, page]);
 
    /** Show the requested page and return focus to the start of the results.
     * @param next One-based page selected in the footer.
@@ -202,7 +215,11 @@ export function Gallery({
                )}
             </div>
          ) : (
-            <section aria-label="Construcciones" className={'cards ' + (list ? 'list' : '')}>
+            <section
+               ref={results}
+               aria-label="Construcciones"
+               className={'cards ' + (list ? 'list' : '')}
+            >
                {visible.map((p) => {
                   const favorite = stars.has(p.id);
                   const available = app.config.versions.some((v) => v.id === p.version);
