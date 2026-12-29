@@ -7,7 +7,6 @@ import './controls.css';
 import { command, message, projects, setup } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import { Gallery } from './Gallery.tsx';
-import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 import { defaultBrightness, type DisplayMode } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
@@ -263,10 +262,7 @@ export function App() {
                </div>
             )
          ) : (
-            <>
-               <Header favorites={page === 'favoritos'} />
-               <Gallery favorites={page === 'favoritos'} items={items} app={app} />
-            </>
+            <Gallery favorites={page === 'favoritos'} items={items} app={app} />
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {manualId && (

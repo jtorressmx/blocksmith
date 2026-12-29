@@ -13,6 +13,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { type LibraryProject, manualProjectCreation } from '../shared/api.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
+import { Header } from './Header.tsx';
 import { Preview } from './Preview.tsx';
 import { ProjectActions } from './ProjectActions.tsx';
 import { fold, number, projectLink, type Workspace } from './workspace.ts';
@@ -51,7 +52,7 @@ function saved() {
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries with current MCP activity in recent-first order.
  * @param props.favorites Whether the current route shows only favorite projects.
- * @returns Project search, filters, sorting controls, cards and available actions in empty states.
+ * @returns Library navigation, project search, filters, sorting controls, cards and empty states.
  */
 export function Gallery({
    app,
@@ -96,7 +97,7 @@ export function Gallery({
    }, [favorites, list, order, page]);
 
    /** Show the requested page and return focus to the start of the results.
-    * @param next One-based page selected in the footer.
+    * @param next One-based page requested by the logo or pagination controls.
     * @returns Nothing.
     */
    function goToPage(next: number) {
@@ -116,7 +117,7 @@ export function Gallery({
       setStars(next);
       localStorage.setItem('stars', JSON.stringify([...next]));
    }
-   return (
+   const content = (
       <main className="wrap gallery">
          <Banner app={app} />
          <div
@@ -320,5 +321,11 @@ export function Gallery({
             </nav>
          )}
       </main>
+   );
+   return (
+      <>
+         <Header favorites={favorites} onHome={() => goToPage(1)} />
+         {content}
+      </>
    );
 }
