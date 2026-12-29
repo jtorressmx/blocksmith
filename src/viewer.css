@@ -149,6 +149,10 @@
    color: var(--green);
    background: var(--accent-surface);
 }
+.viewer > header,
+.map-dock > .block-panel {
+   animation: appear var(--panel-motion);
+}
 .view-panel.float {
    position: fixed;
    position-anchor: --view-tools;
@@ -172,9 +176,15 @@
 .view-panel > p {
    font-size: 13px;
 }
-@media (min-width: 781px) {
-   .view-panel:popover-open {
-      animation-name: slide-panel;
+.view-panel:popover-open {
+   transform-origin: top right;
+   animation: open-tool var(--motion);
+}
+@keyframes open-tool {
+   from {
+      opacity: 0;
+      translate: 0 -5px;
+      scale: 0.98;
    }
 }
 @keyframes slide-panel {
