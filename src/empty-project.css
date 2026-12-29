@@ -1,13 +1,3 @@
-.viewer-bar:has(.empty-tools) {
-   grid-template-columns: auto minmax(0, 1fr) auto auto;
-}
-.empty-tools.row {
-   gap: 8px;
-}
-.empty-tools .map-trigger {
-   height: 36px;
-   font-size: 13px;
-}
 .empty-project {
    display: grid;
    grid-template-columns: minmax(0, 1fr);
@@ -30,7 +20,7 @@
    font-weight: 600;
    gap: 8px;
 }
-.empty-intro h2 {
+.empty-intro h1 {
    margin-block: 16px;
    font-size: clamp(32px, 3.55vw, 48px);
    line-height: 1.08;
@@ -83,7 +73,6 @@
    isolation: isolate;
    display: grid;
    justify-items: center;
-   gap: 16px;
 }
 .empty-landscape::before,
 .empty-landscape::after {
@@ -108,24 +97,6 @@
    width: min(100%, 58dvh);
    height: auto;
 }
-.empty-landscape .row {
-   gap: 8px;
-   color: var(--muted);
-   font-size: 13px;
-}
-.empty-landscape strong {
-   color: var(--ink);
-   font-weight: 600;
-}
-@media (max-width: 840px) {
-   .empty-tools .map-trigger {
-      width: 36px;
-      padding: 0;
-   }
-   .empty-tools .map-trigger span {
-      display: none;
-   }
-}
 @media (max-width: 740px) {
    .empty-layout {
       grid-template-columns: minmax(0, 1fr);
@@ -134,7 +105,6 @@
    }
    .empty-landscape {
       grid-row: 1;
-      gap: 8px;
    }
    .empty-landscape img {
       width: min(76%, 34dvh, 280px);

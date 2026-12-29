@@ -50,6 +50,10 @@
 .viewer a.projects-back:hover {
    background: var(--hover);
 }
+.viewer > a.projects-back {
+   justify-self: start;
+   margin: 12px var(--viewer-gutter) 0;
+}
 .viewer .model-loading .projects-back {
    background: #081217cc;
    border-color: #ffffff30;

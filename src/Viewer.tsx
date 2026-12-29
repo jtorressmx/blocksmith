@@ -31,7 +31,6 @@ import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { noOffset, type Placement, placementOffset, readPlacement } from './guide/placement.ts';
 import { PlacementDialog } from './guide/PlacementDialog.tsx';
-import { SettingsLink } from './Header.tsx';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
@@ -151,7 +150,7 @@ function onPlan(build: Build, [x, , z]: Point) {
  * @param props.project Project revision to read and current MCP activity.
  * @param props.guidePage Whether the project URL requests the layer guide.
  * @param props.hidden Suspend the viewer while application settings occupy the workspace.
- * @returns Map controls, flight even before placement, saved plans or installation recovery.
+ * @returns The MCP start screen, active model controls, saved plans or installation recovery.
  */
 export function Viewer({
    app,
@@ -535,11 +534,7 @@ export function Viewer({
       <button
          ref={launcher}
          className={
-            menu
-               ? 'menu-entry map-trigger'
-               : guide || welcome
-                 ? 'btn map-trigger'
-                 : 'icon map-trigger'
+            menu ? 'menu-entry map-trigger' : guide ? 'btn map-trigger' : 'icon map-trigger'
          }
          title={location ? 'Mapa · ' + location : 'Mapa · Zonas y puntos'}
          aria-label="Zonas y puntos"
@@ -557,7 +552,7 @@ export function Viewer({
          }}
       >
          <MapIcon size={18} />
-         {(guide || welcome) && <span>Zonas y puntos</span>}
+         {guide && <span>Zonas y puntos</span>}
          {menu && (
             <>
                <span className="grow">Zonas y puntos</span>
@@ -620,7 +615,9 @@ export function Viewer({
                )}
                {mapAction}
             </header>
-         ) : (
+         ) : welcome || !available ? (
+            <ProjectsLink />
+         ) : view && !error ? (
             <header>
                <div className="viewer-bar">
                   <ProjectsLink variant="header" />
@@ -630,12 +627,6 @@ export function Viewer({
                      </h1>
                      <span className="muted">Java {project.version}</span>
                   </div>
-                  {welcome && (
-                     <div className="empty-tools row">
-                        {mapAction}
-                        <SettingsLink projectId={project.id} />
-                     </div>
-                  )}
                   <BlockNames value={titles}>
                      <Export
                         key={key}
@@ -648,22 +639,16 @@ export function Viewer({
                      />
                   </BlockNames>
                </div>
-               {welcome ? (
-                  (!!zones.length || !!map.points.length || overhead) && (
-                     <div className="viewer-toolbar row">{locationLabel}</div>
-                  )
-               ) : (
-                  <div className="viewer-toolbar row">
-                     <div ref={setMovementBar} className="movement-slot" />
-                     {locationLabel}
-                     <ViewerNavigation
-                        projectId={project.id}
-                        canOpenGuide={available && !!view?.count && !directory}
-                     />
-                  </div>
-               )}
+               <div className="viewer-toolbar row">
+                  <div ref={setMovementBar} className="movement-slot" />
+                  {locationLabel}
+                  <ViewerNavigation
+                     projectId={project.id}
+                     canOpenGuide={!!view.count && !directory}
+                  />
+               </div>
             </header>
-         )}
+         ) : null}
          {!available ? (
             <div className="center">
                <h2>Falta Minecraft Java {project.version}</h2>
@@ -740,14 +725,7 @@ export function Viewer({
                   retry={startRetry}
                />
                {welcome && (
-                  <EmptyProject
-                     project={project}
-                     zone={zone}
-                     canEditZone={!!zone && !build?.agentPlaces?.includes(zone.id)}
-                     fly={() => select('fly')}
-                     leaveZone={() => visit()}
-                     notify={notify}
-                  />
+                  <EmptyProject project={project} fly={() => select('fly')} notify={notify} />
                )}
                {guide && !!plan?.count && (
                   <Guide
@@ -779,7 +757,7 @@ export function Viewer({
                }}
             />
          )}
-         {(empty || guide) && mapPanel}
+         {guide && mapPanel}
       </main>
    );
 }
