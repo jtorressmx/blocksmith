@@ -59,9 +59,22 @@
    [data-agent='cursor'],
    [data-agent='opencode'],
    [data-agent='copilot-cli'],
-   [data-agent='windsurf']
+   [data-agent='windsurf'],
+   [data-agent='cline'],
+   [data-agent='roo-code'],
+   [data-agent='kilo-code'],
+   [data-agent='amazon-q'],
+   [data-agent='lm-studio']
 ) {
    filter: invert(var(--logo-invert));
+}
+:root:not([data-theme='light']) .agent-logo[data-agent='qoder'] {
+   background: var(--ink);
+   border-radius: 5px;
+   padding: 2px;
+}
+:root[data-theme='light'] .agent-logo[data-agent='junie'] {
+   filter: brightness(0.72);
 }
 .agent-list .btn {
    min-width: 84px;
