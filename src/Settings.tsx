@@ -206,7 +206,10 @@ export function Settings({ app, category }: { app: Workspace; category: string }
          panel: (
             <section className="settings-panel stack" aria-labelledby="sound-title">
                <h2 id="sound-title">Sonido</h2>
-               <SoundControls />
+               <p className="muted">Ajusta lo que escuchas al recorrer tus construcciones.</p>
+               <section className="settings-surface" aria-labelledby="volume-title">
+                  <SoundControls detailed />
+               </section>
             </section>
          ),
       },
