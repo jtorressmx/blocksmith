@@ -1,5 +1,13 @@
 import { ArrowLeft, Check, ChevronDown, Search, X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+   type ReactNode,
+   type Ref,
+   useEffect,
+   useId,
+   useLayoutEffect,
+   useRef,
+   useState,
+} from 'react';
 
 import { fold } from './workspace.ts';
 
@@ -149,21 +157,25 @@ export function Dialog({
  * @param props.label Search field description.
  * @param props.value Current query.
  * @param props.change Receives each new query.
+ * @param props.inputRef Optional DOM ref for callers that reveal the filter and move focus.
  * @returns Search input.
  */
 export function SearchBox({
    label,
    value,
    change,
+   inputRef,
 }: {
    label: string;
    value: string;
    change: (value: string) => void;
+   inputRef?: Ref<HTMLInputElement>;
 }) {
    return (
       <div className="search row">
          <Search size={18} />
          <input
+            ref={inputRef}
             className="grow"
             placeholder={label}
             aria-label={label}
