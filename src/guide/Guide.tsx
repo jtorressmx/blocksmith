@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { type ReactNode, useContext, useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 
 import type { Build, Point, Zone } from '../../shared/types.ts';
 import { blockLabel, BlockNames } from '../blockNames.ts';
@@ -12,7 +12,6 @@ import './guide.css';
 
 /** Follow occupied heights without modifying the source structure.
  * @param props Guide context.
- * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Nonempty project snapshot.
  * @param props.context Full project for the faded layer outside a selected zone.
  * @param props.zones Distinct navigation scopes measured against the full project.
@@ -23,7 +22,6 @@ import './guide.css';
  * @returns Interactive plans, filters for required items and included parts, and local progress.
  */
 export function Guide({
-   mapAction,
    build,
    context,
    zones,
@@ -32,7 +30,6 @@ export function Guide({
    target,
    pick,
 }: {
-   mapAction: ReactNode;
    build: Build;
    context?: Build;
    zones: Zone[];
@@ -106,10 +103,7 @@ export function Guide({
          />
          <aside>
             <div className="steps stack">
-               <div className="row">
-                  <h2 className="grow">Guía de capas</h2>
-                  {mapAction}
-               </div>
+               <h2>Progreso</h2>
                {!!zones.length && !pick && (
                   <Select
                      label="Zona de construcción"

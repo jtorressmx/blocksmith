@@ -218,7 +218,15 @@ export function App() {
    const settings = (id ? subpage : section) === 'ajustes';
    return (
       <>
-         {project && <Viewer key={project.id} app={app} project={project} hidden={settings} />}
+         {project && (
+            <Viewer
+               key={project.id}
+               app={app}
+               project={project}
+               hidden={settings}
+               guidePage={subpage === 'guia'}
+            />
+         )}
          {settings ? (
             <Settings app={app} projectId={project?.id} category={(id ? category : target) ?? ''} />
          ) : id ? (

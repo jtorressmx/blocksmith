@@ -1,5 +1,5 @@
 import {
-   Box,
+   ArrowLeft,
    ChevronRight,
    Crosshair,
    Map as MapIcon,
@@ -36,7 +36,7 @@ import { splitView } from './scene/scope.ts';
 import { useLive } from './useLive.ts';
 import { ViewerNavigation } from './ViewerNavigation.tsx';
 import { type SidebarLayout, Viewport } from './Viewport.tsx';
-import { blockLocale, settingsLink, type Workspace } from './workspace.ts';
+import { blockLocale, projectLink, settingsLink, type Workspace } from './workspace.ts';
 import './viewer.css';
 
 /** Cover the previous error before rebuilding and reveal the result after the first frame.
@@ -143,6 +143,7 @@ function onPlan(build: Build, [x, , z]: Point) {
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
+ * @param props.guidePage Whether the project URL requests the layer guide.
  * @param props.hidden Suspend the viewer while application settings occupy the workspace.
  * @returns Map controls, flight even before placement, saved plans or installation recovery.
  */
@@ -150,14 +151,16 @@ export function Viewer({
    app,
    project,
    hidden,
+   guidePage,
 }: {
    app: Workspace;
    project: Project;
    hidden: boolean;
+   guidePage: boolean;
 }) {
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
-   const [guide, follow] = useState(false);
+   const back = projectLink(project.id);
    const [blockLayout, setBlockLayout] = useState<SidebarLayout>('hidden');
    const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
@@ -167,7 +170,7 @@ export function Viewer({
    const { notify, refresh } = app;
    const { draft, task, connected } = useLive(
       build,
-      available && mode === 'fly' && live && !guide,
+      available && mode === 'fly' && live && !guidePage,
       refresh
    );
    const launcher = useRef<HTMLButtonElement>(null);
@@ -191,6 +194,7 @@ export function Viewer({
    }, [pin, x, y, z]);
    const saved = useMemo(() => build && splitView(build, zone), [build, zone]);
    const view = saved?.build;
+   const guide = guidePage && available && !!view?.count;
    const proposal = draft?.build;
    const visible = useMemo(
       () => (proposal ? splitView(proposal, zone, saved?.surroundings) : saved),
@@ -210,7 +214,7 @@ export function Viewer({
    const [restarting, setRestarting] = useState(false);
    const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !view?.count;
-   const opening = !hidden && available && !error && !opened && (!view || !empty);
+   const opening = !hidden && !guide && available && !error && !opened && (!view || !empty);
    /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
     * @returns Nothing.
     */
@@ -229,8 +233,30 @@ export function Viewer({
    const [titles, setTitles] = useState(new Map<string, string>());
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
    useEffect(() => {
-      if (!view?.count) follow(false);
-   }, [view?.count]);
+      if (!guidePage || hidden) return;
+      if (!available || (current && !view?.count)) {
+         window.location.replace(back);
+         return;
+      }
+      if (selection || directory) return;
+      /** Return to the simulator unless another control owns Escape.
+       * @param event Keyboard event from the guide.
+       * @returns Nothing.
+       */
+      function resume(event: KeyboardEvent) {
+         if (
+            event.key !== 'Escape' ||
+            event.defaultPrevented ||
+            event.isComposing ||
+            document.querySelector('dialog:modal, :popover-open')
+         )
+            return;
+         event.preventDefault();
+         window.location.hash = back;
+      }
+      window.addEventListener('keydown', resume);
+      return () => window.removeEventListener('keydown', resume);
+   }, [guidePage, hidden, available, current, view?.count, back, selection, directory]);
    useEffect(() => {
       let active = true;
       if (available) {
@@ -326,7 +352,7 @@ export function Viewer({
          if (!local) isolate(undefined);
          locate((previous) => ({ id: entry.id, visit: (previous?.visit ?? 0) + 1 }));
          const destination = local ? view : build;
-         if (guide && destination && !onPlan(destination, entry.at)) follow(false);
+         if (guide && destination && !onPlan(destination, entry.at)) window.location.hash = back;
       } else {
          isolate(entry?.id);
          locate(undefined);
@@ -339,7 +365,7 @@ export function Viewer({
     */
    function walk(entry: Place) {
       showMap(false);
-      follow(false);
+      if (guide) window.location.hash = back;
       isolate(undefined);
       locate((previous) => ({
          id: entry.id,
@@ -424,68 +450,66 @@ export function Viewer({
             preparing={!!view}
             retry={retryOpening}
          />
-         <header>
-            <div className="viewer-bar">
-               <ProjectsLink variant="header" />
-               <div className="project-heading row">
-                  <h1 className="ellipsis" title={project.name}>
-                     {project.name}
-                  </h1>
-                  <span className="muted">Java {project.version}</span>
-               </div>
-               <BlockNames value={titles}>
-                  <Export
-                     key={key}
-                     project={project}
-                     zone={zone}
-                     map={map}
-                     disabled={!current || !!selection}
-                     schematic={!!view?.count}
-                     support={view?.support}
-                  />
-               </BlockNames>
-            </div>
-            <div className="viewer-toolbar row">
-               <div ref={setMovementBar} className="movement-slot" />
-               {guide && !selection && (
-                  <button
-                     className="return-to-model"
-                     disabled={directory}
-                     onClick={() => follow(false)}
-                  >
-                     <Box size={17} aria-hidden="true" />
-                     Vista 3D
-                  </button>
-               )}
-               {location && !selection && (
-                  <div className="row map-location">
-                     <span className="ellipsis" title={location}>
-                        {location}
-                     </span>
-                     <button
-                        className="icon"
-                        aria-label="Ver mapa completo"
-                        title="Ver mapa completo"
-                        onClick={() => visit()}
-                     >
-                        <X size={16} />
-                     </button>
+         {guide ? (
+            <header className="guide-title row">
+               <a
+                  className="icon settings-back"
+                  href={back}
+                  aria-label="Volver al simulador"
+                  title="Volver al simulador"
+                  aria-keyshortcuts="Escape"
+               >
+                  <ArrowLeft size={22} aria-hidden="true" />
+               </a>
+               <h1 className="grow">Guía de capas</h1>
+               {mapAction}
+            </header>
+         ) : (
+            <header>
+               <div className="viewer-bar">
+                  <ProjectsLink variant="header" />
+                  <div className="project-heading row">
+                     <h1 className="ellipsis" title={project.name}>
+                        {project.name}
+                     </h1>
+                     <span className="muted">Java {project.version}</span>
                   </div>
-               )}
-               {guide && selection && mapAction}
-               <ViewerNavigation
-                  key={attempt}
-                  project={project}
-                  guide={guide}
-                  follow={follow}
-                  sidebar={blockLayout !== 'hidden'}
-                  toggleSidebar={() =>
-                     setBlockLayout(blockLayout === 'hidden' ? 'floating' : 'hidden')
-                  }
-                  canSwitch={available && !!view?.count && !directory}
-               />
-            </div>
-         </header>
+                  <BlockNames value={titles}>
+                     <Export
+                        key={key}
+                        project={project}
+                        zone={zone}
+                        map={map}
+                        disabled={!current || !!selection}
+                        schematic={!!view?.count}
+                        support={view?.support}
+                     />
+                  </BlockNames>
+               </div>
+               <div className="viewer-toolbar row">
+                  <div ref={setMovementBar} className="movement-slot" />
+                  {location && !selection && (
+                     <div className="row map-location">
+                        <span className="ellipsis" title={location}>
+                           {location}
+                        </span>
+                        <button
+                           className="icon"
+                           aria-label="Ver mapa completo"
+                           title="Ver mapa completo"
+                           onClick={() => visit()}
+                        >
+                           <X size={16} />
+                        </button>
+                     </div>
+                  )}
+                  <ViewerNavigation
+                     projectId={project.id}
+                     canOpenGuide={available && !!view?.count && !directory}
+                  />
+               </div>
+            </header>
+         )}
          {!available ? (
             <div className="center">
                <h2>Falta Minecraft Java {project.version}</h2>
@@ -601,7 +625,6 @@ export function Viewer({
                      zones={zones}
                      zone={zone}
                      visit={visit}
-                     mapAction={!selection && mapAction}
                      target={focus}
                      pick={selection && pick}
                   />
