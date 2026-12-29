@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, Menu, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, Menu, protocol, session, shell } from 'electron';
 
 import { runtime } from '../server/runtime.ts';
+import { projectLinks } from '../shared/github.ts';
 import { agentRequest, updateConfiguredAgents } from './agents.ts';
 import { appId, productName } from './brand.ts';
 import { nativeAction } from './guard.ts';
@@ -108,7 +109,23 @@ async function launch() {
       window.on('leave-full-screen', syncCaption);
       contents.on('dom-ready', syncCaption);
    }
-   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+   /** Send the project's fixed GitHub links to the default browser.
+    * @param details New window request from the renderer.
+    * @param details.url Destination requested by the link.
+    * @returns A denial to keep all new windows outside Electron.
+    */
+   function openProjectLink({ url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
+      if (contents.getURL().startsWith(home) && Object.values(projectLinks).includes(url)) {
+         void shell.openExternal(url).catch(() => {
+            dialog.showErrorBox(
+               productName,
+               'No se pudo abrir el navegador. Enlace de GitHub\n' + url
+            );
+         });
+      }
+      return { action: 'deny' };
+   }
+   contents.setWindowOpenHandler(openProjectLink);
    contents.on('will-navigate', (event, url) => {
       if (!url.startsWith(home)) event.preventDefault();
    });
