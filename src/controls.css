@@ -83,55 +83,6 @@ dialog[data-side] .dialog-body > .row:first-child {
 .dialog-body form {
    gap: 20px;
 }
-.dialog-menu {
-   width: min(94vw, 420px);
-   max-width: none;
-   background: transparent;
-   border: 0;
-   box-shadow: none;
-}
-.dialog-menu::backdrop {
-   background: var(--pause-backdrop);
-   backdrop-filter: blur(3px);
-}
-.dialog-menu .dialog-body {
-   padding: 10px;
-   gap: 12px;
-}
-.dialog-menu .row:first-child {
-   margin: 0 0 12px;
-   text-align: center;
-}
-.dialog-menu h2 {
-   font: 700 36px/1.1 var(--brand);
-}
-.dialog-menu .btn,
-.viewport[data-immersive='true'] > :is(.player-position, .block-hit) {
-   --face: var(--surface);
-   border-radius: calc(var(--small) / 2);
-   border: 2px solid var(--bg);
-   border-top-color: color-mix(in srgb, var(--face) 75%, var(--ink));
-   border-bottom: 5px solid color-mix(in srgb, var(--face) 45%, var(--bg));
-   background: var(--face);
-   font-family: var(--display);
-   font-weight: 700;
-}
-.dialog-menu .btn {
-   height: 52px;
-   font-size: 17px;
-   line-height: normal;
-}
-.dialog-menu .primary {
-   --face: var(--green);
-}
-.dialog-menu .btn:is(:hover, :focus-visible) {
-   outline: 2px solid var(--ink);
-   outline-offset: 1px;
-}
-.dialog-menu .btn:active {
-   border-bottom-width: 2px;
-   padding-top: 3px;
-}
 label,
 .version-field {
    display: grid;
@@ -381,7 +332,8 @@ select option {
 }
 
 @media (forced-colors: none) {
-   :is(.sound-controls, .mouse-settings, .layer-slider) input[type='range'] {
+   :is(.sound-controls, .mouse-settings, .layer-slider, .pause-content .percentage)
+      input[type='range'] {
       appearance: none;
       background: transparent;
       border: 0;
@@ -392,21 +344,24 @@ select option {
       );
       --thumb-ring: 0 0 0 0 transparent;
    }
-   :is(.sound-controls, .mouse-settings, .layer-slider)
+   :is(.sound-controls, .mouse-settings, .layer-slider, .pause-content .percentage)
       input[type='range']:is(:hover, :focus-visible, :active) {
       --thumb-ring: 0 0 0 5px color-mix(in srgb, var(--green) 18%, transparent);
    }
-   :is(.sound-controls, .mouse-settings, .layer-slider) input::-webkit-slider-runnable-track {
+   :is(.sound-controls, .mouse-settings, .layer-slider, .pause-content .percentage)
+      input::-webkit-slider-runnable-track {
       height: 5px;
       border-radius: var(--small);
       background: var(--track);
    }
-   :is(.sound-controls, .mouse-settings, .layer-slider) input::-moz-range-track {
+   :is(.sound-controls, .mouse-settings, .layer-slider, .pause-content .percentage)
+      input::-moz-range-track {
       height: 5px;
       border-radius: var(--small);
       background: var(--track);
    }
-   :is(.sound-controls, .mouse-settings, .layer-slider) input::-webkit-slider-thumb {
+   :is(.sound-controls, .mouse-settings, .layer-slider, .pause-content .percentage)
+      input::-webkit-slider-thumb {
       appearance: none;
       width: 15px;
       height: 15px;
@@ -418,7 +373,8 @@ select option {
          var(--thumb-ring);
       transition: box-shadow var(--motion);
    }
-   :is(.sound-controls, .mouse-settings, .layer-slider) input::-moz-range-thumb {
+   :is(.sound-controls, .mouse-settings, .layer-slider, .pause-content .percentage)
+      input::-moz-range-thumb {
       width: 15px;
       height: 15px;
       border: 0;
@@ -441,7 +397,7 @@ input.switch {
    accent-color: var(--green);
 }
 @media (forced-colors: none) {
-   :is(.settings-panel, .quantity-toggle) input.switch {
+   :is(.settings-panel, .quantity-toggle, .pause-content) input.switch {
       appearance: none;
       width: 38px;
       height: 22px;
@@ -450,7 +406,7 @@ input.switch {
       background: var(--control-border);
       padding: 3px;
    }
-   :is(.settings-panel, .quantity-toggle) input.switch::before {
+   :is(.settings-panel, .quantity-toggle, .pause-content) input.switch::before {
       content: '';
       display: block;
       width: 16px;
@@ -459,10 +415,10 @@ input.switch {
       background: var(--panel);
       transition: transform var(--motion);
    }
-   :is(.settings-panel, .quantity-toggle) input.switch:checked {
+   :is(.settings-panel, .quantity-toggle, .pause-content) input.switch:checked {
       background: var(--green);
    }
-   :is(.settings-panel, .quantity-toggle) input.switch:checked::before {
+   :is(.settings-panel, .quantity-toggle, .pause-content) input.switch:checked::before {
       transform: translateX(16px);
       background: var(--on-green);
    }

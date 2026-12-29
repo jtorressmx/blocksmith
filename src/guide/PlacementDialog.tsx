@@ -32,6 +32,7 @@ const directions = [
  * @param props.layers Optional world height limits for the project's Java version.
  * @param props.value Current choice, absent on first entry.
  * @param props.guide Optional coordinates to copy into the first-person form.
+ * @param props.immersive Show the pause menu controls when setting a first-person location.
  * @param props.save Receives a new placement or the original coordinate system.
  * @param props.close Dismisses the form without saving. Takes no inputs.
  * @returns A coordinate form with four compass directions.
@@ -41,6 +42,7 @@ export function PlacementDialog({
    layers,
    value,
    guide,
+   immersive = false,
    save,
    close,
 }: {
@@ -48,6 +50,7 @@ export function PlacementDialog({
    layers?: Layers;
    value?: Placement;
    guide?: Placement;
+   immersive?: boolean;
    save: (next: Placement) => void;
    close: () => void;
 }) {
@@ -63,7 +66,11 @@ export function PlacementDialog({
    const end = opposite(start, direction, bounds.size);
    const outside = layers && (start[1] < layers.minY || end[1] > layers.maxY);
    return (
-      <Dialog title="Ubicación de la construcción" close={close}>
+      <Dialog
+         title={immersive ? 'Ubicación' : 'Ubicación de la construcción'}
+         variant={immersive ? 'submenu' : 'panel'}
+         close={close}
+      >
          <form
             className="placement stack"
             onSubmit={(event) => {

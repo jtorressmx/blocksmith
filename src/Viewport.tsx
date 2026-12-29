@@ -18,7 +18,6 @@ import {
    Pin,
    Play,
    Plus,
-   RotateCcw,
    Volume2,
    X,
 } from 'lucide-react';
@@ -52,10 +51,17 @@ import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
 import { SoundControls } from './SoundControls.tsx';
 import { useBindings } from './useBindings.ts';
+import './pause.css';
 
 export type SidebarLayout = 'hidden' | 'floating' | 'pinned';
 
-type Panel = 'pause' | 'controls' | 'climate' | 'sound' | 'location';
+const sections = [
+   ['controls', 'Controles', Keyboard],
+   ['location', 'Ubicación', MapPin],
+   ['climate', 'Clima', CloudSun],
+   ['sound', 'Sonido', Volume2],
+] as const;
+type Panel = 'pause' | (typeof sections)[number][0];
 
 /** Distinguish viewer fullscreen from the native window's F11 mode. No inputs.
  * @returns The fullscreen owner, or null while the project header is available.
@@ -167,6 +173,17 @@ export function Viewport({
    const loading = useRef<Update | undefined>(undefined);
    const [presented, present] = useState(build);
    const [panel, setPanel] = useState<Panel | null>(null);
+   const pauseOptions = useRef<HTMLDivElement>(null);
+   const previousPanel = useRef<Panel | null>(null);
+   useLayoutEffect(() => {
+      const previous = previousPanel.current;
+      previousPanel.current = panel;
+      if (panel === 'pause' && previous && previous !== 'pause') {
+         pauseOptions.current
+            ?.querySelector<HTMLButtonElement>(`button[value="${previous}"]`)
+            ?.focus();
+      }
+   }, [panel]);
    const [soundIssue, setSoundIssue] = useState('');
    const [grid, toggle] = useState(true);
    const [fullscreen, setFullscreen] = useState(fullscreenMode);
@@ -365,12 +382,6 @@ export function Viewport({
       setPanel(null);
    }
    const climate = scene && <ClimateControls climate={scene.climate} />;
-   const returnToMenu = mode !== 'orbit' && (
-      <button className="btn" onClick={back}>
-         <ArrowLeft size={18} />
-         Volver al menú
-      </button>
-   );
    const resetPosition = (
       <button
          className="reset-position"
@@ -379,7 +390,7 @@ export function Viewport({
          aria-label="Restablecer posición"
          onClick={scene?.reset}
       >
-         {mode === 'orbit' ? <Focus size={19} /> : <RotateCcw size={19} />}
+         <Focus size={19} />
       </button>
    );
    const toolbar = fullscreen ? null : movementBar;
@@ -577,7 +588,6 @@ export function Viewport({
                            >
                               <Pause size={18} />
                            </button>
-                           {resetPosition}
                         </div>
                         {position && (
                            <div
@@ -602,7 +612,9 @@ export function Viewport({
                )}
             </>
          )}
-         {scene && !error && <BlockInfo build={inventoryBuild} block={inspect} offset={offset} />}
+         {scene && !error && !panel && (
+            <BlockInfo build={inventoryBuild} block={inspect} offset={offset} />
+         )}
          {!error && mode === 'orbit' && <ProjectsLink />}
          <div
             ref={dock}
@@ -636,48 +648,36 @@ export function Viewport({
          </div>
          {!hidden && panel === 'pause' && (
             <Dialog variant="menu" title="Pausa" close={back}>
-               <button className="btn primary" onClick={back}>
+               <button className="btn primary" aria-keyshortcuts="Escape" onClick={back}>
                   <Play size={18} />
                   Reanudar
                </button>
-               <button className="btn pause-reset" onClick={scene?.reset}>
-                  <RotateCcw size={18} />
-                  Restablecer posición
-               </button>
-               <div className="pause-settings">
-                  <button className="btn" onClick={() => setPanel('controls')}>
-                     <Keyboard size={18} />
-                     Controles
-                  </button>
-                  {locationSettings && (
-                     <button className="btn" onClick={() => setPanel('location')}>
-                        <MapPin size={18} />
-                        Ubicación
-                     </button>
+               <div className="pause-settings" ref={pauseOptions}>
+                  {sections.map(([id, label, Icon]) =>
+                     id === 'location' && !locationSettings ? null : (
+                        <button
+                           className="btn"
+                           key={id}
+                           value={id}
+                           aria-haspopup="dialog"
+                           onClick={() => setPanel(id)}
+                        >
+                           <Icon size={18} />
+                           {label}
+                        </button>
+                     )
                   )}
                </div>
-               <div className="pause-settings">
-                  <button className="btn" onClick={() => setPanel('climate')}>
-                     <CloudSun size={18} />
-                     Clima
-                  </button>
-                  <button className="btn" onClick={() => setPanel('sound')}>
-                     <Volume2 size={18} />
-                     Sonido
-                  </button>
-               </div>
                {mode === 'fly' && liveSettings}
-               <div className="pause-settings pause-exits">
-                  <button className="btn" onClick={exit}>
-                     <Orbit size={18} />
-                     Salir a órbita
-                  </button>
-                  <ProjectsLink variant="pause" />
-               </div>
+               <button className="btn" title="Volver a órbita" onClick={exit}>
+                  <Orbit size={18} />
+                  Salir
+               </button>
             </Dialog>
          )}
          {!hidden && panel === 'location' && locationSettings && (
             <PlacementDialog
+               immersive
                bounds={locationSettings.bounds}
                layers={build.layers}
                value={locationSettings.value}
@@ -690,24 +690,22 @@ export function Viewport({
             />
          )}
          {!hidden && panel === 'climate' && (
-            <Dialog title="Clima" close={back}>
-               <div>{climate}</div>
-               {returnToMenu}
+            <Dialog variant="submenu" title="Clima" close={back}>
+               {climate}
             </Dialog>
          )}
          {!hidden && panel === 'sound' && (
-            <Dialog title="Sonido" close={back}>
+            <Dialog variant="submenu" title="Sonido" close={back}>
                <SoundControls />
                {soundIssue && (
                   <p className="muted" role="status">
                      {soundIssue}
                   </p>
                )}
-               {returnToMenu}
             </Dialog>
          )}
          {!hidden && panel === 'controls' && (
-            <Dialog variant="back" title="Controles de la vista" close={back}>
+            <Dialog variant="submenu" title="Controles" close={back}>
                <KeyBindings />
             </Dialog>
          )}

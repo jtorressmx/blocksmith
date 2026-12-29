@@ -58,7 +58,7 @@ export function ViewPanel({
  * @param props.title Heading read on opening.
  * @param props.close Dismiss callback taking no arguments.
  * @param props.side Slide in from the edge and leave the scene visible behind the dialog.
- * @param props.variant Choose a trailing close button, a leading back button, or a centered menu.
+ * @param props.variant Choose a close button, a back arrow, the pause menu or a pause submenu.
  * @param props.children Content below the heading.
  * @returns An accessible dialog, nonmodal when docked in the viewport.
  */
@@ -72,10 +72,11 @@ export function Dialog({
    title: string;
    close: () => void;
    side?: boolean;
-   variant?: 'panel' | 'back' | 'menu';
+   variant?: 'panel' | 'back' | 'menu' | 'submenu';
    children: ReactNode;
 }) {
    const ref = useRef<HTMLDialogElement>(null);
+   const resumeOnRelease = useRef(false);
    const label = useId();
    useLayoutEffect(() => {
       const el = ref.current;
@@ -110,8 +111,20 @@ export function Dialog({
       <dialog
          data-side={side || undefined}
          aria-labelledby={label}
-         className={variant === 'menu' ? 'dialog-menu' : undefined}
+         className={variant === 'menu' || variant === 'submenu' ? 'dialog-menu' : undefined}
+         data-submenu={variant === 'submenu' || undefined}
          ref={ref}
+         onKeyDown={(event) => {
+            if (variant !== 'menu' || event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            if (!event.repeat) resumeOnRelease.current = true;
+         }}
+         onKeyUp={(event) => {
+            if (event.key !== 'Escape' || !resumeOnRelease.current) return;
+            resumeOnRelease.current = false;
+            event.preventDefault();
+            void dismiss();
+         }}
          onCancel={(event) => {
             event.preventDefault();
             void dismiss();
@@ -147,7 +160,23 @@ export function Dialog({
                   </button>
                )}
             </div>
-            {children}
+            {variant === 'submenu' ? (
+               <>
+                  <div className="pause-content">{children}</div>
+                  <button
+                     type="button"
+                     className="btn pause-return"
+                     aria-keyshortcuts="Escape"
+                     onClick={() => void dismiss()}
+                  >
+                     <ArrowLeft size={18} />
+                     Volver al menú
+                     <kbd aria-hidden="true">Esc</kbd>
+                  </button>
+               </>
+            ) : (
+               children
+            )}
          </div>
       </dialog>
    );
