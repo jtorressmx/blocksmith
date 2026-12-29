@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Box, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
+import { ArrowDownWideNarrow, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
@@ -28,7 +28,7 @@ function saved() {
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries in recent-first order.
  * @param props.initialFavorites Whether a saved favorites URL opens with the filter active.
- * @returns Project controls, cards and empty states.
+ * @returns Project search, a favorites toggle, sorting controls, cards and empty states.
  */
 export function Gallery({
    app,
@@ -67,22 +67,24 @@ export function Gallery({
             <div className="library-search row">
                <SearchBox label="Buscar proyectos..." value={query} change={search} />
                <button
-                  className="library-filter"
+                  type="button"
+                  className="library-projects"
                   aria-pressed={!favorites}
                   onClick={() => filterFavorites(false)}
                >
-                  <Box size={18} />
-                  Todos
+                  Mis proyectos
                </button>
             </div>
             <div className="library-options row">
                <button
-                  className="library-filter"
+                  type="button"
+                  className="icon library-filter"
+                  aria-label="Solo favoritos"
                   aria-pressed={favorites}
-                  onClick={() => filterFavorites(true)}
+                  title="Solo favoritos"
+                  onClick={() => filterFavorites(!favorites)}
                >
-                  <Star size={18} />
-                  Favoritos
+                  <Star size={18} fill={favorites ? 'currentColor' : 'none'} />
                </button>
                <Select
                   label="Ordenar por"
