@@ -28,7 +28,7 @@
    transition: background-color var(--motion);
 }
 .about .btn img {
-   filter: invert(1);
+   filter: invert(var(--logo-invert));
 }
 .about-notice {
    align-self: end;

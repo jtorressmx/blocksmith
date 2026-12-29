@@ -61,7 +61,7 @@
    [data-agent='copilot-cli'],
    [data-agent='windsurf']
 ) {
-   filter: invert(1);
+   filter: invert(var(--logo-invert));
 }
 .agent-list .btn {
    min-width: 84px;
