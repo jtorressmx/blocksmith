@@ -32,6 +32,14 @@ dialog::backdrop {
    background: #040608ad;
    backdrop-filter: blur(6px);
 }
+dialog[open]:not([data-side])::backdrop {
+   animation: fade-in var(--motion);
+}
+@keyframes fade-in {
+   from {
+      opacity: 0;
+   }
+}
 
 dialog[data-side] {
    inset: var(--caption-height) 0 0 auto;
