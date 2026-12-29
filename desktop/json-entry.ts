@@ -1,8 +1,16 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { getNodeValue, type Node, type ParseError, parseTree } from 'jsonc-parser';
+import {
+   applyEdits,
+   getNodeValue,
+   modify,
+   type Node,
+   type ParseError,
+   parseTree,
+} from 'jsonc-parser';
 
 import { record } from '../server/game/json.ts';
+import type { AgentEntry } from './agent-version.ts';
 
 /** Index one configuration object without silently accepting duplicate names.
  * @param node Object on the path to the server entry.
@@ -28,15 +36,15 @@ function fields(node: Node): Map<string, Node> {
  */
 function matches(entry: Node, settings: Record<string, unknown>): boolean {
    if (entry.type !== 'object') return false;
-   const local = settings.type === 'local';
-   const env = fields(entry).get(local ? 'environment' : 'env');
+   const vector = Array.isArray(settings.command);
+   const env = fields(entry).get(vector ? 'environment' : 'env');
    if (env?.type === 'object') fields(env);
    const value: unknown = getNodeValue(entry);
    if (!record(value)) return false;
    const { disabled = false, enabled = true } = value;
    const launch: Record<string, unknown> = { type: 'stdio', ...value };
    return (
-      launch.type === (local ? 'local' : 'stdio') &&
+      launch.type === (settings.type ?? 'stdio') &&
       disabled === false &&
       enabled === true &&
       !('url' in value || 'httpUrl' in value || 'serverUrl' in value) &&
@@ -46,19 +54,21 @@ function matches(entry: Node, settings: Record<string, unknown>): boolean {
    );
 }
 
-/** Inspect a JSON or JSONC client file and prepare one insertion without rewriting existing text.
+/** Inspect a JSON or JSONC profile and edit only the selected Blocksmith launch fields.
  * @param source Original UTF-8 text without a byte order mark.
  * @param key Client-specific collection of MCP servers.
  * @param settings Expected Blocksmith launch parameters.
  * @param comments Whether the client allows comments and trailing commas.
- * @returns Current status and proposed file contents only for a missing entry.
+ * @param upgrade Whether to replace the transport of a previously verified older server.
+ * @returns Launch parameters and proposed file contents for an insertion or upgrade.
  */
 export function jsonEntry(
    source: string,
-   key: 'mcpServers' | 'servers' | 'mcp',
+   key: 'mcpServers' | 'servers' | 'mcp' | 'context_servers',
    settings: Record<string, unknown>,
-   comments: boolean
-): { state: 'installed' | 'conflict' | 'available'; next?: string } {
+   comments: boolean,
+   upgrade = false
+): AgentEntry {
    const errors: ParseError[] = [];
    const root = parseTree(source, errors, {
       disallowComments: !comments,
@@ -71,7 +81,21 @@ export function jsonEntry(
    if (nested && options?.has('blocksmith')) return { state: 'conflict' };
    const collection = nested ?? section;
    const entry = collection && fields(collection).get('blocksmith');
-   if (entry) return { state: matches(entry, settings) ? 'installed' : 'conflict' };
+   if (entry) {
+      const configured: unknown = getNodeValue(entry);
+      const state = matches(entry, settings) ? 'installed' : 'conflict';
+      if (!upgrade) return { state, configured };
+      const path = nested ? [key, 'servers', 'blocksmith'] : [key, 'blocksmith'];
+      const edits = { formattingOptions: { eol: source.includes('\r\n') ? '\r\n' : '\n' } };
+      const vector = Array.isArray(settings.command);
+      let next = source;
+      for (const name of vector ? ['command'] : ['command', 'args']) {
+         next = applyEdits(next, modify(next, [...path, name], settings[name], edits));
+      }
+      const env = vector ? 'environment' : 'env';
+      next = applyEdits(next, modify(next, [...path, env, 'ELECTRON_RUN_AS_NODE'], '1', edits));
+      return { state, configured, next };
+   }
 
    const target = collection ?? root;
    const start = target.offset + 1;
@@ -79,11 +103,7 @@ export function jsonEntry(
    const base = nested ? indent.repeat(2) : collection ? indent : '';
    const newline = source.includes('\r\n') ? '\r\n' : '\n';
    const server = { blocksmith: settings };
-   const legacy =
-      options &&
-      [...options.values()].some((item) => item.type === 'object' && fields(item).has('type'));
-   const wrapped = key === 'mcp' && !nested && !legacy ? { servers: server } : server;
-   const addition = JSON.stringify(collection ? wrapped : { [key]: wrapped }, null, indent)
+   const addition = JSON.stringify(collection ? server : { [key]: server }, null, indent)
       .slice(1, -2)
       .replaceAll('\n', newline + base);
    const comma = target.children?.length ? ',' : '';
