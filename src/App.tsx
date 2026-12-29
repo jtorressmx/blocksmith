@@ -26,6 +26,17 @@ function savedDisplay(): DisplayStyle {
    }
 }
 
+/** Restore block emission independently of the selected display style. No inputs.
+ * @returns True unless the user explicitly disabled dynamic lighting.
+ */
+function savedDynamicLight() {
+   try {
+      return localStorage.getItem('dynamic-light') !== 'false';
+   } catch {
+      return true;
+   }
+}
+
 /** Read the viewer brightness saved on this device. No inputs.
  * @returns A normalized level or the default when storage is unavailable or invalid.
  */
@@ -61,6 +72,7 @@ export function App() {
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<LibraryProject[]>([]);
    const [display, setMode] = useState(savedDisplay);
+   const [dynamicLight, setEmission] = useState(savedDynamicLight);
    const [brightness, setLevel] = useState(savedBrightness);
    const languageWrites = useRef(Promise.resolve());
    const [panel, show] = useState<Panel | null>(null);
@@ -191,6 +203,18 @@ export function App() {
          notify('La visualización elegida solo se aplicará durante esta sesión.');
       }
    }
+   /** Remember block emission across launches and switches to raw textures.
+    * @param enabled Whether luminous blocks light their surroundings in Vanilla.
+    * @returns Nothing. A failed write leaves the switch active for this session.
+    */
+   function setDynamicLight(enabled: boolean) {
+      setEmission(enabled);
+      try {
+         localStorage.setItem('dynamic-light', String(enabled));
+      } catch {
+         notify('El ajuste de luz dinámica solo se aplicará durante esta sesión.');
+      }
+   }
    /** Apply shadow brightness to all models and remember it across launches.
     * @param value Normalized brightness from zero to one.
     * @returns Nothing. Storage failures leave the session preference active.
@@ -229,6 +253,8 @@ export function App() {
       setLocale,
       display,
       setDisplay,
+      renderMode: display === 'lit' && !dynamicLight ? 'sky' : display,
+      setDynamicLight,
       brightness,
       setBrightness,
       show,

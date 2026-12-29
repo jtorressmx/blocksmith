@@ -82,7 +82,7 @@ function ApplicationSettings() {
 
 /** Set the appearance of thumbnails and the 3D viewer.
  * @param props Display controls.
- * @param props.app Active lighting mode and persistence action.
+ * @param props.app Display style, effective lighting, brightness and preference setters.
  * @returns The graphics panel with lighting choices for previews and the viewer.
  */
 function DisplaySettings({ app }: { app: Workspace }) {
@@ -93,8 +93,27 @@ function DisplaySettings({ app }: { app: Workspace }) {
          <section className="settings-surface display-settings" aria-labelledby="appearance-title">
             <h3 id="appearance-title">Iluminación</h3>
             <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
+            {app.display === 'lit' && (
+               <label className="row dynamic-light">
+                  <span className="grow">
+                     Luz dinámica
+                     <small className="muted" id="dynamic-light-detail">
+                        Las antorchas, los faroles y la lava iluminan los bloques cercanos.
+                     </small>
+                  </span>
+                  <input
+                     className="switch"
+                     type="checkbox"
+                     role="switch"
+                     aria-label="Luz dinámica"
+                     aria-describedby="dynamic-light-detail"
+                     checked={app.renderMode === 'lit'}
+                     onChange={(event) => app.setDynamicLight(event.currentTarget.checked)}
+                  />
+               </label>
+            )}
          </section>
-         {app.display !== 'unlit' && (
+         {app.display === 'lit' && (
             <div className="settings-surface">
                <Percentage label="Brillo" value={app.brightness} change={app.setBrightness} />
             </div>
