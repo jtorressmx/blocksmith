@@ -9,7 +9,7 @@
    font-size: 13px;
    color: var(--green);
 }
-.layers .map-trigger {
+.map-controls .map-trigger {
    width: 36px;
 }
 .viewer .map-trigger[data-active='true'],

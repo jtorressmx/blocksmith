@@ -15,7 +15,6 @@ import './guide.css';
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Nonempty project snapshot.
  * @param props.context Full project for the faded layer outside a selected zone.
- * @param props.cut Optional viewer cutoff to open at the highest visible occupied layer.
  * @param props.zones Distinct navigation scopes measured against the full project.
  * @param props.zone Optional isolated zone with its own instructions and progress.
  * @param props.visit Switches to the selected zone or the full map when passed undefined.
@@ -27,7 +26,6 @@ export function Guide({
    mapAction,
    build,
    context,
-   cut,
    zones,
    zone,
    visit,
@@ -37,7 +35,6 @@ export function Guide({
    mapAction: ReactNode;
    build: Build;
    context?: Build;
-   cut?: number;
    zones: Zone[];
    zone?: Zone;
    visit: (zone?: Zone) => void;
@@ -61,9 +58,7 @@ export function Guide({
          );
       return Math.max(
          0,
-         cut === undefined
-            ? heights.findIndex((y) => !done.has(y))
-            : heights.findLastIndex((y) => y <= cut)
+         heights.findIndex((y) => !done.has(y))
       );
    });
    const [highlight, filter] = useState('');

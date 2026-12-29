@@ -413,6 +413,13 @@
       translate: 8px 0;
    }
 }
+.map-controls {
+   bottom: 20px;
+   left: 50%;
+   transform: translateX(-50%);
+   font-size: 13px;
+   font-variant-numeric: tabular-nums;
+}
 .camera {
    right: 20px;
    bottom: 20px;
@@ -477,7 +484,7 @@
    filter: drop-shadow(0 0 1px #000);
 }
 @media (max-width: 1120px), (max-aspect-ratio: 7/5) {
-   .viewport:has(.view-panel:popover-open) :is(.mode, .block-panel, .layers) {
+   .viewport:has(.view-panel:popover-open) :is(.mode, .block-panel, .map-controls) {
       visibility: hidden;
    }
    .viewport:has(.view-panel:popover-open) .canvas {
@@ -499,6 +506,9 @@
    }
 }
 @media (max-width: 940px) {
+   .map-controls {
+      bottom: 14px;
+   }
    .viewer > header h1 {
       font-size: 17px;
    }
@@ -595,7 +605,8 @@
    }
 }
 @media (max-width: 800px) {
-   .viewport:has(.block-sidebar:not([data-compact])) :is(.view-tools, .mode, .focus-exit, .layers) {
+   .viewport:has(.block-sidebar:not([data-compact]))
+      :is(.view-tools, .mode, .focus-exit, .map-controls) {
       visibility: hidden;
    }
 }

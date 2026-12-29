@@ -10,10 +10,9 @@ import {
 import { useContext, useId, useState } from 'react';
 
 import type { Build } from '../shared/types.ts';
-import { BlockInventory } from './BlockInventory.tsx';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { Dialog } from './Controls.tsx';
-import type { LayerSelection } from './LayerTools.tsx';
+import { MaterialList } from './Materials.tsx';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
 import { Swatch } from './Swatch.tsx';
@@ -25,7 +24,6 @@ import './block-panel.css';
  * @param props.build Project providing the block count and model palette.
  * @param props.block Current hit, or null when pointing at empty space.
  * @param props.sidebar Prefer a sidebar when the camera and map permit it.
- * @param props.layers Height limits and selection shared with the viewer.
  * @param props.minimized Temporarily collapse the inventory without changing the saved preference.
  * @param props.mode Camera mode controlling inventory and elevation visibility.
  * @param props.elevation Current feet or flight layer, absent before the first frame.
@@ -35,7 +33,6 @@ export function BlockPanel({
    build,
    block,
    sidebar,
-   layers,
    minimized,
    mode,
    elevation,
@@ -43,7 +40,6 @@ export function BlockPanel({
    build: Build;
    block: Inspection | null;
    sidebar: boolean;
-   layers: LayerSelection;
    minimized: boolean;
    mode: Mode;
    elevation?: number;
@@ -140,9 +136,8 @@ export function BlockPanel({
             )}
             <div className="block-details" id={id} hidden={!showList}>
                {showList && (
-                  <BlockInventory
+                  <MaterialList
                      build={build}
-                     {...layers}
                      compact={compact}
                      quantities={!docked || quantities}
                   />
@@ -226,7 +221,7 @@ export function BlockPanel({
          {expanded && (
             <Dialog title="Materiales" close={() => setExpanded(false)}>
                <div className="inventory-expanded stack">
-                  <BlockInventory build={build} {...layers} showStacks />
+                  <MaterialList build={build} showStacks />
                </div>
             </Dialog>
          )}

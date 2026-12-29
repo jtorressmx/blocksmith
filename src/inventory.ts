@@ -1,38 +1,25 @@
 import { quantity } from '../shared/materials.ts';
 import type { Build } from '../shared/types.ts';
 
-type Items = Map<string, number>;
-type Inventory = {
-   items: Items;
-   layers: Map<number, Items>;
-};
+const inventories = new WeakMap<Build, readonly [string, number][]>();
 
-const inventories = new WeakMap<Build, Inventory>();
-
-/** Index required items for the model and each occupied height in a single pass.
- * @param build Immutable snapshot of the current project or zone.
- * @returns Cached project totals and material quantities by Y coordinate.
+/** Count required items across the entire project or selected zone.
+ * @param build Immutable snapshot shared by the panel and the materials page.
+ * @returns Cached material identifiers and positive quantities in descending order.
  */
 export function inventory(build: Build) {
    const cached = inventories.get(build);
    if (cached) return cached;
    const items = new Map<string, number>();
-   const layers = new Map<number, Items>();
    const palette = build.palette.map((state) => ({
       name: state.split('[')[0],
       amount: quantity(state),
    }));
-   for (const [, y, , index] of build.blocks) {
-      let layer = layers.get(y);
-      if (!layer) {
-         layer = new Map();
-         layers.set(y, layer);
-      }
+   for (const [, , , index] of build.blocks) {
       const { name, amount } = palette[index];
-      layer.set(name, (layer.get(name) ?? 0) + amount);
       if (amount) items.set(name, (items.get(name) ?? 0) + amount);
    }
-   const result = { items, layers };
+   const result = [...items].sort((a, b) => b[1] - a[1]);
    inventories.set(build, result);
    return result;
 }

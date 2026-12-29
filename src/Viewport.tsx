@@ -77,8 +77,6 @@ function fullscreenMode() {
  * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
- * @param props.cut Y coordinate for the material list and model cutoff, omitted for all layers.
- * @param props.slice Receives a height or undefined to restore the complete model and inventory.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
  * @param props.walk Enter the full scene on foot when a new destination arrives.
@@ -105,8 +103,6 @@ export function Viewport({
    display,
    setDisplay,
    hidden,
-   cut,
-   slice,
    retry,
    target,
    walk,
@@ -131,8 +127,6 @@ export function Viewport({
    display: DisplayMode;
    setDisplay: (mode: DisplayMode) => void;
    hidden: boolean;
-   cut?: number;
-   slice: (height: number | undefined) => void;
    retry: () => void;
    target?: Point;
    walk: boolean;
@@ -159,20 +153,6 @@ export function Viewport({
    const [error, fail] = useState('');
    const [inspect, pick] = useState<Inspection | null>(null);
    const [elevation, setElevation] = useState<number>();
-   const top = useMemo(
-      () =>
-         build.count
-            ? build.blocks.reduce((max, b) => Math.max(max, b[1]), -32768)
-            : (build.layers?.seaLevel ?? 0),
-      [build]
-   );
-   const layer = cut ?? top;
-   const layers = {
-      bottom: Math.min(layer, top - Math.max(1, build.size[1]) + 1),
-      top: Math.max(layer, top),
-      selected: cut,
-      change: slice,
-   };
    const choosing = !!choose;
    /** Capture a cell only once the requested map is on screen.
     * @param at Clicked voxel in absolute project coordinates.
@@ -198,9 +178,6 @@ export function Viewport({
          document.removeEventListener('fullscreenchange', sync);
       };
    }, []);
-   useLayoutEffect(() => {
-      scene?.layer(layer < top ? layer : Infinity, build);
-   }, [scene, layer, top, build]);
    useLayoutEffect(() => {
       return () => {
          loading.current?.controller.abort();
@@ -464,7 +441,11 @@ export function Viewport({
                            </button>
                         </div>
                      )}
-                     <div className="layers float row" role="group" aria-label="Mapa y cuadrícula">
+                     <div
+                        className="map-controls float row"
+                        role="group"
+                        aria-label="Mapa y cuadrícula"
+                     >
                         {!choose && mapAction}
                         <button
                            title="Cuadrícula"
@@ -507,7 +488,6 @@ export function Viewport({
                   build={draft ? presented : build}
                   block={inspect}
                   sidebar={sidebar}
-                  layers={layers}
                   mode={mode}
                   elevation={elevation}
                   minimized={!!mapPanel}

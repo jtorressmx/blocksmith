@@ -228,7 +228,6 @@ export function Viewer({
    function startRetry() {
       setRestarting(true);
    }
-   const [cut, slice] = useState<number>();
    const [titles, setTitles] = useState(new Map<string, string>());
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
    useEffect(() => {
@@ -318,7 +317,6 @@ export function Viewer({
     * @returns Nothing.
     */
    function visit(entry?: Place) {
-      slice(undefined);
       showMap(false);
       if (entry && 'at' in entry) {
          const local = zone && view?.count && inside(box(zone.from, zone.to), ...entry.at);
@@ -337,7 +335,6 @@ export function Viewer({
     * @returns Nothing.
     */
    function walk(entry: Place) {
-      slice(undefined);
       showMap(false);
       follow(false);
       isolate(undefined);
@@ -536,8 +533,6 @@ export function Viewer({
                   display={app.display}
                   setDisplay={app.setDisplay}
                   hidden={hidden || guide || empty}
-                  cut={cut}
-                  slice={slice}
                   retry={startRetry}
                />
                {empty && (
@@ -595,7 +590,6 @@ export function Viewer({
                      context={saved?.surroundings ? build : undefined}
                      zones={zones}
                      zone={zone}
-                     cut={cut}
                      visit={visit}
                      mapAction={!selection && mapAction}
                      target={focus}

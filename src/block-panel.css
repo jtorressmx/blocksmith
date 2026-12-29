@@ -225,13 +225,6 @@ dialog:has(.inventory-expanded) {
 .block-sidebar[data-compact] :is(.sidebar-heading, .sidebar-actions, .material-list .row) {
    flex-direction: column;
 }
-.block-panel .inventory-selector {
-   margin: 0 5px 8px;
-   pointer-events: auto;
-}
-.block-sidebar .inventory-selector {
-   margin-inline: 12px;
-}
 .block-sidebar[data-compact] .material-list {
    --scroll-size: 6px;
    border-top: 1px solid var(--line);
