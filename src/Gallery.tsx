@@ -44,8 +44,9 @@ export function Gallery({
    const [order, sort] = useState('recent');
    const [stars, setStars] = useState(saved);
    const [list, layout] = useState(() => localStorage.getItem('layout') === 'list');
+   const term = fold(query);
    const filtered = items.filter(
-      (p) => (!favorites || stars.has(p.id)) && fold(p.name + ' ' + p.version).includes(fold(query))
+      (p) => (!favorites || stars.has(p.id)) && fold(p.name + ' ' + p.version).includes(term)
    );
    if (order === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name, 'es'));
    if (order === 'blocks') filtered.sort((a, b) => b.count - a.count);
