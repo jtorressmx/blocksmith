@@ -1,8 +1,8 @@
-import { ChevronRight, Copy, Hourglass, Navigation, PlugZap, Radio } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronRight, Hourglass, Navigation, PlugZap, Radio } from 'lucide-react';
 
 import type { LibraryProject } from '../shared/api.ts';
 import island from './art/build-island.svg';
+import { CopyProjectId } from './ProjectActions.tsx';
 import { constructionStatus, settingsLink, type Workspace } from './workspace.ts';
 import './empty-project.css';
 
@@ -12,34 +12,20 @@ import './empty-project.css';
  * @param props.project.id Identifier for copying and returning from settings.
  * @param props.project.mcpStatus Optional state of the agent session.
  * @param props.fly Enters free flight without arguments.
- * @param props.notify Receives a confirmation after copying the project identifier.
+ * @param props.copyId Receives the UUID and handles clipboard feedback.
  * @returns An illustrated MCP start screen without model details.
  */
 export function EmptyProject({
    project,
    fly,
-   notify,
+   copyId,
 }: {
    project: Pick<LibraryProject, 'id' | 'mcpStatus'>;
    fly: () => void;
-   notify: Workspace['notify'];
+   copyId: Workspace['copyId'];
 }) {
-   const [manual, setManual] = useState(false);
    const status = constructionStatus(project.mcpStatus);
    const StatusIcon = project.mcpStatus ? Radio : Hourglass;
-
-   /** Copy the exact project ID or expose it for manual selection. No inputs.
-    * @returns Completion once the clipboard result has been reported.
-    */
-   async function copyId() {
-      try {
-         await navigator.clipboard.writeText(project.id);
-         setManual(false);
-         notify('ID del proyecto copiado.');
-      } catch {
-         setManual(true);
-      }
-   }
 
    return (
       <section className="empty-project" aria-labelledby="empty-title">
@@ -64,19 +50,8 @@ export function EmptyProject({
                      <Navigation size={18} aria-hidden="true" />
                      Vuelo libre
                   </button>
-                  <button className="btn" aria-label="Copiar ID del proyecto" onClick={copyId}>
-                     <Copy size={18} aria-hidden="true" />
-                     Copiar ID
-                  </button>
+                  <CopyProjectId id={project.id} copy={copyId} />
                </div>
-               {manual && (
-                  <div className="empty-manual" role="alert">
-                     <label htmlFor="empty-project-id">
-                        No se pudo copiar el ID. Selecciónalo y cópialo manualmente.
-                     </label>
-                     <input id="empty-project-id" readOnly value={project.id} />
-                  </div>
-               )}
                <a className="empty-connect" href={settingsLink(project.id, 'ia')}>
                   <PlugZap size={18} aria-hidden="true" />
                   Configurar MCP

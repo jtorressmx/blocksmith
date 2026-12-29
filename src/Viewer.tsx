@@ -35,6 +35,7 @@ import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
 import { ModelError } from './ModelError.tsx';
+import { CopyProjectId } from './ProjectActions.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
@@ -627,6 +628,7 @@ export function Viewer({
                      </h1>
                      <span className="muted">Java {project.version}</span>
                   </div>
+                  <CopyProjectId id={project.id} copy={app.copyId} />
                   <BlockNames value={titles}>
                      <Export
                         key={key}
@@ -725,7 +727,7 @@ export function Viewer({
                   retry={startRetry}
                />
                {welcome && (
-                  <EmptyProject project={project} fly={() => select('fly')} notify={notify} />
+                  <EmptyProject project={project} fly={() => select('fly')} copyId={app.copyId} />
                )}
                {guide && !!plan?.count && (
                   <Guide

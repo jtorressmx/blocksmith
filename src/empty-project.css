@@ -42,18 +42,6 @@
    padding-inline: 20px;
    height: 46px;
 }
-.empty-manual {
-   margin-top: 16px;
-   max-width: 46ch;
-   color: var(--warning);
-}
-.empty-manual input {
-   display: block;
-   margin-top: 8px;
-   width: 100%;
-   color: var(--ink);
-   user-select: all;
-}
 .viewer a.empty-connect {
    display: inline-flex;
    align-items: center;
@@ -109,8 +97,7 @@
    .empty-landscape img {
       width: min(76%, 34dvh, 280px);
    }
-   .empty-description,
-   .empty-manual {
+   .empty-description {
       margin-inline: auto;
    }
    .empty-description {

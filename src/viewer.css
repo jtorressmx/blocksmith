@@ -94,7 +94,7 @@
 }
 .viewer-bar {
    display: grid;
-   grid-template-columns: auto minmax(0, 1fr) auto;
+   grid-template-columns: auto minmax(0, 1fr) auto auto;
    align-items: center;
    gap: 8px;
    padding: 9px var(--viewer-gutter);
@@ -109,7 +109,7 @@
 .viewer-bar a.projects-back:hover {
    color: var(--ink);
 }
-.viewer-bar .export-trigger {
+.viewer-bar :is(.export-trigger, .copy-project-id) {
    justify-self: end;
    height: 36px;
    padding-inline: 14px;
@@ -640,10 +640,11 @@
    .project-heading .muted {
       display: none;
    }
-   .viewer > header .wide {
+   .viewer > header .wide,
+   .viewer-bar .copy-project-id span {
       display: none;
    }
-   .viewer > header .export-trigger {
+   .viewer > header :is(.export-trigger, .copy-project-id) {
       width: 36px;
       height: 36px;
       padding: 0;

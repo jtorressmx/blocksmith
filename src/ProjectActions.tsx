@@ -1,9 +1,38 @@
-import { Copy, Download, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { Copy, CopyPlus, Download, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
 import { command, download, downloadProjectMap, message } from './client.ts';
 import type { Workspace } from './workspace.ts';
+
+/** Share a stable ID with an agent without triggering a project edit.
+ * @param props Button context.
+ * @param props.id UUID of the selected project.
+ * @param props.copy Receives the UUID and handles clipboard feedback.
+ * @param props.menu Use the compact library menu style.
+ * @returns A labeled copy button.
+ */
+export function CopyProjectId({
+   id,
+   copy,
+   menu,
+}: {
+   id: string;
+   copy: Workspace['copyId'];
+   menu?: boolean;
+}) {
+   return (
+      <button
+         className={menu ? undefined : 'btn copy-project-id'}
+         aria-label="Copiar ID del proyecto"
+         title="Copiar ID del proyecto para el MCP"
+         onClick={() => void copy(id)}
+      >
+         <Copy size={menu ? 16 : 18} aria-hidden="true" />
+         <span>Copiar ID</span>
+      </button>
+   );
+}
 
 /** Show independent actions for a selected project.
  * @param props Action context.
@@ -55,7 +84,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
             aria-expanded={open}
             onClick={(event) => {
                placeBelow(
-                  event.currentTarget.getBoundingClientRect().top < Math.min(224, innerHeight * 0.5)
+                  event.currentTarget.getBoundingClientRect().top < Math.min(264, innerHeight * 0.5)
                );
                toggle(!open);
             }}
@@ -64,12 +93,13 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
          </button>
          {open && (
             <div className={below ? 'menu below' : 'menu'} onClick={() => toggle(false)}>
+               <CopyProjectId id={project.id} copy={app.copyId} menu />
                <button onClick={() => app.show({ kind: 'rename', project })}>
                   <Pencil size={16} />
                   Renombrar
                </button>
                <button onClick={() => void duplicate().catch((e) => app.notify(message(e)))}>
-                  <Copy size={16} />
+                  <CopyPlus size={16} />
                   Duplicar
                </button>
                <button

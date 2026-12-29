@@ -3,7 +3,11 @@ import { z } from 'zod';
 
 import { UserError } from './limits.ts';
 
-export const id = z.uuid().describe('Project UUID from list_projects or create_project.');
+export const id = z
+   .uuid()
+   .describe(
+      'Exact project UUID copied in Blocksmith or returned by list_projects or create_project.'
+   );
 export const version = z.string().min(1).max(80).describe('Exact release id from list_versions.');
 export const name = z.string().trim().min(1).max(80);
 export const offset = z

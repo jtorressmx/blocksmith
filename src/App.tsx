@@ -5,6 +5,7 @@ import type { LibraryProject, Setup } from '../shared/api.ts';
 import './theme.css';
 import './controls.css';
 import { command, message, projects, setup } from './client.ts';
+import { Dialog } from './Controls.tsx';
 import { Gallery } from './Gallery.tsx';
 import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
@@ -65,6 +66,7 @@ export function App() {
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
+   const [manualId, setManualId] = useState<string>();
    const current = useRef(0);
    const loading = !config && !error;
    useEffect(() => {
@@ -133,6 +135,7 @@ export function App() {
          }
          navigate(location.hash.slice(1));
          show(null);
+         setManualId(undefined);
          const page = location.protocol === 'app:' ? document.getElementById('root') : window;
          page?.scrollTo(0, 0);
       }
@@ -204,6 +207,18 @@ export function App() {
       configure((previous) => previous && { ...previous, locale: code });
       saveLanguage(code);
    }
+   /** Copy a stable project identifier independently of its name or revision.
+    * @param id Exact UUID of the selected project.
+    * @returns Completion after notifying the player or offering manual selection.
+    */
+   async function copyId(id: string) {
+      try {
+         await navigator.clipboard.writeText(id);
+         notify('ID copiado. Pégalo en tu mensaje al agente.');
+      } catch {
+         setManualId(id);
+      }
+   }
    const app: Workspace = {
       config,
       locale: config.locale ?? 'es_mx',
@@ -215,6 +230,7 @@ export function App() {
       show,
       refresh,
       notify,
+      copyId,
    };
    const [section, target, subpage, category] = page.split('/');
    const id = section === 'proyecto' ? target : undefined;
@@ -249,6 +265,18 @@ export function App() {
             </>
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
+         {manualId && (
+            <Dialog title="Copiar ID del proyecto" close={() => setManualId(undefined)}>
+               <label>
+                  No se pudo copiar el ID. Selecciónalo y cópialo manualmente.
+                  <input
+                     readOnly
+                     value={manualId}
+                     onFocus={(event) => event.currentTarget.select()}
+                  />
+               </label>
+            </Dialog>
+         )}
          {(toast || error) && (
             <div className="toast row" role="status">
                {error || toast}

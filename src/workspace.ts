@@ -15,6 +15,7 @@ export type Workspace = {
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;
+   copyId: (id: string) => Promise<void>;
 };
 
 /** Describe project activity consistently in the library and the empty viewer.
