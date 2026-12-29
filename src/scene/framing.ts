@@ -1,8 +1,13 @@
 import { Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 
+import type { Point } from '../../shared/types.ts';
 import type { Space } from './space.ts';
 
+export type OrbitTarget = Point | 'top';
+
 const viewpoint = new Vector3(0.78, 0.74, 1).normalize();
+// A small southward offset keeps north up at the pole of the orbit controls.
+const above = new Vector3(0, 1, 0.00001).normalize();
 
 /** Frame a few blocks around a waypoint, preferring an unobstructed view from the current side.
  * @param camera Orbit camera before the visit.
@@ -45,13 +50,20 @@ export function frameWaypoint(camera: PerspectiveCamera, center: Vector3, at: Sp
  * @param camera Orbit camera with the current viewport aspect ratio.
  * @param bounds Occupied world-space voxel bounds.
  * @param viewportHeight Available canvas height in CSS pixels, before overlaying the toolbars.
+ * @param overhead Fit the model from above with north at the top of the screen.
  * @returns The world-space focus point for orbit controls.
  */
-export function frameOrbit(camera: PerspectiveCamera, bounds: Box3, viewportHeight: number) {
+export function frameOrbit(
+   camera: PerspectiveCamera,
+   bounds: Box3,
+   viewportHeight: number,
+   overhead = false
+) {
+   const direction = overhead ? above : viewpoint;
    const center = bounds.getCenter(new Vector3());
    const half = bounds.getSize(new Vector3()).multiplyScalar(0.5);
    camera.fov = 38;
-   camera.position.copy(center).add(viewpoint);
+   camera.position.copy(center).add(direction);
    camera.lookAt(center);
    const inverse = camera.quaternion.clone().invert();
    const tangent = Math.tan(MathUtils.degToRad(camera.fov / 2));
@@ -71,7 +83,7 @@ export function frameOrbit(camera: PerspectiveCamera, bounds: Box3, viewportHeig
          }
       }
    }
-   camera.position.copy(center).addScaledVector(viewpoint, distance);
+   camera.position.copy(center).addScaledVector(direction, distance);
    camera.far = Math.max(1000, 6 * distance);
    camera.updateProjectionMatrix();
    return center;

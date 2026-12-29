@@ -7,6 +7,7 @@ import { controls } from './controls.ts';
 import { defaultBrightness, type DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
+import type { OrbitTarget } from './framing.ts';
 import { hinges } from './hinges.ts';
 import { type Inspect, inspection } from './inspection.ts';
 import { interactions } from './interactions.ts';
@@ -168,7 +169,7 @@ export async function mountScene(
    let { world, exterior, reference, backdrop, particles, emitters } = current;
    let saved: typeof current | undefined;
    let overview: typeof current | undefined;
-   let destination: Point | undefined;
+   let destination: OrbitTarget | undefined;
    const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    let surface: ReturnType<typeof createRenderer> | undefined;
    try {
@@ -291,11 +292,11 @@ export async function mountScene(
    }
 
    /** Animate a waypoint visit or reframe the orbit when changing zones.
-    * @param at Optional map destination in project coordinates.
+    * @param at Optional map destination or overhead preset.
     * @param from Orbit captured before replacing a zone or the complete scene.
     * @returns Nothing.
     */
-   function locate(at?: Point, from?: ReturnType<typeof pose>) {
+   function locate(at?: OrbitTarget, from?: ReturnType<typeof pose>) {
       located = true;
       destination = at;
       leavingZone = !at && !exterior ? from?.zone : undefined;
@@ -309,11 +310,11 @@ export async function mountScene(
     * @param next.surroundings Noninteractive exterior of the zone.
     * @param next.draft Whether to retain the saved world for an immediate return.
     * @param next.segment Whether the next view is a fresh batch eligible for a reveal.
-    * @param target Optional explicit map destination.
+    * @param target Optional explicit map destination or overhead preset.
     * @param signal Cancels work superseded by a newer update or disposal.
     * @returns Completion after activation, or cancellation if the view changed during loading.
     */
-   async function update(next: Model, target: Point | undefined, signal: AbortSignal) {
+   async function update(next: Model, target: OrbitTarget | undefined, signal: AbortSignal) {
       signal.throwIfAborted();
       const previous = current.model;
       const travel = previous.zone?.id !== next.zone?.id;
@@ -398,7 +399,13 @@ export async function mountScene(
    function updateFocus() {
       const progress = navigation.progress();
       marker.hidden = true;
-      if (destination && navigation.orbit.enabled && destination[1] <= maxY && progress === 1) {
+      if (
+         destination &&
+         destination !== 'top' &&
+         navigation.orbit.enabled &&
+         destination[1] <= maxY &&
+         progress === 1
+      ) {
          center.fromArray(destination).addScalar(0.5).project(camera);
          if (Math.max(Math.abs(center.x), Math.abs(center.y), Math.abs(center.z)) <= 1) {
             marker.style.left = (1 + center.x) * 50 + '%';

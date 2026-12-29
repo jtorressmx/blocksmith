@@ -300,6 +300,7 @@ export function SearchSelect({
             className="row"
             id={id}
             ref={trigger}
+            title={selected?.label}
             popoverTarget={id + '-picker'}
             aria-haspopup="dialog"
          >
@@ -314,12 +315,14 @@ export function SearchSelect({
             aria-label={label}
             id={id + '-picker'}
             className="option-picker"
+            onBeforeToggle={(event) => {
+               if (event.newState === 'open') move(value);
+            }}
             onToggle={(event) => {
                if (event.newState === 'open') {
                   focusSelection();
                } else {
                   search('');
-                  move(value);
                }
             }}
          >

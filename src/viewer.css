@@ -351,7 +351,7 @@
    font-family: inherit;
    font-size: 12px;
 }
-.viewport:has(:popover-open) .focus-exit {
+.viewport:has(:popover-open) .focus-exit:not(:has(:popover-open)) {
    visibility: hidden;
 }
 .canvas canvas {

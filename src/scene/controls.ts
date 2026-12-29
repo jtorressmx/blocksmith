@@ -1,11 +1,10 @@
-import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
+import { MathUtils, MOUSE, type PerspectiveCamera, TOUCH, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import type { Point } from '../../shared/types.ts';
 import { actionsFor, getBindings, keyCode } from '../bindings.ts';
 import { getSensitivity } from '../mouse.ts';
 import type { Footstep } from './footsteps.ts';
-import { frameOrbit, frameWaypoint } from './framing.ts';
+import { frameOrbit, frameWaypoint, type OrbitTarget } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
 
@@ -46,7 +45,7 @@ export function controls(
    let retryTimer: number | undefined;
    let needsGesture = false;
    let fitted = true;
-   let waypoint: Point | undefined;
+   let focus: OrbitTarget | undefined;
    let frame = world.bounds;
    orbit.minDistance = 0.1;
    orbit.addEventListener('change', redraw);
@@ -148,7 +147,7 @@ export function controls(
          if (active === 'orbit') bookmark.copy(travel.orbitDestination() ?? camera.position);
          active = value;
          orbit.enabled = value === 'orbit';
-         travel.enter(value, waypoint);
+         travel.enter(value, focus === 'top' ? undefined : focus);
       }
       if (orbit.enabled) {
          const from = camera.clone();
@@ -321,14 +320,13 @@ export function controls(
     */
    function reset() {
       if (active === 'orbit') {
-         waypoint = undefined;
          travel.interrupt();
-         orbit.target.copy(frameOrbit(camera, frame, canvas.clientHeight));
+         orbit.target.copy(frameOrbit(camera, frame, canvas.clientHeight, focus === 'top'));
          orbit.maxDistance = camera.far * 0.65;
          orbit.update();
          fitted = true;
       } else {
-         travel.reset(waypoint);
+         travel.reset(focus === 'top' ? undefined : focus);
          if (!paused) canvas.focus({ preventScroll: true });
       }
       redraw();
@@ -398,16 +396,20 @@ export function controls(
       return { camera: camera.clone(), target: orbit.target.clone() };
    }
 
-   /** Animate the orbit to a waypoint or reframe the active zone.
-    * @param point Optional destination in project coordinates.
+   /** Animate the orbit to a waypoint or fit the current model from above or at an angle.
+    * @param point Destination in project coordinates, overhead preset or default framing.
     * @param from Previous camera pose, including an interrupted journey.
     * @returns Nothing.
     */
-   function visit(point?: Point, from = pose()) {
+   function visit(point?: OrbitTarget, from = pose()) {
+      focus = point;
+      const overhead = point === 'top';
+      orbit.enableRotate = !overhead;
+      orbit.mouseButtons.LEFT = overhead ? MOUSE.PAN : MOUSE.ROTATE;
+      orbit.touches.ONE = overhead ? TOUCH.PAN : TOUCH.ROTATE;
       if (active !== 'orbit') return;
-      if (point) {
+      if (point && !overhead) {
          interact();
-         waypoint = point;
          orbit.target.fromArray(point).addScalar(0.5);
          frameWaypoint(camera, orbit.target, world.space.at);
          orbit.update();
@@ -421,7 +423,7 @@ export function controls(
     */
    function restore() {
       if (active !== 'orbit') reset();
-      else if (waypoint) clearFocus();
+      else if (focus) clearFocus();
       else visit();
    }
 

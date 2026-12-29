@@ -7,7 +7,43 @@
    min-width: 0;
    max-width: 360px;
    font-size: 13px;
+   color: var(--muted);
+}
+.map-location[data-active='true'] {
    color: var(--green);
+}
+.map-location svg {
+   flex: none;
+}
+.map-location .search-select > label {
+   position: absolute;
+   width: 1px;
+   height: 1px;
+   overflow: hidden;
+   clip-path: inset(50%);
+}
+.map-location .search-select > button {
+   height: 34px;
+   min-height: 34px;
+   padding: 0 10px;
+   gap: 8px;
+   background: var(--surface);
+   border-color: var(--line);
+   font-weight: 600;
+}
+.map-location .search-select > button:hover,
+.map-location .search-select:has(:popover-open) > button {
+   background: var(--hover);
+   border-color: var(--control-border);
+}
+.map-location .search-select > button svg:first-child {
+   color: inherit;
+}
+.map-location .option-picker {
+   width: min(340px, 92vw);
+}
+.map-location [role='option'] bdi {
+   overflow-wrap: anywhere;
 }
 .waypoint-marker {
    position: absolute;
@@ -20,6 +56,30 @@
       0 0 0 2px #101414ce,
       inset 0 0 0 2px #101414ce;
    pointer-events: none;
+}
+.focus-exit .map-location {
+   max-width: min(360px, 50vw);
+}
+@media (max-width: 780px) {
+   .viewer-toolbar:has(.map-location) .mode button[aria-pressed] span {
+      display: none;
+   }
+}
+@media (max-width: 520px) {
+   .viewer-toolbar:has(.map-location) {
+      flex-wrap: wrap;
+      row-gap: 0;
+   }
+   .viewer-toolbar .map-location {
+      order: 1;
+      flex-basis: 100%;
+      max-width: none;
+      height: 36px;
+      border-top: 1px solid var(--line);
+   }
+   .viewer-toolbar .map-location .icon {
+      margin-left: auto;
+   }
 }
 .viewer .map-trigger[data-active='true'],
 .viewer .map-trigger[aria-expanded='true'],

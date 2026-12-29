@@ -52,6 +52,7 @@ import { MaterialList } from './Materials.tsx';
 import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { DisplayMode } from './scene/display.ts';
+import type { OrbitTarget } from './scene/framing.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
@@ -100,15 +101,16 @@ function fullscreenMode() {
  * @param props.segment Whether the current model represents a newly accepted live batch.
  * @param props.draftId Identifier of the active proposal, absent outside live flight.
  * @param props.mapPanel Directory or editor replacing the sidebar menu in orbit mode.
+ * @param props.locationLabel Current map view when fullscreen hides the project toolbar.
  * @param props.place Saved destination to identify during first-person navigation.
- * @param props.clearFocus Clear the selected waypoint when resetting the orbit.
+ * @param props.clearFocus Clear the selected waypoint or overhead preset when resetting the orbit.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
  * @param props.brightness Global shadow brightness from zero to one.
  * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
- * @param props.target Optional destination to frame and use for first-person navigation.
+ * @param props.target Optional overhead preset or destination to frame and visit in first person.
  * @param props.walk Enter the full scene on foot when a new destination arrives.
  * @param props.leavePlace Clear the current focus and return to the complete project.
  * @param props.pick Receives a clicked voxel while editing map coordinates.
@@ -131,6 +133,7 @@ export function Viewport({
    draftId,
    segment = false,
    mapPanel,
+   locationLabel,
    place,
    clearFocus,
    mapAction,
@@ -165,6 +168,7 @@ export function Viewport({
    segment?: boolean;
    draftId?: string;
    mapPanel: ReactNode;
+   locationLabel: ReactNode;
    place?: Place;
    clearFocus: () => void;
    mapAction: ReactNode;
@@ -173,7 +177,7 @@ export function Viewport({
    brightness: number;
    hidden: boolean;
    retry: () => void;
-   target?: Point;
+   target?: OrbitTarget;
    walk: boolean;
    leavePlace?: () => void;
    pick?: (at: Point) => void;
@@ -346,7 +350,13 @@ export function Viewport({
          try {
             if (scene) {
                await scene.update(view, target, signal);
-               if (!signal.aborted && walk && target && arrival.current !== target) {
+               if (
+                  !signal.aborted &&
+                  walk &&
+                  target &&
+                  target !== 'top' &&
+                  arrival.current !== target
+               ) {
                   arrival.current = target;
                   select('walk');
                }
@@ -712,17 +722,23 @@ export function Viewport({
                            </button>
                         )}
                      </div>
-                     {canLeave && zone && leavePlace && (
-                        <div className="focus-exit float">
-                           <button
-                              onClick={leavePlace}
-                              aria-keyshortcuts={inSection ? undefined : 'Escape'}
-                           >
-                              <X size={16} />
-                              Salir de la zona
-                              {!inSection && <kbd aria-hidden="true">Esc</kbd>}
-                           </button>
-                        </div>
+                     {fullscreen && locationLabel ? (
+                        <div className="focus-exit float">{locationLabel}</div>
+                     ) : (
+                        canLeave &&
+                        zone &&
+                        leavePlace && (
+                           <div className="focus-exit float">
+                              <button
+                                 onClick={leavePlace}
+                                 aria-keyshortcuts={inSection ? undefined : 'Escape'}
+                              >
+                                 <X size={16} />
+                                 Salir de la zona
+                                 {!inSection && <kbd aria-hidden="true">Esc</kbd>}
+                              </button>
+                           </div>
+                        )
                      )}
                   </>
                ) : (

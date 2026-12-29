@@ -1,5 +1,6 @@
 import {
    ArrowLeft,
+   Box,
    ChevronRight,
    Crosshair,
    Map as MapIcon,
@@ -7,6 +8,7 @@ import {
    Navigation,
    PackageOpen,
    RotateCcw,
+   SquareArrowDown,
    X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +27,7 @@ import type { Build, Point, Project } from '../shared/types.ts';
 import valley from './art/startup-valley.webp';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
-import { Select } from './Controls.tsx';
+import { SearchSelect, Select } from './Controls.tsx';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { noOffset, type Placement, placementOffset, readPlacement } from './guide/placement.ts';
@@ -188,11 +190,13 @@ export function Viewer({
    const [selection, request] = useState<Selection>();
    const [scope, isolate] = useState<string>();
    const [pin, locate] = useState<{ id: string; visit: number; walkRevision?: number }>();
-   /** Clear a point on camera reset, retaining the current zone. No inputs.
+   const [overhead, setOverhead] = useState(false);
+   /** Clear a point or overhead preset on camera reset, retaining the current zone. No inputs.
     * @returns Nothing.
     */
    const clearFocus = useCallback(() => {
       locate(undefined);
+      setOverhead(false);
    }, []);
    const map = build?.map ?? emptyMap;
    const zones = useMemo(() => (build ? navigationZones(build) : []), [build]);
@@ -374,10 +378,12 @@ export function Viewer({
 
    /** Open a zone or point in the current view, using orbit beyond the plan's extents.
     * @param entry Destination, omitted to restore the full map.
+    * @param top View the full model from above while preserving its current layer cut.
     * @returns Nothing.
     */
-   function visit(entry?: Place) {
-      slice(undefined);
+   function visit(entry?: Place, top = false) {
+      if (entry || zone || pin) slice(undefined);
+      setOverhead(top);
       if (!menu) showMap(false);
       if (entry && 'at' in entry) {
          const local = zone && view?.count && inside(box(zone.from, zone.to), ...entry.at);
@@ -397,6 +403,7 @@ export function Viewer({
     */
    function walk(entry: Place) {
       slice(undefined);
+      setOverhead(false);
       if (!menu) showMap(false);
       if (guide) window.location.hash = back;
       isolate(undefined);
@@ -444,6 +451,52 @@ export function Viewer({
    }
 
    const location = place?.name;
+   const LocationIcon = overhead
+      ? SquareArrowDown
+      : !place
+        ? MapIcon
+        : 'at' in place
+          ? MapPin
+          : Box;
+   const views = useMemo(
+      () => [
+         { code: '@map', label: 'Mapa completo' },
+         { code: '@top', label: 'Vista superior' },
+         ...zones.map((entry) => ({
+            code: entry.id,
+            label:
+               (entry === zone && !view?.count ? 'Zona sin bloques · ' : 'Zona · ') + entry.name,
+         })),
+         ...map.points.map((entry) => ({ code: entry.id, label: 'Punto · ' + entry.name })),
+      ],
+      [zones, zone, view?.count, map.points]
+   );
+   const locationLabel = !selection && (
+      <div className="row map-location" data-active={!!place || overhead}>
+         <SearchSelect
+            label="Cambiar vista"
+            value={place?.id ?? (overhead ? '@top' : '@map')}
+            icon={<LocationIcon size={16} aria-hidden="true" />}
+            options={views}
+            change={(id) =>
+               visit(
+                  zones.find((item) => item.id === id) ?? map.points.find((item) => item.id === id),
+                  id === '@top'
+               )
+            }
+         />
+         {(place || overhead) && (
+            <button
+               className="icon"
+               aria-label="Ver mapa completo"
+               title="Ver mapa completo"
+               onClick={() => visit()}
+            >
+               <X size={16} />
+            </button>
+         )}
+      </div>
+   );
    const menu = blockLayout !== 'hidden' && !guide && !empty;
    const mapPanel = directory && build && (
       <MapDialog
@@ -583,21 +636,7 @@ export function Viewer({
                </div>
                <div className="viewer-toolbar row">
                   <div ref={setMovementBar} className="movement-slot" />
-                  {location && !selection && (
-                     <div className="row map-location">
-                        <span className="ellipsis" title={location}>
-                           {location}
-                        </span>
-                        <button
-                           className="icon"
-                           aria-label="Ver mapa completo"
-                           title="Ver mapa completo"
-                           onClick={() => visit()}
-                        >
-                           <X size={16} />
-                        </button>
-                     </div>
-                  )}
+                  {locationLabel}
                   <ViewerNavigation
                      projectId={project.id}
                      canOpenGuide={available && !!view?.count && !directory}
@@ -666,12 +705,13 @@ export function Viewer({
                   }
                   surroundings={visible.surroundings}
                   mapPanel={!guide && !empty && mapPanel}
+                  locationLabel={locationLabel}
                   place={place}
                   clearFocus={clearFocus}
                   mapAction={mode === 'orbit' && !guide && !empty && mapAction}
-                  target={target}
+                  target={overhead ? 'top' : target}
                   walk={pin?.walkRevision === view.revision}
-                  leavePlace={place ? () => visit() : undefined}
+                  leavePlace={place || overhead ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}
                   brightness={app.brightness}
