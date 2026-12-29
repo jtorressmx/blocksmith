@@ -1,4 +1,4 @@
-import { Box, Footprints, MapPin, Maximize, Pencil } from 'lucide-react';
+import { Box, Footprints, MapPin, Maximize, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { MAX_WAYPOINTS } from '../shared/map.ts';
@@ -46,6 +46,7 @@ function update<T extends Place>(places: T[], entry: T) {
  * @param props.zones Visible zones excluding duplicates of the full project.
  * @param props.agentPlaces IDs managed through MCP, omitted for wholly manual maps.
  * @param props.active Current saved destination ID.
+ * @param props.suspended Release the sidebar during a first-person visit.
  * @param props.menu Return to the sidebar menu when leaving the directory.
  * @param props.picking Whether the editor is waiting for a canvas selection.
  * @param props.pick Receives a labeled cell selection request when a model is available.
@@ -63,6 +64,7 @@ export function MapDialog({
    agentPlaces,
    active,
    menu,
+   suspended,
    picking,
    pick,
    visit,
@@ -77,6 +79,7 @@ export function MapDialog({
    agentPlaces?: string[];
    active?: string;
    menu: boolean;
+   suspended: boolean;
    picking: boolean;
    pick?: (request: Selection) => void;
    visit: (entry?: Place) => void;
@@ -88,7 +91,20 @@ export function MapDialog({
    const [editor, edit] = useState<Editor>();
    const [busy, setBusy] = useState(false);
    const [error, fail] = useState('');
-   const populated = !!(zones.length || map.points.length);
+   const [removal, confirm] = useState<Place>();
+   const [kind, selectKind] = useState<Editor['kind']>(() =>
+      map.points.length && (!zones.length || map.points.some((item) => item.id === active))
+         ? 'point'
+         : 'zone'
+   );
+   const [revision, setRevision] = useState(project.revision);
+   if (revision !== project.revision) {
+      setRevision(project.revision);
+      edit(undefined);
+      confirm(undefined);
+      fail('');
+   }
+
    /** Return to the directory without publishing changes. No inputs.
     * @returns Nothing.
     */
@@ -97,19 +113,31 @@ export function MapDialog({
       fail('');
    }
 
-   /** Replace the map atomically using the revision shown to the user.
-    * @param file Edited map awaiting server validation.
-    * @param destination Place to open after saving, omitted after removal.
-    * @returns Completion after refreshing the project or reporting the failure.
+   /** Publish one revision-checked change, retaining the view when removing another place.
+    * @param change Complete edited map with a destination, or one confirmed place ID.
+    * @param change.file Complete map after adding or editing places.
+    * @param change.destination First place to display after a successful save.
+    * @param change.remove Single ID to remove from the saved map.
+    * @returns Completion after refreshing the project or reporting a failure.
     */
-   async function save(file: ProjectMap, destination?: Place) {
+   async function save(change: { file: ProjectMap; destination: Place } | { remove: string }) {
       if (busy) return;
       setBusy(true);
       fail('');
       try {
-         await command({ action: 'map', id: project.id, revision: project.revision, file });
+         const { id } = project;
+         await command(
+            'remove' in change
+               ? { action: 'remove-place', id, revision, place: change.remove }
+               : { action: 'map', id, revision, file: change.file }
+         );
          await refresh();
-         visit(destination);
+         confirm(undefined);
+         back();
+         if ('destination' in change) {
+            search('');
+            visit(change.destination);
+         } else if (active === change.remove) visit();
       } catch (error) {
          fail(message(error));
       } finally {
@@ -118,19 +146,10 @@ export function MapDialog({
    }
 
    /** Save ordered places together, allocating unique IDs against earlier additions.
-    * @param entries One zone, one or more points, or an empty list for removal.
+    * @param entries One zone or one or more points.
     * @returns Nothing.
     */
    function submit(entries: Place[]) {
-      if (!entries.length) {
-         const id = editor?.initial?.id;
-         void save({
-            ...map,
-            zones: map.zones.filter((place) => place.id !== id),
-            points: map.points.filter((place) => place.id !== id),
-         });
-         return;
-      }
       const next = { ...map };
       let first: Place | undefined;
       for (const entry of entries) {
@@ -139,7 +158,7 @@ export function MapDialog({
          if ('at' in place) next.points = update(next.points, place);
          else next.zones = update(next.zones, place);
       }
-      void save(next, first);
+      if (first) void save({ file: next, destination: first });
    }
 
    /** Show positions in the same coordinate system as the active view.
@@ -150,107 +169,186 @@ export function MapDialog({
       return point.map((value, axis) => value + offset[axis]).join(', ');
    }
 
-   if (editor)
-      return (
-         <MapEditor
-            editor={editor}
-            offset={offset}
-            remaining={MAX_WAYPOINTS - map.points.length}
-            busy={busy}
-            error={error}
-            close={back}
-            pick={pick}
-            picking={picking}
-            submit={submit}
-         />
-      );
    const term = fold(query);
-   const matches = [...zones, ...map.points].filter((item) =>
-      fold([item.name, item.id].join(' ')).includes(term)
-   );
+   const points = kind === 'point';
+   const entries = points ? map.points : zones;
+   const matches = entries.filter((item) => fold([item.name, item.id].join(' ')).includes(term));
+   const create = points ? 'Nuevo punto' : 'Nueva zona';
+
    return (
-      <Dialog side title="Zonas y puntos" variant={menu ? 'back' : 'panel'} close={close}>
-         <div className="map-directory stack">
-            <div className="row map-actions">
-               <button className="btn" onClick={() => edit({ kind: 'zone' })}>
-                  <Box size={17} />
-                  Zona
-               </button>
-               <button
-                  className="btn"
-                  disabled={map.points.length >= MAX_WAYPOINTS}
-                  onClick={() => edit({ kind: 'point' })}
-               >
-                  <MapPin size={17} />
-                  Punto
-               </button>
-            </div>
-            {populated && <SearchBox label="Buscar zonas y puntos" value={query} change={search} />}
-            {active !== undefined && (
-               <button className="btn" onClick={() => visit()}>
-                  <Maximize size={17} />
-                  Ver mapa completo
-               </button>
-            )}
-            {!populated ? (
-               <p className="muted">
-                  Crea una zona para construir por capas solo una parte del proyecto. Guarda puntos
-                  para volver a lugares concretos.
-               </p>
-            ) : (
-               <div className="map-places">
-                  {!matches.length && (
-                     <p className="muted" role="status">
-                        Sin resultados
-                     </p>
+      <>
+         {editor ? (
+            <MapEditor
+               editor={editor}
+               offset={offset}
+               remaining={MAX_WAYPOINTS - map.points.length}
+               busy={busy}
+               error={removal ? '' : error}
+               close={back}
+               pick={pick}
+               picking={picking}
+               submit={submit}
+               remove={confirm}
+            />
+         ) : (
+            <Dialog
+               side
+               suspended={suspended}
+               title="Zonas y puntos"
+               variant={menu ? 'back' : 'panel'}
+               close={close}
+            >
+               <div className="map-directory stack">
+                  <div className="map-kinds row" role="group" aria-label="Tipo de lugar">
+                     {(
+                        [
+                           ['zone', 'Zonas', Box, zones.length],
+                           ['point', 'Puntos', MapPin, map.points.length],
+                        ] as const
+                     ).map(([value, label, Icon, count]) => (
+                        <button
+                           key={value}
+                           aria-pressed={kind === value}
+                           onClick={() => {
+                              if (kind === value) return;
+                              selectKind(value);
+                              search('');
+                           }}
+                        >
+                           <Icon size={16} aria-hidden="true" />
+                           {label}
+                           <span>{count}</span>
+                        </button>
+                     ))}
+                  </div>
+                  {!!entries.length && (
+                     <SearchBox
+                        label={points ? 'Buscar puntos' : 'Buscar zonas'}
+                        value={query}
+                        change={search}
+                     />
                   )}
-                  {matches.map((item) => {
-                     const point = 'at' in item;
-                     const action = (point ? 'Ir a ' : 'Aislar ') + item.name;
-                     const travel = 'Caminar desde ' + item.name;
-                     const coordinates = point
-                        ? coordinatesOf(item.at)
-                        : coordinatesOf(item.from) + ' → ' + coordinatesOf(item.to);
-                     return (
-                        <div className="row" key={item.id}>
-                           <button
-                              className="map-place grow"
-                              aria-current={item.id === active ? 'location' : undefined}
-                              aria-label={action}
-                              aria-description={coordinates}
-                              title={action + '\n' + coordinates}
-                              onClick={() => visit(item)}
-                           >
-                              {point ? <MapPin size={18} /> : <Box size={18} />}
-                              <span className="grow ellipsis">{item.name}</span>
-                           </button>
-                           {!agentPlaces?.includes(item.id) && (
+                  <div
+                     key={kind}
+                     className="map-places"
+                     role="group"
+                     aria-label={points ? 'Puntos' : 'Zonas'}
+                  >
+                     {!matches.length && (
+                        <p className="muted" role="status">
+                           {entries.length
+                              ? 'Sin resultados'
+                              : points
+                                ? 'Guarda un punto para volver a una posición concreta.'
+                                : 'Crea una zona para aislar una parte de la construcción.'}
+                        </p>
+                     )}
+                     {matches.map((item) => {
+                        const point = 'at' in item;
+                        const action = (point ? 'Ir a ' : 'Aislar ') + item.name;
+                        const travel = 'Caminar desde ' + item.name;
+                        const coordinates = point
+                           ? coordinatesOf(item.at)
+                           : coordinatesOf(item.from) + ' → ' + coordinatesOf(item.to);
+                        return (
+                           <div className="row" key={item.id}>
+                              <button
+                                 className="map-place grow"
+                                 aria-current={item.id === active ? 'location' : undefined}
+                                 aria-label={action}
+                                 aria-description={coordinates}
+                                 title={action + '\n' + coordinates}
+                                 onClick={() => visit(item)}
+                              >
+                                 <span>{item.name}</span>
+                              </button>
                               <button
                                  className="icon"
-                                 aria-label={'Editar ' + item.name}
-                                 title="Editar"
-                                 onClick={() =>
-                                    edit({ kind: point ? 'point' : 'zone', initial: item })
-                                 }
+                                 aria-label={travel}
+                                 title={project.count ? travel : 'Añade bloques para poder caminar'}
+                                 disabled={!project.count}
+                                 onClick={() => walk(item)}
                               >
-                                 <Pencil size={16} />
+                                 <Footprints size={17} />
                               </button>
-                           )}
-                           <button
-                              className="icon"
-                              aria-label={travel}
-                              title={project.count ? travel : 'Añade bloques para poder caminar'}
-                              disabled={!project.count}
-                              onClick={() => walk(item)}
-                           >
-                              <Footprints size={17} />
-                           </button>
-                        </div>
-                     );
-                  })}
+                              {!agentPlaces?.includes(item.id) && (
+                                 <button
+                                    className="icon"
+                                    aria-label={'Editar ' + item.name}
+                                    title="Editar"
+                                    onClick={() => edit({ kind, initial: item })}
+                                 >
+                                    <Pencil size={16} />
+                                 </button>
+                              )}
+                              <button
+                                 className="icon map-remove"
+                                 aria-label={'Eliminar ' + item.name}
+                                 title={point ? 'Eliminar punto' : 'Eliminar zona'}
+                                 onClick={() => confirm(item)}
+                              >
+                                 <Trash2 size={16} />
+                              </button>
+                           </div>
+                        );
+                     })}
+                  </div>
+                  <div className="map-actions row">
+                     <button
+                        className="btn grow"
+                        disabled={points && map.points.length >= MAX_WAYPOINTS}
+                        onClick={() => edit({ kind })}
+                     >
+                        <Plus size={17} />
+                        {create}
+                     </button>
+                     {active !== undefined && (
+                        <button
+                           className="icon"
+                           title="Ver mapa completo"
+                           aria-label="Ver mapa completo"
+                           onClick={() => visit()}
+                        >
+                           <Maximize size={17} />
+                        </button>
+                     )}
+                  </div>
                </div>
-            )}
-         </div>
-      </Dialog>
+            </Dialog>
+         )}
+         {removal && (
+            <Dialog
+               title={'at' in removal ? 'Eliminar punto' : 'Eliminar zona'}
+               close={() => {
+                  if (busy) return;
+                  confirm(undefined);
+                  fail('');
+               }}
+            >
+               <p>Se quitará «{removal.name}» del mapa. Los bloques se conservarán.</p>
+               {error && (
+                  <p role="alert" className="error">
+                     {error}
+                  </p>
+               )}
+               <div className="actions">
+                  <button
+                     className="btn"
+                     disabled={busy}
+                     onClick={(event) => event.currentTarget.closest('dialog')?.requestClose()}
+                  >
+                     Cancelar
+                  </button>
+                  <button
+                     className="btn danger"
+                     disabled={busy}
+                     onClick={() => void save({ remove: removal.id })}
+                  >
+                     Eliminar
+                  </button>
+               </div>
+            </Dialog>
+         )}
+      </>
    );
 }

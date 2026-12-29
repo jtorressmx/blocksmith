@@ -25,32 +25,64 @@
    width: 100%;
    background: var(--bg);
 }
-.map-actions .btn {
+.map-kinds.row {
+   padding: 3px;
+   gap: 3px;
+   background: var(--bg);
+   border: 1px solid var(--line);
+   border-radius: var(--small);
+}
+.map-kinds button {
    flex: 1;
-   flex-direction: column;
-   height: 68px;
+   height: 36px;
    gap: 6px;
-   padding: 0 8px;
+   border-radius: 5px;
+   color: var(--muted);
+}
+.map-kinds button:hover {
+   background: var(--surface);
+   color: var(--ink);
+}
+.map-kinds button[aria-pressed='true'] {
+   background: var(--accent-surface);
+   color: var(--green);
+}
+.map-kinds button span {
+   font-variant-numeric: tabular-nums;
+   font-size: 12px;
+}
+.map-actions {
+   border-top: 1px solid var(--line);
+   padding-top: 10px;
 }
 .map-places {
-   min-height: 90px;
+   min-height: 64px;
    overflow-y: auto;
    overscroll-behavior: contain;
    padding: 4px;
    margin: -4px;
 }
-.map-places .row + .row {
-   margin-top: 4px;
+.map-places .row {
+   gap: 0;
+   border-radius: var(--small);
+   padding-block: 2px;
+}
+.map-places .row:has([aria-current]) {
+   background: var(--accent-surface);
 }
 .map-place {
    text-align: left;
-   min-height: 36px;
-   padding: 0 8px;
+   min-height: 38px;
+   justify-content: flex-start;
+   padding: 7px 8px;
    border-radius: var(--small);
-   gap: 8px;
 }
-.map-place:hover,
-.map-place[aria-current] {
+.map-place span {
+   white-space: normal;
+   overflow-wrap: anywhere;
+   line-height: 1.35;
+}
+.map-place:hover {
    background: var(--surface);
 }
 .map-place[aria-current] {
@@ -59,6 +91,10 @@
 .map-places .icon {
    width: 32px;
    height: 36px;
+}
+.map-places .map-remove:hover,
+.map-places .map-remove:focus-visible {
+   color: var(--error);
 }
 .dialog-body:has(> .map-directory) {
    height: 100%;
@@ -140,10 +176,6 @@
    .map-pick > svg {
       display: none;
    }
-   .map-actions .btn {
-      font-size: 13px;
-      gap: 4px;
-   }
 }
 @media (max-width: 620px) {
    .viewer .map-pick {
@@ -174,9 +206,11 @@
    max-width: none;
    max-height: none;
 }
+.map-dock dialog {
+   pointer-events: auto;
+}
 .map-dock dialog[data-side] {
    position: static;
-   pointer-events: auto;
    min-height: 0;
    width: 100%;
    height: auto;
@@ -190,29 +224,23 @@
 .map-dock dialog[data-leaving] {
    pointer-events: none;
 }
-.map-dock .dialog-body {
+.map-dock dialog[data-side] .dialog-body {
    padding: 10px 12px 12px;
    grid-template-columns: minmax(0, 1fr);
    font-size: 13px;
    gap: 12px;
 }
-.map-dock .dialog-body h2 {
+.map-dock dialog[data-side] .dialog-body h2 {
    font-size: 16px;
 }
-.map-dock dialog .dialog-body > .row:first-child {
+.map-dock dialog[data-side] .dialog-body > .row:first-child {
    padding-bottom: 8px;
-}
-.map-dock .map-actions .btn {
-   padding-inline: 2px;
-   height: 54px;
-   font-size: 13px;
-   gap: 3px;
 }
 .map-dock .map-directory,
 .map-dock .dialog-body .map-form {
    gap: 12px;
 }
-.map-dock .actions .btn {
+.map-dock dialog[data-side] .actions .btn {
    padding-inline: 8px;
 }
 .viewport:has(.view-panel:popover-open) .map-dock[data-open='true'] {

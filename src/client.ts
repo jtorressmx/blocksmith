@@ -12,6 +12,7 @@ type Command =
    | { action: 'undo'; id: string; revision: number }
    | { action: 'import-map'; name: string; version: string; file: unknown }
    | { action: 'map'; id: string; revision: number; file: unknown }
+   | { action: 'remove-place'; id: string; revision: number; place: string }
    | { action: 'settings'; path: string };
 
 /** Execute a request and translate transport failures.

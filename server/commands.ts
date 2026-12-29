@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { manualProjectCreation } from '../shared/api.ts';
 import { setBlockLanguage } from './core/database.ts';
 import { create, duplicate, remove, rename, undo, UserError } from './core/index.ts';
+import { placeId } from './core/map-schema.ts';
 import { editMap } from './core/maps.ts';
 import { plan } from './design/index.ts';
 import { setGamePath } from './game/index.ts';
@@ -31,6 +32,12 @@ const schema = z.discriminatedUnion('action', [
       file: z.nonoptional(z.unknown()),
    }),
    z.object({ action: z.literal('map'), id, revision: z.int().positive(), file: z.unknown() }),
+   z.object({
+      action: z.literal('remove-place'),
+      id,
+      revision: z.int().positive(),
+      place: placeId,
+   }),
    z.object({ action: z.literal('settings'), path: z.string().max(4096) }),
    z.object({ action: z.literal('language'), locale }),
 ]);
@@ -59,6 +66,8 @@ export function command(data: unknown) {
       case 'map':
          return editMap(op.id, op.revision, { file: op.file, replaceExisting: true, author: 'app' })
             .project;
+      case 'remove-place':
+         return editMap(op.id, op.revision, { remove: op.place }).project;
       case 'settings':
          return setGamePath(op.path);
       case 'language':

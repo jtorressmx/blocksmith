@@ -29,7 +29,7 @@ export function agentPlaceIds(
       for (const id of locked) {
          if (JSON.stringify(previous.get(id)) !== JSON.stringify(places.get(id)))
             throw new UserError(
-               'Solo tu agente puede cambiar o eliminar los lugares que creó. Pídele que actualice el mapa.'
+               'Solo tu agente puede modificar los lugares que creó. Para eliminar uno, usa Zonas y puntos.'
             );
       }
    }
@@ -78,7 +78,8 @@ export function mergePlaces(
 /** Publish one map revision while retaining authored states, entities and guide progress.
  * @param id Target project identifier.
  * @param revision Last observed project revision.
- * @param source A complete map file or an incremental MCP batch.
+ * @param source A complete map file, a single confirmed removal or an incremental MCP batch.
+ * @param source.remove ID explicitly selected for deletion in the app.
  * @param source.file Untrusted file contents when replacing the map.
  * @param source.author Trusted origin of a full file import. Incremental batches always use MCP.
  * @param source.replaceExisting Whether replacement of existing places was authorized.
@@ -91,6 +92,7 @@ export function editMap(
    revision: number,
    source:
       | { file: unknown; replaceExisting: boolean; author: 'app' | 'mcp' }
+      | { remove: string }
       | { changes: z.infer<typeof mapChanges> },
    dryRun = false
 ) {
@@ -107,12 +109,16 @@ export function editMap(
    } = stored(id);
    if (info.revision !== revision)
       throw new UserError('El proyecto cambió. Vuelve a abrir el mapa antes de guardar.');
-   const map = parseMap('file' in source ? source.file : mergePlaces(current, source.changes));
+   const map = parseMap(
+      'file' in source
+         ? source.file
+         : mergePlaces(current, 'remove' in source ? { remove: [source.remove] } : source.changes)
+   );
    const creators = agentPlaceIds(
       map,
-      'file' in source ? source.author : 'mcp',
+      'file' in source ? source.author : 'remove' in source ? 'app' : 'mcp',
       current,
-      agentPlaces
+      'remove' in source ? agentPlaces?.filter((id) => id !== source.remove) : agentPlaces
    );
    const changed = JSON.stringify(current) !== JSON.stringify(map);
    const replacement =

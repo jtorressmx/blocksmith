@@ -191,13 +191,14 @@ export function Viewer({
    const map = build?.map ?? emptyMap;
    const zones = useMemo(() => (build ? navigationZones(build) : []), [build]);
    const zone = zones.find((entry) => entry.id === scope);
+   const place = pin
+      ? (map.points.find((entry) => entry.id === pin.id) ??
+        zones.find((entry) => entry.id === pin.id))
+      : zone;
    const destination = useMemo((): Point | undefined => {
-      if (!build || !pin) return;
-      const point = map.points.find((entry) => entry.id === pin.id);
-      if (point) return [...point.at];
-      const area = zones.find((entry) => entry.id === pin.id);
-      if (area) return [...zoneDestination(build, area).at];
-   }, [build, map, pin, zones]);
+      if (!build || !pin || !place) return;
+      return 'at' in place ? place.at : zoneDestination(build, place).at;
+   }, [build, pin, place]);
    const [x, y, z] = destination ?? [];
    const target = useMemo<Point | undefined>(() => {
       if (pin && x !== undefined && y !== undefined && z !== undefined) return [x, y, z];
@@ -231,7 +232,7 @@ export function Viewer({
    const [attempt, setAttempt] = useState(0);
    const [restarting, setRestarting] = useState(false);
    const finishOpening = useCallback(() => setOpened(true), []);
-   const empty = mode === 'orbit' && !view?.count;
+   const empty = mode === 'orbit' && !build?.count;
    const opening = !hidden && !guide && available && !error && !opened && (!view || !empty);
    /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
     * @returns Nothing.
@@ -299,7 +300,6 @@ export function Viewer({
       let retry: number | undefined;
       fail('');
       request(undefined);
-      showMap(false);
       /** Load the latest complete revision, retrying a transient failure over the last good view.
        * No inputs.
        * @returns Completion after the request settles or is cancelled.
@@ -314,6 +314,13 @@ export function Viewer({
                return;
             }
             set(next);
+            const places = next.map ?? emptyMap;
+            locate((pin) =>
+               pin && [...places.points, ...places.zones].some((entry) => entry.id === pin.id)
+                  ? pin
+                  : undefined
+            );
+            isolate((id) => (id && places.zones.some((entry) => entry.id === id) ? id : undefined));
          } catch (error) {
             if (signal.aborted) return;
             if (!build) fail(message(error));
@@ -365,7 +372,7 @@ export function Viewer({
     */
    function visit(entry?: Place) {
       slice(undefined);
-      showMap(false);
+      if (!menu) showMap(false);
       if (entry && 'at' in entry) {
          const local = zone && view?.count && inside(box(zone.from, zone.to), ...entry.at);
          if (!local) isolate(undefined);
@@ -384,7 +391,7 @@ export function Viewer({
     */
    function walk(entry: Place) {
       slice(undefined);
-      showMap(false);
+      if (!menu) showMap(false);
       if (guide) window.location.hash = back;
       isolate(undefined);
       locate((previous) => ({
@@ -430,17 +437,18 @@ export function Viewer({
       }
    }
 
-   const location = zone?.name;
+   const location = place?.name;
    const menu = blockLayout !== 'hidden' && !guide && !empty;
-   const mapPanel = directory && current && (
+   const mapPanel = directory && build && (
       <MapDialog
-         project={project}
+         project={build}
          map={map}
          offset={offset}
          zones={zones}
          agentPlaces={build.agentPlaces}
-         active={zone?.id}
+         active={place?.id}
          menu={menu}
+         suspended={mode !== 'orbit'}
          picking={!!selection}
          pick={view?.count ? request : undefined}
          visit={visit}

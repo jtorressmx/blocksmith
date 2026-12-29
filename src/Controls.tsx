@@ -58,6 +58,7 @@ export function ViewPanel({
  * @param props.title Heading read on opening.
  * @param props.close Dismiss callback taking no arguments.
  * @param props.side Slide in from the edge and leave the scene visible behind the dialog.
+ * @param props.suspended Temporarily release focus and Escape while retaining the dialog contents.
  * @param props.variant Choose a close button, a back arrow, the pause menu or a pause submenu.
  * @param props.children Content below the heading.
  * @returns An accessible dialog, nonmodal when docked in the viewport.
@@ -66,12 +67,14 @@ export function Dialog({
    title,
    close,
    side = false,
+   suspended = false,
    variant = 'panel',
    children,
 }: {
    title: string;
    close: () => void;
    side?: boolean;
+   suspended?: boolean;
    variant?: 'panel' | 'back' | 'menu' | 'submenu';
    children: ReactNode;
 }) {
@@ -79,13 +82,14 @@ export function Dialog({
    const resumeOnRelease = useRef(false);
    const label = useId();
    useLayoutEffect(() => {
+      if (suspended) return;
       const el = ref.current;
       if (side && el?.closest('.map-dock')) {
          el.setAttribute('closedby', 'closerequest');
          el.show();
       } else el?.showModal();
       return () => el?.close();
-   }, [side]);
+   }, [side, suspended]);
 
    /** Wait for the side panel to slide away before releasing modal focus. No inputs.
     * @returns Completion after dismissal, immediate for reduced motion and centered dialogs.

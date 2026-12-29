@@ -40,8 +40,9 @@ function position([x, y, z]: Coordinates, offset: Point): Point {
  * @param props.busy Whether a previous submission is pending.
  * @param props.error Public error from the last submission.
  * @param props.close Returns to the place list without arguments.
- * @param props.submit Receives ordered definitions or an empty list to remove the original.
- * @returns The coordinate editor or delete confirmation, hidden while choosing on the canvas.
+ * @param props.submit Receives the ordered definitions to save.
+ * @param props.remove Requests confirmation to delete an existing place.
+ * @returns The coordinate editor, hidden while choosing on the canvas.
  */
 export function MapEditor({
    editor,
@@ -53,6 +54,7 @@ export function MapEditor({
    error,
    close,
    submit,
+   remove,
 }: {
    editor: Editor;
    offset: Point;
@@ -63,6 +65,7 @@ export function MapEditor({
    error: string;
    close: () => void;
    submit: (entries: Place[]) => void;
+   remove: (entry: Place) => void;
 }) {
    const { initial, kind } = editor;
    const [rows, setRows] = useState(() => [
@@ -75,7 +78,6 @@ export function MapEditor({
    const [second, setSecond] = useState(() =>
       fields(initial && 'to' in initial ? initial.to : undefined, offset)
    );
-   const [remove, confirm] = useState(false);
    const zone = kind === 'zone';
    const title = zone
       ? initial
@@ -87,33 +89,6 @@ export function MapEditor({
           ? 'Nuevos puntos'
           : 'Nuevo punto';
    if (picking) return null;
-   if (remove && initial)
-      return (
-         <Dialog
-            side
-            key="remove"
-            title={zone ? 'Eliminar zona' : 'Eliminar punto'}
-            close={() => confirm(false)}
-         >
-            <p>Se quitará «{initial.name}» del mapa. Los bloques se conservarán.</p>
-            {error && (
-               <p role="alert" className="error">
-                  {error}
-               </p>
-            )}
-            <div className="actions">
-               <button
-                  className="btn"
-                  onClick={(event) => event.currentTarget.closest('dialog')?.requestClose()}
-               >
-                  Cancelar
-               </button>
-               <button className="btn danger" disabled={busy} onClick={() => submit([])}>
-                  Eliminar
-               </button>
-            </div>
-         </Dialog>
-      );
 
    /** Render one labeled group of signed integer fields.
     * @param label Name of the destination or corner.
@@ -256,7 +231,7 @@ export function MapEditor({
                      aria-label={zone ? 'Eliminar zona' : 'Eliminar punto'}
                      title="Eliminar"
                      disabled={busy}
-                     onClick={() => confirm(true)}
+                     onClick={() => remove(initial)}
                   >
                      <Trash2 size={18} />
                   </button>
