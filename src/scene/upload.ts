@@ -42,9 +42,7 @@ export async function uploadTerrain(renderer: WebGLRenderer, worlds: World[], si
    function checkContext() {
       signal.throwIfAborted();
       if (renderer.getContext().isContextLost())
-         throw new Error(
-            'Se perdió la conexión con la tarjeta gráfica. Vuelve a abrir el proyecto.'
-         );
+         throw new Error('Se perdió la conexión con la tarjeta gráfica.');
    }
 
    checkContext();

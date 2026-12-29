@@ -29,6 +29,7 @@ import { Guide } from './guide/Guide.tsx';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
+import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
@@ -157,6 +158,14 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !view?.count;
    const opening = available && !error && !opened && (!view || !empty);
+   /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
+    * @returns Nothing.
+    */
+   function retryOpening() {
+      fail('');
+      setOpened(false);
+      setAttempt((value) => value + 1);
+   }
    const [cut, slice] = useState<number>();
    const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
@@ -339,9 +348,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const mcpVersion = draft || task ? (draft?.mcpVersion ?? task?.mcpVersion) : build?.builtWithMcp;
    return (
       <main className="viewer">
-         {opening && (
-            <ModelLoading key={attempt} preparing={!!view} retry={() => setAttempt(attempt + 1)} />
-         )}
+         {opening && <ModelLoading key={attempt} preparing={!!view} retry={retryOpening} />}
          <header className="row">
             <ProjectsLink />
             <div className="project-heading grow row">
@@ -372,7 +379,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                </div>
             )}
             {guide && selection && mapAction}
-            {!!view?.count && (
+            {available && !error && !!view?.count && (
                <button
                   className="guide-toggle"
                   title={viewLabel}
@@ -405,7 +412,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                </a>
             </div>
          ) : error ? (
-            <div className="center error">{error}</div>
+            <ModelError detail={error} retry={retryOpening} />
          ) : view && visible ? (
             <BlockNames value={titles}>
                <Viewport
@@ -449,10 +456,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   hidden={guide || empty}
                   cut={cut}
                   slice={slice}
-                  openGuide={() => {
-                     select('orbit');
-                     follow(true);
-                  }}
+                  retry={retryOpening}
                />
                {empty && (
                   <div className="center">

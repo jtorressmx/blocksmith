@@ -1,6 +1,5 @@
 import {
    ArrowLeft,
-   BookOpen,
    Footprints,
    Keyboard,
    LoaderCircle,
@@ -36,6 +35,7 @@ import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
+import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
@@ -65,7 +65,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
  * @param props.cut Current inclusive layer cutoff, absent for the complete model.
  * @param props.slice Receives a cutoff or undefined to restore the full model.
- * @param props.openGuide Show the guide at the shared cutoff or resume saved progress. No inputs.
+ * @param props.retry Recreate the renderer after a failed load. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
  * @param props.walk Enter the full scene on foot when a new destination arrives.
  * @param props.leavePlace Return from the current zone to the complete project.
@@ -90,7 +90,7 @@ export function Viewport({
    hidden,
    cut,
    slice,
-   openGuide,
+   retry,
    target,
    walk,
    leavePlace,
@@ -113,7 +113,7 @@ export function Viewport({
    hidden: boolean;
    cut?: number;
    slice: (cut?: number) => void;
-   openGuide: () => void;
+   retry: () => void;
    target?: Point;
    walk: boolean;
    leavePlace?: () => void;
@@ -222,6 +222,7 @@ export function Viewport({
             }
          } catch (error) {
             if (!signal.aborted) {
+               setPanel(null);
                fail(message(error));
                if (!scene) onOpen();
             }
@@ -248,8 +249,8 @@ export function Viewport({
       if (choosing) select('orbit');
    }, [choosing, select]);
    useLayoutEffect(() => {
-      if (!panel) scene?.mode(mode);
-   }, [mode, panel, scene]);
+      if (!panel) scene?.mode(error ? 'orbit' : mode);
+   }, [mode, panel, scene, error]);
    const canLeave = !hidden && mode === 'orbit' && !mapPanel && !choosing && !!leavePlace;
    useEffect(() => {
       if (!canLeave || !leavePlace) return;
@@ -286,13 +287,6 @@ export function Viewport({
       select('orbit');
       setPanel(null);
    }
-   /** Leave fullscreen and open the guide at the current cut, or resume progress. No inputs.
-    * @returns Completion once the guide can be displayed.
-    */
-   async function guide() {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      openGuide();
-   }
    const appearance = scene && (
       <>
          <DisplayOptions display={display} setDisplay={setDisplay} />
@@ -328,26 +322,12 @@ export function Viewport({
       <section
          className="viewport"
          data-map={!!mapPanel && !choosing}
-         data-immersive={mode !== 'orbit'}
+         data-immersive={!error && mode !== 'orbit'}
          hidden={hidden}
       >
-         <div ref={host} className="canvas" />
+         <div ref={host} className="canvas" inert={!!error} />
          {error ? (
-            <div className="center overlay">
-               <p className="error">{error}</p>
-               {mapAction}
-               {mode === 'orbit' ? (
-                  <button className="btn" onClick={guide} disabled={!build.count}>
-                     <BookOpen size={18} />
-                     Guía por capas
-                  </button>
-               ) : (
-                  <button className="btn" onClick={exit}>
-                     <Orbit size={18} />
-                     Salir a órbita
-                  </button>
-               )}
-            </div>
+            <ModelError detail={error} retry={retry} />
          ) : !scene ? (
             <div className="center overlay">
                <LoaderCircle className="spin" />
@@ -464,7 +444,7 @@ export function Viewport({
                )}
             </>
          )}
-         {mode === 'orbit' && <ProjectsLink />}
+         {!error && mode === 'orbit' && <ProjectsLink />}
          <div className="map-dock" data-open={!!mapPanel}>
             {scene && !error && (
                <BlockPanel
@@ -475,7 +455,7 @@ export function Viewport({
                   minimized={!!mapPanel}
                />
             )}
-            {mapPanel}
+            {!error && mapPanel}
          </div>
          {panel === 'pause' && (
             <Dialog variant="menu" title="Pausa" close={back}>
