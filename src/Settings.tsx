@@ -1,5 +1,6 @@
 import {
    ArrowLeft,
+   Box,
    FolderOpen,
    Keyboard,
    Library,
@@ -42,7 +43,7 @@ function DisplaySettings({ app }: { app: Workspace }) {
 /** Manage the game library, including version scans and its Launcher directory.
  * @param props Installation context.
  * @param props.app Installation settings, language preference and refresh methods.
- * @returns Directory form, block language selector and compatible clients.
+ * @returns The directory form and a separate group for language and installed versions.
  */
 function Installations({ app }: { app: Workspace }) {
    const [draft, setDraft] = useState<string>();
@@ -94,91 +95,121 @@ function Installations({ app }: { app: Workspace }) {
 
    return (
       <section className="settings-panel stack" aria-labelledby="library-title" aria-busy={saving}>
-         <div className="row settings-heading">
-            <h2 id="library-title" className="row grow">
-               <Library size={21} />
-               Librería
-            </h2>
-            <button
-               type="button"
-               disabled={saving}
-               onClick={() => void update()}
-               aria-label="Actualizar librería"
+         <h2 id="library-title">Librería</h2>
+         <p className="muted">
+            Elige la carpeta de Minecraft para detectar las versiones instaladas y sus bloques.
+         </p>
+         <div className="settings-surface">
+            <div
+               className="device-tabs library-tabs"
+               role="tablist"
+               aria-label="Edición de Minecraft"
             >
-               <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
-               Actualizar
-            </button>
-         </div>
-         <form
-            className="stack"
-            onSubmit={(e) => {
-               e.preventDefault();
-               if (!saving) void update(changed ? draft.trim() : undefined);
-            }}
-         >
-            <div>
-               <label htmlFor="game-root">Carpeta del juego</label>
-               <div className="row location">
-                  <input
-                     className="grow"
-                     id="game-root"
-                     value={draft ?? path}
-                     disabled={saving}
-                     required
-                     onChange={(e) => {
-                        setDraft(e.target.value);
-                        setError('');
-                     }}
-                  />
-                  {desktop && (
+               <button
+                  type="button"
+                  role="tab"
+                  id="java-tab"
+                  aria-selected="true"
+                  aria-controls="java-library"
+               >
+                  Minecraft Java
+               </button>
+            </div>
+            <div
+               className="library-settings stack"
+               role="tabpanel"
+               id="java-library"
+               aria-labelledby="java-tab"
+            >
+               <form
+                  className="stack"
+                  onSubmit={(e) => {
+                     e.preventDefault();
+                     if (!saving) void update(changed ? draft.trim() : undefined);
+                  }}
+               >
+                  <div>
+                     <div className="row library-path-heading">
+                        <label htmlFor="game-root">Carpeta de Minecraft</label>
+                        <button type="button" disabled={saving} onClick={() => void update('')}>
+                           <RotateCcw size={15} />
+                           Restaurar ruta
+                        </button>
+                     </div>
+                     <div className="row location">
+                        <input
+                           className="grow"
+                           id="game-root"
+                           title={draft ?? path}
+                           value={draft ?? path}
+                           disabled={saving}
+                           required
+                           onChange={(e) => {
+                              setDraft(e.target.value);
+                              setError('');
+                           }}
+                        />
+                        {desktop && (
+                           <button
+                              type="button"
+                              className="btn"
+                              onClick={browse}
+                              title="Elegir carpeta"
+                              aria-label="Elegir carpeta"
+                              disabled={saving}
+                           >
+                              <FolderOpen size={18} />
+                           </button>
+                        )}
+                     </div>
+                  </div>
+                  {error && (
+                     <p role="alert" className="error">
+                        {error}
+                     </p>
+                  )}
+                  {changed && (
+                     <button className="btn primary" disabled={saving || !draft.trim()}>
+                        Guardar ruta
+                     </button>
+                  )}
+               </form>
+               <BlockLanguage app={app} />
+               <div className="installed">
+                  <div className="row settings-card-heading">
+                     <h3>Versiones instaladas</h3>
                      <button
                         type="button"
                         className="btn"
-                        onClick={browse}
-                        title="Elegir carpeta"
-                        aria-label="Elegir carpeta"
+                        title="Actualizar librería"
                         disabled={saving}
+                        onClick={() => void update()}
+                        aria-label="Actualizar librería"
                      >
-                        <FolderOpen size={18} />
+                        <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
+                        <span>Actualizar</span>
                      </button>
+                  </div>
+                  {versions.length ? (
+                     <ul>
+                        {versions.map((v) => (
+                           <li key={v.id} className="row">
+                              <Box size={17} className="muted" aria-hidden="true" />
+                              <span className="grow">Java {v.id}</span>
+                              <span className="muted">
+                                 {number(v.count)} {v.count === 1 ? 'bloque' : 'bloques'}
+                              </span>
+                           </li>
+                        ))}
+                     </ul>
+                  ) : (
+                     <p className="muted">
+                        No se encontraron versiones compatibles. Revisa la carpeta seleccionada y
+                        vuelve a buscar.
+                     </p>
                   )}
                </div>
             </div>
-            {error && (
-               <p role="alert" className="error">
-                  {error}
-               </p>
-            )}
-            <div className="row settings-links">
-               <button type="button" disabled={saving} onClick={() => void update('')}>
-                  <RotateCcw size={16} />
-                  Restaurar ruta
-               </button>
-               {changed && (
-                  <button className="btn primary" disabled={saving || !draft.trim()}>
-                     Guardar ruta
-                  </button>
-               )}
-            </div>
-         </form>
-         <BlockLanguage app={app} />
-         <div className="installed">
-            <strong>Versiones instaladas</strong>
-            {versions.length ? (
-               <ul>
-                  {versions.map((v) => (
-                     <li key={v.id} className="row">
-                        <span className="grow">Java {v.id}</span>
-                        <span className="muted">{number(v.count)} bloques</span>
-                     </li>
-                  ))}
-               </ul>
-            ) : (
-               <p className="muted">
-                  No se encontró ninguna versión compatible. Si solo tienes Bedrock para PC, abre
-                  Java Edition desde Minecraft Launcher con la misma cuenta y vuelve a buscar.
-               </p>
-            )}
          </div>
       </section>
    );
