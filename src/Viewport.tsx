@@ -89,7 +89,8 @@ function fullscreenMode() {
  * @param props.locationSettings.save Receives the chosen first-person placement.
  * @param props.blockLayout Placement of block information while orbiting outside the map.
  * @param props.changeSidebar Receives the requested closed, floating or pinned menu layout.
- * @param props.onOpen Reveal the first rendered frame or the initial error. No inputs.
+ * @param props.onOpen Reveal the first rendered frame. No inputs.
+ * @param props.onRenderError Receives a safe message when a scene cannot open or draw.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
  * @param props.mode Navigation mode shared with the project viewer.
@@ -122,6 +123,7 @@ export function Viewport({
    blockLayout,
    changeSidebar,
    onOpen,
+   onRenderError,
    surroundings,
    zone,
    mode,
@@ -157,6 +159,7 @@ export function Viewport({
    blockLayout: SidebarLayout;
    changeSidebar: (layout: SidebarLayout) => void;
    onOpen: () => void;
+   onRenderError: (detail: string) => void;
    surroundings?: Build;
    zone?: Zone;
    mode: Mode;
@@ -343,7 +346,7 @@ export function Viewport({
       const { signal } = task.controller;
       /** Activate one complete model before entering a requested walking destination.
        * @param view Saved geometry or the latest accumulated proposal.
-       * @returns Completion once the latest view is ready, cancelled or reported.
+       * @returns Completion after activation, cancellation or revealing the error to the viewer.
        */
       async function show(view: typeof model) {
          if (!node) return;
@@ -374,6 +377,7 @@ export function Viewport({
                   capture,
                   clearFocus,
                   onOpen,
+                  onRenderError,
                   signal
                );
                if (signal.aborted) instance.dispose();
@@ -386,8 +390,8 @@ export function Viewport({
          } catch (error) {
             if (!signal.aborted) {
                setPanel(null);
-               fail(message(error));
-               if (!scene) onOpen();
+               if (scene?.rendered) fail(message(error));
+               else onRenderError(message(error));
             }
          }
       }
@@ -403,7 +407,19 @@ export function Viewport({
          if (loading.current === task) loading.current = undefined;
       }
       void drain();
-   }, [scene, model, stream, zone, target, display, walk, select, clearFocus, onOpen]);
+   }, [
+      scene,
+      model,
+      stream,
+      zone,
+      target,
+      display,
+      walk,
+      select,
+      clearFocus,
+      onOpen,
+      onRenderError,
+   ]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useLayoutEffect(() => {
       scene?.appearance(display, brightness);

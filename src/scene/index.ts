@@ -144,8 +144,9 @@ async function prepare(
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
  * @param clearFocus Release the active destination on an explicit orbit reset.
  * @param onFirstFrame Called once without arguments after drawing the initial model.
+ * @param onRenderError Receives a localized message if a frame cannot be drawn.
  * @param signal Cancels the initial load when the host disappears or the requested model changes.
- * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
+ * @returns First frame status, navigation, terrain and weather controls and a host disposer.
  */
 export async function mountScene(
    host: HTMLElement,
@@ -158,6 +159,7 @@ export async function mountScene(
    onSelect: (at: Point) => boolean,
    clearFocus: () => void,
    onFirstFrame: () => void,
+   onRenderError: (detail: string) => void,
    signal: AbortSignal
 ) {
    let firstFrame = true;
@@ -199,7 +201,9 @@ export async function mountScene(
    canvas.style.cssText = 'display:block;width:100%;height:100%;';
    canvas.tabIndex = 0;
    canvas.setAttribute('aria-label', 'Vista 3D de ' + model.build.name);
-   const frames = frameScheduler(paint);
+   const frames = frameScheduler(paint, () =>
+      onRenderError('No se pudo dibujar la vista 3D. Vuelve a intentarlo para reiniciarla.')
+   );
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    let brightness = defaultBrightness;
    const climate = createClimate(frames.request, reduced.matches);
@@ -639,6 +643,12 @@ export async function mountScene(
    resize();
 
    return {
+      /** Check whether a previous frame can stay visible after an update fails. No inputs.
+       * @returns True once the scene has drawn its first frame.
+       */
+      get rendered() {
+         return !firstFrame;
+      },
       update,
       appearance,
       climate,

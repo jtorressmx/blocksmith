@@ -6,7 +6,7 @@ import { ProjectsLink } from './ProjectsLink.tsx';
  * @param props Recovery context.
  * @param props.detail Localized reason for the failed read or render.
  * @param props.retry Restart the failed stage without leaving the project. No inputs.
- * @returns A full-window error screen with retry and project navigation.
+ * @returns A full-window error screen with a ghost retry action and project navigation.
  */
 export function ModelError({ detail, retry }: { detail: string; retry: () => void }) {
    return (
@@ -18,7 +18,7 @@ export function ModelError({ detail, retry }: { detail: string; retry: () => voi
                <h1>No se pudo mostrar el modelo</h1>
                <p className="muted">{detail}</p>
             </div>
-            <button className="btn primary" onClick={retry}>
+            <button className="btn model-retry" onClick={retry}>
                <RotateCcw size={17} aria-hidden="true" />
                Reintentar
             </button>

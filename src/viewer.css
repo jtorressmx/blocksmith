@@ -26,8 +26,7 @@
 .model-loading .startup-footer p {
    margin: 0;
 }
-.viewer a.projects-back,
-.model-loading .btn {
+.viewer a.projects-back {
    display: inline-flex;
    align-items: center;
    justify-content: center;
@@ -47,8 +46,7 @@
 .viewer a.projects-back:hover {
    background: var(--hover);
 }
-.viewer .model-loading .projects-back,
-.viewer .model-loading .btn {
+.viewer .model-loading .projects-back {
    background: #081217cc;
    border-color: #ffffff30;
    color: inherit;
@@ -65,9 +63,22 @@
    font: inherit;
    font-size: 12px;
 }
-.viewer .model-loading .projects-back:hover,
-.model-loading .btn:hover {
+.viewer .model-loading .projects-back:hover {
    background-color: #081217;
+}
+.viewer .model-retry {
+   justify-self: center;
+   height: 40px;
+   padding-inline: 12px;
+   color: inherit;
+   background: transparent;
+   border: 0;
+}
+.viewer .model-retry:is(:hover, :focus-visible) {
+   background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.viewer .model-retry:focus-visible {
+   outline-color: currentColor;
 }
 .viewer > header {
    background: var(--header);

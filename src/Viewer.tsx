@@ -122,7 +122,7 @@ function ModelLoading({
             <div className="startup-progress" aria-hidden="true" />
             <p role="status">{preparing ? 'Preparando el modelo…' : 'Abriendo el proyecto…'}</p>
             {slow === attempt && phase === 'loading' && (
-               <button className="btn" onClick={retry}>
+               <button className="btn model-retry" onClick={retry}>
                   <RotateCcw size={16} aria-hidden="true" />
                   Reintentar
                </button>
@@ -145,7 +145,7 @@ function onPlan(build: Build, [x, , z]: Point) {
    return x >= left && x < left + width && z >= north && z < north + depth;
 }
 
-/** Reuse the saved zone surroundings during live edits and keep the guide on saved data.
+/** Show the saved scene before subscribing to drafts and keep the guide on saved data.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read and current MCP activity.
@@ -178,11 +178,13 @@ export function Viewer({
    const [cut, slice] = useState<number>();
    const [live, enable] = useState(true);
    const [messages, showMessages] = useState(true);
+   const [opened, setOpened] = useState(false);
+   const [error, fail] = useState('');
    const available = app.config.versions.some((v) => v.id === project.version);
    const { notify, refresh } = app;
    const { draft, task, connected } = useLive(
       build,
-      available && mode === 'fly' && live && !guidePage,
+      opened && !error && available && mode === 'fly' && live && !guidePage && !hidden,
       refresh
    );
    const launcher = useRef<HTMLButtonElement>(null);
@@ -237,10 +239,11 @@ export function Viewer({
       () => (target && view && onPlan(view, target) ? target : undefined),
       [target, view]
    );
-   const [error, fail] = useState('');
-   const [opened, setOpened] = useState(false);
    const [attempt, setAttempt] = useState(0);
    const [restarting, setRestarting] = useState(false);
+   /** Allow live updates after the saved scene draws its first frame. No inputs.
+    * @returns Nothing.
+    */
    const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !build?.count;
    const welcome = empty && !!view && available;
@@ -669,7 +672,7 @@ export function Viewer({
                   Configurar Java
                </a>
             </div>
-         ) : error ? (
+         ) : error && !welcome && !guide ? (
             <ModelError detail={error} retry={startRetry} />
          ) : view && visible ? (
             <BlockNames value={titles}>
@@ -692,6 +695,7 @@ export function Viewer({
                      setBlockLayout(layout);
                   }}
                   onOpen={finishOpening}
+                  onRenderError={fail}
                   mode={mode}
                   select={select}
                   cut={cut}
