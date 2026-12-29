@@ -98,7 +98,7 @@ h3 {
    line-height: 1.15;
    letter-spacing: -0.035em;
 }
-:root:has(:fullscreen) {
+:root:is([data-window-fullscreen], :has(:fullscreen)) {
    --caption-height: 0px;
 }
 #window-title:not(:empty) {

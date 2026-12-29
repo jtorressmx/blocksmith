@@ -65,17 +65,47 @@ async function launch() {
    });
    main = window;
    const contents = window.webContents;
-   if (development) {
-      contents.on('before-input-event', (event, input) => {
-         if (input.type !== 'keyDown' || input.isAutoRepeat) return;
-         if (input.key === 'F12') {
-            event.preventDefault();
-            contents.toggleDevTools();
-         } else if (input.control && input.code === 'KeyR') {
-            event.preventDefault();
-            contents.reloadIgnoringCache();
-         }
-      });
+
+   /** Handle window shortcuts on the first key press.
+    * @param event Electron event used to consume a handled shortcut.
+    * @param input Keyboard event from the window's web contents.
+    * @returns Nothing.
+    */
+   function handleShortcut(event: Electron.Event, input: Electron.Input): void {
+      if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+      if (input.key === 'F11') {
+         event.preventDefault();
+         window.setFullScreen(!window.isFullScreen());
+      } else if (development && input.key === 'F12') {
+         event.preventDefault();
+         contents.toggleDevTools();
+      } else if (development && input.control && input.code === 'KeyR') {
+         event.preventDefault();
+         contents.reloadIgnoringCache();
+      }
+   }
+
+   contents.on('before-input-event', handleShortcut);
+
+   /** Reflect the native fullscreen state in the Windows title bar layout. No inputs.
+    * @returns Nothing.
+    */
+   function syncCaption(): void {
+      if (contents.isDestroyed() || !contents.getURL().startsWith(home)) return;
+      const fullscreen = window.isFullScreen();
+      void contents
+         .executeJavaScriptInIsolatedWorld(999, [
+            {
+               code: `document.documentElement.toggleAttribute('data-window-fullscreen', ${fullscreen})`,
+            },
+         ])
+         .catch(() => undefined);
+   }
+
+   if (windows) {
+      window.on('enter-full-screen', syncCaption);
+      window.on('leave-full-screen', syncCaption);
+      contents.on('dom-ready', syncCaption);
    }
    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
    contents.on('will-navigate', (event, url) => {
