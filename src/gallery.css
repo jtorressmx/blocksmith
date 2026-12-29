@@ -2,10 +2,63 @@
    padding-bottom: 80px;
 }
 .library-bar {
+   scroll-margin-top: 16px;
    justify-content: space-between;
    flex-wrap: wrap;
    gap: 16px;
    margin-bottom: 22px;
+}
+.project-pages {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px;
+   margin-top: 24px;
+   padding-top: 18px;
+   border-top: 1px solid var(--line);
+   font-size: 13px;
+   font-variant-numeric: tabular-nums;
+}
+.project-pages .row {
+   gap: 4px;
+   color: var(--muted);
+}
+.project-pages button {
+   min-width: 36px;
+   height: 36px;
+   padding-inline: 6px;
+   border-radius: var(--small);
+   transition: none;
+}
+.project-pages button:hover:not(:disabled, [aria-current]) {
+   color: var(--ink);
+   background: var(--surface);
+}
+.project-pages button[aria-current] {
+   color: var(--green);
+   background: var(--accent-surface);
+}
+.project-pages button:disabled {
+   opacity: 0.4;
+}
+.project-pages .row span {
+   padding-inline: 5px;
+}
+@media (max-width: 740px) {
+   .project-pages {
+      flex-direction: column;
+   }
+}
+@media (max-width: 420px) {
+   .project-pages .row {
+      gap: 2px;
+      flex-wrap: wrap;
+      justify-content: center;
+   }
+   .project-pages button {
+      min-width: 28px;
+      padding-inline: 3px;
+   }
 }
 .library-search,
 .library-options {
