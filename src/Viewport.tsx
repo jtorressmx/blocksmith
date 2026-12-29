@@ -5,6 +5,7 @@ import {
    Keyboard,
    LoaderCircle,
    Maximize,
+   Menu,
    Minimize,
    Minus,
    Navigation,
@@ -59,8 +60,9 @@ function fullscreenMode() {
 
 /** Show complete views in sequence, coalescing only pending batches of the same live draft.
  * @param props View context.
- * @param props.movementBar Header slot for movement modes or map selection.
+ * @param props.movementBar Header slot for the sidebar toggle, movement modes or map selection.
  * @param props.blockLayout Placement of block information while orbiting outside the map.
+ * @param props.toggleSidebar Open or close the sidebar without changing its width. No inputs.
  * @param props.onOpen Reveal the first rendered frame or the initial error. No inputs.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
@@ -88,6 +90,7 @@ function fullscreenMode() {
 export function Viewport({
    movementBar,
    blockLayout,
+   toggleSidebar,
    onOpen,
    surroundings,
    zone,
@@ -112,7 +115,8 @@ export function Viewport({
    pick: choose,
 }: {
    movementBar: HTMLDivElement | null;
-   blockLayout: 'sidebar' | 'floating';
+   blockLayout: 'sidebar' | 'floating' | 'hidden';
+   toggleSidebar: () => void;
    onOpen: () => void;
    surroundings?: Build;
    zone?: Zone;
@@ -344,31 +348,48 @@ export function Viewport({
    );
    const toolbar = fullscreen ? null : movementBar;
    const sidebar = blockLayout === 'sidebar';
+   const sidebarOpen = sidebar && !mapPanel;
+   const sidebarLabel = sidebarOpen ? 'Cerrar barra lateral' : 'Abrir barra lateral';
+   const SidebarIcon = sidebarOpen ? X : Menu;
    const movementClass = toolbar ? 'mode' : 'mode float';
    const movement = choose ? (
       <div className={movementClass}>{mapAction}</div>
    ) : (
-      <div className={movementClass + ' row'} role="group" aria-label="Movimiento">
-         {(
-            [
-               ['orbit', 'Órbita', Orbit],
-               ['walk', 'Caminar', Footprints],
-               ['fly', 'Vuelo libre', Navigation],
-            ] as const
-         ).map(([value, label, Icon]) => (
+      <>
+         {toolbar && (
             <button
-               key={value}
-               disabled={!!mapPanel && value !== 'orbit'}
-               aria-pressed={mode === value}
-               aria-label={label}
-               title={label}
-               onClick={() => select(value)}
+               className="icon sidebar-trigger"
+               aria-label={sidebarLabel}
+               title={sidebarLabel}
+               aria-expanded={sidebarOpen}
+               disabled={!!mapPanel}
+               onClick={toggleSidebar}
             >
-               <Icon size={18} aria-hidden="true" />
-               <span>{label}</span>
+               <SidebarIcon size={20} aria-hidden="true" />
             </button>
-         ))}
-      </div>
+         )}
+         <div className={movementClass + ' row'} role="group" aria-label="Movimiento">
+            {(
+               [
+                  ['orbit', 'Órbita', Orbit],
+                  ['walk', 'Caminar', Footprints],
+                  ['fly', 'Vuelo libre', Navigation],
+               ] as const
+            ).map(([value, label, Icon]) => (
+               <button
+                  key={value}
+                  disabled={!!mapPanel && value !== 'orbit'}
+                  aria-pressed={mode === value}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => select(value)}
+               >
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{label}</span>
+               </button>
+            ))}
+         </div>
+      </>
    );
    const fullscreenLabel =
       fullscreen === 'viewer' ? 'Salir de pantalla completa' : 'Pantalla completa';
@@ -476,7 +497,7 @@ export function Viewport({
          )}
          {!error && mode === 'orbit' && <ProjectsLink />}
          <div className="map-dock" data-open={!!mapPanel}>
-            {scene && !error && (
+            {scene && !error && (blockLayout !== 'hidden' || mode !== 'orbit' || !!mapPanel) && (
                <BlockPanel
                   build={draft ? presented : build}
                   block={inspect}

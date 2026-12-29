@@ -160,7 +160,8 @@ export function Viewer({
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const [guide, follow] = useState(false);
    const [docked, toggleDock] = useBlockOption('sidebar');
-   const blockLayout = docked ? 'sidebar' : 'floating';
+   const [sidebarClosed, setSidebarClosed] = useState(false);
+   const blockLayout = sidebarClosed ? 'hidden' : docked ? 'sidebar' : 'floating';
    const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
    const [live, enable] = useState(true);
@@ -471,7 +472,10 @@ export function Viewer({
                   guide={guide}
                   follow={follow}
                   sidebar={blockLayout === 'sidebar'}
-                  toggleSidebar={toggleDock}
+                  toggleSidebar={() => {
+                     if (!sidebarClosed) toggleDock();
+                     setSidebarClosed(false);
+                  }}
                   canSwitch={available && !!view?.count && !directory}
                />
             </div>
@@ -492,6 +496,10 @@ export function Viewer({
                   key={attempt}
                   movementBar={movementBar}
                   blockLayout={blockLayout}
+                  toggleSidebar={() => {
+                     if (!docked) toggleDock();
+                     setSidebarClosed(blockLayout === 'sidebar');
+                  }}
                   onOpen={finishOpening}
                   mode={mode}
                   select={select}

@@ -101,7 +101,7 @@
    border-top: 1px solid var(--line);
    background: var(--panel);
 }
-.viewer-toolbar .settings-trigger {
+.viewer-toolbar :is(.sidebar-trigger, .settings-trigger) {
    width: 36px;
    height: 36px;
    outline-offset: 1px;
@@ -114,6 +114,17 @@
    align-items: center;
    gap: 16px;
 }
+.sidebar-trigger {
+   position: relative;
+}
+.sidebar-trigger::after {
+   content: '';
+   position: absolute;
+   right: -8px;
+   height: 18px;
+   width: 1px;
+   background: var(--line);
+}
 .movement-slot .mode {
    gap: 4px;
 }
@@ -123,9 +134,14 @@
    color: var(--muted);
    outline-offset: -3px;
 }
+.sidebar-trigger:where(:enabled):hover,
 .movement-slot .mode > button:where(:enabled:hover) {
    color: var(--ink);
    background: var(--surface);
+}
+.sidebar-trigger[aria-expanded='true'] {
+   color: var(--green);
+   background: var(--accent-surface);
 }
 .movement-slot .mode > button[aria-pressed='true'] {
    color: var(--green);
