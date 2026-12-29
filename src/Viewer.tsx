@@ -25,6 +25,7 @@ import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
+import type { InventoryScope } from './inventory.ts';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
@@ -224,7 +225,7 @@ export function Viewer({
    function startRetry() {
       setRestarting(true);
    }
-   const [cut, slice] = useState<number>();
+   const [inventoryScope, slice] = useState<InventoryScope>();
    const [titles, setTitles] = useState(new Map<string, string>());
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
    useEffect(() => {
@@ -522,7 +523,7 @@ export function Viewer({
                   display={app.display}
                   setDisplay={app.setDisplay}
                   hidden={hidden || guide || empty}
-                  cut={cut}
+                  inventoryScope={inventoryScope}
                   slice={slice}
                   retry={startRetry}
                />
@@ -581,7 +582,7 @@ export function Viewer({
                      context={saved?.surroundings ? build : undefined}
                      zones={zones}
                      zone={zone}
-                     cut={cut}
+                     cut={typeof inventoryScope === 'number' ? inventoryScope : undefined}
                      visit={visit}
                      mapAction={!selection && mapAction}
                      target={focus}

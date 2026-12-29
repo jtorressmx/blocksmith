@@ -10,9 +10,9 @@ import './layer-tools.css';
  * @param props.toggleGrid Switch grid visibility without arguments.
  * @param props.bottom Lowest occupied Y coordinate.
  * @param props.top Highest occupied Y coordinate.
- * @param props.layer Current inclusive height cutoff.
+ * @param props.selected Selected inventory height, including the top layer, or undefined for all.
  * @param props.seaLevel Absolute terrain reference, absent for local schematics.
- * @param props.change Set the cutoff to the supplied Y coordinate.
+ * @param props.change Receives a height or undefined to restore the complete inventory.
  * @returns View toggles and a dismissible height control with one-block increments.
  */
 export function LayerTools({
@@ -21,7 +21,7 @@ export function LayerTools({
    toggleGrid,
    bottom,
    top,
-   layer,
+   selected,
    seaLevel,
    change,
 }: {
@@ -30,11 +30,12 @@ export function LayerTools({
    toggleGrid: () => void;
    bottom: number;
    top: number;
-   layer: number;
+   selected?: number;
    seaLevel?: number;
-   change: (height: number) => void;
+   change: (height: number | undefined) => void;
 }) {
    const id = useId();
+   const layer = selected ?? top;
    const [draft, edit] = useState<string>();
    const invalid =
       draft !== undefined &&
@@ -62,8 +63,8 @@ export function LayerTools({
          <button
             className="layer-trigger"
             title="Ajustar la capa superior visible"
-            disabled={bottom === top}
-            data-clipped={layer < top}
+            disabled={bottom === top && selected === undefined}
+            data-clipped={selected !== undefined}
             popoverTarget={id}
          >
             <Layers size={17} />
@@ -104,8 +105,8 @@ export function LayerTools({
                <button
                   title="Mostrar todas las capas"
                   aria-label="Mostrar todas las capas"
-                  disabled={layer === top}
-                  onClick={() => change(top)}
+                  disabled={selected === undefined}
+                  onClick={() => change(undefined)}
                >
                   <RotateCcw size={16} />
                </button>

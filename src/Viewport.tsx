@@ -35,6 +35,7 @@ import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
+import type { InventoryScope } from './inventory.ts';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
 import { ModelError } from './ModelError.tsx';
@@ -74,8 +75,8 @@ function fullscreenMode() {
  * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
- * @param props.cut Current inclusive layer cutoff, absent for the complete model.
- * @param props.slice Receives a cutoff or undefined to restore the full model.
+ * @param props.inventoryScope Material view whose numeric height also limits the visible model.
+ * @param props.slice Receives a height, the layer directory or undefined for all materials.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
  * @param props.walk Enter the full scene on foot when a new destination arrives.
@@ -100,7 +101,7 @@ export function Viewport({
    display,
    setDisplay,
    hidden,
-   cut,
+   inventoryScope,
    slice,
    retry,
    target,
@@ -124,8 +125,8 @@ export function Viewport({
    display: DisplayMode;
    setDisplay: (mode: DisplayMode) => void;
    hidden: boolean;
-   cut?: number;
-   slice: (cut?: number) => void;
+   inventoryScope: InventoryScope;
+   slice: (scope: InventoryScope) => void;
    retry: () => void;
    target?: Point;
    walk: boolean;
@@ -159,6 +160,7 @@ export function Viewport({
             : (build.layers?.seaLevel ?? 0),
       [build]
    );
+   const cut = typeof inventoryScope === 'number' ? inventoryScope : undefined;
    const layer = cut ?? top;
    const choosing = !!choose;
    /** Capture a cell only once the requested map is on screen.
@@ -186,8 +188,8 @@ export function Viewport({
       };
    }, []);
    useLayoutEffect(() => {
-      scene?.layer(cut ?? Infinity, build);
-   }, [scene, cut, build]);
+      scene?.layer(layer < top ? layer : Infinity, build);
+   }, [scene, layer, top, build]);
    useLayoutEffect(() => {
       return () => {
          loading.current?.controller.abort();
@@ -443,10 +445,8 @@ export function Viewport({
                         bottom={Math.min(layer, top - Math.max(1, build.size[1]) + 1)}
                         top={Math.max(layer, top)}
                         seaLevel={build.layers?.seaLevel}
-                        layer={layer}
-                        change={(y) => {
-                           slice(y < top ? y : undefined);
-                        }}
+                        selected={cut}
+                        change={slice}
                      />
                   </>
                ) : (
@@ -476,6 +476,8 @@ export function Viewport({
                <BlockPanel
                   build={draft ? presented : build}
                   block={inspect}
+                  scope={inventoryScope}
+                  change={slice}
                   mode={mode}
                   elevation={elevation}
                   minimized={!!mapPanel}

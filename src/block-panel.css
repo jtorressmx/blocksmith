@@ -35,7 +35,7 @@ dialog:has(.inventory-expanded) {
    scrollbar-gutter: stable;
    font-variant-numeric: tabular-nums;
 }
-.inventory-expanded li {
+.inventory-expanded .material-list li {
    padding: 8px;
    border-bottom: 1px solid var(--line);
 }
@@ -165,4 +165,85 @@ dialog:has(.inventory-expanded) {
    .block-panel.float[data-immersive='false'] {
       max-width: calc(100% - 84px);
    }
+}
+.inventory-tabs,
+.inventory-step {
+   display: flex;
+   align-items: center;
+   gap: 4px;
+   flex-shrink: 0;
+   margin: 0 10px 8px;
+   pointer-events: auto;
+}
+.inventory-tabs {
+   border-bottom: 1px solid var(--line);
+}
+.inventory-tabs button,
+.inventory-step button,
+.inventory-layers button {
+   gap: 7px;
+   min-height: 32px;
+   font-size: 13px;
+   color: var(--muted);
+   border-radius: 6px;
+   outline-offset: -2px;
+}
+.inventory-tabs button {
+   flex: 1;
+   height: 36px;
+   border-radius: 0;
+}
+.inventory-step button {
+   min-width: 32px;
+}
+.inventory-step button:nth-child(2) {
+   flex: 1;
+   color: var(--ink);
+}
+.inventory-step button:disabled {
+   opacity: 0.4;
+}
+:is(.inventory-tabs, .inventory-step, .inventory-layers) button:enabled:hover {
+   color: var(--ink);
+   background: var(--hover);
+}
+.block-panel .inventory-tabs button[aria-pressed='true'],
+.inventory-expanded .inventory-tabs button[aria-pressed='true'] {
+   color: var(--green);
+   border-radius: 0;
+   box-shadow: inset 0 -2px currentColor;
+   background: transparent;
+}
+.inventory-layers {
+   flex: 1;
+   list-style: none;
+   margin: 0;
+   min-height: 0;
+   padding: 0 8px 8px;
+   overflow-y: auto;
+   overscroll-behavior: contain;
+   font-variant-numeric: tabular-nums;
+   pointer-events: auto;
+}
+.block-panel.float .inventory-layers {
+   max-height: 270px;
+}
+.inventory-layers button {
+   width: 100%;
+   min-height: 40px;
+   padding-inline: 10px;
+}
+.inventory-layers strong {
+   color: var(--ink);
+   margin-right: auto;
+}
+.inventory-layers span {
+   color: var(--muted);
+}
+.inventory-expanded :is(.inventory-step, .inventory-tabs) {
+   margin: 0;
+}
+.inventory-expanded .inventory-layers {
+   max-height: min(56dvh, 580px);
+   padding-inline: 0;
 }
