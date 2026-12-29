@@ -14,7 +14,6 @@ import type { Build, Point } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { MaterialList } from './Materials.tsx';
 import type { Inspection } from './scene/inspection.ts';
-import type { Mode } from './scene/motion.ts';
 import { Swatch } from './Swatch.tsx';
 import { useBlockOption } from './useBlockOption.ts';
 import './block-panel.css';
@@ -68,8 +67,6 @@ export function BlockInfo({
  * @param props.showInventory Select materials with true or return to the menu with false.
  * @param props.openMaterials Open the materials page without arguments.
  * @param props.minimized Temporarily collapse the inventory without changing the saved preference.
- * @param props.mode Camera mode controlling inventory and elevation visibility.
- * @param props.elevation Current feet or flight layer, absent before the first frame.
  * @returns A menu or inventory with a page launcher and a quantity switch in expanded layouts.
  */
 export function BlockPanel({
@@ -80,8 +77,6 @@ export function BlockPanel({
    showInventory,
    openMaterials,
    minimized,
-   mode,
-   elevation,
 }: {
    build: Build;
    sidebar: boolean;
@@ -90,11 +85,8 @@ export function BlockPanel({
    showInventory: (open: boolean) => void;
    openMaterials: () => void;
    minimized: boolean;
-   mode: Mode;
-   elevation?: number;
 }) {
-   const immersive = mode !== 'orbit';
-   const docked = sidebar && !immersive && !minimized;
+   const docked = sidebar && !minimized;
    const [open, toggle] = useBlockOption('panel');
    const [wide, resize] = useBlockOption('wide', false);
    const [quantities, toggleQuantities] = useBlockOption('quantities');
@@ -109,7 +101,7 @@ export function BlockPanel({
       previous.current = inventoryOpen;
    }, [docked, inventoryOpen]);
    const compact = docked && !menu && !wide;
-   const showList = docked ? inventoryOpen : !minimized && !immersive && open;
+   const showList = docked ? inventoryOpen : !minimized && open;
    const summary = (
       <>
          <Boxes size={18} aria-hidden="true" />
@@ -132,7 +124,6 @@ export function BlockPanel({
       <aside
          className={docked ? 'block-panel block-sidebar' : 'block-panel float'}
          data-compact={compact || undefined}
-         data-immersive={immersive}
          data-menu={menu || undefined}
          aria-label={menu ? 'Menú lateral' : 'Información de bloques'}
       >
@@ -177,11 +168,6 @@ export function BlockPanel({
                      <PanelLeftOpen size={19} aria-hidden="true" />
                   )}
                </button>
-            </div>
-         ) : immersive ? (
-            <div className="block-heading row">
-               {summary}
-               {elevation !== undefined && <span className="muted">Vuelo Y {elevation}</span>}
             </div>
          ) : (
             <div className="row inventory-heading">

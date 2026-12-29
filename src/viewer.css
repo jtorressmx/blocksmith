@@ -500,9 +500,6 @@
       left: 20px;
       top: 76px;
    }
-   .viewport:has(.player-position) .block-panel[data-immersive='true'] {
-      top: 136px;
-   }
    .canvas:has(canvas[data-pointer='look'], canvas[data-pointer='locked']) ~ .player-position {
       top: 20px;
    }

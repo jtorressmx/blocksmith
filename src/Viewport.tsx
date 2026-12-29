@@ -613,9 +613,9 @@ export function Viewport({
          >
             {scene &&
                !error &&
-               mode !== 'walk' &&
+               mode === 'orbit' &&
                !(sidebar && mapPanel) &&
-               (blockLayout !== 'hidden' || leaving || mode !== 'orbit' || !!mapPanel) && (
+               (blockLayout !== 'hidden' || leaving || !!mapPanel) && (
                   <BlockPanel
                      build={inventoryBuild}
                      openMaterials={() => {
@@ -629,8 +629,6 @@ export function Viewport({
                      mapAction={mapAction}
                      inventoryOpen={inventoryOpen}
                      showInventory={showInventory}
-                     mode={mode}
-                     elevation={position && position[1] + offset[1]}
                      minimized={!!mapPanel}
                   />
                )}
