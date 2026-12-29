@@ -12,7 +12,7 @@ import {
 
 import { fold } from './workspace.ts';
 
-/** Open one orbit tool at a time and release its controls on dismissal.
+/** Open one viewer tool at a time and release its controls on dismissal.
  * @param props Sidebar content and trigger.
  * @param props.title Panel heading and default trigger label.
  * @param props.label Optional trigger label reflecting the current setting.

@@ -106,6 +106,31 @@
    height: 36px;
    outline-offset: 1px;
 }
+.movement-slot:empty {
+   display: none;
+}
+.movement-slot {
+   display: flex;
+   align-items: center;
+   gap: 16px;
+}
+.movement-slot .mode {
+   gap: 4px;
+}
+.movement-slot .mode > button {
+   height: 44px;
+   gap: 7px;
+   color: var(--muted);
+   outline-offset: -3px;
+}
+.movement-slot .mode > button:where(:enabled:hover) {
+   color: var(--ink);
+   background: var(--surface);
+}
+.movement-slot .mode > button[aria-pressed='true'] {
+   color: var(--green);
+   box-shadow: inset 0 -3px currentColor;
+}
 .return-to-model {
    height: 34px;
    color: var(--muted);
@@ -279,7 +304,7 @@
    color: var(--green);
    background: var(--accent-surface);
 }
-.mode {
+.viewport > .mode {
    top: 20px;
    left: 50%;
    width: max-content;
@@ -289,17 +314,16 @@
    padding: 0 12px;
    font-size: 13px;
 }
-.mode .reset-position {
+.camera .reset-position {
    position: relative;
-   margin-left: 8px;
-   padding: 0;
+   margin-top: 8px;
 }
-.mode .reset-position::before {
+.camera .reset-position::before {
    content: '';
    position: absolute;
-   left: -7px;
-   height: 20px;
-   width: 1px;
+   top: -7px;
+   width: 24px;
+   height: 1px;
    background: var(--line);
 }
 .view-tools {
@@ -431,6 +455,12 @@
    }
 }
 @media (max-width: 960px) {
+   .viewport {
+      --inventory-top: 76px;
+   }
+   .viewport[data-immersive='false']:not(:has(> .mode)) {
+      --inventory-top: 12px;
+   }
    .viewport > a.projects-back {
       top: 16px;
    }
@@ -442,7 +472,7 @@
    .project-heading {
       gap: 8px;
    }
-   .mode {
+   .viewport > .mode {
       top: 12px;
    }
    .mode button {
@@ -462,6 +492,9 @@
    }
 }
 @media (max-width: 650px) {
+   .viewport:has(> .mode) {
+      --inventory-top: 132px;
+   }
    .viewport > a.projects-back {
       top: 76px;
    }
@@ -482,13 +515,26 @@
       gap: 5px;
    }
 }
+@media (max-width: 540px) {
+   .movement-slot .mode button[aria-pressed] span {
+      display: none;
+   }
+   .movement-slot .mode button {
+      min-width: 32px;
+   }
+}
+@media (max-width: 460px) {
+   .viewport[data-immersive='false']:not(:has(> .mode)) {
+      --inventory-top: 76px;
+   }
+}
 @media (max-width: 360px) {
-   .mode button[aria-pressed] svg {
+   .viewport .mode button[aria-pressed] svg {
       display: none;
    }
 }
 @media (max-width: 780px) {
-   .view-tools {
+   .viewport:has(> .mode) .view-tools {
       top: 76px;
    }
    .viewport {
@@ -501,10 +547,10 @@
       right: 0;
       bottom: var(--view-panel-space);
    }
-   .view-tools:has(.view-panel:popover-open) {
+   .viewport .view-tools:has(.view-panel:popover-open) {
       top: 10px;
    }
-   .view-panel.float {
+   .viewport .view-panel.float {
       inset: auto 0 0;
       width: 100%;
       height: var(--view-panel-space);

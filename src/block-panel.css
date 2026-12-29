@@ -150,10 +150,10 @@ dialog:has(.inventory-expanded) {
    bottom: 20px;
 }
 @media (max-width: 960px) {
-   .block-panel {
-      top: 76px;
+   .block-panel.float {
+      top: var(--inventory-top);
       left: 12px;
-      max-height: calc(100% - 152px);
+      max-height: calc(100% - var(--inventory-top) - 76px);
    }
    .block-panel[data-immersive='true'] {
       top: 76px;
@@ -162,9 +162,7 @@ dialog:has(.inventory-expanded) {
 }
 @media (max-width: 650px) {
    .map-dock[data-open='true'],
-   .block-panel[data-immersive='false'] {
-      top: 132px;
-      max-height: calc(100% - 206px);
+   .block-panel.float[data-immersive='false'] {
       max-width: calc(100% - 84px);
    }
 }

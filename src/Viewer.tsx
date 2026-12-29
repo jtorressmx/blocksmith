@@ -1,4 +1,12 @@
-import { Box, Crosshair, Map as MapIcon, PackageOpen, RotateCcw, Send, X } from 'lucide-react';
+import {
+   Box,
+   Crosshair,
+   Map as MapIcon,
+   Navigation,
+   PackageOpen,
+   RotateCcw,
+   X,
+} from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
@@ -149,6 +157,7 @@ export function Viewer({
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const [guide, follow] = useState(false);
+   const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
    const [live, enable] = useState(true);
    const [messages, showMessages] = useState(true);
@@ -425,6 +434,7 @@ export function Viewer({
                </BlockNames>
             </div>
             <div className="viewer-toolbar row">
+               <div ref={setMovementBar} className="movement-slot" />
                {guide && !selection && (
                   <button
                      className="return-to-model"
@@ -474,6 +484,7 @@ export function Viewer({
             <BlockNames value={titles}>
                <Viewport
                   key={attempt}
+                  movementBar={movementBar}
                   onOpen={finishOpening}
                   mode={mode}
                   select={select}
@@ -546,7 +557,7 @@ export function Viewer({
                         </>
                      )}
                      <button className="btn primary" onClick={() => select('fly')}>
-                        <Send size={18} />
+                        <Navigation size={18} />
                         Vuelo libre
                      </button>
                      <div className="row">
