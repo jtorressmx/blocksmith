@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
 
-import type { Build } from '../shared/types.ts';
+import type { Build, Point } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { MaterialList } from './Materials.tsx';
 import type { Inspection } from './scene/inspection.ts';
@@ -22,10 +22,19 @@ import './block-panel.css';
 /** Keep block details visible independently of the sidebar.
  * @param props Inspection data.
  * @param props.build Current project or zone supplying block previews.
+ * @param props.offset World displacement of the displayed coordinates.
  * @param props.block Current hit, or null when pointing at empty space.
  * @returns The block name and coordinates or an idle prompt.
  */
-export function BlockInfo({ build, block }: { build: Build; block: Inspection | null }) {
+export function BlockInfo({
+   build,
+   block,
+   offset,
+}: {
+   build: Build;
+   block: Inspection | null;
+   offset: Point;
+}) {
    const titles = useContext(BlockNames);
    return (
       <div className="block-hit float">
@@ -42,7 +51,7 @@ export function BlockInfo({ build, block }: { build: Build; block: Inspection | 
          <div className="row">
             {['X', 'Y', 'Z'].map((axis, index) => (
                <span key={axis}>
-                  <b>{axis}</b> {block?.position[index] ?? '—'}
+                  <b>{axis}</b> {block ? block.position[index] + offset[index] : '—'}
                </span>
             ))}
          </div>

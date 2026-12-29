@@ -139,7 +139,7 @@ async function prepare(
  * @param onInspect Receives a block state and coordinates or null when no block is selected.
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param onSoundIssue Receives a localized audio availability warning.
- * @param onElevation Receives the feet layer on foot or camera layer in flight when it changes.
+ * @param onPosition Receives the occupied block at the feet or flight camera when it changes.
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
  * @param onFirstFrame Called once without arguments after drawing the initial model.
  * @param signal Cancels the initial load when the host disappears or the requested model changes.
@@ -152,7 +152,7 @@ export async function mountScene(
    onInspect: Inspect,
    onPause: () => void,
    onSoundIssue: (message: string) => void,
-   onElevation: (y: number) => void,
+   onPosition: (point: Point) => void,
    onSelect: (at: Point) => boolean,
    onFirstFrame: () => void,
    signal: AbortSignal
@@ -222,7 +222,7 @@ export async function mountScene(
    let maxY = Infinity;
    let requestedLayer = maxY;
    let incomingLayer = maxY;
-   let elevation: number | undefined;
+   let position: Point | undefined;
    let ambient: number | undefined;
 
    /** Interact once per keypress while the reticle is active. No inputs.
@@ -460,10 +460,12 @@ export async function mountScene(
             const footing = navigation.walking()?.footing;
             actions.walk(footing, maxY);
             if (!navigation.orbit.enabled) {
+               const x = footing?.x ?? Math.floor(camera.position.x);
                const y = Math.floor(footing ? footing.y + 0.0001 : camera.position.y);
-               if (y !== elevation) {
-                  elevation = y;
-                  onElevation(y);
+               const z = footing?.z ?? Math.floor(camera.position.z);
+               if (!position || x !== position[0] || y !== position[1] || z !== position[2]) {
+                  position = [x, y, z];
+                  onPosition(position);
                }
             }
          }

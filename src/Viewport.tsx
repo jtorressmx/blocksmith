@@ -6,6 +6,7 @@ import {
    Grid3x3,
    Keyboard,
    LoaderCircle,
+   MapPin,
    Maximize,
    Menu,
    Minimize,
@@ -39,6 +40,8 @@ import { BlockInfo, BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
+import { type Bounds, noOffset, type Placement, placementOffset } from './guide/placement.ts';
+import { PlacementDialog } from './guide/PlacementDialog.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { MaterialList } from './Materials.tsx';
 import { ModelError } from './ModelError.tsx';
@@ -52,7 +55,7 @@ import { useBindings } from './useBindings.ts';
 
 export type SidebarLayout = 'hidden' | 'floating' | 'pinned';
 
-type Panel = 'pause' | 'controls' | 'climate' | 'sound';
+type Panel = 'pause' | 'controls' | 'climate' | 'sound' | 'location';
 
 /** Distinguish viewer fullscreen from the native window's F11 mode. No inputs.
  * @returns The fullscreen owner, or null while the project header is available.
@@ -65,6 +68,11 @@ function fullscreenMode() {
 /** Show complete views in sequence, coalescing only pending batches of the same live draft.
  * @param props View context.
  * @param props.movementBar Header slot for the sidebar toggle, movement modes or map selection.
+ * @param props.locationSettings Optional placement controls for walking and flying.
+ * @param props.locationSettings.bounds Full saved model bounds before zone isolation.
+ * @param props.locationSettings.value Saved first-person coordinates.
+ * @param props.locationSettings.guide Location to copy from the layer guide.
+ * @param props.locationSettings.save Receives the chosen first-person placement.
  * @param props.blockLayout Placement of block information while orbiting outside the map.
  * @param props.changeSidebar Receives the requested closed, floating or pinned menu layout.
  * @param props.onOpen Reveal the first rendered frame or the initial error. No inputs.
@@ -91,6 +99,7 @@ function fullscreenMode() {
  */
 export function Viewport({
    movementBar,
+   locationSettings,
    blockLayout,
    changeSidebar,
    onOpen,
@@ -115,6 +124,12 @@ export function Viewport({
    pick: choose,
 }: {
    movementBar: HTMLDivElement | null;
+   locationSettings?: {
+      bounds: Bounds;
+      value?: Placement;
+      guide?: Placement;
+      save: (value: Placement) => void;
+   };
    blockLayout: SidebarLayout;
    changeSidebar: (layout: SidebarLayout) => void;
    onOpen: () => void;
@@ -194,7 +209,11 @@ export function Viewport({
       }
    }, [materials, expanded]);
    const [inspect, pick] = useState<Inspection | null>(null);
-   const [elevation, setElevation] = useState<number>();
+   const [position, setPosition] = useState<Point>();
+   const offset =
+      mode !== 'orbit' && locationSettings?.value
+         ? placementOffset(locationSettings.bounds, locationSettings.value)
+         : noOffset;
    /** Capture a cell only once the requested map is on screen.
     * @param at Clicked voxel in absolute project coordinates.
     * @returns Whether the map editor consumed the click.
@@ -257,7 +276,7 @@ export function Viewport({
                   pick,
                   () => setPanel('pause'),
                   setSoundIssue,
-                  setElevation,
+                  setPosition,
                   capture,
                   onOpen,
                   signal
@@ -560,6 +579,22 @@ export function Viewport({
                            </button>
                            {resetPosition}
                         </div>
+                        {position && (
+                           <div
+                              className="player-position float row"
+                              role="group"
+                              aria-label="Coordenadas globales"
+                           >
+                              {offset !== noOffset && (
+                                 <MapPin size={16} aria-label="Ubicación personalizada" />
+                              )}
+                              {['X', 'Y', 'Z'].map((axis, i) => (
+                                 <span key={axis}>
+                                    <b>{axis}</b> {position[i] + offset[i]}
+                                 </span>
+                              ))}
+                           </div>
+                        )}
                         <div className="crosshair" aria-hidden="true" />
                         {mode === 'fly' && liveOverlay}
                      </>
@@ -567,7 +602,7 @@ export function Viewport({
                )}
             </>
          )}
-         {scene && !error && <BlockInfo build={inventoryBuild} block={inspect} />}
+         {scene && !error && <BlockInfo build={inventoryBuild} block={inspect} offset={offset} />}
          {!error && mode === 'orbit' && <ProjectsLink />}
          <div
             ref={dock}
@@ -595,7 +630,7 @@ export function Viewport({
                      inventoryOpen={inventoryOpen}
                      showInventory={showInventory}
                      mode={mode}
-                     elevation={elevation}
+                     elevation={position && position[1] + offset[1]}
                      minimized={!!mapPanel}
                   />
                )}
@@ -617,10 +652,18 @@ export function Viewport({
                      Clima
                   </button>
                </div>
-               <button className="btn" onClick={() => setPanel('sound')}>
-                  <Volume2 size={18} />
-                  Sonido
-               </button>
+               <div className="pause-settings">
+                  <button className="btn" onClick={() => setPanel('sound')}>
+                     <Volume2 size={18} />
+                     Sonido
+                  </button>
+                  {locationSettings && (
+                     <button className="btn" onClick={() => setPanel('location')}>
+                        <MapPin size={18} />
+                        Ubicación
+                     </button>
+                  )}
+               </div>
                <button className="btn" onClick={scene?.reset}>
                   <RotateCcw size={18} />
                   Restablecer posición
@@ -634,6 +677,19 @@ export function Viewport({
                   <ProjectsLink variant="pause" />
                </div>
             </Dialog>
+         )}
+         {!hidden && panel === 'location' && locationSettings && (
+            <PlacementDialog
+               bounds={locationSettings.bounds}
+               layers={build.layers}
+               value={locationSettings.value}
+               guide={locationSettings.guide}
+               close={back}
+               save={(next) => {
+                  locationSettings.save(next);
+                  back();
+               }}
+            />
          )}
          {!hidden && panel === 'climate' && (
             <Dialog title="Clima" close={back}>

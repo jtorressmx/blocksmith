@@ -31,6 +31,7 @@ const directions = [
  * @param props.bounds Full project minimum and dimensions.
  * @param props.layers Optional world height limits for the project's Java version.
  * @param props.value Current choice, absent on first entry.
+ * @param props.guide Optional coordinates to copy into the first-person form.
  * @param props.save Receives a new placement or the original coordinate system.
  * @param props.close Dismisses the form without saving. Takes no inputs.
  * @returns A coordinate form with four compass directions.
@@ -39,12 +40,14 @@ export function PlacementDialog({
    bounds,
    layers,
    value,
+   guide,
    save,
    close,
 }: {
    bounds: Bounds;
    layers?: Layers;
    value?: Placement;
+   guide?: Placement;
    save: (next: Placement) => void;
    close: () => void;
 }) {
@@ -69,7 +72,20 @@ export function PlacementDialog({
             }}
          >
             <fieldset className="map-coordinates">
-               <legend>Esquina inicial</legend>
+               <legend className="row">
+                  <span className="grow">Esquina inicial</span>
+                  {guide && guide !== 'original' && (
+                     <button
+                        type="button"
+                        onClick={() => {
+                           edit(guide.start.map(String));
+                           choose(guide.direction);
+                        }}
+                     >
+                        Copiar de la guía
+                     </button>
+                  )}
+               </legend>
                <p className="muted">
                   Usa una esquina de la base del proyecto. Y indica la altura inicial.
                </p>

@@ -21,11 +21,15 @@ export function validCoordinate(value: unknown): value is number {
 
 /** Restore the chosen base corner independently of layer progress.
  * @param id Project identifier shared by its zones.
+ * @param scope Coordinate preference for the guide or first-person navigation.
  * @returns The stored choice or undefined to request a location.
  */
-export function readPlacement(id: string): Placement | undefined {
+export function readPlacement(
+   id: string,
+   scope: 'guide' | 'viewer' = 'guide'
+): Placement | undefined {
    try {
-      const saved: unknown = JSON.parse(localStorage.getItem('guide-placement:' + id) ?? 'null');
+      const saved: unknown = JSON.parse(localStorage.getItem(scope + '-placement:' + id) ?? 'null');
       if (saved === 'original') return saved;
       if (!saved || typeof saved !== 'object' || !('start' in saved) || !('direction' in saved))
          return;

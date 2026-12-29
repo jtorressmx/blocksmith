@@ -166,6 +166,9 @@ export function Viewer({
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const back = projectLink(project.id);
    const [placement, setPlacement] = useState(() => readPlacement(project.id));
+   const [viewerPlacement, setViewerPlacement] = useState(() =>
+      readPlacement(project.id, 'viewer')
+   );
    const [placing, setPlacing] = useState(false);
    const [blockLayout, setBlockLayout] = useState<SidebarLayout>('hidden');
    const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
@@ -202,12 +205,12 @@ export function Viewer({
    const view = saved?.build;
    const guide = guidePage && available && !!view?.count;
    const bounds = useMemo(
-      () => (guide && build ? extent(build.blocks) : undefined),
-      [guide, build]
+      () => ((guide || mode !== 'orbit') && build?.count ? extent(build.blocks) : undefined),
+      [guide, mode, build]
    );
    const offset = useMemo(
-      () => (bounds && placement ? placementOffset(bounds, placement) : noOffset),
-      [bounds, placement]
+      () => (guide && bounds && placement ? placementOffset(bounds, placement) : noOffset),
+      [bounds, placement, guide]
    );
    const proposal = draft?.build;
    const visible = useMemo(
@@ -395,6 +398,19 @@ export function Viewer({
    function pick(at: Point) {
       selection?.select(at);
       request(undefined);
+   }
+
+   /** Remember an optional first-person location without changing the layer guide.
+    * @param next Custom world corner or the original project coordinates.
+    * @returns Nothing. A failed write keeps the preference in this viewer.
+    */
+   function saveViewerPlacement(next: Placement) {
+      setViewerPlacement(next);
+      try {
+         localStorage.setItem('viewer-placement:' + project.id, JSON.stringify(next));
+      } catch {
+         notify('La ubicación solo se conservará mientras este proyecto esté abierto.');
+      }
    }
 
    /** Apply the new guide coordinates without moving the project or invalidating progress.
@@ -587,6 +603,16 @@ export function Viewer({
                <Viewport
                   key={attempt}
                   movementBar={movementBar}
+                  locationSettings={
+                     bounds && !guide
+                        ? {
+                             bounds,
+                             value: viewerPlacement,
+                             guide: placement,
+                             save: saveViewerPlacement,
+                          }
+                        : undefined
+                  }
                   blockLayout={blockLayout}
                   changeSidebar={(layout) => {
                      if (layout === 'hidden') showMap(false);
@@ -697,7 +723,7 @@ export function Viewer({
                )}
             </BlockNames>
          ) : null}
-         {bounds && build && (placing || !placement) && (
+         {guide && bounds && build && (placing || !placement) && (
             <PlacementDialog
                bounds={bounds}
                layers={build.layers}
