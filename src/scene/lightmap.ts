@@ -46,7 +46,7 @@ export function lightmap() {
     * @param sun Current daylight strength.
     * @param gamma Brightness preference, defaulting to the same level as the gallery.
     * @param seconds Real playback time in seconds, or zero for a steady lightmap.
-    * @returns Nothing when unchanged or after scheduling a texture upload.
+    * @returns Whether a new texture upload requires redrawing a cached view.
     */
    function update(sun: number, gamma = defaultBrightness, seconds = 0) {
       const previousFlicker = flicker;
@@ -61,7 +61,8 @@ export function lightmap() {
             flicker = 0.9 * (flicker + noise * 0.1);
          }
       }
-      if (previousSun === sun && previousGamma === gamma && previousFlicker === flicker) return;
+      if (previousSun === sun && previousGamma === gamma && previousFlicker === flicker)
+         return false;
       previousSun = sun;
       previousGamma = gamma;
       const tint = 0.35 + 0.65 * sun;
@@ -77,6 +78,7 @@ export function lightmap() {
          }
       }
       texture.needsUpdate = true;
+      return true;
    }
 
    update(1);
