@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 
@@ -35,6 +35,7 @@ try {
    await mkdir(app);
    await mkdir(resources);
    await writeFile(join(app, 'package.json'), JSON.stringify(manifest));
+   await copyFile(join(root, 'LICENSE'), join(app, 'LICENSE'));
    await writeFile(join(resources, 'icon.ico'), await icon(join(root, 'public/block.svg')));
    await build(bundle(root, stage));
    await pack({
@@ -55,6 +56,7 @@ try {
          files: [
             'server/main.mjs',
             'package.json',
+            'LICENSE',
             { from: join(root, 'dist'), to: 'dist', filter: ['**/*'] },
          ],
          extraResources: [
