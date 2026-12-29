@@ -546,6 +546,29 @@
    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
    gap: 12px;
 }
+.pause-reset {
+   margin-bottom: clamp(0px, 10vh - 58px, 12px);
+}
+.pause-exits {
+   margin-top: clamp(0px, 10vh - 58px, 12px);
+}
+@media (max-width: 380px), (max-height: 530px) {
+   .dialog-menu .dialog-body,
+   .pause-settings {
+      gap: 8px;
+   }
+   .pause-settings {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
+   }
+   .dialog-menu .btn {
+      padding-inline: 6px;
+      font-size: 15px;
+      height: clamp(38px, 10vh, 52px);
+   }
+   .dialog-menu .row:first-child {
+      margin-bottom: 0;
+   }
+}
 .crosshair {
    position: absolute;
    left: 50%;

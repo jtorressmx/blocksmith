@@ -640,20 +640,14 @@ export function Viewport({
                   <Play size={18} />
                   Reanudar
                </button>
+               <button className="btn pause-reset" onClick={scene?.reset}>
+                  <RotateCcw size={18} />
+                  Restablecer posición
+               </button>
                <div className="pause-settings">
                   <button className="btn" onClick={() => setPanel('controls')}>
                      <Keyboard size={18} />
                      Controles
-                  </button>
-                  <button className="btn" onClick={() => setPanel('climate')}>
-                     <CloudSun size={18} />
-                     Clima
-                  </button>
-               </div>
-               <div className="pause-settings">
-                  <button className="btn" onClick={() => setPanel('sound')}>
-                     <Volume2 size={18} />
-                     Sonido
                   </button>
                   {locationSettings && (
                      <button className="btn" onClick={() => setPanel('location')}>
@@ -662,12 +656,18 @@ export function Viewport({
                      </button>
                   )}
                </div>
-               <button className="btn" onClick={scene?.reset}>
-                  <RotateCcw size={18} />
-                  Restablecer posición
-               </button>
-               {mode === 'fly' && liveSettings}
                <div className="pause-settings">
+                  <button className="btn" onClick={() => setPanel('climate')}>
+                     <CloudSun size={18} />
+                     Clima
+                  </button>
+                  <button className="btn" onClick={() => setPanel('sound')}>
+                     <Volume2 size={18} />
+                     Sonido
+                  </button>
+               </div>
+               {mode === 'fly' && liveSettings}
+               <div className="pause-settings pause-exits">
                   <button className="btn" onClick={exit}>
                      <Orbit size={18} />
                      Salir a órbita
