@@ -1,4 +1,4 @@
-import type { Point } from '../../shared/types.ts';
+import type { CollisionBox, Point } from '../../shared/types.ts';
 import { bed } from './bed.ts';
 import { chest } from './chest.ts';
 import { sides, type Element, type Shape } from './shapes.ts';
@@ -147,4 +147,53 @@ export function special(state: State, source: Shape): Shape {
       elements.push(...orient(state, [head]));
    }
    return { ...source, elements };
+}
+
+/** Build an approximate Bedrock preview when no local model matches the state.
+ * @param state Validated placement with orientation and connections.
+ * @param boxes Native collision shapes in block units, including connected posts.
+ * @returns Visible material geometry, preserving deliberately invisible blocks.
+ */
+export function bedrockShape(state: State, boxes: CollisionBox[]): Shape {
+   const { id, fields } = state;
+   const result = special(state, { elements: [], textures: { particle: 'block/' + id } });
+   const { elements } = result;
+   if (elements.length || ['barrier', 'invisible_bedrock', 'light', 'structure_void'].includes(id))
+      return result;
+   if (id.endsWith('torch')) {
+      const wall = id.includes('wall_');
+      const z = wall ? 12 : 7;
+      elements.push(
+         ...orient(state, [
+            box([7, 0, z], [9, 8, z + 2], 'block/oak_planks'),
+            box([7, 8, z], [9, 10, z + 2]),
+         ])
+      );
+   } else if (id.endsWith('lantern') && !id.endsWith('sea_lantern')) {
+      const y = fields.hanging === 'true' ? 5 : 0;
+      elements.push(
+         box([5, y, 5], [11, y + 7, 11]),
+         box([6, y + 7, 6], [10, y + 9, 10], 'block/iron_block')
+      );
+      if (y) elements.push(box([7, 14, 7], [9, 16, 9], 'block/iron_block'));
+   } else if (id === 'ladder') {
+      const rails = [2, 12].map((x) => box([x, 0, 14], [x + 2, 16, 16]));
+      for (let y = 1; y < 16; y += 4) rails.push(box([4, y, 14], [12, y + 1, 16]));
+      elements.push(...orient(state, rails));
+   } else if (boxes.length) {
+      for (const [x, y, z, u, v, w] of boxes) {
+         const piece = box([x * 16, y * 16, z * 16], [u * 16, Math.min(v, 1) * 16, w * 16]);
+         for (const side of sides) {
+            const axis =
+               side === 'east' || side === 'west' ? 0 : side === 'up' || side === 'down' ? 1 : 2;
+            const positive = side === 'east' || side === 'south' || side === 'up';
+            if (positive ? piece.to[axis] === 16 : piece.from[axis] === 0)
+               piece.faces[side] = { texture: '#particle', cullface: side };
+         }
+         elements.push(piece);
+      }
+   } else if (/rail$|carpet$|pressure_plate$|wire$|^snow$/.test(id))
+      elements.push(box([0, 0, 0], [16, 1, 16]));
+   else elements.push(box([2, 0, 7], [14, 13, 9]), box([7, 0, 2], [9, 13, 14]));
+   return result;
 }

@@ -1,9 +1,10 @@
 import { UserError } from '../core/limits.ts';
 import { record } from './json.ts';
+import { previewTexture } from './preview-texture.ts';
 import { resources, type Resources } from './resources.ts';
 
 /**
- * Check a block or entity sprite against the selected JAR's permitted entries.
+ * Check permitted sprites and synthesize missing Bedrock material swatches.
  * @param assets Local assets.
  * @param key Block-relative name or entity sprite path, without extension.
  * @returns PNG bytes or undefined if unavailable or outside this namespace.
@@ -11,7 +12,9 @@ import { resources, type Resources } from './resources.ts';
 export function pixels(assets: Resources, key: string): Uint8Array | undefined {
    if (!/^[a-z0-9_/-]+$/.test(key)) return;
    const path = key.startsWith('entity/') ? key : 'block/' + key;
-   return assets.files.get('assets/minecraft/textures/' + path + '.png');
+   const data = assets.files.get('assets/minecraft/textures/' + path + '.png');
+   const material = key === 'bone_block_side' ? 'bone_block' : key;
+   return data ?? (assets.bedrock?.dictionary.has(material) ? previewTexture(material) : undefined);
 }
 
 /**
@@ -38,10 +41,10 @@ export function resolveKey(
 }
 
 /**
- * Read an original block or entity texture for local rendering.
+ * Read a block or entity texture for local rendering.
  * @param version Exact installed release.
  * @param key Texture key previously resolved from the model.
- * @returns Unmodified PNG bytes from this version of Minecraft.
+ * @returns Local sprite or approximate Bedrock material PNG.
  */
 export function texture(version: string, key: string): Uint8Array {
    const data = pixels(resources(version), key);

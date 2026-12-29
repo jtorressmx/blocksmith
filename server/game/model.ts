@@ -4,7 +4,7 @@ import { corners, mapping, normals } from './faces.ts';
 import { emission, lightMask } from './light.ts';
 import { resources, type Resources } from './resources.ts';
 import { shape, sides, type Element, type Shape } from './shapes.ts';
-import { special } from './special.ts';
+import { bedrockShape, special } from './special.ts';
 import { parse, type State } from './state.ts';
 import { resolveKey } from './texture.ts';
 import { tint } from './tint.ts';
@@ -103,7 +103,7 @@ function waterlog(result: Model, state: State, water: Model): void {
 
 /**
  * Turn one validated palette state into a viewer-ready local mesh.
- * @param version Exact installed release.
+ * @param version Edition-specific release with optional local preview artwork.
  * @param input Vanilla block id and optional property overrides.
  * @returns Solid and fluid quads, occlusion and lighting metadata, and collision boxes.
  */
@@ -131,6 +131,14 @@ export function model(version: string, input: string): Model {
          source.elements.length && state.id !== 'bell' ? source : special(state, source)
       );
    }
+   if (!result.faces.length && assets.bedrock)
+      append(
+         result,
+         assets,
+         state,
+         { model: state.id, x: 0, y: 0, uvlock: false },
+         bedrockShape(state, result.collision)
+      );
    if (result.opaque) result.filter = 15;
    else {
       const mask = lightMask(state.id, result.faces);

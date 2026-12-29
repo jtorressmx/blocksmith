@@ -43,18 +43,22 @@ export function resources(version: string): Resources {
       active.set(version, existing);
       return existing;
    }
-   const shared = client && [...active.values()].find((item) => item.client === client);
+   const shared =
+      client && [...active.values()].find((item) => item.client === client && item.files.size);
+   let files = shared?.files;
    try {
-      const files = client
-         ? (shared?.files ?? unpack(client.file, true))
-         : new Map<string, Uint8Array>();
-      const ids = target ? [...target.dictionary.keys()].sort() : blockIds(files);
-      const result = { version, bedrock: target, client, files, ids };
-      const oldest = active.keys().next().value;
-      if (active.size >= 2 && oldest !== undefined) active.delete(oldest);
-      active.set(version, result);
-      return result;
+      if (client && !files) files = unpack(client.file, true);
    } catch {
-      throw new UserError('No se pudo leer el cliente instalado. Vuelve a instalar esta versión.');
+      if (!target)
+         throw new UserError(
+            'No se pudo leer el cliente instalado. Vuelve a instalar esta versión.'
+         );
    }
+   files ??= new Map<string, Uint8Array>();
+   const ids = target ? [...target.dictionary.keys()].sort() : blockIds(files);
+   const result = { version, bedrock: target, client, files, ids };
+   const oldest = active.keys().next().value;
+   if (active.size >= 2 && oldest !== undefined) active.delete(oldest);
+   active.set(version, result);
+   return result;
 }
