@@ -1,5 +1,6 @@
 import {
    ArrowLeft,
+   Box,
    CloudSun,
    Focus,
    Footprints,
@@ -7,6 +8,7 @@ import {
    Keyboard,
    Layers,
    LoaderCircle,
+   Map as MapIcon,
    MapPin,
    Maximize,
    Menu,
@@ -45,6 +47,7 @@ import { type Bounds, noOffset, type Placement, placementOffset } from './guide/
 import { PlacementDialog } from './guide/PlacementDialog.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerSelector } from './LayerSelector.tsx';
+import type { Place } from './MapEditor.tsx';
 import { MaterialList } from './Materials.tsx';
 import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
@@ -97,6 +100,7 @@ function fullscreenMode() {
  * @param props.segment Whether the current model represents a newly accepted live batch.
  * @param props.draftId Identifier of the active proposal, absent outside live flight.
  * @param props.mapPanel Directory or editor replacing the sidebar menu in orbit mode.
+ * @param props.place Saved destination to identify during first-person navigation.
  * @param props.clearFocus Clear the selected waypoint when resetting the orbit.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
@@ -106,7 +110,7 @@ function fullscreenMode() {
  * @param props.retry Recreate the renderer after a failed load. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
  * @param props.walk Enter the full scene on foot when a new destination arrives.
- * @param props.leavePlace Return from the current zone to the complete project.
+ * @param props.leavePlace Clear the current focus and return to the complete project.
  * @param props.pick Receives a clicked voxel while editing map coordinates.
  * @returns A 3D view and an optional materials page for the current project or zone.
  */
@@ -127,6 +131,7 @@ export function Viewport({
    draftId,
    segment = false,
    mapPanel,
+   place,
    clearFocus,
    mapAction,
    build,
@@ -160,6 +165,7 @@ export function Viewport({
    segment?: boolean;
    draftId?: string;
    mapPanel: ReactNode;
+   place?: Place;
    clearFocus: () => void;
    mapAction: ReactNode;
    build: Build;
@@ -479,6 +485,26 @@ export function Viewport({
       select('orbit');
       setPanel(null);
    }
+   /** Return to orbit before removing the waypoint so the camera can fit the full map. No inputs.
+    * @returns Nothing. Preserves the open directory and its search.
+    */
+   function exitToMap() {
+      scene?.mode('orbit');
+      exit();
+      leavePlace?.();
+   }
+   const placeTitle = place && (
+      <span className="immersive-place row" role="status">
+         {'at' in place ? (
+            <MapPin size={17} aria-hidden="true" />
+         ) : (
+            <Box size={17} aria-hidden="true" />
+         )}
+         <span className="ellipsis" title={place.name}>
+            {place.name}
+         </span>
+      </span>
+   );
    const climate = scene && <ClimateControls climate={scene.climate} />;
    const layers =
       last < 0 ? (
@@ -686,7 +712,7 @@ export function Viewport({
                            </button>
                         )}
                      </div>
-                     {canLeave && leavePlace && (
+                     {canLeave && zone && leavePlace && (
                         <div className="focus-exit float">
                            <button
                               onClick={leavePlace}
@@ -713,22 +739,25 @@ export function Viewport({
                            </button>
                         </div>
                         {position && (
-                           <div
-                              className="player-position float row"
-                              role="group"
-                              aria-label="Coordenadas globales"
-                           >
-                              {offset !== noOffset && (
-                                 <MapPin size={16} aria-label="Ubicación personalizada" />
-                              )}
-                              {['X', 'Y', 'Z'].map((axis, i) => (
-                                 <span key={axis}>
-                                    <b>{axis}</b> {position[i] + offset[i]}
-                                 </span>
-                              ))}
-                              {index < last && (
-                                 <span className="layer-indicator">Capa {index + 1}</span>
-                              )}
+                           <div className="player-position float">
+                              {placeTitle}
+                              <div
+                                 className="player-coordinates row"
+                                 role="group"
+                                 aria-label="Coordenadas globales"
+                              >
+                                 {offset !== noOffset && (
+                                    <MapPin size={16} aria-label="Ubicación personalizada" />
+                                 )}
+                                 {['X', 'Y', 'Z'].map((axis, i) => (
+                                    <span key={axis}>
+                                       <b>{axis}</b> {position[i] + offset[i]}
+                                    </span>
+                                 ))}
+                                 {index < last && (
+                                    <span className="layer-indicator">Capa {index + 1}</span>
+                                 )}
+                              </div>
                            </div>
                         )}
                         <div className="crosshair" aria-hidden="true" />
@@ -775,6 +804,7 @@ export function Viewport({
          </div>
          {!hidden && panel === 'pause' && (
             <Dialog variant="menu" title="Pausa" close={back}>
+               {placeTitle}
                <button
                   className="btn primary"
                   aria-keyshortcuts="Escape BrowserBack"
@@ -806,10 +836,18 @@ export function Viewport({
                   )}
                </div>
                {mode === 'fly' && liveSettings}
-               <button className="btn" title="Volver a órbita" onClick={exit}>
-                  <Orbit size={18} />
-                  Salir
-               </button>
+               <div className="pause-settings">
+                  <button className="btn" title="Volver a órbita" onClick={exit}>
+                     <Orbit size={18} />
+                     Salir
+                  </button>
+                  {place && 'at' in place && leavePlace && (
+                     <button className="btn" title="Salir al mapa completo" onClick={exitToMap}>
+                        <MapIcon size={18} />
+                        Mapa completo
+                     </button>
+                  )}
+               </div>
             </Dialog>
          )}
          {!hidden && panel === 'layers' && (

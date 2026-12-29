@@ -666,11 +666,12 @@ export function Viewer({
                   }
                   surroundings={visible.surroundings}
                   mapPanel={!guide && !empty && mapPanel}
+                  place={place}
                   clearFocus={clearFocus}
                   mapAction={mode === 'orbit' && !guide && !empty && mapAction}
                   target={target}
                   walk={pin?.walkRevision === view.revision}
-                  leavePlace={zone ? () => visit() : undefined}
+                  leavePlace={place ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}
                   brightness={app.brightness}
