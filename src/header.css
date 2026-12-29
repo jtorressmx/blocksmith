@@ -14,6 +14,13 @@
 }
 .top > .wrap {
    height: var(--app-header-height);
+   gap: clamp(12px, 3vw, 36px);
+}
+.top nav {
+   display: flex;
+   align-items: center;
+   flex: 1;
+   height: 100%;
    justify-content: space-between;
 }
 .top a {
@@ -26,6 +33,20 @@
 .brand {
    font: 700 25px var(--brand);
    letter-spacing: -0.04em;
+}
+.top .library-projects {
+   height: 100%;
+   padding-inline: 8px;
+   font-weight: 550;
+   color: var(--muted);
+   white-space: nowrap;
+}
+.top .library-projects:hover,
+.top .library-projects[aria-current] {
+   color: var(--green);
+}
+.top .library-projects[aria-current] {
+   box-shadow: inset 0 -3px var(--green);
 }
 .top .settings-trigger {
    justify-content: center;
@@ -45,7 +66,11 @@
       width: 30px;
    }
 }
-@media (max-width: 380px) {
+@media (max-width: 420px) {
+   .top .library-projects {
+      font-size: 13px;
+      padding-inline: 2px;
+   }
    .brand {
       font-size: 19px;
    }

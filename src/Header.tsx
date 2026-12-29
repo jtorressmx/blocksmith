@@ -2,10 +2,12 @@ import { Settings } from 'lucide-react';
 
 import './header.css';
 
-/** Present library navigation. No inputs.
- * @returns The library header with the brand and a link to settings.
+/** Present library navigation.
+ * @param props Current gallery view.
+ * @param props.favorites Whether only favorite projects are visible.
+ * @returns The brand, project navigation and settings shortcut.
  */
-export function Header() {
+export function Header({ favorites }: { favorites: boolean }) {
    return (
       <header className="top">
          <div className="wrap row">
@@ -14,6 +16,13 @@ export function Header() {
                Blocksmith
             </a>
             <nav aria-label="Principal">
+               <a
+                  className="library-projects"
+                  href="#"
+                  aria-current={favorites ? undefined : 'page'}
+               >
+                  Mis proyectos
+               </a>
                <a
                   className="icon settings-trigger"
                   href="#ajustes"

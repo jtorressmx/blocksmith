@@ -196,13 +196,8 @@ export function App() {
             <Settings app={app} category={page.slice('ajustes/'.length)} />
          ) : (
             <>
-               <Header />
-               <Gallery
-                  key={page}
-                  initialFavorites={page === 'favoritos'}
-                  items={items}
-                  app={app}
-               />
+               <Header favorites={page === 'favoritos'} />
+               <Gallery favorites={page === 'favoritos'} items={items} app={app} />
             </>
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}

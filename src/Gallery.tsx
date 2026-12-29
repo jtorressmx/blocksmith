@@ -28,20 +28,19 @@ function saved() {
  * @param props Current library.
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries in recent-first order.
- * @param props.initialFavorites Whether a saved favorites URL opens with the filter active.
+ * @param props.favorites Whether the current route shows only favorite projects.
  * @returns Project search, filters, sorting controls, cards and available actions in empty states.
  */
 export function Gallery({
    app,
    items,
-   initialFavorites,
+   favorites,
 }: {
    app: Workspace;
    items: Project[];
-   initialFavorites: boolean;
+   favorites: boolean;
 }) {
    const [query, search] = useState('');
-   const [favorites, filterFavorites] = useState(initialFavorites);
    const [order, sort] = useState('recent');
    const [stars, setStars] = useState(saved);
    const [list, layout] = useState(() => localStorage.getItem('layout') === 'list');
@@ -67,26 +66,16 @@ export function Gallery({
          <div className="library-bar row" role="group" aria-label="Opciones de proyectos">
             <div className="library-search row">
                <SearchBox label="Buscar proyectos..." value={query} change={search} />
-               <button
-                  type="button"
-                  className="library-projects"
-                  aria-pressed={!favorites}
-                  onClick={() => filterFavorites(false)}
+               <a
+                  className="library-filter"
+                  href={favorites ? '#' : '#favoritos'}
+                  aria-current={favorites ? 'page' : undefined}
+                  title={favorites ? 'Mostrar todos los proyectos' : 'Solo favoritos'}
                >
-                  Mis proyectos
-               </button>
+                  Favoritos
+               </a>
             </div>
             <div className="library-options row">
-               <button
-                  type="button"
-                  className="icon library-filter"
-                  aria-label="Solo favoritos"
-                  aria-pressed={favorites}
-                  title="Solo favoritos"
-                  onClick={() => filterFavorites(!favorites)}
-               >
-                  <Star size={18} fill={favorites ? 'currentColor' : 'none'} />
-               </button>
                <Select
                   label="Ordenar por"
                   value={order}
