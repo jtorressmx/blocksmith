@@ -29,11 +29,13 @@ function tilt(point: Point, rotation: Element['rotation']): Point {
 /**
  * Rotate a vertex or normal by exact clockwise quarter turns in X then Y order.
  * @param point Original local position or direction.
- * @param part Chosen model rotation.
+ * @param part Chosen model or pattern rotation.
+ * @param part.x Clockwise rotation about X, in multiples of 90 degrees.
+ * @param part.y Clockwise rotation about Y, in multiples of 90 degrees.
  * @param center Shared pivot coordinate on each axis, zero for directions.
  * @returns Rotated point with exact axis alignment.
  */
-export function spin(point: Point, part: Variant, center = 0): Point {
+export function spin(point: Point, part: Pick<Variant, 'x' | 'y'>, center = 0): Point {
    let [x, y, z] = point;
    for (let i = ((part.x % 360) + 360) % 360; i > 0; i -= 90) [y, z] = [z, 2 * center - y];
    for (let i = ((part.y % 360) + 360) % 360; i > 0; i -= 90) [x, z] = [2 * center - z, x];

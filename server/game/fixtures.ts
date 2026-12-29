@@ -1,7 +1,7 @@
 import { directions, offsets, opposite, sturdy, type Neighbor } from './neighbors.ts';
 import type { State } from './state.ts';
 
-const mounts =
+export const mounts =
    /(?:_wall_(?:torch|sign|banner|skull|head|fan)|^wall_torch|^ladder|^tripwire_hook|^cocoa)$/;
 
 /**
