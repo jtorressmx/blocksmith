@@ -21,32 +21,37 @@ export function Preview({ project, display }: { project: Project; display: Displ
    useEffect(() => {
       const node = host.current;
       if (!node || !project.count || image !== undefined) return;
-      let active = true;
+      const controller = new AbortController();
+      const { signal } = controller;
       const observer = new IntersectionObserver(
          (entries) => {
             if (!entries[0].isIntersecting) return;
             observer.disconnect();
             pending = pending
                .then(async () => {
-                  if (!active) return;
+                  if (signal.aborted) return;
                   const { thumbnail } = await import('./scene/preview.ts');
-                  const data = cache.get(key) ?? (await thumbnail(await read(project.id), display));
+                  if (signal.aborted) return;
+                  const data =
+                     cache.get(key) ??
+                     (await thumbnail(await read(project.id, false, signal), display, signal));
+                  if (signal.aborted) return;
                   if (cache.size >= 42) {
                      const first = cache.keys().next().value;
                      if (first) cache.delete(first);
                   }
                   cache.set(key, data);
-                  if (active) set(data);
+                  set(data);
                })
                .catch(() => {
-                  if (active) set('');
+                  if (!signal.aborted) set('');
                });
          },
          { rootMargin: '140px' }
       );
       observer.observe(node);
       return () => {
-         active = false;
+         controller.abort();
          observer.disconnect();
       };
    }, [project.id, project.count, key, display, image]);
