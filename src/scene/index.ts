@@ -432,6 +432,7 @@ export async function mountScene(
    }
 
    /**
+    * Resize the drawing buffer only in a frame that will render its replacement pixels.
     * Synchronize the terrain cut, navigation, lighting and weather while skipping unchanged hover frames.
     * @param seconds Bounded interval since the preceding frame.
     * @param elapsed Active viewing seconds since the preceding frame.
@@ -468,7 +469,12 @@ export async function mountScene(
          camera.updateMatrixWorld();
       }
       const selectionChanged = checkSelection && picker.update();
-      if (!dirty && !selectionChanged) return false;
+      if (!dirty && !selectionChanged && !pendingRatio) return false;
+      if (pendingRatio) {
+         renderer.setDrawingBufferSize(lastWidth, lastHeight, pendingRatio);
+         reference?.setSize(canvas.width, canvas.height);
+         pendingRatio = 0;
+      }
       const minute = climate.advance(elapsed);
       const conditions = climate.read();
       world.chunks.table.update(
@@ -498,10 +504,11 @@ export async function mountScene(
    }
 
    let lastWidth = 0,
-      lastHeight = 0;
+      lastHeight = 0,
+      pendingRatio = 0;
 
    /**
-    * Resize only when needed and resume playback even at an unchanged size. Takes no inputs.
+    * Stage the latest viewport size and resume playback even at an unchanged size. Takes no inputs.
     * @returns Nothing.
     */
    function resize() {
@@ -515,14 +522,17 @@ export async function mountScene(
          return;
       }
       const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
-      if (width === lastWidth && height === lastHeight && ratio === renderer.getPixelRatio()) {
+      if (
+         width === lastWidth &&
+         height === lastHeight &&
+         ratio === (pendingRatio || renderer.getPixelRatio())
+      ) {
          if (!wasVisible) refresh();
          return;
       }
       lastWidth = width;
       lastHeight = height;
-      renderer.setDrawingBufferSize(width, height, ratio);
-      reference?.setSize(canvas.width, canvas.height);
+      pendingRatio = ratio;
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       navigation.resize();
