@@ -19,7 +19,7 @@ dialog[open],
 .viewport > .float,
 .block-details > .search,
 .block-details > .material-list {
-   animation: appear var(--panel-motion);
+   animation: var(--control-entry, appear) var(--panel-motion);
 }
 @keyframes appear {
    from {
@@ -51,14 +51,14 @@ dialog[data-side] {
    border-left: 1px solid var(--line);
    border-radius: 0;
    overscroll-behavior: contain;
-   animation: slide-panel var(--panel-motion);
+   animation: fade-in var(--panel-motion);
 }
 dialog[data-side]::backdrop {
    background: #04060854;
    backdrop-filter: none;
 }
 dialog[data-side][data-leaving] {
-   animation: slide-panel var(--panel-motion) reverse forwards;
+   animation: fade-in var(--panel-motion) reverse forwards;
    pointer-events: none;
 }
 dialog[data-side] .dialog-body {

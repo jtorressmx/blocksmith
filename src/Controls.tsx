@@ -57,7 +57,7 @@ export function ViewPanel({
  * @param props Dialog content and actions.
  * @param props.title Heading read on opening.
  * @param props.close Dismiss callback taking no arguments.
- * @param props.side Slide in from the edge and leave the scene visible behind the dialog.
+ * @param props.side Use the side panel layout with the scene visible behind the dialog.
  * @param props.suspended Temporarily release focus and Escape while retaining the dialog contents.
  * @param props.variant Choose a close button, a back arrow, the pause menu or a pause submenu.
  * @param props.children Content below the heading.
@@ -91,7 +91,7 @@ export function Dialog({
       return () => el?.close();
    }, [side, suspended]);
 
-   /** Wait for the side panel to slide away before releasing modal focus. No inputs.
+   /** Wait for the side panel to fade out before releasing modal focus. No inputs.
     * @returns Completion after dismissal, immediate for reduced motion and centered dialogs.
     */
    async function dismiss() {

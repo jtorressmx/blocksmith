@@ -1,3 +1,7 @@
+.viewer,
+.viewer:not([hidden]) ~ .toast {
+   --control-entry: fade-in;
+}
 .viewer:not([hidden]) {
    --viewer-gutter: clamp(12px, 1.6vw, 20px);
    display: grid;
@@ -294,7 +298,7 @@
    gap: var(--gap);
    padding: 12px 24px;
    text-align: center;
-   animation: appear var(--panel-motion);
+   animation: fade-in var(--panel-motion);
 }
 .model-error > section > svg {
    color: var(--warning);
@@ -429,7 +433,7 @@
 .viewer-bar > :not(.projects-back, [popover]),
 .viewer-toolbar > *,
 .map-dock > .block-panel.float {
-   animation: appear var(--panel-motion);
+   animation: fade-in var(--panel-motion);
 }
 .view-panel.float {
    position: fixed;
@@ -450,21 +454,7 @@
    font-size: 13px;
 }
 .view-panel:popover-open {
-   transform-origin: top right;
-   animation: open-tool var(--motion);
-}
-@keyframes open-tool {
-   from {
-      opacity: 0;
-      translate: 0 -5px;
-      scale: 0.98;
-   }
-}
-@keyframes slide-panel {
-   from {
-      opacity: 0;
-      translate: 8px 0;
-   }
+   animation: fade-in var(--motion);
 }
 .camera {
    right: 20px;
@@ -557,7 +547,7 @@
    margin-top: 6px;
    overflow-wrap: anywhere;
    font-size: 14px;
-   animation: appear var(--motion);
+   animation: fade-in var(--motion);
 }
 @media (max-width: 680px) {
    .live-status {

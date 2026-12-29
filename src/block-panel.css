@@ -50,7 +50,7 @@
    padding-top: clamp(40px, 7dvh, 76px);
 }
 .inventory-expanded > * {
-   animation: appear var(--panel-motion);
+   animation: fade-in var(--panel-motion);
 }
 .inventory-title .icon {
    width: 40px;
@@ -329,28 +329,19 @@
    font-family: var(--display);
    font-size: 16px;
 }
-.sidebar-heading {
-   animation: appear var(--motion);
-}
+.sidebar-heading,
 .sidebar-menu {
    animation: fade-in var(--motion);
 }
 @media (prefers-reduced-motion: no-preference) {
    .block-sidebar {
-      transition:
-         translate var(--panel-motion),
-         opacity var(--panel-motion);
-   }
-   .viewport[data-immersive='false'] > :is(.canvas, .block-hit, .focus-exit, .mode) {
-      transition: left var(--panel-motion);
+      transition: opacity var(--panel-motion);
    }
    .viewport[data-closing] .block-sidebar {
-      translate: calc(-100% - var(--viewer-gutter)) 0;
       opacity: 0;
    }
    @starting-style {
       .block-sidebar {
-         translate: calc(-100% - var(--viewer-gutter)) 0;
          opacity: 0;
       }
    }
@@ -375,10 +366,10 @@
 .viewport[data-pinned]:has(.block-sidebar[data-compact]) {
    --pinned-width: 64px;
 }
-.viewport[data-pinned]:where(:not([data-closing])) > .canvas {
+.viewport[data-pinned] > .canvas {
    left: var(--pinned-width);
 }
-.viewport[data-pinned]:where(:not([data-closing])) > :is(.focus-exit, .mode) {
+.viewport[data-pinned] > :is(.focus-exit, .mode) {
    left: calc(50% + var(--pinned-width) / 2);
 }
 .viewport[data-pinned] :is(.block-sidebar, .map-dock[data-open='true']) {
@@ -470,7 +461,7 @@
    font-size: 13px;
    pointer-events: none;
 }
-.viewport[data-pinned]:where(:not([data-closing])) > .block-hit {
+.viewport[data-pinned] > .block-hit {
    left: calc(var(--pinned-width) + var(--viewer-gutter));
 }
 @media (max-width: 940px) {
