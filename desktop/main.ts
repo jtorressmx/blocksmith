@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, protocol, session } from 'electron';
 
 import { runtime } from '../server/runtime.ts';
-import { agentRequest } from './agents.ts';
+import { agentRequest, updateConfiguredAgents } from './agents.ts';
 import { appId, productName } from './brand.ts';
 import { nativeAction } from './guard.ts';
 
@@ -32,12 +32,13 @@ function focus() {
    main.focus();
 }
 
-/** Register the in-process API and open the local, sandboxed project library. No inputs.
+/** Check MCP registrations and open the local, sandboxed project library. No inputs.
  * @returns Completion when the first document loads.
  */
 async function launch() {
    await app.whenReady();
    Menu.setApplicationMenu(null);
+   const agentUpdates = updateConfiguredAgents(runtime);
    const { handle } = await import('../server/handler.ts');
    const windows = process.platform === 'win32';
    const window = new BrowserWindow({
@@ -139,7 +140,8 @@ async function launch() {
          return agentRequest(
             request,
             window.isFocused() && contents.getURL().startsWith(home),
-            runtime
+            runtime,
+            agentUpdates
          );
       if (request.url === home + 'api/select-folder' && request.method === 'POST') {
          if (!nativeAction(request, window.isFocused() && contents.getURL().startsWith(home)))
