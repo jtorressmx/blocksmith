@@ -18,9 +18,10 @@ import { type Block, indexSpace, type Region, type Space } from '../../src/scene
 import { visibleSurfaces } from '../../src/scene/visibility.ts';
 import { pose } from '../../src/scene/world.ts';
 import { entityModel } from '../game/entity.ts';
-import { model, texture } from '../game/index.ts';
+import { model } from '../game/index.ts';
 import type { Blueprint } from './geometry.ts';
 import { UserError } from './limits.ts';
+import { sprite } from './swatch.ts';
 
 export const climate = z.strictObject({
    minute: z
@@ -70,23 +71,15 @@ function sheet(version: string, models: Model[]) {
    if (size > 2048) throw new UserError('Demasiadas texturas. Elige una región más pequeña.');
    const rgba = new Uint8ClampedArray(size * size * 4);
    for (const [key, tile] of tiles) {
-      const bytes = Buffer.from(texture(version, key));
-      const area = bytes.length < 33 ? 0 : bytes.readUInt32BE(16) * bytes.readUInt32BE(20);
-      if (!area || area > 1_048_576 || bytes[28] !== 0)
-         throw new UserError(
-            'La textura de esta instalación no es compatible con la vista previa.'
-         );
-      const bitmap = PNG.sync.read(bytes);
+      const bitmap = sprite(version, key);
       const pixels = tile.size;
-      const square = Math.min(bitmap.width, bitmap.height);
-      const entity = key.startsWith('entity/');
-      const scaleX = (entity ? bitmap.width : square) / pixels;
-      const scaleY = (entity ? bitmap.height : square) / pixels;
+      const scaleX = bitmap.width / pixels;
+      const scaleY = bitmap.height / pixels;
       for (let y = -1; y <= pixels; y++) {
          const row = Math.floor((Math.max(0, Math.min(pixels - 1, y)) + 0.5) * scaleY);
          for (let x = -1; x <= pixels; x++) {
             const column = Math.floor((Math.max(0, Math.min(pixels - 1, x)) + 0.5) * scaleX);
-            const index = (row * bitmap.width + column) * 4;
+            const index = (row * bitmap.stride + column) * 4;
             const offset = ((tile.y + y) * size + tile.x + x) * 4;
             rgba.set(bitmap.data.subarray(index, index + 4), offset);
          }
