@@ -11,7 +11,8 @@ export const liveGuidance =
 export const instructions = [
    'Active Blocksmith MCP ' +
       manifest.version +
-      '. Mention this and the selected Minecraft Java version in the first build update and final chat message.',
+      '. Mention this and the selected Minecraft edition and release in the first build update and final chat message.',
+   'Match the requested Java or Bedrock edition in list_versions. Use its id as version for create_project, search_blocks and plan_palette. Keep the existing project version for edits. Export geometry with export_mcstructure on Bedrock and export_litematic on Java.',
    'Use list_versions and list_projects. Load minecraft-architect once via create_project.next or get_design_guide for redesigns. If already loaded, use guide:false on creation. Inspect existing projects and maps. Keep small edits local.',
    heightInstructions,
    'Study supplied images. For substantial designs use search_references with public terms if permitted. Choose plan_palette by function before color. Batch exact search_blocks.ids. Group useful places in edit_map. Prototype one finished bay before stamping patterns.',
@@ -21,7 +22,7 @@ export const instructions = [
 ].join(' ');
 
 /**
- * Expose the same architecture and spatial planning skill to tool and prompt clients.
+ * Expose the shared Java and Bedrock design guide to tool and prompt clients.
  * @param server Host for the no-input guide and the prompt accepting the user brief.
  * @returns Nothing.
  */
@@ -39,7 +40,7 @@ export function registerPrompt(server: McpServer): void {
       'design_build',
       {
          description:
-            'Design and review a Minecraft Java build in Blocksmith from a natural language request.',
+            'Design and review a Minecraft Java or Bedrock build in Blocksmith from a natural language request.',
          argsSchema: {
             brief: z
                .string()

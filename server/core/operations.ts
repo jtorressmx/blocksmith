@@ -40,7 +40,7 @@ const block = z.strictObject({
       .optional()
       .describe('Inclusive opposite corner in the same frame as from. Omit for one cell.'),
    state: state.describe(
-      'Java block with optional properties. Omit half or part to place both cells of tall plants, doors or beds. Specify it for single-cell edits. Use air to erase.'
+      'Use the project version and search_blocks group IDs with optional properties, e.g. oak_stairs[facing=east]. Bedrock also accepts mapped native states such as oak_stairs[weirdo_direction=0]. Omit half or part to place both cells of tall plants, doors or beds. Specify it for single-cell edits. Use air to erase.'
    ),
    stack: z
       .boolean()

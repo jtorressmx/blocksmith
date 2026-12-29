@@ -8,7 +8,7 @@ import { compareVersions } from 'compare-versions';
 import manifest from '../../package.json' with { type: 'json' };
 import { emptyMap, mapHeader, mapRequirement, serializeMap } from '../../shared/map.ts';
 import { dataDir } from './database.ts';
-import { litematic, UserError } from './index.ts';
+import { litematic, mcstructure, UserError } from './index.ts';
 import { appVersion, placeId } from './map-schema.ts';
 import { addition, id, reply } from './protocol.ts';
 import { stored } from './queries.ts';
@@ -19,7 +19,7 @@ import { stored } from './queries.ts';
  * @param bytes Encoded file contents.
  * @returns Project identifier, full path and byte count.
  */
-function publish(id: string, extension: '.bsmap' | '.litematic', bytes: Buffer) {
+function publish(id: string, extension: '.bsmap' | '.litematic' | '.mcstructure', bytes: Buffer) {
    if (dataDir === ':memory:')
       throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
    const directory = join(dataDir, 'exports');
@@ -30,7 +30,7 @@ function publish(id: string, extension: '.bsmap' | '.litematic', bytes: Buffer) 
 }
 
 /**
- * Register schematic and map exports, reporting incompatibility with the current importer.
+ * Register edition-specific schematic and map exports, reporting format incompatibility.
  * @param server Host for handlers receiving a project ID and optional zone or map requirement.
  * @returns Nothing.
  */
@@ -39,17 +39,27 @@ export function registerExport(server: McpServer): void {
       'export_litematic',
       {
          description:
-            'Write a new .litematic file for the full project or a named zone to the local application exports folder and return its absolute path. World projects anchor layers.seaLevel at the placement origin automatically. Local plans keep their original offsets. Existing files and game worlds are untouched.',
+            'Java only. Write a new .litematic for the full project or a named zone and return its local path. World projects anchor layers.seaLevel at the placement origin. Local plans keep their original offsets. Existing files and game worlds are untouched.',
          annotations: addition,
          inputSchema: { id, zone: placeId.optional() },
       },
       ({ id, zone }) => reply(() => publish(id, '.litematic', litematic(id, zone)))
    );
    server.registerTool(
+      'export_mcstructure',
+      {
+         description:
+            'Bedrock only. Export saved geometry and supported figures for the full project or one zone as a new local .mcstructure file. The minimum occupied corner is the structure origin. Returns its absolute path. Existing files and game worlds are untouched.',
+         annotations: addition,
+         inputSchema: { id, zone: placeId.optional() },
+      },
+      ({ id, zone }) => reply(() => publish(id, '.mcstructure', mcstructure(id, zone)))
+   );
+   server.registerTool(
       'export_map',
       {
          description:
-            'Write all saved zones, points and notes as .bsmap JSON without blocks or progress. Returns the local path and minimum Blocksmith version. Report any compatibilityWarning. Use export_litematic for geometry.',
+            'Write all saved zones, points and notes as .bsmap JSON without blocks or progress. Returns the local path and minimum Blocksmith version. Report any compatibilityWarning. For geometry use export_litematic on Java or export_mcstructure on Bedrock.',
          annotations: addition,
          inputSchema: {
             id,

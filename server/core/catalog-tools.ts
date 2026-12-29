@@ -3,13 +3,14 @@ import { z } from 'zod';
 
 import { worldLayers } from '../../shared/layers.ts';
 import type { BlockInfo } from '../../shared/types.ts';
+import { minecraftVersion } from '../../shared/versions.ts';
 import { index } from '../game/catalog.ts';
 import { catalog, installations } from '../game/index.ts';
 import { resources } from '../game/resources.ts';
 import { blockLanguage } from './database.ts';
 import { UserError } from './limits.ts';
 import { planPalette, roles } from './palette.ts';
-import { offset, query, reply, version } from './protocol.ts';
+import { edition, offset, query, reply, targetVersion, version } from './protocol.ts';
 
 /**
  * Fold accents and spaces for localized names and registry identifiers.
@@ -22,32 +23,47 @@ function key(value: string): string {
 
 /**
  * Check exact registry IDs in one lookup, sharing identical state definitions.
- * @param version Installed Java release.
+ * @param version Selected edition and release key.
  * @param ids Bare or Minecraft-qualified names in request order.
- * @returns Distinct bare IDs grouped by allowed states and defaults, plus unknown IDs.
+ * @returns Design IDs grouped by allowed states, native Bedrock equivalents and unknown IDs.
  */
 function lookup(version: string, ids: string[]) {
-   const entries = index(resources(version));
+   const assets = resources(version);
+   const entries = index(assets);
+   const native: Record<string, BlockInfo['bedrock']> = {};
+   const aliases: Record<string, string> = {};
    const groups = new Map<string, Pick<BlockInfo, 'properties' | 'defaults'> & { ids: string[] }>();
    const missing: string[] = [];
    for (const id of new Set(ids.map((name) => name.replace(/^minecraft:/, '')))) {
-      const entry = entries.get(id);
+      const entry =
+         entries.get(id) ??
+         (assets.bedrock &&
+            [...entries.values()].find((item) => item.info.bedrock?.id === 'minecraft:' + id));
       if (!entry) {
          missing.push(id);
          continue;
       }
       const { properties, defaults } = entry.info;
+      const designId = entry.info.id.slice(10);
+      if (designId !== id) aliases[id] = designId;
+      if (entry.info.bedrock) native[designId] = entry.info.bedrock;
       const signature = JSON.stringify([properties, defaults]);
       const group = groups.get(signature) ?? { ids: [], properties, defaults };
-      group.ids.push(id);
+      if (!group.ids.includes(designId)) group.ids.push(designId);
       groups.set(signature, group);
    }
-   return { version, groups: [...groups.values()], missing };
+   return {
+      version,
+      ...minecraftVersion(version),
+      groups: [...groups.values()],
+      missing,
+      ...(assets.bedrock && { aliases, bedrock: native }),
+   };
 }
 
 /**
  * Register installed client discovery, material planning and localized block searches.
- * @param server Local MCP host. Handlers receive filters, exact IDs, a version ID or material roles.
+ * @param server Local MCP host. Handlers receive edition filters, exact IDs, a version ID or material roles.
  * @returns Nothing.
  */
 export function registerCatalog(server: McpServer): void {
@@ -55,35 +71,41 @@ export function registerCatalog(server: McpServer): void {
       'plan_palette',
       {
          description:
-            'Before building, turn reference materials and colors into installed Java blocks. Choose a family for each purpose, e.g. metal truss or water basin. Each role returns up to four nearby colors or a tonal range with compatible details. Local only.',
+            'Plan materials for a Java or Bedrock target. Choose a family per purpose, e.g. metal truss or water basin. Each role returns up to four approximate colors with compatible details. Bedrock previews use local Java artwork when available and approximate materials otherwise.',
          annotations: query,
-         inputSchema: z.strictObject({ version, roles }),
+         inputSchema: z.strictObject({ version, edition, roles }),
       },
-      ({ version, roles }) => reply(() => planPalette(version, roles))
+      ({ version, edition, roles }) =>
+         reply(() => planPalette(targetVersion(version, edition), roles))
    );
    server.registerTool(
       'list_versions',
       {
          description:
-            'Discover installed Minecraft Java clients, data versions, block counts and Overworld layers for new projects.',
+            'List installed Java clients and built-in Bedrock targets. Reuse id as version. Includes edition, release, block count, structure format and Overworld layers.',
          annotations: query,
+         inputSchema: { edition },
       },
-      () =>
+      ({ edition }) =>
          reply(() =>
-            installations().map((client) => ({
-               ...client,
-               layers: worldLayers(client),
-            }))
+            installations()
+               .filter((client) => !edition || client.edition === edition)
+               .map((client) => ({
+                  ...client,
+                  format: client.edition === 'bedrock' ? 'mcstructure' : 'litematic',
+                  layers: worldLayers(client),
+               }))
          )
    );
    server.registerTool(
       'search_blocks',
       {
          description:
-            'Use ids for one batch of exact blocks grouped by allowed properties and defaults. For discovery use query by ID or localized name, 25 results per page.',
+            'Use ids for exact blocks grouped by Blocksmith placement properties and defaults. For Bedrock, aliases resolve native names and bedrock shows native equivalents of default placements. Use group IDs and properties for editing. Use query for discovery by ID or localized name, 25 per page.',
          annotations: query,
          inputSchema: {
             version,
+            edition,
             ids: z
                .array(
                   z
@@ -99,8 +121,9 @@ export function registerCatalog(server: McpServer): void {
             offset,
          },
       },
-      ({ version, ids, query, offset }) =>
+      ({ version: requested, edition, ids, query, offset }) =>
          reply(() => {
+            const version = targetVersion(requested, edition);
             if (ids) {
                if (query !== undefined || offset !== undefined)
                   throw new UserError(
@@ -112,14 +135,22 @@ export function registerCatalog(server: McpServer): void {
             const start = offset ?? 0;
             const needle = key(term);
             const matches = catalog(version, blockLanguage() ?? undefined).filter(
-               (block) => key(block.id).includes(needle) || key(block.name).includes(needle)
+               (block) =>
+                  key(block.id).includes(needle) ||
+                  key(block.name).includes(needle) ||
+                  (block.bedrock && key(block.bedrock.id).includes(needle))
             );
             matches.sort((a, b) => Number(key(b.name) === needle) - Number(key(a.name) === needle));
             const exactId = matches.findIndex(
                (block) => block.id === 'minecraft:' + term || block.id === term
             );
             if (exactId > 0) matches.unshift(...matches.splice(exactId, 1));
-            return { version, total: matches.length, blocks: matches.slice(start, start + 25) };
+            return {
+               version,
+               ...minecraftVersion(version),
+               total: matches.length,
+               blocks: matches.slice(start, start + 25),
+            };
          })
    );
 }

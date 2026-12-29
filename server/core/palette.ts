@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { minecraftVersion } from '../../shared/versions.ts';
 import { emission } from '../game/light.ts';
 import { resources } from '../game/resources.ts';
 import { parse } from '../game/state.ts';
@@ -139,7 +140,7 @@ function channels(hex: string) {
 
 /**
  * Suggest installed materials by function first, then by a reference color or tonal range.
- * @param version Installed Java client.
+ * @param version Target edition and release key.
  * @param requests Architectural roles, their material families and optional sRGB targets.
  * @returns A short per-role selection with texture samples, matching details and usage guidance.
  */
@@ -201,6 +202,7 @@ export function planPalette(version: string, requests: z.infer<typeof roles>) {
    });
    return {
       version,
+      ...minecraftVersion(version),
       palette,
       next: 'Approximate texture colors before lighting. Compare a trial bay at eye level. Use review_project.materialChecks on the actual frame, surfaces or water volume.',
    };

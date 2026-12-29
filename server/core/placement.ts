@@ -10,7 +10,7 @@ const fixes = {
    doorPair:
       'Place matching lower and upper door halves with identical facing, hinge, open and powered states.',
    incompleteState:
-      'Check the missing orientation or half in the target Java version before using this block.',
+      'Check the missing orientation or half in the project edition and version before using this block.',
    wallSupport: 'Add a backing block opposite facing or turn the attachment toward the room.',
    ceilingSupport: 'Add an anchor directly above the hanging block or stand it on a solid base.',
    floorSupport:

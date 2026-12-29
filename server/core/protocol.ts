@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { type Edition, minecraftVersion } from '../../shared/versions.ts';
 import { UserError } from './limits.ts';
 
 export const id = z
@@ -8,7 +9,29 @@ export const id = z
    .describe(
       'Exact project UUID copied in Blocksmith or returned by list_projects or create_project.'
    );
-export const version = z.string().min(1).max(80).describe('Exact release id from list_versions.');
+export const version = z
+   .string()
+   .min(1)
+   .max(80)
+   .describe(
+      'Exact id from list_versions, or a release with edition. Unqualified IDs default to Java.'
+   );
+export const edition = z
+   .enum(['java', 'bedrock'])
+   .optional()
+   .describe('Minecraft edition. Reuse the project edition for existing builds.');
+
+/** Accept explicit editions while preserving legacy Java identifiers.
+ * @param version Listed ID or an unqualified release with an explicit edition.
+ * @param edition Optional edition selected by the caller.
+ * @returns The single key used for discovery, creation and placement.
+ */
+export function targetVersion(version: string, edition?: Edition): string {
+   const selected = minecraftVersion(version);
+   if (selected.edition === 'bedrock' && edition === 'java')
+      throw new UserError('La versión de Bedrock no corresponde a la edición Java.');
+   return edition === 'bedrock' ? 'bedrock:' + selected.release : version;
+}
 export const name = z.string().trim().min(1).max(80);
 export const offset = z
    .int()
