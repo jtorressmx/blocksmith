@@ -107,7 +107,7 @@
    border-radius: 6px;
 }
 .map-coordinates legend button:hover {
-   background: #94db6821;
+   background: var(--accent-surface);
 }
 .map-coordinates label {
    gap: 3px;
@@ -189,8 +189,8 @@
    height: auto;
    flex: 1;
    overflow: auto;
-   background: #1c2025f7;
-   border: 1px solid #fff2;
+   background: var(--overlay);
+   border: 1px solid var(--overlay-border);
    border-radius: 10px;
    box-shadow: 0 4px 16px #0002;
 }

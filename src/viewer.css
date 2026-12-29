@@ -100,22 +100,22 @@
    padding: 5px;
    gap: 4px;
    border-radius: 10px;
-   background: #1c2025f7;
-   border: 1px solid #fff2;
+   background: var(--overlay);
+   border: 1px solid var(--overlay-border);
    box-shadow: 0 4px 16px #0002;
 }
 :is(.float, .climate) button {
    height: 36px;
    min-width: 36px;
    border-radius: 6px;
-   color: #e2e7eb;
+   color: var(--ink);
 }
 :is(.float, .climate) button:hover {
-   background-color: #ffffff1f;
+   background-color: var(--hover);
 }
 :is(.float, .climate) button[aria-pressed='true'] {
    color: var(--green);
-   background: #94db6821;
+   background: var(--accent-surface);
 }
 .mode {
    top: 20px;
@@ -138,7 +138,7 @@
    left: -7px;
    height: 20px;
    width: 1px;
-   background: #fff3;
+   background: var(--line);
 }
 .view-tools {
    anchor-name: --view-tools;
@@ -147,7 +147,7 @@
 }
 .view-tools > button:has(+ :popover-open) {
    color: var(--green);
-   background: #94db6821;
+   background: var(--accent-surface);
 }
 .view-panel.float {
    position: fixed;
