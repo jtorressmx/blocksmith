@@ -2,11 +2,12 @@ import { z } from 'zod';
 
 import { emptyMap } from '../shared/map.ts';
 import { species } from '../shared/types.ts';
+import { schedule } from '../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
 import { stored } from './core/queries.ts';
-import { reviewSupport } from './core/support.ts';
+import { supportSteps } from './core/support.ts';
 import { exchange } from './exchange.ts';
 import { entityModel } from './game/entity.ts';
 import { blockNames, catalog, model, sound, texture } from './game/index.ts';
@@ -39,7 +40,7 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'GET /api/build': {
          const build = read(z.uuid().parse(q.get('id')));
          if (q.get('support') === '1') {
-            build.support = reviewSupport(build.version, build);
+            build.support = await schedule(supportSteps(build.version, build), req.signal);
             build.stackSizes = stackSizes(build.version, build.palette);
          }
          return json(build);

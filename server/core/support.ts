@@ -1,5 +1,6 @@
 import { terrain } from '../../shared/layers.ts';
 import type { SupportReview } from '../../shared/types.ts';
+import { complete } from '../../shared/work.ts';
 import { resources } from '../game/resources.ts';
 import { parse, type State } from '../game/state.ts';
 import { supportIssue } from '../game/support.ts';
@@ -13,18 +14,31 @@ import { neighbors, position } from './limits.ts';
  * @returns A total and at most twelve examples with correction guidance.
  */
 export function reviewSupport(version: string, build: Blueprint): SupportReview {
+   return complete(supportSteps(version, build));
+}
+
+/** Check placement in batches so interactive reads can yield to the host event loop.
+ * @param version Installed client for this snapshot.
+ * @param build Resolved blocks and terrain reference.
+ * @returns Interruptible steps producing the same review used by synchronous callers.
+ */
+export function* supportSteps(version: string, build: Blueprint) {
    const review: SupportReview = { count: 0, examples: [] };
    if (!build.blocks.length) return review;
    const assets = resources(version);
    const states = build.palette.map((key) => parse(assets, key));
    const world = new Map<number, State>();
    let base = Infinity;
-   for (const [x, y, z, index] of build.blocks) {
+   for (const [i, cell] of build.blocks.entries()) {
+      if (i && i % 4096 === 0) yield;
+      const [x, y, z, index] = cell;
       base = Math.min(base, y);
       world.set(position(x, y, z), states[index]);
    }
    const ground = terrain(build.blocks, base, build.layers);
-   for (const [x, y, z, index] of build.blocks) {
+   for (const [i, cell] of build.blocks.entries()) {
+      if (i % 1024 === 0) yield;
+      const [x, y, z, index] = cell;
       const state = states[index];
       const issue = supportIssue(state, neighbors(world, x, y, z), y === ground.floor(x, z));
       if (!issue) continue;
