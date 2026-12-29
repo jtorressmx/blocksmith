@@ -1,5 +1,5 @@
-import { LoaderCircle, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
@@ -38,7 +38,7 @@ function legacyLocale() {
 }
 
 /** Keep project summaries in sync with MCP, retaining the active zone across edits. No inputs.
- * @returns The library, full-page settings or one project workspace.
+ * @returns The library, settings, project workspace or a startup error. The document shows loading.
  */
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
@@ -50,6 +50,16 @@ export function App() {
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
    const current = useRef(0);
+   const loading = !config && !error;
+   useLayoutEffect(
+      /** Remove the static loading screen after the library or error renders. No inputs.
+       * @returns Nothing.
+       */
+      function dismissStartup() {
+         if (!loading) document.getElementById('startup')?.remove();
+      },
+      [loading]
+   );
    /** Save selections in order so rapid changes cannot restore an earlier language.
     * @param code Minecraft locale selected or recovered from browser storage.
     * @returns Nothing. Failed saves are reported without blocking the viewer.
@@ -125,24 +135,16 @@ export function App() {
       const id = setTimeout(() => notify(''), 4500);
       return () => clearTimeout(id);
    }, [toast]);
-   if (!config)
-      return (
+   if (!config) {
+      return error ? (
          <div className="center">
-            {error ? (
-               <>
-                  <p>{error}</p>
-                  <button className="btn" onClick={() => location.reload()}>
-                     Reintentar
-                  </button>
-               </>
-            ) : (
-               <>
-                  <LoaderCircle className="spin" />
-                  Abriendo la biblioteca
-               </>
-            )}
+            <p role="alert">{error}</p>
+            <button className="btn" onClick={() => location.reload()}>
+               Reintentar
+            </button>
          </div>
-      );
+      ) : null;
+   }
    /** Apply the lighting mode immediately and keep the selection across launches.
     * @param next Mode chosen for project previews and the viewer.
     * @returns Nothing. A failed write leaves the new mode active for this session.
