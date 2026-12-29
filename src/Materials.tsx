@@ -5,14 +5,14 @@ import { blockLabel, BlockNames } from './blockNames.ts';
 import { SearchBox } from './Controls.tsx';
 import { inventory } from './inventory.ts';
 import { Swatch } from './Swatch.tsx';
-import { fold, inventoryCount, number } from './workspace.ts';
+import { fold, number } from './workspace.ts';
 
 /** Filter the full inventory by localized name or block identifier.
  * @param props Inventory options.
  * @param props.build Project snapshot.
  * @param props.showStacks Include stack capacity and occupied slots in the materials page.
  * @param props.compact Show a column of previews with names in tooltips instead of the filter.
- * @param props.quantities Show the required item counts beside each preview.
+ * @param props.quantities Show item counts in expanded inventory rows.
  * @returns A search field and material rows ordered by usage.
  */
 export const MaterialList = memo(function MaterialList({
@@ -105,19 +105,17 @@ export const MaterialList = memo(function MaterialList({
             )}
             {matches.map(([id, qty]) => {
                const name = blockLabel(titles, id);
-               const total = number(qty);
-               const hint = compact ? name + ' · ' + total : undefined;
                return (
-                  <li key={id} className="row" aria-label={hint}>
+                  <li key={id} className="row" aria-label={compact ? name : undefined}>
                      <Swatch build={build} state={id} />
                      {!compact && (
                         <div className="grow material-name">
                            <bdi>{name}</bdi>
                         </div>
                      )}
-                     {quantities && (
+                     {!compact && quantities && (
                         <div className="material-total">
-                           <strong>{compact ? inventoryCount(qty) : total}</strong>
+                           <strong>{number(qty)}</strong>
                         </div>
                      )}
                   </li>

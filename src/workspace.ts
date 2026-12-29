@@ -53,19 +53,6 @@ export function number(n: number) {
    return n.toLocaleString('es-MX');
 }
 
-const shortCount = new Intl.NumberFormat('es-MX', {
-   notation: 'compact',
-   maximumFractionDigits: 1,
-});
-
-/** Keep six-digit block counts exact in the narrow inventory.
- * @param count Number of blocks or required items.
- * @returns A localized count, abbreviated from one million onward.
- */
-export function inventoryCount(count: number) {
-   return count < 1_000_000 ? number(count) : shortCount.format(count);
-}
-
 /** Normalize Spanish queries.
  * @param text Search field or label.
  * @returns Searchable lowercase text without accents.
