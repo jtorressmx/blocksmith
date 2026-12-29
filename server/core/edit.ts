@@ -7,12 +7,12 @@ import manifest from '../../package.json' with { type: 'json' };
 import type { LiveActivity } from '../../shared/live.ts';
 import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
+import { installation } from '../game/installations.ts';
 import { finishActivity, presence, progress, showBatch } from '../live/session.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
 import { save } from './history.ts';
-import { dataVersion } from './index.ts';
 import { UserError } from './limits.ts';
 import {
    findZone,
@@ -291,7 +291,7 @@ export function commitPreview(
                '. Corrige los descuidos y repite review_project. Solo si el diseño lo requiere, indica cada excepción en intentional con at y purpose.'
          );
    }
-   dataVersion(build.version);
+   installation(build.version);
    if (changed && !writes) seed.guideRevision ??= build.snapshot;
    const result = changed ? save(id, revision, seed) : project(id);
    latest = undefined;
@@ -350,7 +350,7 @@ export function edit(
       base ? { ...base.build, ...base.seed } : stored(id);
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
-   dataVersion(info.version);
+   installation(info.version);
    const area = zone === undefined ? undefined : findZone(map, zone);
    if (activity?.point) resolvePoint(map, activity.point);
    const anchor =

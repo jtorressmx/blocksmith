@@ -1,7 +1,7 @@
-import { type Layers, overworld } from '../../shared/layers.ts';
+import { type Layers, worldLayers } from '../../shared/layers.ts';
 import { crop } from '../../shared/map.ts';
 import type { Project } from '../../shared/types.ts';
-import { installations } from '../game/index.ts';
+import { installation } from '../game/installations.ts';
 import { insert } from './create.ts';
 import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -20,23 +20,21 @@ export { UserError } from './limits.ts';
 export { list, read } from './queries.ts';
 
 /**
- * Require the selected Java client before creating or exchanging projects.
- * @param version Base release from the launcher.
+ * Restrict Litematica exchange to Java projects.
+ * @param version Selected installation key.
  * @returns The exact world version for Litematica.
  */
-export function dataVersion(version: string): number {
-   const found = installations().find((entry) => entry.id === version);
-   if (!found)
-      throw new UserError(
-         'Instala la versión seleccionada desde Minecraft Launcher y vuelve a intentarlo.'
-      );
+function dataVersion(version: string): number {
+   const found = installation(version);
+   if (found.edition !== 'java')
+      throw new UserError('Litematica requiere Minecraft Java. Usa .mcstructure para Bedrock.');
    return found.dataVersion;
 }
 
 /**
  * Create a project in the selected release's Overworld.
  * @param name Project display name.
- * @param version Installed Java release.
+ * @param version Selected edition and release key.
  * @param seed Optional initial palette, sparse coordinates, entities and map.
  * @param author Trusted creator of places in the initial map.
  * @returns The new project summary with inclusive world layers and any incompatible map heights.
@@ -47,7 +45,7 @@ export function create(
    seed: Omit<Blueprint, 'map' | 'agentPlaces'> & { map?: unknown } = { palette: [], blocks: [] },
    author: 'app' | 'mcp' = 'app'
 ): Project & { layers: Layers; heightWarnings?: ReturnType<typeof mapHeightWarnings> } {
-   const layers = overworld(dataVersion(version));
+   const layers = worldLayers(installation(version));
    const { map: file, ...structure } = seed;
    const map = file === undefined ? undefined : parseMap(file);
    const build = resolveBuild(version, initial(version, { ...structure, layers }));

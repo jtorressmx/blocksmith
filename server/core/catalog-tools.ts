@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { overworld } from '../../shared/layers.ts';
+import { worldLayers } from '../../shared/layers.ts';
 import type { BlockInfo } from '../../shared/types.ts';
 import { index } from '../game/catalog.ts';
 import { catalog, installations } from '../game/index.ts';
@@ -72,7 +72,7 @@ export function registerCatalog(server: McpServer): void {
          reply(() =>
             installations().map((client) => ({
                ...client,
-               layers: overworld(client.dataVersion),
+               layers: worldLayers(client),
             }))
          )
    );

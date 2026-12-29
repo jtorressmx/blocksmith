@@ -1,4 +1,5 @@
 import type { Layers } from './layers.ts';
+import type { Edition } from './versions.ts';
 
 export type Point = [number, number, number];
 export type Corners = { from: Point; to: Point };
@@ -49,7 +50,9 @@ export type Model = {
    lightMask?: number;
 };
 
-export type Installation = { id: string; dataVersion: number; source: string; count: number };
+export type Installation = { id: string; release: string; source: string; count: number } & (
+   { edition: 'java'; dataVersion: number } | { edition: 'bedrock'; blockVersion: number }
+);
 
 export type BlockInfo = {
    id: string;
@@ -62,6 +65,8 @@ export type Project = {
    id: string;
    name: string;
    version: string;
+   edition: Edition;
+   release: string;
    updated: number;
    created: number;
    count: number;

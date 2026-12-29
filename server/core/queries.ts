@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
-import { overworld } from '../../shared/layers.ts';
+import { worldLayers } from '../../shared/layers.ts';
 import { emptyMap } from '../../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../../shared/types.ts';
+import { minecraftVersion } from '../../shared/versions.ts';
 import { installations } from '../game/installations.ts';
 import { database } from './database.ts';
 import type { Blueprint } from './geometry.ts';
@@ -36,12 +37,12 @@ const columns = `p.*, s.count, s.x, s.y, s.z, s.sequence AS snapshot,
 /**
  * Normalize database lengths to the shared project tuple.
  * @param record One project row with its active snapshot metadata.
- * @returns A public project summary.
+ * @returns A public project summary with edition and release derived from the stored key.
  */
 function summary(record: unknown): Project {
    if (!record) throw new UserError('El proyecto no existe.');
    const { x, y, z, ...project } = row.parse(record);
-   return { ...project, size: [x, y, z] };
+   return { ...project, ...minecraftVersion(project.version), size: [x, y, z] };
 }
 
 /**
@@ -94,7 +95,7 @@ function legacyAgentPlaces(project: Project, map: ProjectMap) {
 /**
  * Load a consistent snapshot and recover authorship for older map batches when possible.
  * @param id Project identifier.
- * @returns Current geometry and private inputs, upgrading only unused blank projects to world layers.
+ * @returns Current geometry and private inputs, upgrading unused blank projects to edition-specific layers.
  */
 export function stored(id: string): Build & Blueprint {
    const record = database.prepare(`SELECT ${columns}, s.data ${latest} WHERE p.id=?`).get(id);
@@ -107,7 +108,7 @@ export function stored(id: string): Build & Blueprint {
    const blank = !seed.layers && !info.count && !info.canUndo;
    if (!seed.inputs || blank) {
       const client = installations().find((entry) => entry.id === info.version);
-      if (client && blank) seed.layers = overworld(client.dataVersion);
+      if (client && blank) seed.layers = worldLayers(client);
       if (client && !seed.inputs)
          return { ...info, ...seed, ...resolveBuild(info.version, seed, true) };
    }

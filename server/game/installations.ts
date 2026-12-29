@@ -2,12 +2,14 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Installation } from '../../shared/types.ts';
+import { minecraftVersion } from '../../shared/versions.ts';
+import { UserError } from '../core/limits.ts';
 import { blockIds, unpack } from './archive.ts';
 import { json } from './json.ts';
 import { gamePath } from './path.ts';
 
 export type Client = {
-   installation: Installation;
+   installation: Extract<Installation, { edition: 'java' }>;
    root: string;
    file: string;
    stamp: string;
@@ -37,7 +39,12 @@ function identify(root: string, source: string, file: string, stamp: string): Cl
       !count
    )
       return;
-   return { installation: { id, source, count, dataVersion }, root, file, stamp };
+   return {
+      installation: { id, edition: 'java', release: id, source, count, dataVersion },
+      root,
+      file,
+      stamp,
+   };
 }
 
 /**
@@ -91,4 +98,18 @@ export function clients(): Client[] {
  */
 export function installations(): Installation[] {
    return clients().map((client) => client.installation);
+}
+
+/** Require the exact registry selected by the user without switching editions.
+ * @param version Stored version key.
+ * @returns The matching installation or an actionable availability error.
+ */
+export function installation(version: string): Installation {
+   const found = installations().find((entry) => entry.id === version);
+   if (found) return found;
+   throw new UserError(
+      minecraftVersion(version).edition === 'bedrock'
+         ? 'Elige una versión de Bedrock disponible en Blocksmith.'
+         : 'Instala la versión seleccionada desde Minecraft Launcher y vuelve a intentarlo.'
+   );
 }

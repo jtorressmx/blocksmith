@@ -1,4 +1,4 @@
-import type { Build } from './types.ts';
+import type { Build, Installation } from './types.ts';
 
 export const SEA_LEVEL = 64;
 export const JAVA_118 = 2860;
@@ -13,6 +13,16 @@ export function overworld(dataVersion: number): Layers {
    return dataVersion >= JAVA_118
       ? { minY: -64, seaLevel: SEA_LEVEL, maxY: 319 }
       : { minY: 0, seaLevel: SEA_LEVEL, maxY: 255 };
+}
+
+/** Use modern Overworld bounds for supported Bedrock releases (1.18 and later).
+ * @param installation Selected game registry.
+ * @returns Inclusive build limits and the project's terrain reference.
+ */
+export function worldLayers(installation: Installation): Layers {
+   return installation.edition === 'java'
+      ? overworld(installation.dataVersion)
+      : { minY: -64, seaLevel: SEA_LEVEL, maxY: 319 };
 }
 
 /** Index only columns that extend below the walking surface, leaving the plan untouched.
