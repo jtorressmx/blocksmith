@@ -1,29 +1,35 @@
 import { z } from 'zod';
 
-import { importLitematic, litematic } from './core/index.ts';
+import { maxStructureBytes } from '../shared/versions.ts';
+import { importLitematic, importStructure, litematic, mcstructure } from './core/index.ts';
 import { placeId } from './core/map-schema.ts';
 import { bytes, json } from './http.ts';
 
 /** Download an NBT schematic or accept a binary upload as an independent build.
  * @param req Request stream.
  * @param query Project ID and optional zone for exports, or display name and release for imports.
- * @returns The imported project's metadata or a downloadable Litematica file.
+ * @param bedrock Select the .mcstructure endpoint and limits.
+ * @returns The imported project's metadata or its native structure file.
  */
-export async function exchange(req: Request, query: URLSearchParams) {
+export async function exchange(req: Request, query: URLSearchParams, bedrock = false) {
    if (req.method === 'POST') {
       const name = z.string().min(1).max(80).parse(query.get('name'));
       const version = z.string().max(80).parse(query.get('version'));
-      const file = await bytes(req, 16 * 1024 * 1024);
-      return json(importLitematic(name, version, file));
+      const file = await bytes(req, bedrock ? maxStructureBytes : 16 * 1024 * 1024);
+      return json(
+         bedrock ? importStructure(name, version, file) : importLitematic(name, version, file)
+      );
    }
-   const data = litematic(
+   const data = (bedrock ? mcstructure : litematic)(
       z.uuid().parse(query.get('id')),
       placeId.optional().parse(query.get('zone') ?? undefined)
    );
    return new Response(new Uint8Array(data), {
       headers: {
          'Content-Type': 'application/octet-stream',
-         'Content-Disposition': 'attachment; filename="build.litematic"',
+         'Content-Disposition': bedrock
+            ? 'attachment; filename="build.mcstructure"'
+            : 'attachment; filename="build.litematic"',
          'Cache-Control': 'no-store',
       },
    });

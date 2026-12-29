@@ -1,4 +1,5 @@
 export type Edition = 'java' | 'bedrock';
+export const maxStructureBytes = 64 * 1024 * 1024;
 
 /** Split a stored version without changing the IDs used by existing Java projects.
  * @param version Installation key, qualified only for Bedrock.

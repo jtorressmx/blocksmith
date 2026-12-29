@@ -12,6 +12,8 @@ import { agentPlaceIds } from './maps.ts';
 import { read } from './queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { schematic } from './schematic.ts';
+import { structure } from './structure.ts';
+import { parseStructure } from './structure-import.ts';
 import { initial } from './write.ts';
 
 export { undo } from './history.ts';
@@ -87,4 +89,30 @@ export function litematic(id: string, zone?: string): Buffer {
    const build = read(id);
    const selection = zone === undefined ? build : crop(build, findZone(build.map, zone));
    return schematic(selection, dataVersion(build.version));
+}
+
+/** Import a Bedrock structure without synthesizing additional halves of paired blocks.
+ * @param name New project name.
+ * @param version Bedrock target key.
+ * @param bytes Uploaded structure data.
+ * @returns The persisted, validated project summary.
+ */
+export function importStructure(name: string, version: string, bytes: Buffer): Project {
+   const seed = parseStructure(version, bytes);
+   const build = new Grid(seed, version).compact();
+   return insert(name, version, {
+      ...resolveBuild(version, build, true),
+      layers: seed.layers,
+      entities: seed.entities,
+   });
+}
+
+/** Export the current Bedrock geometry with an optional zone boundary.
+ * @param id Project UUID.
+ * @param zone Saved zone ID or undefined for the complete project.
+ * @returns Bedrock .mcstructure bytes.
+ */
+export function mcstructure(id: string, zone?: string): Buffer {
+   const build = read(id);
+   return structure(zone === undefined ? build : crop(build, findZone(build.map, zone)));
 }

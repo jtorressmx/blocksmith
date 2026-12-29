@@ -1,8 +1,12 @@
-interface Compound {
+export interface Compound {
    [key: string]:
       | string
       | number
+      | boolean
+      | Int8Array
       | bigint
+      | Int32Array
+      | Int32Array[]
       | BigUint64Array
       | Float32Array
       | Float64Array
@@ -11,11 +15,18 @@ interface Compound {
 }
 
 /**
- * Encode Java's modified UTF-8, including NUL and surrogate code units.
+ * Encode a Bedrock UTF-8 string or Java's modified UTF-8 with surrogate code units.
  * @param text Tag name or value subject to the 65535-byte NBT limit.
+ * @param little Use Bedrock byte order and standard UTF-8.
  * @returns A length-prefixed payload.
  */
-function utf(text: string): Buffer {
+function utf(text: string, little: boolean): Buffer {
+   if (little) {
+      const bytes = Buffer.allocUnsafe(2 + Buffer.byteLength(text));
+      bytes.writeUInt16LE(bytes.length - 2);
+      bytes.write(text, 2);
+      return bytes;
+   }
    const bytes = Buffer.allocUnsafe(2 + text.length * 3);
    let offset = 2;
    for (let i = 0; i < text.length; i++) {
@@ -37,71 +48,103 @@ function utf(text: string): Buffer {
 }
 
 /**
- * Encode a signed integer in network byte order.
+ * Encode a signed integer in the selected byte order.
  * @param value A 32-bit count or tag.
+ * @param little Use Bedrock byte order.
  * @returns A four-byte payload.
  */
-function int(value: number): Buffer {
+function int(value: number, little: boolean): Buffer {
    const bytes = Buffer.allocUnsafe(4);
-   bytes.writeInt32BE(value);
+   if (little) bytes.writeInt32LE(value);
+   else bytes.writeInt32BE(value);
+   return bytes;
+}
+
+/**
+ * Encode a list of coordinates or indices without per-cell buffers.
+ * @param values Signed integers.
+ * @param little Use Bedrock byte order.
+ * @returns List payload including element type and length.
+ */
+function integers(values: Int32Array, little: boolean): Buffer {
+   const bytes = Buffer.allocUnsafe(5 + values.byteLength);
+   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+   bytes[0] = 3;
+   view.setInt32(1, values.length, little);
+   for (let i = 0; i < values.length; i++) view.setInt32(5 + 4 * i, values[i], little);
    return bytes;
 }
 
 /**
  * Append one compound to the output stream.
  * @param parts Destination chunks, shared across nested compounds.
- * @param fields Named tags. Arrays contain unnamed compounds.
+ * @param fields Named tags, including numeric lists and unnamed compound lists.
+ * @param little Use Bedrock encoding, with booleans as bytes and nested index lists.
  * @returns Nothing.
  */
-function encode(parts: Buffer[], fields: Compound): void {
+function encode(parts: Buffer[], fields: Compound, little: boolean): void {
    for (const [key, value] of Object.entries(fields)) {
-      const name = utf(key);
+      const name = utf(key, little);
       if (typeof value === 'string') {
-         parts.push(Buffer.from([8]), name, utf(value));
+         parts.push(Buffer.from([8]), name, utf(value, little));
+      } else if (typeof value === 'boolean' || value instanceof Int8Array) {
+         parts.push(
+            Buffer.from([1]),
+            name,
+            Buffer.from([typeof value === 'boolean' ? Number(value) : value[0]])
+         );
       } else if (typeof value === 'number') {
-         parts.push(Buffer.from([3]), name, int(value));
+         parts.push(Buffer.from([3]), name, int(value, little));
+      } else if (value instanceof Int32Array) {
+         parts.push(Buffer.from([9]), name, integers(value, little));
       } else if (typeof value === 'bigint') {
          const bytes = Buffer.allocUnsafe(8);
-         bytes.writeBigInt64BE(value);
+         if (little) bytes.writeBigInt64LE(value);
+         else bytes.writeBigInt64BE(value);
          parts.push(Buffer.from([4]), name, bytes);
       } else if (value instanceof BigUint64Array) {
          const bytes = Buffer.allocUnsafe(value.byteLength);
          for (let i = 0; i < value.length; i++) {
-            bytes.writeBigUInt64BE(value[i], i * 8);
+            if (little) bytes.writeBigUInt64LE(value[i], i * 8);
+            else bytes.writeBigUInt64BE(value[i], i * 8);
          }
-         parts.push(Buffer.from([12]), name, int(value.length), bytes);
+         parts.push(Buffer.from([12]), name, int(value.length, little), bytes);
       } else if (value instanceof Float32Array || value instanceof Float64Array) {
          const double = value instanceof Float64Array;
          const bytes = Buffer.allocUnsafe(value.byteLength);
-         for (const [index, item] of value.entries()) {
-            if (double) bytes.writeDoubleBE(item, index * 8);
-            else bytes.writeFloatBE(item, index * 4);
-         }
+         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+         for (const [index, item] of value.entries())
+            if (double) view.setFloat64(index * 8, item, little);
+            else view.setFloat32(index * 4, item, little);
          parts.push(
             Buffer.from([9]),
             name,
             Buffer.from([double ? 6 : 5]),
-            int(value.length),
+            int(value.length, little),
             bytes
          );
       } else if (Array.isArray(value)) {
-         parts.push(Buffer.from([9]), name, Buffer.from([10]), int(value.length));
-         for (const entry of value) encode(parts, entry);
+         const child = value[0] instanceof Int32Array ? 9 : 10;
+         parts.push(Buffer.from([9]), name, Buffer.from([child]), int(value.length, little));
+         for (const entry of value)
+            if (entry instanceof Int32Array) parts.push(integers(entry, little));
+            else encode(parts, entry, little);
       } else {
          parts.push(Buffer.from([10]), name);
-         encode(parts, value);
+         encode(parts, value, little);
       }
    }
    parts.push(Buffer.from([0]));
 }
 
 /**
- * Serialize a Java NBT document with an unnamed compound root.
+ * Serialize a Minecraft NBT document with an unnamed compound root.
  * @param fields Schematic tags including numeric position and rotation lists.
- * @returns Uncompressed big-endian bytes.
+ * @param little Encode Bedrock structures instead of Java schematics.
+ * @returns Uncompressed NBT bytes.
  */
-export function nbt(fields: Compound): Buffer {
+export function nbt(fields: Compound, little = false): Buffer {
    const parts = [Buffer.from([10, 0, 0])];
-   encode(parts, fields);
+   encode(parts, fields, little);
    return Buffer.concat(parts);
 }

@@ -28,7 +28,8 @@ const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) 
  */
 export async function api(req: Request, url: URL): Promise<Response> {
    const { pathname, searchParams: q } = url;
-   if (pathname === '/api/litematic') return exchange(req, q);
+   if (pathname === '/api/litematic' || pathname === '/api/mcstructure')
+      return exchange(req, q, pathname === '/api/mcstructure');
    switch (req.method + ' ' + pathname) {
       case 'GET /api/setup': {
          const setup = configuration();

@@ -25,14 +25,14 @@ const permutation = z.object({
 type Fields = Record<string, string>;
 export type Permutation = z.infer<typeof permutation> & { offset: number };
 type NativeBlock = Pick<BlockInfo, 'properties' | 'defaults'> & { size: number };
-type Catalog = {
+export type BedrockCatalog = {
    installation: Extract<Installation, { edition: 'bedrock' }>;
    dictionary: Map<string, Metadata>;
    native: Map<string, NativeBlock>;
    forward: Map<string, Permutation>;
    reverse: Map<string, string>;
 };
-const catalogs = new Map<string, Catalog>();
+const catalogs = new Map<string, BedrockCatalog>();
 
 /** Split a registry key, including namespaced Bedrock property names.
  * @param key Trusted mapping key with optional empty property list.
@@ -83,7 +83,7 @@ function family(name: string): [string, string] | undefined {
  * @param schema Java dictionary defining Blocksmith's shared placement vocabulary.
  * @returns Only states with a real target permutation. Native ordering indexes collision boxes.
  */
-function buildCatalog(id: string, schema: string): Catalog {
+function buildCatalog(id: string, schema: string): BedrockCatalog {
    const source = registry(schema);
    const translations = z.record(z.string(), z.string()).parse(dataFile(id, 'blocksJ2B'));
    const states = permutation.array().nonempty().parse(dataFile(id, 'blockStates'));
@@ -214,7 +214,7 @@ function buildCatalog(id: string, schema: string): Catalog {
  * @param version Project version key, including its edition prefix.
  * @returns A cached Bedrock registry or undefined for Java and unknown versions.
  */
-export function bedrock(version: string): Catalog | undefined {
+export function bedrock(version: string): BedrockCatalog | undefined {
    const schema = releases.get(version);
    if (!schema) return;
    let catalog = catalogs.get(version);
@@ -237,7 +237,7 @@ export function bedrockInstallations() {
  * @param state Complete canonical Blocksmith state.
  * @returns Native state, rejecting unsupported combinations before persistence or export.
  */
-export function nativeState(catalog: Catalog, state: string): Permutation {
+export function nativeState(catalog: BedrockCatalog, state: string): Permutation {
    const result = catalog.forward.get(state);
    if (!result)
       throw new UserError(
@@ -252,7 +252,7 @@ export function nativeState(catalog: Catalog, state: string): Permutation {
  * @param fields Normalized placement defaults.
  * @returns Native ID, property domains and corresponding default values.
  */
-export function nativeInfo(catalog: Catalog, id: string, fields: Fields) {
+export function nativeInfo(catalog: BedrockCatalog, id: string, fields: Fields) {
    const { name, states } = nativeState(catalog, formatState('minecraft:' + id, fields));
    const defaults: Fields = {};
    for (const [key, tag] of Object.entries(states))
@@ -270,10 +270,14 @@ export function nativeInfo(catalog: Catalog, id: string, fields: Fields) {
  * @param properties Native overrides represented as strings.
  * @returns Normalized state or an error for unmapped native data.
  */
-export function fromBedrock(catalog: Catalog, name: string, properties: Fields): string {
+export function fromBedrock(catalog: BedrockCatalog, name: string, properties: Fields): string {
    const block = catalog.native.get(name);
    const key = formatState(name, { ...block?.defaults, ...properties });
-   const result = catalog.reverse.get(key);
+   const result =
+      catalog.reverse.get(key) ??
+      (/^(?:water|lava)\[liquid_depth=\d+\]$/.test(key)
+         ? catalog.reverse.get('flowing_' + key)
+         : undefined);
    if (!result) throw new UserError('Estado de Bedrock no compatible: ' + key);
    return result;
 }
