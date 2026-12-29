@@ -137,7 +137,7 @@ label select {
    font-size: 13px;
    font-variant-numeric: tabular-nums;
 }
-.percentage span {
+.percentage > span:last-child {
    text-align: right;
 }
 .percentage input,
@@ -363,5 +363,47 @@ select option {
    }
    .actions .btn {
       padding-inline: 12px;
+   }
+}
+
+@media (forced-colors: none) {
+   :is(.sound-controls, .mouse-settings) input[type='range'] {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      --track: linear-gradient(to right, var(--green) var(--level), var(--line) var(--level));
+      --thumb-ring: 0 0 0 0 transparent;
+   }
+   :is(.sound-controls, .mouse-settings) input[type='range']:is(:hover, :focus-visible, :active) {
+      --thumb-ring: 0 0 0 5px color-mix(in srgb, var(--green) 18%, transparent);
+   }
+   :is(.sound-controls, .mouse-settings) input::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: var(--small);
+      background: var(--track);
+   }
+   :is(.sound-controls, .mouse-settings) input::-moz-range-track {
+      height: 5px;
+      border-radius: var(--small);
+      background: var(--track);
+   }
+   :is(.sound-controls, .mouse-settings) input::-webkit-slider-thumb {
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      margin-top: -5px;
+      border-radius: 50%;
+      background: var(--ink);
+      box-shadow: var(--thumb-ring);
+      transition: box-shadow var(--motion);
+   }
+   :is(.sound-controls, .mouse-settings) input::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--ink);
+      box-shadow: var(--thumb-ring);
+      transition: box-shadow var(--motion);
    }
 }
