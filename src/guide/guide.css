@@ -1,3 +1,111 @@
+.placement .map-coordinates p {
+   font-size: 13px;
+   margin-bottom: 10px;
+}
+.placement .map-coordinates label {
+   text-align: left;
+   font-size: 13px;
+   gap: 5px;
+}
+.placement .map-coordinates input {
+   font-size: 14px;
+}
+.placement-directions {
+   padding: 0;
+   border: 0;
+   margin: 0;
+   min-width: 0;
+}
+.placement-directions legend {
+   padding: 0 0 9px;
+   font-weight: 600;
+}
+.placement-directions > div {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 8px;
+}
+.placement-directions label {
+   position: relative;
+   grid-template-columns: auto 1fr auto;
+   align-items: center;
+   padding: 9px 12px;
+   gap: 10px;
+   border-radius: var(--small);
+   background: var(--surface);
+   border: 1px solid var(--line);
+   cursor: pointer;
+   transition: background-color var(--motion);
+}
+.placement-directions label:hover {
+   background: var(--hover);
+}
+.placement-directions label:has(:checked) {
+   background: var(--accent-surface);
+   color: var(--green);
+}
+.placement-directions label:has(:focus-visible) {
+   outline: 2px solid var(--green);
+   outline-offset: 2px;
+}
+.placement-directions input {
+   position: absolute;
+   width: 1px;
+   min-height: 0;
+   height: 1px;
+   padding: 0;
+   margin: 0;
+   opacity: 0;
+}
+.placement-directions small {
+   color: var(--muted);
+   display: block;
+   font-weight: 500;
+   font-size: 12px;
+}
+.placement-preview {
+   background: var(--bg);
+   border-radius: var(--small);
+   padding: 10px 14px;
+   font-size: 13px;
+}
+.placement-preview strong {
+   font-size: 14px;
+   font-variant-numeric: tabular-nums;
+   flex-wrap: wrap;
+   row-gap: 0;
+   overflow-wrap: anywhere;
+}
+.placement-preview p {
+   color: var(--warning);
+}
+@media (max-height: 640px) {
+   .dialog-body:has(.placement),
+   .dialog-body .placement {
+      gap: 10px;
+   }
+   .dialog-body:has(.placement) {
+      padding-block: 12px 16px;
+   }
+   .placement .map-coordinates p {
+      margin-bottom: 4px;
+   }
+   .placement-directions label {
+      padding-block: 5px;
+   }
+}
+@media (max-width: 460px) {
+   .placement-directions label {
+      padding-inline: 6px;
+      gap: 5px;
+      font-size: 13px;
+   }
+   .placement .actions .btn {
+      flex: 1 0 100%;
+      font-size: 13px;
+      padding-inline: 8px;
+   }
+}
 .guide {
    --guide-inset: clamp(16px, 1.6vw, 24px);
    display: grid;

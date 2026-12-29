@@ -112,6 +112,9 @@ export function Plan({
       }
    }
    const index = cursor && cells?.get(address(cursor.x, cursor.z));
+   const worldX = cursor && cursor.x + grid.offset[0];
+   const worldY = height + grid.offset[1];
+   const worldZ = cursor && cursor.z + grid.offset[2];
    const titles = useContext(BlockNames);
    const name = blockLabel(titles, index === undefined ? 'minecraft:air' : grid.names[index]);
    const properties =
@@ -259,8 +262,8 @@ export function Plan({
                   aria-label="Mostrar capa inferior"
                   title={
                      lower
-                        ? 'Mostrar los bloques en Y ' + (height - 1)
-                        : 'No hay bloques en Y ' + (height - 1)
+                        ? 'Mostrar los bloques en Y ' + (worldY - 1)
+                        : 'No hay bloques en Y ' + (worldY - 1)
                   }
                   aria-pressed={!!lower && reference}
                   disabled={!lower}
@@ -311,8 +314,8 @@ export function Plan({
             <canvas
                ref={canvas}
                tabIndex={0}
-               aria-label={`Plano de la capa Y ${height}. X crece hacia la derecha y Z hacia abajo. Selecciona con clic o flechas, arrastra para desplazar y usa la rueda para cambiar la escala.`}
-               aria-description={cursor && `X ${cursor.x}, Y ${height}, Z ${cursor.z}. ${block}`}
+               aria-label={`Plano de la capa Y ${worldY}. X crece hacia la derecha y Z hacia abajo. Selecciona con clic o flechas, arrastra para desplazar y usa la rueda para cambiar la escala.`}
+               aria-description={cursor && `X ${worldX}, Y ${worldY}, Z ${worldZ}. ${block}`}
                onPointerDown={(e) => {
                   if (!e.isPrimary || e.button !== 0 || drag.current) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -399,9 +402,9 @@ export function Plan({
                   {error || (cursor ? name : 'Selecciona un bloque')}
                </bdi>
                <div className="row muted">
-                  <span>X {cursor?.x ?? '—'}</span>
-                  <span>Y {height}</span>
-                  <span>Z {cursor?.z ?? '—'}</span>
+                  <span>X {worldX ?? '—'}</span>
+                  <span>Y {worldY}</span>
+                  <span>Z {worldZ ?? '—'}</span>
                </div>
             </div>
             {highlight && (

@@ -2,9 +2,10 @@ import { Box, Footprints, MapPin, Maximize, Pencil } from 'lucide-react';
 import { useState } from 'react';
 
 import { MAX_WAYPOINTS } from '../shared/map.ts';
-import type { Project, ProjectMap, Zone } from '../shared/types.ts';
+import type { Point, Project, ProjectMap, Zone } from '../shared/types.ts';
 import { command, message } from './client.ts';
 import { Dialog, SearchBox } from './Controls.tsx';
+import { noOffset } from './guide/placement.ts';
 import { type Editor, MapEditor, type Place, type Selection } from './MapEditor.tsx';
 import { fold } from './workspace.ts';
 import './map.css';
@@ -41,6 +42,7 @@ function update<T extends Place>(places: T[], entry: T) {
  * @param props Map context.
  * @param props.project Active project and expected revision.
  * @param props.map Complete navigation file for saves and ID allocation.
+ * @param props.offset Optional guide translation for displaying and entering coordinates.
  * @param props.zones Visible zones excluding duplicates of the full project.
  * @param props.agentPlaces IDs managed through MCP, omitted for wholly manual maps.
  * @param props.active Current saved destination ID.
@@ -56,6 +58,7 @@ function update<T extends Place>(places: T[], entry: T) {
 export function MapDialog({
    project,
    map,
+   offset = noOffset,
    zones,
    agentPlaces,
    active,
@@ -69,6 +72,7 @@ export function MapDialog({
 }: {
    project: Project;
    map: ProjectMap;
+   offset?: Point;
    zones: Zone[];
    agentPlaces?: string[];
    active?: string;
@@ -138,10 +142,19 @@ export function MapDialog({
       void save(next, first);
    }
 
+   /** Show positions in the same coordinate system as the active view.
+    * @param point Position in the original project.
+    * @returns Comma-separated display coordinates.
+    */
+   function coordinatesOf(point: Point) {
+      return point.map((value, axis) => value + offset[axis]).join(', ');
+   }
+
    if (editor)
       return (
          <MapEditor
             editor={editor}
+            offset={offset}
             remaining={MAX_WAYPOINTS - map.points.length}
             busy={busy}
             error={error}
@@ -196,8 +209,8 @@ export function MapDialog({
                      const action = (point ? 'Ir a ' : 'Aislar ') + item.name;
                      const travel = 'Caminar desde ' + item.name;
                      const coordinates = point
-                        ? item.at.join(', ')
-                        : item.from.join(', ') + ' → ' + item.to.join(', ');
+                        ? coordinatesOf(item.at)
+                        : coordinatesOf(item.from) + ' → ' + coordinatesOf(item.to);
                      return (
                         <div className="row" key={item.id}>
                            <button

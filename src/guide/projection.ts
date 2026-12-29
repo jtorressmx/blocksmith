@@ -1,6 +1,12 @@
+import type { Point } from '../../shared/types.ts';
 import { position, type sections } from './levels.ts';
+import type { Direction } from './placement.ts';
 
-export type Grid = ReturnType<typeof sections> & { context?: ReturnType<typeof sections> };
+export type Grid = ReturnType<typeof sections> & {
+   context?: ReturnType<typeof sections>;
+   offset: Point;
+   direction?: Direction;
+};
 export type Cell = { x: number; z: number };
 export type Frame = { width: number; height: number };
 export type Camera = Cell & { zoom: number };
@@ -87,9 +93,15 @@ export function magnify(
  * @returns Pixel origin, cell size, clipped rectangle and half-open visible block ranges.
  */
 export function project(grid: Grid, frame: Frame, camera: Camera) {
-   const left = 58,
-      top = 30;
-   const width = Math.max(1, frame.width - left - 46);
+   const bounds = grid.context ?? grid;
+   const z = bounds.top + grid.offset[2];
+   const x = bounds.left + grid.offset[0];
+   const zDigits = Math.max(String(z).length, String(z + bounds.depth - 1).length);
+   const xDigits = Math.max(String(x).length, String(x + bounds.width - 1).length);
+   const left = Math.max(58, 14 + zDigits * 8);
+   const right = Math.max(46, 27 + xDigits * 4);
+   const top = 30;
+   const width = Math.max(1, frame.width - left - right);
    const height = Math.max(1, frame.height - top - 28);
    const margin = grid.context ? 1.35 : 1;
    const base = Math.min(64, width / (grid.width * margin), height / (grid.depth * margin));
@@ -98,12 +110,36 @@ export function project(grid: Grid, frame: Frame, camera: Camera) {
    const unit = base * zoom;
    const ox = left + width / 2 - camera.x * unit;
    const oz = top + height / 2 - camera.z * unit;
-   const bounds = grid.context ?? grid;
    const x0 = Math.max(bounds.left, Math.floor((left - ox) / unit));
    const z0 = Math.max(bounds.top, Math.floor((top - oz) / unit));
    const x1 = Math.min(bounds.left + bounds.width, Math.ceil((left + width - ox) / unit));
    const z1 = Math.min(bounds.top + bounds.depth, Math.ceil((top + height - oz) / unit));
-   return { left, top, width, height, zoom, maxZoom, unit, ox, oz, x0, z0, x1, z1 };
+   const east = grid.direction?.endsWith('e');
+   const south = grid.direction?.startsWith('s');
+   const anchor = grid.direction && {
+      x: ox + (grid.left + (east ? 0 : grid.width)) * unit,
+      z: oz + (grid.top + (south ? 0 : grid.depth)) * unit,
+      dx: east ? 1 : -1,
+      dz: south ? 1 : -1,
+   };
+   return {
+      anchor,
+      left,
+      top,
+      width,
+      height,
+      zoom,
+      maxZoom,
+      unit,
+      ox,
+      oz,
+      x0,
+      z0,
+      x1,
+      z1,
+      offset: grid.offset,
+      right,
+   };
 }
 
 /** Resolve a click without snapping outside clicks to the edge of the structure.

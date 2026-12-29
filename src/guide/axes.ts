@@ -40,14 +40,16 @@ export function axes(
    ctx.textBaseline = 'middle';
    ctx.textAlign = 'center';
    ctx.fillStyle = ink;
-   ctx.fillText('X →', right + 31, top - 16);
+   ctx.fillText('X →', right + view.right - 15, top - 16);
    ctx.fillText('Z ↓', left - 18, bottom + 15);
    ctx.strokeStyle = theme.getPropertyValue('--line');
    ctx.strokeRect(left, top, right - left, bottom - top);
    ctx.fillStyle = accent;
    ctx.globalAlpha = 0.5;
-   if (ox >= left && ox < right) ctx.fillRect(Math.round(ox), top, 1.5, bottom - top);
-   if (oz >= top && oz < bottom) ctx.fillRect(left, Math.round(oz), right - left, 1.5);
+   const zeroX = ox - view.offset[0] * unit;
+   const zeroZ = oz - view.offset[2] * unit;
+   if (zeroX >= left && zeroX < right) ctx.fillRect(Math.round(zeroX), top, 1.5, bottom - top);
+   if (zeroZ >= top && zeroZ < bottom) ctx.fillRect(left, Math.round(zeroZ), right - left, 1.5);
    ctx.globalAlpha = 1;
    ctx.font = '12px Consolas, monospace';
 
@@ -62,28 +64,31 @@ export function axes(
       const selected = horizontal ? cursor?.x : cursor?.z;
       const min = horizontal ? left : top;
       const max = horizontal ? right : bottom;
-      const digits = Math.max(String(start).length, String(end - 1).length);
-      const spacing = horizontal ? digits * 7 + 8 : 18;
+      const shift = horizontal ? view.offset[0] : view.offset[2];
+      const digits = Math.max(String(start + shift).length, String(end - 1 + shift).length);
+      const spacing = horizontal ? digits * 8 + 8 : 18;
       const step = interval(unit, spacing);
       const active = selected === undefined ? -Infinity : origin + (selected + 0.5) * unit;
       const visible = active >= min && active < max;
       ctx.textAlign = horizontal ? 'center' : 'right';
       /** Draw the number nearest the center of the indexed block and a tick at its edge.
-       * @param value Real world coordinate.
+       * @param value Original project coordinate before translation.
        * @param at Screen position of the block center in CSS pixels.
        * @returns Nothing.
        */
       function label(value: number, at: number) {
-         ctx.fillStyle = value === selected ? accent : value === 0 ? ink : muted;
+         const coordinate = value + shift;
+         ctx.fillStyle = value === selected ? accent : coordinate === 0 ? ink : muted;
          if (horizontal) {
-            ctx.fillText(String(value), at, top - 16);
+            ctx.fillText(String(coordinate), at, top - 16);
             ctx.fillRect(Math.round(at), top - 6, 1, 4);
          } else {
-            ctx.fillText(String(value), left - 10, at);
+            ctx.fillText(String(coordinate), left - 10, at);
             ctx.fillRect(left - 6, Math.round(at), 4, 1);
          }
       }
-      for (let value = Math.ceil(start / step) * step; value < end; value += step) {
+      const first = Math.ceil((start + shift) / step) * step - shift;
+      for (let value = first; value < end; value += step) {
          const at = origin + (value + 0.5) * unit;
          if (at < min || at >= max || (visible && Math.abs(at - active) < spacing)) continue;
          label(value, at);
@@ -93,5 +98,25 @@ export function axes(
 
    ruler(true);
    ruler(false);
+   const corner = view.anchor;
+   if (
+      corner &&
+      corner.x >= left - 0.5 &&
+      corner.x <= right + 0.5 &&
+      corner.z >= top - 0.5 &&
+      corner.z <= bottom + 0.5
+   ) {
+      const { x, z, dx, dz } = corner;
+      ctx.beginPath();
+      ctx.moveTo(x + dx * Math.min(16, right - left), z);
+      ctx.lineTo(x, z);
+      ctx.lineTo(x, z + dz * Math.min(16, bottom - top));
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = theme.getPropertyValue('--bg');
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+   }
    ctx.restore();
 }

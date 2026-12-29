@@ -176,16 +176,25 @@
 .guide-title:has(.map-pick) {
    flex-wrap: wrap;
 }
+@media (max-width: 910px) {
+   .guide-title:has(.select) .placement-trigger {
+      padding: 0;
+      width: 40px;
+   }
+   .guide-title:has(.select) .placement-trigger span {
+      display: none;
+   }
+}
 @media (max-width: 760px) {
    .viewer > .guide-title {
       min-height: 60px;
       padding-block: 8px;
    }
-   .guide-title .map-trigger {
+   .guide-title :is(.map-trigger, .placement-trigger) {
       padding: 0;
       width: 40px;
    }
-   .guide-title .map-trigger span {
+   .guide-title :is(.map-trigger, .placement-trigger) span {
       display: none;
    }
 }

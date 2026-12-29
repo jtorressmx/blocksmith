@@ -15,6 +15,7 @@ import { filterMaterials } from '../inventory.ts';
 import { Swatch } from '../Swatch.tsx';
 import { number } from '../workspace.ts';
 import { guideVersion, type Level, progress, sections } from './levels.ts';
+import type { Direction } from './placement.ts';
 import { Plan } from './Plan.tsx';
 import './guide.css';
 
@@ -107,6 +108,8 @@ function Supplies({
 /** Follow occupied heights without modifying the source structure.
  * @param props Guide context.
  * @param props.build Nonempty project snapshot.
+ * @param props.offset Shared translation from the whole build to world coordinates.
+ * @param props.direction Horizontal expansion from the marked base corner on the full plan.
  * @param props.context Full project for the faded layer outside a selected zone.
  * @param props.zone Optional isolated zone with its own instructions and progress.
  * @param props.target Optional destination column and desired height.
@@ -115,21 +118,26 @@ function Supplies({
  */
 export function Guide({
    build,
+   offset,
+   direction,
    context,
    zone,
    target,
    pick,
 }: {
    build: Build;
+   offset: Point;
+   direction?: Direction;
    context?: Build;
    zone?: Zone;
    target?: Point;
    pick?: (at: Point) => void;
 }) {
-   const grid = useMemo(
+   const layers = useMemo(
       () => ({ ...sections(build), context: context && sections(context) }),
       [build, context]
    );
+   const grid = useMemo(() => ({ ...layers, offset, direction }), [layers, offset, direction]);
    const { levels, heights } = grid;
    const key = 'guide:' + build.id + (zone ? ':zone:' + zone.id : '');
    const revision = useMemo(() => guideVersion(build, zone), [build, zone]);
@@ -150,11 +158,12 @@ export function Guide({
    const [draft, edit] = useState<string>();
    const [error, fail] = useState(false);
    const height = heights[index];
+   const worldY = height + offset[1];
    const level = levels.get(height);
    const sea = build.layers?.seaLevel;
    const complete = done.has(height);
    const total = heights.length;
-   const label = 'Capa ' + (index + 1) + ' de ' + total + ', Y ' + height;
+   const label = 'Capa ' + (index + 1) + ' de ' + total + ', Y ' + worldY;
    const track: CSSProperties & { '--level': string } = {
       '--level': (index * 100) / Math.max(1, total - 1) + '%',
    };
@@ -259,14 +268,14 @@ export function Guide({
                      title={
                         sea === undefined
                            ? undefined
-                           : height === sea
+                           : worldY === sea
                              ? 'Nivel del mar'
-                             : height < sea
+                             : worldY < sea
                                ? 'Bajo el nivel del mar'
                                : 'Sobre el nivel del mar'
                      }
                   >
-                     <Layers size={17} /> Y {height}
+                     <Layers size={17} /> Y {worldY}
                   </span>
                </div>
                <div className="layer-slider row">

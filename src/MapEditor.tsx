@@ -12,23 +12,28 @@ type Coordinates = [string, string, string];
 
 /** Represent an optional coordinate as editable fields, preserving empty inputs.
  * @param at Optional initial block position.
+ * @param offset Translation from project to display coordinates.
  * @returns Three text values in X, Y, Z order.
  */
-function fields(at?: Point): Coordinates {
-   return at ? [String(at[0]), String(at[1]), String(at[2])] : ['', '', ''];
+function fields(at: Point | undefined, offset: Point): Coordinates {
+   return at
+      ? [String(at[0] + offset[0]), String(at[1] + offset[1]), String(at[2] + offset[2])]
+      : ['', '', ''];
 }
 
 /** Convert fields after native integer and range validation.
  * @param values Required X, Y and Z inputs.
- * @returns Absolute integer coordinates.
+ * @param offset Translation to remove before saving the project map.
+ * @returns Integer coordinates in the original project.
  */
-function position([x, y, z]: Coordinates): Point {
-   return [Number(x), Number(y), Number(z)];
+function position([x, y, z]: Coordinates, offset: Point): Point {
+   return [Number(x) - offset[0], Number(y) - offset[1], Number(z) - offset[2]];
 }
 
 /** Add a batch of points or edit one place, retaining all values while picking.
  * @param props Editor state and actions.
  * @param props.editor Form mode and optional existing place.
+ * @param props.offset Display translation for all coordinates in this editor.
  * @param props.remaining Number of additional points allowed on this map.
  * @param props.picking Whether the canvas is awaiting a selection.
  * @param props.pick Receives a field label and callback accepting the selected voxel.
@@ -40,6 +45,7 @@ function position([x, y, z]: Coordinates): Point {
  */
 export function MapEditor({
    editor,
+   offset,
    remaining,
    picking,
    pick,
@@ -49,6 +55,7 @@ export function MapEditor({
    submit,
 }: {
    editor: Editor;
+   offset: Point;
    remaining: number;
    picking: boolean;
    pick?: (request: Selection) => void;
@@ -62,11 +69,11 @@ export function MapEditor({
       {
          key: 'first',
          name: initial?.name ?? '',
-         at: fields(initial && ('at' in initial ? initial.at : initial.from)),
+         at: fields(initial && ('at' in initial ? initial.at : initial.from), offset),
       },
    ]);
    const [second, setSecond] = useState(() =>
-      fields(initial && 'to' in initial ? initial.to : undefined)
+      fields(initial && 'to' in initial ? initial.to : undefined, offset)
    );
    const [remove, confirm] = useState(false);
    const zone = kind === 'zone';
@@ -124,7 +131,7 @@ export function MapEditor({
                      type="button"
                      title={'Seleccionar en la vista · ' + label}
                      aria-label={'Seleccionar en la vista · ' + label}
-                     onClick={() => pick({ label, select: (at) => change(fields(at)) })}
+                     onClick={() => pick({ label, select: (at) => change(fields(at, offset)) })}
                   >
                      <Crosshair size={15} /> Elegir
                   </button>
@@ -138,8 +145,8 @@ export function MapEditor({
                         required
                         type="number"
                         step={1}
-                        min={MIN_COORD}
-                        max={MAX_COORD}
+                        min={MIN_COORD + offset[index]}
+                        max={MAX_COORD + offset[index]}
                         value={values[index]}
                         onChange={(e) => {
                            const next: Coordinates = [...values];
@@ -168,8 +175,13 @@ export function MapEditor({
                submit(
                   rows.map(({ name, at }) =>
                      zone
-                        ? { ...common, name: name.trim(), from: position(at), to: position(second) }
-                        : { ...common, name: name.trim(), at: position(at) }
+                        ? {
+                             ...common,
+                             name: name.trim(),
+                             from: position(at, offset),
+                             to: position(second, offset),
+                          }
+                        : { ...common, name: name.trim(), at: position(at, offset) }
                   )
                );
             }}
@@ -222,7 +234,10 @@ export function MapEditor({
                   className="btn"
                   disabled={busy}
                   onClick={() =>
-                     setRows([...rows, { key: crypto.randomUUID(), name: '', at: fields() }])
+                     setRows([
+                        ...rows,
+                        { key: crypto.randomUUID(), name: '', at: fields(undefined, offset) },
+                     ])
                   }
                >
                   <Plus size={16} /> Añadir otro punto

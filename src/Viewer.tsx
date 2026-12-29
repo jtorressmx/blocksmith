@@ -3,6 +3,7 @@ import {
    ChevronRight,
    Crosshair,
    Map as MapIcon,
+   MapPin,
    Navigation,
    PackageOpen,
    RotateCcw,
@@ -27,6 +28,8 @@ import { blockNames, message, read } from './client.ts';
 import { Select } from './Controls.tsx';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
+import { noOffset, type Placement, placementOffset, readPlacement } from './guide/placement.ts';
+import { PlacementDialog } from './guide/PlacementDialog.tsx';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
@@ -162,6 +165,8 @@ export function Viewer({
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const back = projectLink(project.id);
+   const [placement, setPlacement] = useState(() => readPlacement(project.id));
+   const [placing, setPlacing] = useState(false);
    const [blockLayout, setBlockLayout] = useState<SidebarLayout>('hidden');
    const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
@@ -196,6 +201,14 @@ export function Viewer({
    const saved = useMemo(() => build && splitView(build, zone), [build, zone]);
    const view = saved?.build;
    const guide = guidePage && available && !!view?.count;
+   const bounds = useMemo(
+      () => (guide && build ? extent(build.blocks) : undefined),
+      [guide, build]
+   );
+   const offset = useMemo(
+      () => (bounds && placement ? placementOffset(bounds, placement) : noOffset),
+      [bounds, placement]
+   );
    const proposal = draft?.build;
    const visible = useMemo(
       () => (proposal ? splitView(proposal, zone, saved?.surroundings) : saved),
@@ -384,12 +397,27 @@ export function Viewer({
       request(undefined);
    }
 
+   /** Apply the new guide coordinates without moving the project or invalidating progress.
+    * @param next World placement or the original coordinates.
+    * @returns Nothing. If storage fails the choice lasts until leaving the project.
+    */
+   function savePlacement(next: Placement) {
+      setPlacement(next);
+      setPlacing(false);
+      try {
+         localStorage.setItem('guide-placement:' + project.id, JSON.stringify(next));
+      } catch {
+         notify('La ubicación solo se conservará mientras este proyecto esté abierto.');
+      }
+   }
+
    const location = zone?.name;
    const menu = blockLayout !== 'hidden' && !guide && !empty;
    const mapPanel = directory && current && (
       <MapDialog
          project={project}
          map={map}
+         offset={offset}
          zones={zones}
          agentPlaces={build.agentPlaces}
          active={zone?.id}
@@ -479,6 +507,22 @@ export function Viewer({
                         </option>
                      ))}
                   </Select>
+               )}
+               {!selection && (
+                  <button
+                     className="btn placement-trigger"
+                     aria-haspopup="dialog"
+                     aria-label="Ubicación de la construcción"
+                     title={
+                        placement && placement !== 'original'
+                           ? 'Esquina inicial · ' + placement.start.join(', ')
+                           : 'Ubicación de la construcción'
+                     }
+                     onClick={() => setPlacing(true)}
+                  >
+                     <MapPin size={18} />
+                     <span>Ubicación</span>
+                  </button>
                )}
                {mapAction}
             </header>
@@ -639,6 +683,12 @@ export function Viewer({
                   <Guide
                      key={key + ':' + pin?.visit}
                      build={plan}
+                     offset={offset}
+                     direction={
+                        placement && placement !== 'original' && !zone
+                           ? placement.direction
+                           : undefined
+                     }
                      context={saved?.surroundings ? build : undefined}
                      zone={zone}
                      target={focus}
@@ -647,6 +697,18 @@ export function Viewer({
                )}
             </BlockNames>
          ) : null}
+         {bounds && build && (placing || !placement) && (
+            <PlacementDialog
+               bounds={bounds}
+               layers={build.layers}
+               value={placement}
+               save={savePlacement}
+               close={() => {
+                  setPlacing(false);
+                  if (!placement) window.location.hash = back;
+               }}
+            />
+         )}
          {(empty || guide) && mapPanel}
       </main>
    );
