@@ -35,7 +35,7 @@ export async function thumbnail(build: Build, display: DisplayMode, signal: Abor
       if (!renderer || renderer.getContext().isContextLost()) {
          const { rasterPreview } = await import('./raster.ts');
          signal.throwIfAborted();
-         return rasterPreview(world, camera, width, height);
+         return rasterPreview(world, camera, width, height).toDataURL('image/png');
       }
       await uploadTerrain(renderer, [world], signal);
       renderer.render(world.scene, camera);

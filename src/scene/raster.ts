@@ -207,7 +207,7 @@ export function rasterizer(
  * @param camera Fitted isometric camera.
  * @param width Output image width in pixels.
  * @param height Output image height in pixels.
- * @returns Transparent PNG data URL.
+ * @returns Transparent canvas ready to encode at the requested dimensions.
  */
 export function rasterPreview(
    world: Pick<World, 'atlas' | 'chunks'>,
@@ -225,7 +225,7 @@ export function rasterPreview(
    const pixels = world.chunks.unlit.value ? undefined : world.chunks.table.pixels;
    rasterize(meshes, camera, world.atlas, image, pixels);
    context.putImageData(image, 0, 0);
-   return canvas.toDataURL('image/png');
+   return canvas;
 }
 
 /**
