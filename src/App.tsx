@@ -1,8 +1,7 @@
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import type { Setup } from '../shared/api.ts';
-import type { Project } from '../shared/types.ts';
+import type { LibraryProject, Setup } from '../shared/api.ts';
 import './theme.css';
 import './controls.css';
 import { command, message, projects, setup } from './client.ts';
@@ -59,7 +58,7 @@ function legacyLocale() {
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
    const [config, configure] = useState<Setup>();
-   const [items, set] = useState<Project[]>([]);
+   const [items, set] = useState<LibraryProject[]>([]);
    const [display, setMode] = useState(savedDisplay);
    const [brightness, setLevel] = useState(savedBrightness);
    const languageWrites = useRef(Promise.resolve());
@@ -111,7 +110,12 @@ export function App() {
          if (sequence !== current.current) return;
          set((prev) =>
             prev.length === next.length &&
-            next.every((p, i) => p.id === prev[i].id && p.revision === prev[i].revision)
+            next.every(
+               (p, i) =>
+                  p.id === prev[i].id &&
+                  p.revision === prev[i].revision &&
+                  p.mcpStatus === prev[i].mcpStatus
+            )
                ? prev
                : next
          );

@@ -10,8 +10,7 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { manualProjectCreation } from '../shared/api.ts';
-import type { Project } from '../shared/types.ts';
+import { type LibraryProject, manualProjectCreation } from '../shared/api.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
 import { Preview } from './Preview.tsx';
@@ -50,7 +49,7 @@ function saved() {
 /** Present a sortable gallery of locally stored projects.
  * @param props Current library.
  * @param props.app Workspace integrations and active thumbnail lighting mode.
- * @param props.items Entries in recent-first order.
+ * @param props.items Entries with current MCP activity in recent-first order.
  * @param props.favorites Whether the current route shows only favorite projects.
  * @returns Project search, filters, sorting controls, cards and available actions in empty states.
  */
@@ -60,7 +59,7 @@ export function Gallery({
    favorites,
 }: {
    app: Workspace;
-   items: Project[];
+   items: LibraryProject[];
    favorites: boolean;
 }) {
    const [query, search] = useState('');
@@ -255,8 +254,10 @@ export function Gallery({
                         </div>
                         <div className="summary row">
                            <div className="grow">
-                              <h2 className="ellipsis">
-                                 <a href={projectLink(p.id)}>{p.name}</a>
+                              <h2>
+                                 <a href={projectLink(p.id)} title={p.name}>
+                                    {p.name}
+                                 </a>
                               </h2>
                               <div className="stats">
                                  <span>

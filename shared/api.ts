@@ -1,4 +1,7 @@
-import type { Installation } from './types.ts';
+import type { Installation, Project } from './types.ts';
+
+export type McpStatus = 'connected' | 'drafting';
+export type LibraryProject = Project & { mcpStatus?: McpStatus };
 
 export const manualProjectCreation = {
    enabled: false,

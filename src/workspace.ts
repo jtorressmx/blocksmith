@@ -1,4 +1,4 @@
-import type { Setup } from '../shared/api.ts';
+import type { McpStatus, Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
 import type { DisplayMode } from './scene/display.ts';
 
@@ -16,6 +16,20 @@ export type Workspace = {
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;
 };
+
+/** Describe project activity consistently in the library and the empty viewer.
+ * @param status Activity of the current MCP session, absent before an agent connects.
+ * @returns The heading and public session state in Spanish.
+ */
+export function constructionStatus(status?: McpStatus) {
+   if (status === 'drafting') {
+      return { title: 'Construyendo con MCP', detail: 'Borrador en curso' };
+   }
+   return {
+      title: 'Construcción con MCP',
+      detail: status === 'connected' ? 'Agente conectado' : 'Esperando al agente',
+   };
+}
 
 /** Choose a supported block language without overwriting the saved preference.
  * @param options Installed Minecraft dictionaries for the current scope.

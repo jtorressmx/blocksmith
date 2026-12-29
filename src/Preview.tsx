@@ -1,17 +1,18 @@
-import { Box, LoaderCircle, PackageOpen } from 'lucide-react';
+import { Box, Boxes, LoaderCircle, Radio } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import type { Project } from '../shared/types.ts';
+import type { LibraryProject } from '../shared/api.ts';
 import type { DisplayMode } from './scene/display.ts';
 import { projectThumbnail } from './thumbnails.ts';
+import { constructionStatus } from './workspace.ts';
 
 /** Display a project image while its gallery card is mounted.
  * @param props Preview source.
- * @param props.project Current library entry.
+ * @param props.project Current library entry and advertised MCP activity.
  * @param props.display Lighting mode used to render and cache the thumbnail.
  * @returns A decorative thumbnail or a readable status.
  */
-export function Preview({ project, display }: { project: Project; display: DisplayMode }) {
+export function Preview({ project, display }: { project: LibraryProject; display: DisplayMode }) {
    const host = useRef<HTMLDivElement>(null);
    const [image, set] = useState<string>();
    const [repair, setRepair] = useState(false);
@@ -44,13 +45,15 @@ export function Preview({ project, display }: { project: Project; display: Displ
          if (url) URL.revokeObjectURL(url);
       };
    }, [project.id, project.snapshot, project.count, display, repair]);
+   const status = constructionStatus(project.mcpStatus);
    return (
       <div className="preview" data-display={display} ref={host}>
          {!project.count ? (
-            <>
-               <PackageOpen className="construction-icon" size={35} aria-hidden="true" />
-               <span>En construcción</span>
-            </>
+            <div className="construction" role="status" aria-atomic="true">
+               <Boxes size={36} aria-hidden="true" />
+               <strong>{status.title}</strong>
+               <span>{status.detail}</span>
+            </div>
          ) : image === undefined ? (
             <LoaderCircle className="spin" />
          ) : image ? (
@@ -67,6 +70,14 @@ export function Preview({ project, display }: { project: Project; display: Displ
                <Box size={28} />
                Vista previa no disponible
             </>
+         )}
+         {!!project.count && project.mcpStatus === 'drafting' && (
+            <span className="draft-status" role="status" title={status.title}>
+               <Radio size={16} aria-hidden="true" />
+               <span>
+                  <span>Construyendo con </span>MCP
+               </span>
+            </span>
          )}
       </div>
    );

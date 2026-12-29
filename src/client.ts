@@ -1,5 +1,5 @@
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
-import type { Setup } from '../shared/api.ts';
+import type { LibraryProject, Setup } from '../shared/api.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
@@ -90,10 +90,10 @@ export async function selectFolder(): Promise<string | null> {
    return typeof result === 'string' ? result : null;
 }
 
-/** List project metadata. No inputs.
- * @returns Most recently updated projects first.
+/** List project metadata and current MCP activity. No inputs.
+ * @returns Library entries ordered by most recent project update.
  */
-export async function projects(): Promise<Project[]> {
+export async function projects(): Promise<LibraryProject[]> {
    return (await request('projects')).json();
 }
 

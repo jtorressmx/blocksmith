@@ -14,6 +14,7 @@ import { blockNames, catalog, model, sound, texture } from './game/index.ts';
 import { stackSizes } from './game/registry.ts';
 import { json, payload } from './http.ts';
 import { observe } from './live/observers.ts';
+import { projectActivity } from './live/registry.ts';
 import { starters } from './starters.ts';
 
 const version = z.string().min(1).max(80);
@@ -33,8 +34,12 @@ export async function api(req: Request, url: URL): Promise<Response> {
          starters(setup);
          return json(setup);
       }
-      case 'GET /api/projects':
-         return json(list());
+      case 'GET /api/projects': {
+         const activity = projectActivity();
+         return json(
+            list().map((project) => ({ ...project, mcpStatus: activity.get(project.id) }))
+         );
+      }
       case 'GET /api/bsmap':
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
       case 'GET /api/build': {

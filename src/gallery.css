@@ -128,9 +128,23 @@
 .card:hover {
    border-color: var(--subtle);
 }
+.cards:not(.list) .card {
+   display: flex;
+   flex-direction: column;
+}
+.cards:not(.list) .summary {
+   flex: 1;
+}
+.cards:not(.list) .summary > .grow {
+   align-self: stretch;
+   display: flex;
+   flex-direction: column;
+   justify-content: space-between;
+}
 .cover {
    --ink: #f5f6f7;
    --green: #98e66c;
+   --cover-control: #101317cc;
    --sky: #46605b;
    --shade: #21302f;
    overflow: hidden;
@@ -188,12 +202,40 @@
 .preview[data-display='lit'] img {
    filter: drop-shadow(0 11px 9px #0004);
 }
-.preview .construction-icon {
-   color: var(--green);
-}
-.preview:has(.construction-icon) {
-   color: var(--ink);
+.construction {
+   display: grid;
+   justify-items: center;
+   gap: 5px;
+   padding: 0 12px;
    text-align: center;
+   font-size: 13px;
+   color: color-mix(in srgb, var(--ink) 84%, transparent);
+}
+.construction svg {
+   color: var(--green);
+   margin-bottom: 6px;
+}
+.construction strong {
+   font: 700 18px/1.2 var(--display);
+   letter-spacing: -0.025em;
+   color: var(--ink);
+}
+.draft-status {
+   position: absolute;
+   top: 14px;
+   left: 14px;
+   display: flex;
+   align-items: center;
+   gap: 7px;
+   padding: 0 10px;
+   height: 32px;
+   background: var(--cover-control);
+   border-radius: 6px;
+   font-size: 12px;
+   font-weight: 600;
+}
+.draft-status svg {
+   color: var(--green);
 }
 .favorite {
    position: absolute;
@@ -201,7 +243,7 @@
    align-items: center;
    justify-content: center;
    top: 14px;
-   background: #101317cc;
+   background: var(--cover-control);
    color: #f0f3f5;
    backdrop-filter: blur(8px);
    border-radius: 6px;
@@ -230,6 +272,11 @@
 .summary h2 {
    font-size: 20px;
    letter-spacing: -0.025em;
+   display: -webkit-box;
+   -webkit-box-orient: vertical;
+   -webkit-line-clamp: 2;
+   overflow: hidden;
+   overflow-wrap: anywhere;
 }
 .summary a {
    color: var(--ink);
@@ -315,6 +362,25 @@
 .list .preview img {
    object-fit: contain;
 }
+.list .construction {
+   gap: 3px;
+   font-size: 12px;
+}
+.list .construction strong {
+   font-size: 15px;
+}
+.list .construction svg {
+   margin-bottom: 2px;
+   width: 26px;
+   height: 26px;
+}
+.list .draft-status {
+   top: 8px;
+   left: 8px;
+}
+.list .draft-status span span {
+   display: none;
+}
 .list .favorite {
    top: 8px;
    right: 8px;
@@ -348,14 +414,24 @@
    .list .cover {
       width: 110px;
    }
-   .list .preview:has(.construction-icon) {
-      gap: 4px;
-      padding: 18px 4px 4px;
+   .list .cover:has(.construction) {
+      min-height: 108px;
+   }
+   .list .construction {
+      padding: 27px 4px 4px;
+      font-size: 11px;
+      line-height: 1.2;
+   }
+   .list .construction strong {
       font-size: 12px;
    }
-   .list .construction-icon {
-      width: 22px;
-      height: 22px;
+   .list .construction svg {
+      display: none;
+   }
+   .list .draft-status {
+      inset: 4px auto auto 4px;
+      height: 26px;
+      padding-inline: 6px;
    }
    .list .summary {
       padding: 13px;

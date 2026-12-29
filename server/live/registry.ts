@@ -13,6 +13,7 @@ import { join } from 'node:path';
 
 import { z } from 'zod';
 
+import type { McpStatus } from '../../shared/api.ts';
 import { dataDir } from '../storage.ts';
 
 const renewal = 5000;
@@ -73,11 +74,10 @@ function withdraw(root: string, id: string): void {
    }
 }
 
-/** Discover authenticated candidates, preferring active drafts and then recent edits.
- * @param projectId Saved project being observed.
- * @returns Available sessions in priority order, empty if discovery is unavailable.
+/** Read unexpired publisher leases for this local profile. No inputs.
+ * @returns Available endpoints, empty if discovery is unavailable.
  */
-export function discover(projectId: string): Endpoint[] {
+function endpoints(): Endpoint[] {
    const sessions: Endpoint[] = [];
    try {
       const root = directory(false);
@@ -94,7 +94,7 @@ export function discover(projectId: string): Endpoint[] {
                continue;
             }
             const entry = record.parse(JSON.parse(readFileSync(file, 'utf8')));
-            if (entry.projectId === projectId) sessions.push({ ...entry, path: address(root, id) });
+            sessions.push({ ...entry, path: address(root, id) });
          } catch {
             continue;
          }
@@ -102,7 +102,29 @@ export function discover(projectId: string): Endpoint[] {
    } catch {
       return [];
    }
-   return sessions.sort((a, b) => Number(b.drafting) - Number(a.drafting) || b.active - a.active);
+   return sessions;
+}
+
+/** Discover authenticated candidates, preferring active drafts and then recent edits.
+ * @param projectId Saved project being observed.
+ * @returns Available sessions in priority order, empty if discovery is unavailable.
+ */
+export function discover(projectId: string): Endpoint[] {
+   return endpoints()
+      .filter((entry) => entry.projectId === projectId)
+      .sort((a, b) => Number(b.drafting) - Number(a.drafting) || b.active - a.active);
+}
+
+/** Summarize MCP activity in one scan without exposing private connection details. No inputs.
+ * @returns A status per project, giving priority to sessions with a draft.
+ */
+export function projectActivity() {
+   const activity = new Map<string, McpStatus>();
+   for (const { projectId, drafting } of endpoints()) {
+      if (drafting || !activity.has(projectId))
+         activity.set(projectId, drafting ? 'drafting' : 'connected');
+   }
+   return activity;
 }
 
 /** Reserve a fresh endpoint and keep only connection metadata in the registry.
