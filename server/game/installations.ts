@@ -5,6 +5,7 @@ import type { Installation } from '../../shared/types.ts';
 import { minecraftVersion } from '../../shared/versions.ts';
 import { UserError } from '../core/limits.ts';
 import { blockIds, unpack } from './archive.ts';
+import { bedrock, bedrockInstallations } from './bedrock.ts';
 import { json } from './json.ts';
 import { gamePath } from './path.ts';
 
@@ -92,12 +93,20 @@ export function clients(): Client[] {
    );
 }
 
+/** Select a stable local art source without using it as the Bedrock block registry.
+ * @param installed Local Java clients, newest first.
+ * @returns The newest regular release, if present.
+ */
+export function artwork(installed: Client[]) {
+   return installed.find((client) => /^\d+(?:\.\d+)+$/.test(client.installation.id));
+}
+
 /**
  * List usable installations without revealing absolute paths. No inputs.
- * @returns Installed Java versions with base id, data version, profile and block count.
+ * @returns Local Java clients followed by built-in Bedrock targets.
  */
 export function installations(): Installation[] {
-   return clients().map((client) => client.installation);
+   return [...clients().map((client) => client.installation), ...bedrockInstallations()];
 }
 
 /** Require the exact registry selected by the user without switching editions.
@@ -105,7 +114,9 @@ export function installations(): Installation[] {
  * @returns The matching installation or an actionable availability error.
  */
 export function installation(version: string): Installation {
-   const found = installations().find((entry) => entry.id === version);
+   const found =
+      bedrock(version)?.installation ??
+      clients().find((client) => client.installation.id === version)?.installation;
    if (found) return found;
    throw new UserError(
       minecraftVersion(version).edition === 'bedrock'

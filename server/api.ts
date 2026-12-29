@@ -9,6 +9,7 @@ import { list, read, UserError } from './core/index.ts';
 import { stored } from './core/queries.ts';
 import { supportSteps } from './core/support.ts';
 import { exchange } from './exchange.ts';
+import { bedrock, nativeState } from './game/bedrock.ts';
 import { entityModel } from './game/entity.ts';
 import { blockNames, catalog, model, sound, texture } from './game/index.ts';
 import { stackSizes } from './game/registry.ts';
@@ -23,7 +24,7 @@ const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) 
 /** Dispatch same-origin library and rendering requests.
  * @param req Local browser request.
  * @param url Parsed path and query.
- * @returns A JSON response, including bounded live reads, or a binary asset.
+ * @returns A JSON response with edition-specific inventory data, bounded live reads, or a binary asset.
  */
 export async function api(req: Request, url: URL): Promise<Response> {
    const { pathname, searchParams: q } = url;
@@ -47,7 +48,12 @@ export async function api(req: Request, url: URL): Promise<Response> {
          const build = read(z.uuid().parse(q.get('id')));
          if (q.get('support') === '1') {
             build.support = await schedule(supportSteps(build.version, build), req.signal);
-            build.stackSizes = stackSizes(build.version, build.palette);
+            const target = bedrock(build.version);
+            build.stackSizes = stackSizes(
+               build.version,
+               build.palette,
+               target && ((state) => nativeState(target, state).name)
+            );
          }
          return json(build);
       }

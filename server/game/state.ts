@@ -1,6 +1,11 @@
+import { versionLabel } from '../../shared/versions.ts';
 import { UserError } from '../core/limits.ts';
+import { fromBedrock, nativeState } from './bedrock.ts';
 import { index, type Entry } from './catalog.ts';
 import { resources, type Resources } from './resources.ts';
+import { formatState } from './state-key.ts';
+
+export { formatState } from './state-key.ts';
 
 export type State = {
    id: string;
@@ -11,36 +16,18 @@ export type State = {
 };
 
 /**
- * Format a palette key for the supplied properties only.
- * @param id Namespaced vanilla ID.
- * @param fields Explicit overrides or the complete effective state.
- * @returns Stable command syntax with sorted property names.
- */
-export function formatState(id: string, fields: State['fields']): string {
-   const parts = Object.keys(fields)
-      .sort()
-      .map((key) => key + '=' + fields[key]);
-   return id + (parts.length ? '[' + parts.join(',') + ']' : '');
-}
-
-/**
  * Parse a vanilla state and validate all overrides against this exact installation.
- * @param assets Resource set for the requested installation.
+ * @param assets Resource set with the selected edition's state definitions.
  * @param input Block id with optional namespace and bracketed property overrides.
  * @returns A normalized state, its catalog entry and its canonical palette key.
  */
 export function parse(assets: Resources, input: string): State {
    const match =
       input.length <= 512 &&
-      /^(?:minecraft:)?([a-z0-9_]+)(?:\[([a-z0-9_=,]+)\])?$/.exec(input.trim());
+      /^(?:minecraft:)?([a-z0-9_]+)(?:\[([a-z0-9_:=,]+)\])?$/.exec(input.trim());
    if (!match) throw new UserError('Usa un ID de bloque como minecraft:oak_log[axis=y].');
    const [, id, overrides] = match;
    const entry = index(assets).get(id);
-   if (!entry)
-      throw new UserError(
-         'El bloque ' + id + ' no está en Minecraft Java ' + assets.client.installation.id + '.'
-      );
-   const { info } = entry;
    const explicit: State['explicit'] = {};
    if (overrides) {
       for (const assignment of overrides.split(',')) {
@@ -50,19 +37,43 @@ export function parse(assets: Resources, input: string): State {
                'Usa una sola asignación nombre=valor por propiedad del bloque ' + id + '.'
             );
          }
-         if (!Object.hasOwn(info.properties, key) || !info.properties[key].includes(value)) {
-            throw new UserError('La propiedad ' + assignment + ' no es válida para ' + id + '.');
-         }
+         if (!/^(?:minecraft:)?[a-z0-9_]+$/.test(key) || key === '__proto__')
+            throw new UserError('Nombre de propiedad no válido.');
          explicit[key] = value;
       }
    }
-   const fields = { ...info.defaults, ...explicit };
-   return { id, fields, entry, explicit, canonical: formatState(info.id, fields) };
+   const invalid = Object.entries(explicit).find(
+      ([key, value]) =>
+         !entry ||
+         !Object.hasOwn(entry.info.properties, key) ||
+         !entry.info.properties[key].includes(value)
+   );
+   if (!entry || invalid) {
+      if (assets.bedrock?.native.has(id)) {
+         const converted = fromBedrock(assets.bedrock, id, explicit);
+         const result = parse(assets, converted);
+         if (result.fields.half === 'lower' && !Object.hasOwn(explicit, 'upper_block_bit'))
+            delete result.explicit.half;
+         if (!Object.hasOwn(explicit, 'head_piece_bit')) delete result.explicit.part;
+         return result;
+      }
+      if (invalid && entry)
+         throw new UserError(
+            'La propiedad ' + invalid.join('=') + ' no es válida para ' + id + '.'
+         );
+      throw new UserError(
+         'El bloque ' + id + ' no está en Minecraft ' + versionLabel(assets.version) + '.'
+      );
+   }
+   const fields = { ...entry.info.defaults, ...explicit };
+   const canonical = formatState(entry.info.id, fields);
+   if (assets.bedrock) nativeState(assets.bedrock, canonical);
+   return { id, fields, entry, explicit, canonical };
 }
 
 /**
- * Produce a deterministic Litematica palette key including default properties.
- * @param version Exact installed Java release.
+ * Produce a deterministic Blocksmith palette key including default properties.
+ * @param version Selected Minecraft registry.
  * @param state Requested vanilla block id with optional properties.
  * @returns Full namespaced block state with sorted properties.
  */

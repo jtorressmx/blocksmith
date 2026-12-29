@@ -1,4 +1,5 @@
 import { type BlockInfo, species } from '../../shared/types.ts';
+import { nativeInfo } from './bedrock.ts';
 import { infer } from './infer.ts';
 import { json } from './json.ts';
 import { language } from './language.ts';
@@ -26,7 +27,7 @@ function blockName(words: Record<string, unknown>, key: string) {
 }
 
 /**
- * Join actual game blockstate definitions with matching translated names and physical metadata.
+ * Join edition-specific placement domains with local artwork and translated names.
  * @param assets Resources for a single installed release.
  * @returns Lookup table by unqualified block id, shared for the lifetime of the archive.
  */
@@ -36,16 +37,17 @@ export function index(assets: Resources): Map<string, Entry> {
    const map = new Map<string, Entry>();
    const { client, files, ids } = assets;
    const words = language(client, files);
-   const dictionary = registry(client.installation.id);
+   const dictionary = assets.bedrock?.dictionary ?? registry(assets.version);
    for (const key of ids) {
       const definition = json(files.get('assets/minecraft/blockstates/' + key + '.json'));
       const { properties, defaults, ...physical } = dictionary.get(key) ?? infer(key, definition);
       const name = blockName(words, key);
+      const bedrock = assets.bedrock && nativeInfo(assets.bedrock, key, defaults);
       map.set(key, {
          assets,
          definition,
          ...physical,
-         info: { id: 'minecraft:' + key, name, properties, defaults },
+         info: { id: 'minecraft:' + key, name, properties, defaults, bedrock },
       });
    }
    indexes.set(assets, map);
@@ -54,7 +56,7 @@ export function index(assets: Resources): Map<string, Entry> {
 
 /**
  * List valid block ids, labels, states and defaults available to agents and the UI.
- * @param version Exact id of a local Java version.
+ * @param version Selected game registry.
  * @param locale Optional language override, isolated from the shared registry.
  * @returns Catalog in stable id order.
  */

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { CollisionBox } from '../../shared/types.ts';
+import { nativeState } from './bedrock.ts';
 import { dataFile } from './registry.ts';
 import type { Resources } from './resources.ts';
 import { shape } from './shapes.ts';
@@ -18,7 +19,7 @@ const table = z.object({
 const tables = new WeakMap<Resources, z.infer<typeof table> | null>();
 
 /**
- * Invert the registry's least-significant-first state decoding for a collision table lookup.
+ * Look up collisions by native permutation offset or by Java's mixed-radix state index.
  * @param state Validated block with domains in the order provided by the registry.
  * @returns Exact collision bounds, or undefined for unknown or incompatible dictionaries.
  */
@@ -26,11 +27,16 @@ function registered(state: State): CollisionBox[] | undefined {
    const { assets, info } = state.entry;
    let data = tables.get(assets);
    if (data === undefined) {
-      const source = dataFile(assets.client.installation.id, 'blockCollisionShapes');
+      const source = dataFile(assets.version, 'blockCollisionShapes');
       data = table.safeParse(source).data ?? null;
       tables.set(assets, data);
    }
    if (!data) return;
+   if (assets.bedrock) {
+      const { name, offset } = nativeState(assets.bedrock, state.canonical);
+      const group = data.blocks[name];
+      return data.shapes[typeof group === 'number' ? group : group?.[offset]];
+   }
    const ids = data.blocks[state.id];
    if (typeof ids === 'number') return data.shapes[ids];
    if (!Array.isArray(ids)) return;
@@ -78,6 +84,8 @@ function posts(state: State): CollisionBox[] {
  * @returns Local collision boxes, empty for passable blocks and shared by convention.
  */
 export function collision(state: State): CollisionBox[] {
+   if (state.entry.assets.bedrock && /(?:_wall|_fence|_bars|_pane)$/.test(state.id))
+      return posts(state);
    const exact = registered(state);
    if (exact) return exact;
    const { id, fields } = state;

@@ -22,7 +22,7 @@ const manifest = {
    license: pkg.license,
    productName,
    author: productName,
-   description: 'Taller local de construcciones para Minecraft Java',
+   description: 'Taller local de construcciones para Minecraft Java y Bedrock',
    main: 'server/main.mjs',
    type: 'module',
 };
@@ -74,6 +74,7 @@ try {
                   'pc/*/blocks.json',
                   'pc/*/items.json',
                   'pc/*/blockCollisionShapes.json',
+                  'bedrock/{1.21.80,1.26.30,1.26.70}/{blockStates,blocksJ2B,items,blockCollisionShapes}.json',
                ],
             },
             ...Object.keys(pkg.dependencies).map((name) => ({

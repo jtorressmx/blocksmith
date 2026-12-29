@@ -1,5 +1,6 @@
 import { assetFile, assetIndexes } from './assets.ts';
-import { clients, type Client } from './installations.ts';
+import { bedrockInstallations } from './bedrock.ts';
+import { artwork, clients, type Client } from './installations.ts';
 import { json, manifest, record } from './json.ts';
 
 /** Locate language files and their metadata in the launcher's asset index.
@@ -22,11 +23,12 @@ function paths(client: Client, codes?: string[]) {
 }
 
 /** List installed dictionaries using Minecraft's native language and region names. No inputs.
- * @returns Sorted choices keyed by Java release, including bundled US English.
+ * @returns Sorted choices for Java clients and Bedrock targets sharing their dictionaries.
  */
 export function languages() {
    const result: Record<string, { code: string; label: string }[]> = {};
-   for (const client of clients()) {
+   const installed = clients();
+   for (const client of installed) {
       const files = paths(client);
       const pack = files.get('pack.mcmeta');
       const metadata = pack && manifest(pack).language;
@@ -44,22 +46,27 @@ export function languages() {
       }
       result[client.installation.id] = options.sort((a, b) => a.label.localeCompare(b.label, 'es'));
    }
+   const source = artwork(installed);
+   for (const { id } of bedrockInstallations())
+      result[id] = source
+         ? result[source.installation.id]
+         : [{ code: 'en_us', label: 'English (US)' }];
    return result;
 }
 
 /** Resolve a local dictionary with bundled English for untranslated keys.
- * @param client Installed version and profile paths.
+ * @param client Optional installed version and profile paths.
  * @param files Game assets including bundled English.
  * @param locale Preferred code, falling back to Mexican then European Spanish if absent.
  * @returns Translation keys mapped to local language strings.
  */
 export function language(
-   client: Client,
+   client: Client | undefined,
    files: Map<string, Uint8Array>,
    locale?: string
 ): Record<string, unknown> {
    const english = json(files.get('assets/minecraft/lang/en_us.json'));
-   if (locale === 'en_us') return english;
+   if (!client || locale === 'en_us') return english;
    const codes = [...new Set([locale ?? 'es_mx', 'es_mx', 'es_es'])];
    const available = paths(client, codes);
    for (const code of codes) {

@@ -59,6 +59,7 @@ export type BlockInfo = {
    name: string;
    properties: Record<string, string[]>;
    defaults: Record<string, string>;
+   bedrock?: Pick<BlockInfo, 'id' | 'properties' | 'defaults'>;
 };
 
 export type Project = {

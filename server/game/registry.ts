@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 
 import type { BlockInfo } from '../../shared/types.ts';
+import { minecraftVersion } from '../../shared/versions.ts';
 import { packaged } from '../runtime.ts';
 import { record } from './json.ts';
 
@@ -38,28 +39,32 @@ export type Metadata = Pick<BlockInfo, 'defaults' | 'properties'> & {
 
 /**
  * Look up a versioned data file, including releases sharing an earlier data set.
- * @param version Exact game version identified by the client.
+ * @param version Edition-qualified registry key or Java release.
  * @param key Registry file distributed alongside the application.
  * @returns Unvalidated JSON, or undefined if the release has no matching dictionary.
  */
 export function dataFile(
    version: string,
-   key: 'blocks' | 'items' | 'blockCollisionShapes'
+   key: 'blocks' | 'items' | 'blockCollisionShapes' | 'blockStates' | 'blocksJ2B'
 ): unknown {
    const paths: unknown = load(registryRoot + '/dataPaths.json');
-   if (!record(paths) || !record(paths.pc)) return;
-   const row = paths.pc[version];
+   const { edition, release } = minecraftVersion(version);
+   const group = edition === 'java' ? 'pc' : 'bedrock';
+   const versions = record(paths) && paths[group];
+   if (!record(versions) || !Object.hasOwn(versions, release)) return;
+   const row = versions[release];
    const path = record(row) ? row[key] : undefined;
-   if (typeof path === 'string' && /^pc\/[\w.-]+$/.test(path) && !path.endsWith('/..'))
+   if (typeof path === 'string' && /^(?:pc|bedrock)\/[\w.-]+$/.test(path) && !path.endsWith('/..'))
       return load(registryRoot + '/' + path + '/' + key + '.json');
 }
 
 /** Resolve inventory capacity for each material with a corresponding placement item.
- * @param version Exact Java release.
+ * @param version Edition-specific registry key.
  * @param palette Canonical project states.
+ * @param native Optional lookup receiving a canonical state and returning its bare Bedrock ID.
  * @returns Stack sizes keyed by base block ID, omitting unknown or composite materials.
  */
-export function stackSizes(version: string, palette: string[]) {
+export function stackSizes(version: string, palette: string[], native?: (state: string) => string) {
    const items = dataFile(version, 'items');
    const sizes: Record<string, number> = {};
    if (!Array.isArray(items)) return sizes;
@@ -87,7 +92,7 @@ export function stackSizes(version: string, palette: string[]) {
       const item =
          crops.get(name) ??
          name.replace(/(^|_)wall_(?=torch|sign|banner|hanging_sign|head|skull)/, '$1');
-      const size = capacities.get(item);
+      const size = capacities.get(item) ?? (native && capacities.get(native(state)));
       if (size) sizes[id] = size;
    }
    return sizes;

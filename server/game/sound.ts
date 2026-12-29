@@ -55,13 +55,14 @@ function samples(client: Client) {
 }
 
 /** Read a bounded local effect, skipping missing variants in partially installed packs.
- * @param version Installed Java release used by the project.
+ * @param version Project registry, optionally backed by local sound assets.
  * @param event Minecraft sound event, never a file path.
  * @param variant Nonnegative sample number, wrapped to the available variations.
  * @returns Ogg bytes and playback settings or undefined when no playable object is installed.
  */
 export async function sound(version: string, event: string, variant: number) {
    const { client } = resources(version);
+   if (!client) return;
    const entries = samples(client).get(event);
    if (!entries) return;
    for (let i = 0; i < entries.length; i++) {
