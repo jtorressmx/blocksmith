@@ -4,7 +4,8 @@ import { z } from 'zod';
 
 import type { Model, Point } from '../../shared/types.ts';
 import { layout, normalizeTiles } from '../../src/scene/atlas.ts';
-import { dayMinutes, defaultBrightness } from '../../src/scene/climate.ts';
+import { dayMinutes } from '../../src/scene/climate.ts';
+import { defaultBrightness } from '../../src/scene/display.ts';
 import { skyPalette } from '../../src/scene/environment.ts';
 import { frameThumbnail } from '../../src/scene/framing.ts';
 import { meshSurfaces } from '../../src/scene/geometry.ts';

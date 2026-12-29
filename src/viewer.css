@@ -395,7 +395,6 @@
    padding: 16px;
    color: var(--ink);
 }
-.view-panel .display-options,
 .view-panel .key-bindings,
 .view-panel > p {
    margin-top: 12px;

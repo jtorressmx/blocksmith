@@ -1,5 +1,6 @@
 import {
    ArrowLeft,
+   CloudSun,
    Focus,
    Footprints,
    Grid3x3,
@@ -11,7 +12,6 @@ import {
    Minus,
    Navigation,
    Orbit,
-   Palette,
    PanelLeftClose,
    Pause,
    Pin,
@@ -39,7 +39,6 @@ import { BlockInfo, BlockPanel } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
-import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
 import { MaterialList } from './Materials.tsx';
 import { ModelError } from './ModelError.tsx';
@@ -53,7 +52,7 @@ import { useBindings } from './useBindings.ts';
 
 export type SidebarLayout = 'hidden' | 'floating' | 'pinned';
 
-type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
+type Panel = 'pause' | 'controls' | 'climate' | 'sound';
 
 /** Distinguish viewer fullscreen from the native window's F11 mode. No inputs.
  * @returns The fullscreen owner, or null while the project header is available.
@@ -80,8 +79,8 @@ function fullscreenMode() {
  * @param props.mapPanel Directory or editor replacing the sidebar menu in orbit mode.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
- * @param props.display Lighting mode for the 3D model and its brightness controls.
- * @param props.setDisplay Receives the new viewer and gallery lighting mode.
+ * @param props.display Lighting mode for the 3D model.
+ * @param props.brightness Global shadow brightness from zero to one.
  * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
@@ -107,7 +106,7 @@ export function Viewport({
    mapAction,
    build,
    display,
-   setDisplay,
+   brightness,
    hidden,
    retry,
    target,
@@ -131,7 +130,7 @@ export function Viewport({
    mapAction: ReactNode;
    build: Build;
    display: DisplayMode;
-   setDisplay: (mode: DisplayMode) => void;
+   brightness: number;
    hidden: boolean;
    retry: () => void;
    target?: Point;
@@ -293,8 +292,8 @@ export function Viewport({
    }, [scene, model, stream, zone, target, display, walk, select, onOpen]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useLayoutEffect(() => {
-      scene?.appearance(display);
-   }, [scene, display]);
+      scene?.appearance(display, brightness);
+   }, [scene, display, brightness]);
    useEffect(() => {
       if (choosing) select('orbit');
    }, [choosing, select]);
@@ -346,12 +345,7 @@ export function Viewport({
       select('orbit');
       setPanel(null);
    }
-   const appearance = scene && (
-      <>
-         <DisplayOptions display={display} setDisplay={setDisplay} />
-         <ClimateControls climate={scene.climate} lit={display === 'lit'} />
-      </>
-   );
+   const climate = scene && <ClimateControls climate={scene.climate} />;
    const controls = (
       <>
          <KeyBindings />
@@ -536,8 +530,8 @@ export function Viewport({
                               )}
                            </button>
                         )}
-                        <ViewPanel title="Apariencia" icon={<Palette size={19} />}>
-                           {appearance}
+                        <ViewPanel title="Clima" icon={<CloudSun size={19} />}>
+                           {climate}
                         </ViewPanel>
                         <SoundPanel issue={soundIssue} />
                         <ViewPanel title="Controles" icon={<Keyboard size={19} />}>
@@ -622,9 +616,9 @@ export function Viewport({
                      <Keyboard size={18} />
                      Controles
                   </button>
-                  <button className="btn" onClick={() => setPanel('appearance')}>
-                     <Palette size={18} />
-                     Apariencia
+                  <button className="btn" onClick={() => setPanel('climate')}>
+                     <CloudSun size={18} />
+                     Clima
                   </button>
                </div>
                <button className="btn" onClick={() => setPanel('sound')}>
@@ -645,9 +639,9 @@ export function Viewport({
                </div>
             </Dialog>
          )}
-         {!hidden && panel === 'appearance' && (
-            <Dialog title="Apariencia" close={back}>
-               <div>{appearance}</div>
+         {!hidden && panel === 'climate' && (
+            <Dialog title="Clima" close={back}>
+               <div>{climate}</div>
                {returnToMenu}
             </Dialog>
          )}

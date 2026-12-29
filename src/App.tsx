@@ -9,7 +9,7 @@ import { command, message, projects, setup } from './client.ts';
 import { Gallery } from './Gallery.tsx';
 import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
-import type { DisplayMode } from './scene/display.ts';
+import { defaultBrightness, type DisplayMode } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
 import { pruneThumbnails } from './thumbnails.ts';
 import { Viewer } from './Viewer.tsx';
@@ -24,6 +24,20 @@ function savedDisplay(): DisplayMode {
    } catch {
       return 'lit';
    }
+}
+
+/** Read the viewer brightness saved on this device. No inputs.
+ * @returns A normalized level or the default when storage is unavailable or invalid.
+ */
+function savedBrightness() {
+   try {
+      const stored = localStorage.getItem('brightness');
+      const level = Number(stored);
+      if (stored?.trim() && level >= 0 && level <= 1) return level;
+   } catch {
+      return defaultBrightness;
+   }
+   return defaultBrightness;
 }
 
 /** Recover the previous browser-only selection for a new shared profile. No inputs.
@@ -47,6 +61,7 @@ export function App() {
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<Project[]>([]);
    const [display, setMode] = useState(savedDisplay);
+   const [brightness, setLevel] = useState(savedBrightness);
    const languageWrites = useRef(Promise.resolve());
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
@@ -165,6 +180,18 @@ export function App() {
          notify('La visualización elegida solo se aplicará durante esta sesión.');
       }
    }
+   /** Apply shadow brightness to all models and remember it across launches.
+    * @param value Normalized brightness from zero to one.
+    * @returns Nothing. Storage failures leave the session preference active.
+    */
+   function setBrightness(value: number) {
+      setLevel(value);
+      try {
+         localStorage.setItem('brightness', String(value));
+      } catch {
+         notify('El brillo elegido solo se aplicará durante esta sesión.');
+      }
+   }
    /** Apply the block language across projects and publish it for MCP searches.
     * @param code Selected Minecraft language code.
     * @returns Nothing. Storage failures leave the session preference active.
@@ -179,6 +206,8 @@ export function App() {
       setLocale,
       display,
       setDisplay,
+      brightness,
+      setBrightness,
       show,
       refresh,
       notify,

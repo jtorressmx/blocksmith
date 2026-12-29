@@ -18,6 +18,7 @@ import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
 import { ControlSettings } from './ControlSettings.tsx';
+import { Percentage } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { SoundControls } from './SoundControls.tsx';
 import { saveTheme, type Theme } from './theme.ts';
@@ -92,6 +93,11 @@ function DisplaySettings({ app }: { app: Workspace }) {
             <h3 id="appearance-title">Aspectos de Minecraft</h3>
             <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
          </section>
+         {app.display === 'lit' && (
+            <div className="settings-surface">
+               <Percentage label="Brillo" value={app.brightness} change={app.setBrightness} />
+            </div>
+         )}
       </section>
    );
 }

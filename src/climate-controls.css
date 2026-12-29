@@ -44,8 +44,9 @@
    accent-color: var(--green);
    cursor: pointer;
 }
-.climate .climate-reset {
-   color: var(--muted);
+.climate-reset {
+   width: 100%;
+   margin-top: 12px;
    font-size: 13px;
 }
 @media (forced-colors: none) {

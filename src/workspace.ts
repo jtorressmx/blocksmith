@@ -7,6 +7,8 @@ export type Panel = { kind: 'create' | 'import' } | { kind: 'rename' | 'remove';
 export type Workspace = {
    config: Setup;
    display: DisplayMode;
+   brightness: number;
+   setBrightness: (value: number) => void;
    locale: string;
    setLocale: (code: string) => void;
    setDisplay: (next: DisplayMode) => void;

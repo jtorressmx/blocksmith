@@ -54,16 +54,17 @@ function clock(minute: number) {
    );
 }
 
-/** Control time, light and weather while the appearance panel is open.
+/** Control time and weather in the climate panel.
  * @param props View-specific controls.
- * @param props.climate Current scene's clock, brightness and weather store.
- * @param props.lit Whether the block lightmap is active.
- * @returns Presets, playback controls and the applicable light and weather adjustments.
+ * @param props.climate Current scene's clock and weather store.
+ * @returns Presets, playback controls and weather adjustments and a reset for the entire panel.
  */
-export function ClimateControls({ climate, lit }: { climate: Scene['climate']; lit: boolean }) {
+export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
    const { change, read, subscribe } = climate;
-   const { minute, playing, speed, brightness, weather, intensity, clouds, animate } =
-      useSyncExternalStore(subscribe, read);
+   const { minute, playing, speed, weather, intensity, clouds, animate } = useSyncExternalStore(
+      subscribe,
+      read
+   );
    const phase = phaseAt(minute);
    const time = clock(minute);
    const action = playing ? 'Pausar ciclo día y noche' : 'Reproducir ciclo día y noche';
@@ -119,17 +120,10 @@ export function ClimateControls({ climate, lit }: { climate: Scene['climate']; l
                   </button>
                ))}
             </div>
-            {lit && (
-               <Percentage
-                  label="Brillo"
-                  value={brightness}
-                  change={(brightness) => change({ brightness })}
-               />
-            )}
          </div>
-         <div className="climate" role="group" aria-label="Clima">
+         <div className="climate" role="group" aria-label="Condiciones">
             <div className="row">
-               <strong className="grow">Clima</strong>
+               <strong className="grow">Condiciones</strong>
                {weather !== 'clear' && (
                   <label className="row animate-weather">
                      <input
@@ -161,11 +155,11 @@ export function ClimateControls({ climate, lit }: { climate: Scene['climate']; l
                   change={(intensity) => change({ intensity })}
                />
             )}
-            <button className="climate-reset" onClick={climate.reset}>
-               <RotateCcw size={16} />
-               Restablecer hora, brillo y clima
-            </button>
          </div>
+         <button type="button" className="climate-reset" onClick={climate.reset}>
+            <RotateCcw size={16} />
+            Restablecer hora y clima
+         </button>
       </>
    );
 }

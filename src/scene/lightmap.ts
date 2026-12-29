@@ -1,6 +1,7 @@
 import { DataTexture, LinearFilter, MathUtils } from 'three';
 
-import { type Climate, dayMinutes, defaultBrightness } from './climate.ts';
+import { type Climate, dayMinutes } from './climate.ts';
+import { defaultBrightness } from './display.ts';
 
 const brightness = Array.from({ length: 16 }, (_, level) => level / (60 - 3 * level));
 

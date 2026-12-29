@@ -4,7 +4,7 @@ import type { Build, Point, Zone } from '../../shared/types.ts';
 import { createAudio } from './audio.ts';
 import { createClimate } from './climate.ts';
 import { controls } from './controls.ts';
-import type { DisplayMode } from './display.ts';
+import { defaultBrightness, type DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
 import { frameScheduler } from './frames.ts';
 import { hinges } from './hinges.ts';
@@ -195,6 +195,7 @@ export async function mountScene(
    canvas.setAttribute('aria-label', 'Vista 3D de ' + model.build.name);
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+   let brightness = defaultBrightness;
    const climate = createClimate(frames.request, reduced.matches);
    let visible = false;
    let flying = false;
@@ -479,7 +480,7 @@ export async function mountScene(
       const conditions = climate.read();
       world.chunks.table.update(
          daylight(minute, conditions.weather, conditions.intensity),
-         conditions.brightness,
+         brightness,
          conditions.playing && emitters && !reduced.matches && !world.chunks.unlit.value
             ? elapsed
             : 0
@@ -549,11 +550,13 @@ export async function mountScene(
       frames.request();
    }
 
-   /** Switch shading while preserving navigation, the current layer and the clock.
+   /** Apply lighting preferences while preserving navigation, the current layer and the clock.
     * @param mode Requested lighting mode.
+    * @param gamma Global shadow brightness from zero to one.
     * @returns Nothing.
     */
-   function appearance(mode: DisplayMode) {
+   function appearance(mode: DisplayMode, gamma: number) {
+      brightness = gamma;
       display = mode;
       world.appearance(mode);
       refresh();

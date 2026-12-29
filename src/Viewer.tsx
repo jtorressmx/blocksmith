@@ -541,7 +541,7 @@ export function Viewer({
                   leavePlace={zone ? () => visit() : undefined}
                   pick={selection && pick}
                   display={app.display}
-                  setDisplay={app.setDisplay}
+                  brightness={app.brightness}
                   hidden={hidden || guide || empty}
                   retry={startRetry}
                />
