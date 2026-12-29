@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import type { Point } from '../../shared/types.ts';
 import { actionsFor, getBindings, keyCode } from '../bindings.ts';
+import { getSensitivity } from '../mouse.ts';
 import type { Footstep } from './footsteps.ts';
 import { frameOrbit } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
@@ -203,7 +204,8 @@ export function controls(
     */
    function mouse(event: MouseEvent) {
       if (active === 'orbit' || paused || pointer !== 'locked') return;
-      travel.look(event.movementX, event.movementY);
+      const speed = getSensitivity().look / 100;
+      travel.look(event.movementX * speed, event.movementY * speed);
       redraw();
    }
 
@@ -213,8 +215,11 @@ export function controls(
     * @returns Nothing.
     */
    function start(event: PointerEvent) {
-      if (active !== 'orbit' && !paused && pointer !== 'locked')
-         canvas.setPointerCapture(event.pointerId);
+      if (active === 'orbit') {
+         orbit.rotateSpeed = event.pointerType === 'mouse' ? getSensitivity().orbit / 100 : 1;
+         return;
+      }
+      if (!paused && pointer !== 'locked') canvas.setPointerCapture(event.pointerId);
    }
 
    /** Retry an unavailable capture on a direct click outside the native cooldown.
@@ -235,7 +240,8 @@ export function controls(
       if (active === 'orbit' || paused || pointer === 'locked') return;
       const look = pointer === 'look' && event.pointerType === 'mouse';
       if (!look && !canvas.hasPointerCapture(event.pointerId)) return;
-      travel.look(event.movementX, event.movementY);
+      const speed = event.pointerType === 'mouse' ? getSensitivity().look / 100 : 1;
+      travel.look(event.movementX * speed, event.movementY * speed);
       redraw();
    }
 
