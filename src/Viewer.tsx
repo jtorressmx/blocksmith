@@ -22,6 +22,7 @@ import {
    zoneDestination,
 } from '../shared/map.ts';
 import type { Build, Point } from '../shared/types.ts';
+import { versionLabel } from '../shared/versions.ts';
 import valley from './art/startup-valley.webp';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
@@ -155,7 +156,7 @@ function onPlan(build: Build, [x, , z]: Point) {
 /** Show the saved scene before subscribing to drafts and keep the guide on saved data.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
- * @param props.project Project revision to read and current MCP activity.
+ * @param props.project Edition, project revision and current MCP activity.
  * @param props.guidePage Whether the project URL requests the layer guide.
  * @param props.hidden Suspend the viewer while application settings occupy the workspace.
  * @returns The MCP start screen, active model controls, saved plans or installation recovery.
@@ -658,7 +659,7 @@ export function Viewer({
                      <h1 className="ellipsis" title={project.name}>
                         {project.name}
                      </h1>
-                     <span className="muted">Java {project.version}</span>
+                     <span className="muted">{versionLabel(project.version)}</span>
                      {status.working && <ActivityBadge detail={status.detail} viewer />}
                   </div>
                   <CopyProjectId id={project.id} copy={app.copyId} />
@@ -686,10 +687,14 @@ export function Viewer({
          ) : null}
          {!available ? (
             <div className="center">
-               <h2>Falta Minecraft Java {project.version}</h2>
-               <p>Inicia esa versión desde el Launcher y vuelve a buscar las instalaciones.</p>
+               <h2>Falta Minecraft {versionLabel(project.version)}</h2>
+               <p>
+                  {project.edition === 'java'
+                     ? 'Inicia esa versión desde el Launcher y vuelve a buscar las instalaciones.'
+                     : 'Abre el proyecto con una versión de Blocksmith compatible con este catálogo.'}
+               </p>
                <a className="btn primary" href={settingsLink(project.id, 'libreria')}>
-                  Configurar Java
+                  Ver librería
                </a>
             </div>
          ) : error && !welcome && !guide ? (

@@ -7,7 +7,7 @@ import { download, downloadMap, exportName, message } from './client.ts';
 import { number } from './workspace.ts';
 import './export.css';
 
-/** Choose a format and filename before exporting a schematic or navigation map.
+/** Choose the native structure or map and a filename before export.
  * @param props Export context.
  * @param props.project Library entry to download without renaming the project.
  * @param props.disabled Whether the viewer is missing a usable snapshot.
@@ -36,7 +36,7 @@ export function Export({
    const titles = useContext(BlockNames);
    const panel = useRef<HTMLDivElement>(null);
    const field = useRef<HTMLInputElement>(null);
-   const [format, select] = useState('litematic');
+   const [format, select] = useState('structure');
    const isMap = !schematic || format === 'bsmap';
    const [custom, rename] = useState<string>();
    const name =
@@ -109,11 +109,11 @@ export function Export({
                   disabled={!schematic || busy}
                   aria-pressed={!isMap}
                   onClick={() => {
-                     select('litematic');
+                     select('structure');
                      fail('');
                   }}
                >
-                  Litematica
+                  {project.edition === 'bedrock' ? '.mcstructure' : 'Litematica'}
                </button>
                <button
                   type="button"

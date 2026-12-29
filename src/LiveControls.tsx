@@ -1,5 +1,6 @@
 import { MessageSquare, MessageSquareOff, Radio, RadioOff } from 'lucide-react';
 
+import { versionLabel } from '../shared/versions.ts';
 import type { Draft, Task } from './live.ts';
 import { workingTitle } from './workspace.ts';
 
@@ -38,7 +39,7 @@ export function ActivityBadge({ detail, viewer }: { detail: string; viewer?: boo
  * @param props Public status.
  * @param props.draft Current proposal and optional public activity, absent before the first batch.
  * @param props.task Public task for the saved model before the first batch.
- * @param props.version Minecraft Java release of the selected project.
+ * @param props.version Edition and release key of the selected project.
  * @param props.connected Authenticated publisher presence, unknown while connecting.
  * @param props.messages Whether the player wants activity text during flight.
  * @returns A noninteractive status outside the central reticle.
@@ -68,7 +69,7 @@ export function LiveStatus({
          </div>
          {mcpVersion && (
             <div className="muted">
-               MCP {mcpVersion} · Minecraft Java {version}
+               MCP {mcpVersion} · Minecraft {versionLabel(version)}
             </div>
          )}
          {messages && message && <p dir="auto">{message}</p>}

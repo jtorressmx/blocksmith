@@ -1,4 +1,5 @@
 import type { InteractionEvent, SoundEvent } from '../../shared/sounds.ts';
+import { minecraftVersion } from '../../shared/versions.ts';
 
 /** Smooth transitions without queuing a new ramp on every render.
  * @param context Clock for this audio graph.
@@ -42,7 +43,7 @@ function balance(buffer: AudioBuffer) {
 
 /** Load effects on demand and reuse decoded variants across all sound channels.
  * @param context Scene audio clock and decoder.
- * @param version Project's Java release.
+ * @param version Project version key. Java audio is optional for Bedrock.
  * @param signal Cancels fetches and scheduled effects when the viewer closes.
  * @param warn Receives a localized message for unavailable game files.
  * @returns Playback for individual sounds and recurring positional sources.
@@ -57,13 +58,14 @@ export function sampler(
    const playing = new Set<AudioBufferSourceNode>();
    let generation = 0;
 
-   /** Decode a single indexed sample, treating incomplete installations as optional.
+   /** Decode one sample, allowing silent Bedrock previews without a Java sound library.
     * @param query Encoded version, event and variant parameters.
     * @returns The clip with its playback gain and pitch or undefined if unavailable.
     */
    async function load(query: string) {
       try {
          const response = await fetch('/api/sound?' + query, { signal });
+         if (response.status === 204 && minecraftVersion(version).edition === 'bedrock') return;
          if (response.status === 200) {
             const buffer = await context.decodeAudioData(await response.arrayBuffer());
             const volume = Number(response.headers.get('X-Sound-Volume') ?? 1);

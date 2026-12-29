@@ -11,6 +11,7 @@ import {
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { type LibraryProject, manualProjectCreation } from '../shared/api.ts';
+import { versionLabel } from '../shared/versions.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
 import { Header } from './Header.tsx';
@@ -47,7 +48,7 @@ function saved() {
    return new Set<string>();
 }
 
-/** Present a sortable gallery of locally stored projects.
+/** Present a sortable local gallery searchable by name, edition or release.
  * @param props Current library.
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries with current MCP activity in recent-first order.
@@ -72,7 +73,9 @@ export function Gallery({
    const [pagination, setPagination] = useState({ favorites, page: 1 });
    const term = fold(query);
    const filtered = items.filter(
-      (p) => (!favorites || stars.has(p.id)) && fold(p.name + ' ' + p.version).includes(term)
+      (p) =>
+         (!favorites || stars.has(p.id)) &&
+         fold(p.name + ' ' + versionLabel(p.version)).includes(term)
    );
    if (order === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name, 'es'));
    if (order === 'blocks') filtered.sort((a, b) => b.count - a.count);
@@ -201,12 +204,12 @@ export function Gallery({
                </h2>
                <p>
                   {query
-                     ? 'Prueba otro nombre o versión.'
+                     ? 'Prueba otro nombre, edición o versión.'
                      : favorites
                        ? 'Marca la estrella de un proyecto para añadirlo a favoritos.'
                        : manualProjectCreation.enabled
-                         ? 'Crea un proyecto o importa una construcción de Litematica.'
-                         : 'Importa una construcción de Litematica o un mapa de Blocksmith.'}
+                         ? 'Crea un proyecto o importa una construcción de Java o Bedrock.'
+                         : 'Importa una construcción o un mapa de Blocksmith.'}
                </p>
                {query && (
                   <button className="btn" onClick={() => search('')}>
@@ -266,7 +269,8 @@ export function Gallery({
                                     {number(p.count)} bloques
                                  </span>
                                  <span>
-                                    {available ? 'Java ' + p.version : 'Falta Java ' + p.version}
+                                    {available ? '' : 'Falta '}
+                                    {versionLabel(p.version)}
                                  </span>
                               </div>
                            </div>

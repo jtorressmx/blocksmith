@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { worldLayers } from '../../shared/layers.ts';
 import type { BlockInfo } from '../../shared/types.ts';
-import { minecraftVersion } from '../../shared/versions.ts';
+import { formats, minecraftVersion } from '../../shared/versions.ts';
 import { index } from '../game/catalog.ts';
 import { catalog, installations } from '../game/index.ts';
 import { resources } from '../game/resources.ts';
@@ -92,7 +92,7 @@ export function registerCatalog(server: McpServer): void {
                .filter((client) => !edition || client.edition === edition)
                .map((client) => ({
                   ...client,
-                  format: client.edition === 'bedrock' ? 'mcstructure' : 'litematic',
+                  format: formats[client.edition],
                   layers: worldLayers(client),
                }))
          )

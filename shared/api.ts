@@ -4,7 +4,7 @@ export type McpStatus = 'connected' | 'planning' | 'drafting';
 export type LibraryProject = Project & { mcpStatus?: McpStatus };
 
 export const manualProjectCreation = {
-   enabled: false,
+   enabled: true,
    disabledMessage: 'La creación manual de proyectos está desactivada temporalmente.',
 };
 

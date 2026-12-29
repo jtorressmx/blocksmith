@@ -1,5 +1,7 @@
 export type Edition = 'java' | 'bedrock';
 export const maxStructureBytes = 64 * 1024 * 1024;
+export const formats = { java: 'litematic', bedrock: 'mcstructure' } as const;
+export const editionNames = { java: 'Java', bedrock: 'Bedrock' } as const;
 
 /** Split a stored version without changing the IDs used by existing Java projects.
  * @param version Installation key, qualified only for Bedrock.
@@ -17,5 +19,5 @@ export function minecraftVersion(version: string): { edition: Edition; release: 
  */
 export function versionLabel(version: string): string {
    const { edition, release } = minecraftVersion(version);
-   return (edition === 'bedrock' ? 'Bedrock ' : 'Java ') + release;
+   return editionNames[edition] + ' ' + release;
 }

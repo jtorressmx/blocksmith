@@ -2,6 +2,7 @@ import { ChevronRight, Hourglass, Navigation, PlugZap, Radio } from 'lucide-reac
 import { type ReactNode, useId } from 'react';
 
 import type { LibraryProject } from '../shared/api.ts';
+import { versionLabel } from '../shared/versions.ts';
 import island from './art/build-island.svg';
 import { CopyProjectId } from './ProjectActions.tsx';
 import { constructionStatus, settingsLink, type Workspace } from './workspace.ts';
@@ -53,6 +54,7 @@ export function ProjectIntro({
  * @param props Empty viewer context.
  * @param props.project Project reference and current MCP activity.
  * @param props.project.id Identifier for copying and returning from settings.
+ * @param props.project.version Registry key for the selected edition.
  * @param props.project.mcpStatus Optional state of the agent session.
  * @param props.fly Enters free flight without arguments.
  * @param props.copyId Receives the UUID and handles clipboard feedback.
@@ -63,7 +65,7 @@ export function EmptyProject({
    fly,
    copyId,
 }: {
-   project: Pick<LibraryProject, 'id' | 'mcpStatus'>;
+   project: Pick<LibraryProject, 'id' | 'mcpStatus' | 'version'>;
    fly: () => void;
    copyId: Workspace['copyId'];
 }) {
@@ -76,7 +78,7 @@ export function EmptyProject({
          status={
             <>
                <StatusIcon size={18} aria-hidden="true" />
-               {status.detail}
+               {status.detail} · {versionLabel(project.version)}
             </>
          }
          description={

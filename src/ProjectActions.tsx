@@ -2,6 +2,7 @@ import { Copy, CopyPlus, Download, Ellipsis, Pencil, Trash2 } from 'lucide-react
 import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
+import { formats } from '../shared/versions.ts';
 import { command, download, downloadProjectMap, message } from './client.ts';
 import type { Workspace } from './workspace.ts';
 
@@ -34,7 +35,7 @@ export function CopyProjectId({
    );
 }
 
-/** Show independent actions for a selected project.
+/** Show project actions including the selected edition's native export.
  * @param props Action context.
  * @param props.app Workspace callbacks.
  * @param props.project Entry targeted by all commands.
@@ -107,7 +108,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
                   onClick={() => void download(project).catch((e) => app.notify(message(e)))}
                >
                   <Download size={16} />
-                  Exportar .litematic
+                  Exportar .{formats[project.edition]}
                </button>
                <button
                   onClick={() =>

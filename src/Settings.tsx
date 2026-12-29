@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
 import { About } from './About.tsx';
 import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
@@ -102,17 +103,20 @@ function DisplaySettings({ app }: { app: Workspace }) {
    );
 }
 
-/** Manage the game library, including version scans and its Launcher directory.
+/** Manage Java installations and browse built-in Bedrock releases.
  * @param props Installation context.
  * @param props.app Installation settings, language preference and refresh methods.
- * @returns The directory form and a separate group for language and installed versions.
+ * @returns Edition tabs, the Java directory form, block language and available releases.
  */
 function Installations({ app }: { app: Workspace }) {
    const [draft, setDraft] = useState<string>();
    const [error, setError] = useState('');
    const [pending, setPending] = useState<'scan' | 'path' | null>(null);
    const saving = pending !== null;
-   const { desktop, path, versions } = app.config;
+   const { desktop, path } = app.config;
+   const [edition, selectEdition] = useState<Edition>(app.config.versions[0]?.edition ?? 'java');
+   const versions = app.config.versions.filter((v) => v.edition === edition);
+   const java = edition === 'java';
    const changed = draft !== undefined && draft !== path;
 
    /** Set the proposed path without committing until the user saves. No inputs.
@@ -159,32 +163,47 @@ function Installations({ app }: { app: Workspace }) {
       <section className="settings-panel stack" aria-labelledby="library-title" aria-busy={saving}>
          <h2 id="library-title">Librería</h2>
          <p className="muted">
-            Elige la carpeta de Minecraft para detectar las versiones instaladas y sus bloques.
+            {java
+               ? 'Elige la carpeta de Minecraft Java para detectar las versiones instaladas y sus bloques.'
+               : 'Blocksmith incluye estos catálogos de Bedrock. Puedes usarlos sin instalar Minecraft Java.'}
          </p>
          <div className="settings-surface">
             <div
                className="device-tabs library-tabs"
                role="tablist"
                aria-label="Edición de Minecraft"
+               onKeyDown={(event) => {
+                  if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+                  event.preventDefault();
+                  const first = event.key === 'Home' || (event.key !== 'End' && !java);
+                  selectEdition(first ? 'java' : 'bedrock');
+                  event.currentTarget.querySelectorAll('button')[first ? 0 : 1]?.focus();
+               }}
             >
-               <button
-                  type="button"
-                  role="tab"
-                  id="java-tab"
-                  aria-selected="true"
-                  aria-controls="java-library"
-               >
-                  Minecraft Java
-               </button>
+               {(['java', 'bedrock'] as const).map((choice) => (
+                  <button
+                     key={choice}
+                     type="button"
+                     role="tab"
+                     id={choice + '-tab'}
+                     aria-selected={edition === choice}
+                     aria-controls="edition-library"
+                     tabIndex={edition === choice ? 0 : -1}
+                     onClick={() => selectEdition(choice)}
+                  >
+                     Minecraft {editionNames[choice]}
+                  </button>
+               ))}
             </div>
             <div
                className="library-settings stack"
                role="tabpanel"
-               id="java-library"
-               aria-labelledby="java-tab"
+               id="edition-library"
+               aria-labelledby={edition + '-tab'}
             >
                <form
-                  className="stack"
+                  className={java ? 'stack' : undefined}
+                  hidden={!java}
                   onSubmit={(e) => {
                      e.preventDefault();
                      if (!saving) void update(changed ? draft.trim() : undefined);
@@ -236,28 +255,38 @@ function Installations({ app }: { app: Workspace }) {
                      </button>
                   )}
                </form>
-               <BlockLanguage app={app} />
+               {!java && (
+                  <p className="muted">
+                     Exporta las construcciones en formato .mcstructure. La vista previa aprovecha
+                     los recursos de Java disponibles y aproxima los materiales que faltan.
+                  </p>
+               )}
+               {(java || app.config.languages[versions[0]?.id]?.length > 1) && (
+                  <BlockLanguage app={app} />
+               )}
                <div className="installed">
                   <div className="row settings-card-heading">
-                     <h3>Versiones instaladas</h3>
-                     <button
-                        type="button"
-                        className="btn"
-                        title="Actualizar librería"
-                        disabled={saving}
-                        onClick={() => void update()}
-                        aria-label="Actualizar librería"
-                     >
-                        <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
-                        <span>Actualizar</span>
-                     </button>
+                     <h3>{java ? 'Versiones instaladas' : 'Versiones incluidas'}</h3>
+                     {java && (
+                        <button
+                           type="button"
+                           className="btn"
+                           title="Actualizar librería"
+                           disabled={saving}
+                           onClick={() => void update()}
+                           aria-label="Actualizar librería"
+                        >
+                           <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
+                           <span>Actualizar</span>
+                        </button>
+                     )}
                   </div>
                   {versions.length ? (
                      <ul>
                         {versions.map((v) => (
                            <li key={v.id} className="row">
                               <Box size={17} className="muted" aria-hidden="true" />
-                              <span className="grow">Java {v.id}</span>
+                              <span className="grow">{versionLabel(v.id)}</span>
                               <span className="muted">
                                  {number(v.count)} {v.count === 1 ? 'bloque' : 'bloques'}
                               </span>

@@ -3,6 +3,7 @@ import type { LibraryProject, Setup } from '../shared/api.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
+import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
 
 type Command =
    | { action: 'language'; locale: string }
@@ -159,21 +160,26 @@ export async function command(op: Command): Promise<Project | null> {
 
 /** Create a project from a schematic without editing the original.
  * @param name Project title.
- * @param version Target Java version.
+ * @param version Target edition and release key.
  * @param file Selected local file.
  * @returns Imported project.
  */
 export async function upload(name: string, version: string, file: File): Promise<Project> {
-   if (file.size > 16 * 1024 * 1024) throw new Error('El archivo supera los 16 MB.');
+   const { edition } = minecraftVersion(version);
+   const format = formats[edition];
+   if (!file.name.toLowerCase().endsWith('.' + format))
+      throw new Error('Elige un archivo .' + format + ' para esta edición.');
+   const limit = edition === 'bedrock' ? maxStructureBytes : 16 * 1024 * 1024;
+   if (file.size > limit) throw new Error('El archivo supera los ' + limit / 1048576 + ' MiB.');
    return (
-      await request('litematic?' + new URLSearchParams({ name, version }), {
+      await request(format + '?' + new URLSearchParams({ name, version }), {
          method: 'POST',
          body: file,
       })
    ).json();
 }
 
-/** Suggest a single local filename without either supported extension.
+/** Suggest a single local filename without a supported extension.
  * @param name Project title or user-entered file name.
  * @returns A basename safe for Windows, or an empty string when no name remains.
  */
@@ -181,7 +187,7 @@ export function exportName(name: string) {
    const base = name
       .trim()
       .replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]+/gu, '_')
-      .replace(/(?:\.(?:litematic|bsmap)|[. ])+$/i, '');
+      .replace(/(?:\.(?:litematic|mcstructure|bsmap)|[. ])+$/i, '');
    return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(base) ? '_' + base : base;
 }
 
@@ -217,7 +223,7 @@ export async function downloadProjectMap(project: Project) {
    downloadMap(await response.json(), project.name);
 }
 
-/** Download a schematic in its original coordinates.
+/** Download the native structure format for a project's edition.
  * @param project Project with its name and identifier.
  * @param name Suggested filename, defaulting to the project title.
  * @param zone Optional saved zone ID.
@@ -226,7 +232,8 @@ export async function downloadProjectMap(project: Project) {
 export async function download(project: Project, name = project.name, zone?: string) {
    const query = new URLSearchParams({ id: project.id });
    if (zone) query.set('zone', zone);
-   offer(await (await request('litematic?' + query)).blob(), name, '.litematic');
+   const format = formats[project.edition];
+   offer(await (await request(format + '?' + query)).blob(), name, '.' + format);
 }
 
 /** Format a workflow failure for display.

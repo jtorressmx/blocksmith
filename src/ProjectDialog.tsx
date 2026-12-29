@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { manualProjectCreation } from '../shared/api.ts';
 import { mapRequirement } from '../shared/map.ts';
 import type { Project } from '../shared/types.ts';
+import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
 import { command, message, upload } from './client.ts';
 import { Dialog, Select } from './Controls.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
@@ -15,7 +16,7 @@ const labels = {
    remove: ['Eliminar proyecto', 'Eliminar'],
 };
 
-/** Explain how to make additional Java versions available. No inputs.
+/** Explain where the release choices come from. No inputs.
  * @returns A focusable help button and a dismissible tooltip.
  */
 function VersionHelp() {
@@ -44,8 +45,8 @@ function VersionHelp() {
             <Info size={16} />
          </button>
          <span ref={tip} id={id} role="tooltip" popover="auto">
-            Para usar otra versión de Minecraft Java, instálala e iníciala al menos una vez desde
-            Minecraft Launcher.
+            Blocksmith incluye los catálogos de Bedrock. Para añadir una versión Java, iníciala al
+            menos una vez desde Minecraft Launcher.
          </span>
       </span>
    );
@@ -56,7 +57,7 @@ function VersionHelp() {
  * @param props.app Active workspace.
  * @param props.items Library projects available as map destinations.
  * @param props.panel Operation and target.
- * @returns A form for the selected action, with manual creation disabled when paused.
+ * @returns An edition-aware form that restricts native file imports to compatible releases.
  */
 export function ProjectDialog({
    app,
@@ -69,10 +70,22 @@ export function ProjectDialog({
 }) {
    const versionId = useId();
    const [name, setName] = useState('project' in panel ? panel.project.name : '');
-   const [version, select] = useState(app.config.versions[0]?.id ?? '');
+   const { versions, templates } = app.config;
+   const [edition, chooseEdition] = useState<Edition>(versions[0]?.edition ?? 'java');
+   const [selection, select] = useState('');
+   const [template, chooseTemplate] = useState('');
    const [file, setFile] = useState<File>();
    const [target, selectTarget] = useState<Project>();
    const isMap = file?.name.toLowerCase().endsWith('.bsmap');
+   const fixed = file && !isMap;
+   const active = fixed
+      ? file.name.toLowerCase().endsWith('.mcstructure')
+         ? 'bedrock'
+         : 'java'
+      : edition;
+   const choices = versions.filter((v) => v.edition === active);
+   const version = choices.find((v) => v.id === selection)?.id ?? choices[0]?.id ?? '';
+   const plans = templates[version] ?? [];
    const [error, fail] = useState('');
    const [busy, save] = useState(false);
    const { kind } = panel;
@@ -80,7 +93,7 @@ export function ProjectDialog({
    const creating = kind === 'create' || (kind === 'import' && !!file && !target);
    const creationDisabled = kind === 'create' && !manualProjectCreation.enabled;
 
-   /** Execute the available command and refresh the library. No inputs.
+   /** Execute the available command with the selected release and refresh the library. No inputs.
     * @returns Completion after the dialog closes or validation fails.
     */
    async function submit() {
@@ -91,7 +104,8 @@ export function ProjectDialog({
          let created;
          switch (panel.kind) {
             case 'import':
-               if (!file) throw new Error('Selecciona un archivo .litematic o .bsmap.');
+               if (!file)
+                  throw new Error('Selecciona un archivo .litematic, .mcstructure o .bsmap.');
                if (isMap) {
                   if (file.size > 512 * 1024) throw new Error('El archivo supera los 512 KB.');
                   const data: unknown = JSON.parse(await file.text());
@@ -103,8 +117,6 @@ export function ProjectDialog({
                         : { action: 'import-map', name: name.trim(), version, file: data }
                   );
                } else {
-                  if (!file.name.toLowerCase().endsWith('.litematic'))
-                     throw new Error('Selecciona un archivo .litematic o .bsmap.');
                   created = await upload(name.trim(), version, file);
                }
                break;
@@ -113,7 +125,7 @@ export function ProjectDialog({
                   action: 'create',
                   name: name.trim(),
                   version,
-                  template: '',
+                  template: plans.includes(template) ? template : '',
                });
                break;
             case 'rename':
@@ -147,10 +159,10 @@ export function ProjectDialog({
          >
             {kind === 'import' && (
                <label>
-                  Litematica (.litematic) o mapa (.bsmap)
+                  Archivo .litematic, .mcstructure o .bsmap
                   <input
                      type="file"
-                     accept=".litematic,.bsmap"
+                     accept=".litematic,.mcstructure,.bsmap"
                      disabled={busy}
                      required
                      onChange={(e) => {
@@ -158,7 +170,10 @@ export function ProjectDialog({
                         setFile(f);
                         selectTarget(undefined);
                         fail('');
-                        if (f) setName(f.name.replace(/\.(?:litematic|bsmap)$/i, '').slice(0, 80));
+                        if (f)
+                           setName(
+                              f.name.replace(/\.(?:litematic|mcstructure|bsmap)$/i, '').slice(0, 80)
+                           );
                      }}
                   />
                </label>
@@ -178,7 +193,7 @@ export function ProjectDialog({
                         <option value="">Nuevo proyecto</option>
                         {items.map((item) => (
                            <option key={item.id} value={item.id}>
-                              {item.name} · Java {item.version} · {item.id.slice(0, 8)}
+                              {item.name} · {versionLabel(item.version)} · {item.id.slice(0, 8)}
                            </option>
                         ))}
                      </Select>
@@ -204,26 +219,72 @@ export function ProjectDialog({
                   />
                </label>
             )}
+            {creating && !fixed && (
+               <label>
+                  Edición de Minecraft
+                  <Select
+                     label="Edición de Minecraft"
+                     value={edition}
+                     change={(value) => {
+                        if (value === 'java' || value === 'bedrock') chooseEdition(value);
+                        select('');
+                        chooseTemplate('');
+                        fail('');
+                     }}
+                  >
+                     <option value="java">Java</option>
+                     <option value="bedrock">Bedrock</option>
+                  </Select>
+               </label>
+            )}
             {creating && (
                <div className="version-field">
                   <div className="row">
-                     <label htmlFor={versionId}>Versión de Minecraft Java</label>
+                     <label htmlFor={versionId}>Versión de Minecraft {editionNames[active]}</label>
                      <VersionHelp />
                   </div>
+                  {choices.length ? (
+                     <Select
+                        label={'Versión de Minecraft ' + editionNames[active]}
+                        id={versionId}
+                        required
+                        value={version}
+                        change={(id) => {
+                           select(id);
+                           fail('');
+                        }}
+                     >
+                        {choices.map((v) => (
+                           <option key={v.id} value={v.id}>
+                              {v.release}
+                           </option>
+                        ))}
+                     </Select>
+                  ) : (
+                     <p className="muted" role="status">
+                        {active === 'java'
+                           ? 'Inicia Minecraft Java desde el Launcher y actualiza la librería en Ajustes.'
+                           : 'No hay versiones de Bedrock disponibles.'}
+                     </p>
+                  )}
+               </div>
+            )}
+            {kind === 'create' && plans.length > 0 && (
+               <label>
+                  Plantilla
                   <Select
-                     label="Versión de Minecraft Java"
-                     id={versionId}
-                     required
-                     value={version}
-                     change={select}
+                     label="Plantilla"
+                     value={plans.includes(template) ? template : ''}
+                     change={chooseTemplate}
                   >
-                     {app.config.versions.map((v) => (
-                        <option key={v.id} value={v.id}>
-                           Java {v.id}
+                     <option value="">Proyecto vacío</option>
+                     {plans.map((plan) => (
+                        <option key={plan} value={plan}>
+                           {plan}
                         </option>
                      ))}
                   </Select>
-               </div>
+               </label>
             )}
             {panel.kind === 'remove' && (
                <p>
