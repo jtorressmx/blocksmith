@@ -4,7 +4,8 @@
    gap: 8px;
 }
 .map-location {
-   max-width: min(32vw, 360px);
+   min-width: 0;
+   max-width: 360px;
    font-size: 13px;
    color: var(--green);
 }
@@ -107,7 +108,7 @@
    border-radius: 6px;
 }
 .map-coordinates legend button:hover {
-   background: #94db6821;
+   background: var(--accent-surface);
 }
 .map-coordinates label {
    gap: 3px;
@@ -152,9 +153,7 @@
       flex: 1;
       max-width: none;
    }
-}
-@media (max-width: 780px) {
-   .viewer:has(.map-pick) header > :is(.export-trigger, button.icon) {
+   .viewer-toolbar:has(.map-pick) .viewer-nav {
       display: none;
    }
 }
@@ -164,7 +163,7 @@
 }
 .map-dock[data-open='true'] {
    position: absolute;
-   top: 20px;
+   top: calc(20px + var(--back-space, 0px));
    left: 20px;
    bottom: 88px;
    display: flex;
@@ -189,8 +188,8 @@
    height: auto;
    flex: 1;
    overflow: auto;
-   background: #1c2025f7;
-   border: 1px solid #fff2;
+   background: var(--overlay);
+   border: 1px solid var(--overlay-border);
    border-radius: 10px;
    box-shadow: 0 4px 16px #0002;
 }
@@ -227,14 +226,13 @@
 }
 @media (max-width: 960px) {
    .map-dock[data-open='true'] {
-      top: 76px;
+      top: var(--inventory-top);
       left: 12px;
       bottom: 76px;
    }
 }
 @media (max-width: 650px) {
    .map-dock[data-open='true'] {
-      top: 132px;
       bottom: 110px;
    }
 }

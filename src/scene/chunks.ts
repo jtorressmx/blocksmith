@@ -11,6 +11,7 @@ import {
    type Vector3,
 } from 'three';
 
+import { complete } from '../../shared/work.ts';
 import type { Atlas } from './atlas.ts';
 import type { DisplayMode } from './display.ts';
 import { meshSurfaces } from './geometry.ts';
@@ -21,7 +22,6 @@ import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
 import { type Block, type Region, type Space, unchangedRegions } from './space.ts';
 import { type Surfaces, visibleSurfaces } from './visibility.ts';
-import { complete } from './work.ts';
 
 const batchFaces = 64;
 const revealMs = 240;

@@ -1,5 +1,5 @@
-import { LoaderCircle, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Setup } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
@@ -11,6 +11,7 @@ import { Header } from './Header.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
+import { pruneThumbnails } from './thumbnails.ts';
 import { Viewer } from './Viewer.tsx';
 import type { Panel, Workspace } from './workspace.ts';
 
@@ -38,7 +39,8 @@ function legacyLocale() {
 }
 
 /** Keep project summaries in sync with MCP, retaining the active zone across edits. No inputs.
- * @returns The library, full-page settings or one project workspace.
+ * The document provides the initial loading screen.
+ * @returns The library, settings with an optional suspended viewer, a project or a startup error.
  */
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
@@ -50,6 +52,19 @@ export function App() {
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
    const current = useRef(0);
+   const loading = !config && !error;
+   useEffect(() => {
+      if (config) void pruneThumbnails(items);
+   }, [config, items]);
+   useLayoutEffect(
+      /** Remove the static loading screen after the library or error renders. No inputs.
+       * @returns Nothing.
+       */
+      function dismissStartup() {
+         if (!loading) document.getElementById('startup')?.remove();
+      },
+      [loading]
+   );
    /** Save selections in order so rapid changes cannot restore an earlier language.
     * @param code Minecraft locale selected or recovered from browser storage.
     * @returns Nothing. Failed saves are reported without blocking the viewer.
@@ -90,10 +105,13 @@ export function App() {
       [saveLanguage]
    );
    useEffect(() => {
-      /** Restore the current URL after browser navigation. No inputs.
+      /** Dismiss transient menus and restore the current URL after navigation. No inputs.
        * @returns Nothing.
        */
       function update() {
+         for (const popup of document.querySelectorAll<HTMLElement>(':popover-open')) {
+            popup.hidePopover();
+         }
          navigate(location.hash.slice(1));
          show(null);
          const page = location.protocol === 'app:' ? document.getElementById('root') : window;
@@ -125,24 +143,16 @@ export function App() {
       const id = setTimeout(() => notify(''), 4500);
       return () => clearTimeout(id);
    }, [toast]);
-   if (!config)
-      return (
+   if (!config) {
+      return error ? (
          <div className="center">
-            {error ? (
-               <>
-                  <p>{error}</p>
-                  <button className="btn" onClick={() => location.reload()}>
-                     Reintentar
-                  </button>
-               </>
-            ) : (
-               <>
-                  <LoaderCircle className="spin" />
-                  Abriendo la biblioteca
-               </>
-            )}
+            <p role="alert">{error}</p>
+            <button className="btn" onClick={() => location.reload()}>
+               Reintentar
+            </button>
          </div>
-      );
+      ) : null;
+   }
    /** Apply the lighting mode immediately and keep the selection across launches.
     * @param next Mode chosen for project previews and the viewer.
     * @returns Nothing. A failed write leaves the new mode active for this session.
@@ -173,14 +183,17 @@ export function App() {
       refresh,
       notify,
    };
-   const id = page.startsWith('proyecto/') ? page.slice(9) : '';
+   const [section, target, subpage, category] = page.split('/');
+   const id = section === 'proyecto' ? target : undefined;
    const project = items.find((p) => p.id === id);
+   const settings = (id ? subpage : section) === 'ajustes';
    return (
       <>
-         {id ? (
-            project ? (
-               <Viewer key={project.id} app={app} project={project} />
-            ) : (
+         {project && <Viewer key={project.id} app={app} project={project} hidden={settings} />}
+         {settings ? (
+            <Settings app={app} projectId={project?.id} category={(id ? category : target) ?? ''} />
+         ) : id ? (
+            !project && (
                <div className="center">
                   <h2>Proyecto no disponible</h2>
                   <a className="btn" href="#">
@@ -190,17 +203,8 @@ export function App() {
             )
          ) : (
             <>
-               <Header settings={page === 'ajustes'} />
-               {page === 'ajustes' ? (
-                  <Settings app={app} />
-               ) : (
-                  <Gallery
-                     key={page}
-                     initialFavorites={page === 'favoritos'}
-                     items={items}
-                     app={app}
-                  />
-               )}
+               <Header favorites={page === 'favoritos'} />
+               <Gallery favorites={page === 'favoritos'} items={items} app={app} />
             </>
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}

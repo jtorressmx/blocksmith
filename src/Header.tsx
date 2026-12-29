@@ -1,13 +1,32 @@
-import { Box, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 
+import { settingsLink } from './workspace.ts';
 import './header.css';
 
-/** Navigate between the library and application preferences.
+/** Open the common settings page from either application header.
  * @param props Navigation context.
- * @param props.settings Whether the settings page is open.
- * @returns Header and primary navigation.
+ * @param props.projectId Project to resume, omitted for the library.
+ * @returns An icon link with an accessible label.
  */
-export function Header({ settings }: { settings: boolean }) {
+export function SettingsLink({ projectId }: { projectId?: string }) {
+   return (
+      <a
+         className="icon settings-trigger"
+         href={settingsLink(projectId)}
+         aria-label="Ajustes"
+         title="Ajustes"
+      >
+         <Settings size={20} aria-hidden="true" />
+      </a>
+   );
+}
+
+/** Present library navigation.
+ * @param props Current gallery view.
+ * @param props.favorites Whether only favorite projects are visible.
+ * @returns The brand, project navigation and settings shortcut.
+ */
+export function Header({ favorites }: { favorites: boolean }) {
    return (
       <header className="top">
          <div className="wrap row">
@@ -15,17 +34,15 @@ export function Header({ settings }: { settings: boolean }) {
                <img src="/block.svg" width="36" height="40" alt="" />
                Blocksmith
             </a>
-            <nav className="row grow" aria-label="Principal">
-               {settings && (
-                  <a href="#">
-                     <Box size={18} />
-                     Proyectos
-                  </a>
-               )}
-               <a href="#ajustes" aria-current={settings ? 'page' : undefined}>
-                  <Settings size={18} />
-                  Ajustes
+            <nav aria-label="Principal">
+               <a
+                  className="library-projects"
+                  href="#"
+                  aria-current={favorites ? undefined : 'page'}
+               >
+                  Mis proyectos
                </a>
+               <SettingsLink />
             </nav>
          </div>
       </header>

@@ -1,10 +1,13 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, normalizePath } from 'vite';
 
+import manifest from './package.json' with { type: 'json' };
+
 const projectRoot = normalizePath(import.meta.dirname).replace(/[()[\]{}*?!+@]/g, '\\$&');
 
 export default defineConfig({
    plugins: [react()],
+   define: { 'import.meta.env.VITE_BLOCKSMITH_VERSION': JSON.stringify(manifest.version) },
    build: {
       rolldownOptions: {
          output: {

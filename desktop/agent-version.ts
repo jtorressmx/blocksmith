@@ -1,0 +1,154 @@
+import { existsSync } from 'node:fs';
+import { basename, dirname, join, normalize } from 'node:path';
+
+import { json, record } from '../server/game/json.ts';
+import { isAppVersion } from '../shared/map.ts';
+import { readProfile } from './profiles.ts';
+
+export type AgentEntry = {
+   state: 'available' | 'installed' | 'conflict';
+   next?: string;
+   configured?: unknown;
+};
+export type McpVersionCache = Map<string, Promise<string | undefined>>;
+
+const bundleLimit = 4 * 1024 * 1024;
+
+/** Accept an absolute local Windows path without network, device or stream syntax.
+ * @param value Path from an untrusted client profile.
+ * @returns A normalized filesystem path or undefined.
+ */
+function localPath(value: string): string | undefined {
+   if (!/^[a-z]:[\\/][^:*?"<>|\r\n]+$/i.test(value) || value.includes('\0')) return;
+   return normalize(value);
+}
+
+/** Extract the version from an esbuild Blocksmith manifest without loading the module.
+ * @param source Bounded launcher or server bundle text.
+ * @returns Its manifest binding and validated version when present.
+ */
+function bundledManifest(source: string) {
+   const match =
+      /^\/\/ package\.json\r?\nvar ([$\w]+) = \{\s*name: "blocksmith",\s*version: "([^"\r\n]+)"/m.exec(
+         source
+      );
+   if (!match || !isAppVersion(match[2])) return;
+   return { binding: match[1], version: match[2] };
+}
+
+/** Check that the bundle declares the reported version on the MCP host.
+ * @param source Bounded server bundle text.
+ * @returns Verified server version or undefined.
+ */
+function serverVersion(source: string): string | undefined {
+   const manifest = bundledManifest(source);
+   if (
+      manifest &&
+      source.includes(
+         'new McpServer({ name: ' +
+            manifest.binding +
+            '.name, version: ' +
+            manifest.binding +
+            '.version }'
+      )
+   )
+      return manifest.version;
+}
+
+/** Read the MCP version from a known source or compiled entry point.
+ * @param file Normalized local path to the registered script.
+ * @returns Version verified from the server code or package manifest.
+ */
+async function localVersion(file: string): Promise<string | undefined> {
+   const parent = dirname(file);
+   const name = basename(file).toLowerCase();
+   if (name === 'mcp.ts' && basename(parent).toLowerCase() === 'server') {
+      const source = await readProfile(file, 64 * 1024);
+      if (!source?.includes('version: manifest.version')) return;
+      const manifest = json(
+         (await readProfile(join(dirname(parent), 'package.json'), 64 * 1024)) ?? undefined
+      );
+      if (manifest.name === 'blocksmith' && isAppVersion(manifest.version)) return manifest.version;
+      return;
+   }
+   if (
+      name !== 'mcp.mjs' ||
+      (basename(parent).toLowerCase() !== 'agent' &&
+         !(isAppVersion(basename(parent)) && basename(dirname(parent)).toLowerCase() === 'agent'))
+   )
+      return;
+
+   const source = (await readProfile(file, bundleLimit))?.toString('utf8') ?? '';
+   const direct = serverVersion(source);
+   if (direct) return direct;
+   const launcher = bundledManifest(source);
+   if (
+      !launcher ||
+      !source.includes(
+         'new URL("./" + ' + launcher.binding + '.version + "/mcp.mjs", import.meta.url)'
+      )
+   )
+      return;
+   const target = await readProfile(join(parent, launcher.version, 'mcp.mjs'), bundleLimit);
+   const version = target && serverVersion(target.toString('utf8'));
+   if (version === launcher.version) return version;
+}
+
+/** Inspect the local script used by an enabled stdio registration without running it.
+ * @param configured Untrusted connection settings from the client profile.
+ * @param cache Optional per-scan cache of reads shared by clients using the same entry point.
+ * @returns Verified version or undefined when the launch cannot be identified.
+ */
+export async function registeredMcpVersion(
+   configured: unknown,
+   cache?: McpVersionCache
+): Promise<string | undefined> {
+   if (
+      !record(configured) ||
+      (configured.enabled !== undefined && configured.enabled !== true) ||
+      (configured.disabled !== undefined && configured.disabled !== false) ||
+      'url' in configured ||
+      'httpUrl' in configured ||
+      'serverUrl' in configured
+   )
+      return;
+
+   const local = configured.type === 'local';
+   const command = configured.command;
+   const vector = local && Array.isArray(command);
+   const executable: unknown = vector ? command[0] : command;
+   const args: unknown = vector ? command.slice(1) : configured.args;
+   const env = vector ? configured.environment : configured.env;
+   if (
+      (!local && configured.type !== undefined && configured.type !== 'stdio') ||
+      typeof executable !== 'string' ||
+      !Array.isArray(args) ||
+      args.length !== 1
+   )
+      return;
+   const script: unknown = args[0];
+   if (typeof script !== 'string') return;
+
+   const binary = basename(executable).toLowerCase();
+   const absolute = localPath(executable);
+   const node = binary === 'node' || binary === 'node.exe';
+   const electron =
+      (binary === 'electron.exe' || binary === 'blocksmith.exe') &&
+      record(env) &&
+      env.ELECTRON_RUN_AS_NODE === '1';
+   if (!(
+      (node && executable.toLowerCase() === binary) ||
+      ((node || electron) && absolute && existsSync(absolute))
+   ))
+      return;
+
+   const entry = localPath(script);
+   if (!entry) return;
+   try {
+      const version = cache?.get(entry) ?? localVersion(entry);
+      cache?.set(entry, version);
+      return await version;
+   } catch {
+      return undefined;
+   }
+}

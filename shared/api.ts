@@ -1,5 +1,10 @@
 import type { Installation } from './types.ts';
 
+export const manualProjectCreation = {
+   enabled: false,
+   disabledMessage: 'La creación manual de proyectos está desactivada temporalmente.',
+};
+
 export type Setup = {
    locale: string | null;
    versions: Installation[];

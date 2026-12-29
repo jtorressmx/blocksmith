@@ -1,36 +1,97 @@
 import {
+   ArrowLeft,
+   Box,
    FolderOpen,
    Keyboard,
    Library,
    Monitor,
+   Palette,
+   PlugZap,
    RefreshCw,
    RotateCcw,
    Volume2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import { About } from './About.tsx';
 import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
+import { ControlSettings } from './ControlSettings.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
-import { KeyBindings } from './KeyBindings.tsx';
 import { SoundControls } from './SoundControls.tsx';
-import { number, type Workspace } from './workspace.ts';
+import { saveTheme, type Theme } from './theme.ts';
+import { number, projectLink, settingsLink, type Workspace } from './workspace.ts';
 import './settings.css';
+
+const themes = [
+   { value: 'dark', label: 'Oscuro' },
+   { value: 'light', label: 'Claro' },
+] as const;
+
+/** Preview and select the application palette. No inputs.
+ * @returns Two keyboard-accessible theme choices and any storage warning.
+ */
+function ApplicationSettings() {
+   const [theme, select] = useState<Theme>(() =>
+      document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+   );
+   const [saved, setSaved] = useState(true);
+   return (
+      <section className="settings-panel stack" aria-labelledby="application-title">
+         <h2 id="application-title">Aplicación</h2>
+         <p className="muted">Elige el tema de Blocksmith.</p>
+         <div className="theme-options" role="radiogroup" aria-label="Tema">
+            {themes.map(({ value, label }) => (
+               <label key={value}>
+                  <span className="theme-preview" data-theme={value} aria-hidden="true">
+                     <span className="theme-preview-header">Blocksmith</span>
+                     <span className="theme-preview-banner" />
+                     <span className="theme-preview-projects">
+                        <span />
+                        <span />
+                        <span />
+                     </span>
+                  </span>
+                  <span className="row">
+                     <input
+                        type="radio"
+                        name="theme"
+                        value={value}
+                        checked={theme === value}
+                        onChange={() => {
+                           select(value);
+                           setSaved(saveTheme(value));
+                        }}
+                     />
+                     {label}
+                  </span>
+               </label>
+            ))}
+         </div>
+         {!saved && (
+            <p role="status" className="error">
+               El tema solo se aplicará durante esta sesión.
+            </p>
+         )}
+      </section>
+   );
+}
 
 /** Set the appearance of thumbnails and the 3D viewer.
  * @param props Display controls.
  * @param props.app Active lighting mode and persistence action.
- * @returns Display mode controls.
+ * @returns The graphics panel with lighting choices for previews and the viewer.
  */
 function DisplaySettings({ app }: { app: Workspace }) {
    return (
       <section className="settings-panel stack" aria-labelledby="display-title">
-         <h2 id="display-title" className="row">
-            <Monitor size={21} />
-            Visualización
-         </h2>
-         <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
+         <h2 id="display-title">Gráficos</h2>
+         <p className="muted">Elige cómo se iluminan tus construcciones y sus miniaturas.</p>
+         <section className="settings-surface display-settings" aria-labelledby="appearance-title">
+            <h3 id="appearance-title">Aspectos de Minecraft</h3>
+            <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
+         </section>
       </section>
    );
 }
@@ -38,7 +99,7 @@ function DisplaySettings({ app }: { app: Workspace }) {
 /** Manage the game library, including version scans and its Launcher directory.
  * @param props Installation context.
  * @param props.app Installation settings, language preference and refresh methods.
- * @returns Directory form, block language selector and compatible clients.
+ * @returns The directory form and a separate group for language and installed versions.
  */
 function Installations({ app }: { app: Workspace }) {
    const [draft, setDraft] = useState<string>();
@@ -90,131 +151,265 @@ function Installations({ app }: { app: Workspace }) {
 
    return (
       <section className="settings-panel stack" aria-labelledby="library-title" aria-busy={saving}>
-         <div className="row settings-heading">
-            <h2 id="library-title" className="row grow">
-               <Library size={21} />
-               Librería
-            </h2>
-            <button
-               type="button"
-               disabled={saving}
-               onClick={() => void update()}
-               aria-label="Actualizar librería"
+         <h2 id="library-title">Librería</h2>
+         <p className="muted">
+            Elige la carpeta de Minecraft para detectar las versiones instaladas y sus bloques.
+         </p>
+         <div className="settings-surface">
+            <div
+               className="device-tabs library-tabs"
+               role="tablist"
+               aria-label="Edición de Minecraft"
             >
-               <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
-               Actualizar
-            </button>
-         </div>
-         <form
-            className="stack"
-            onSubmit={(e) => {
-               e.preventDefault();
-               if (!saving) void update(changed ? draft.trim() : undefined);
-            }}
-         >
-            <div>
-               <label htmlFor="game-root">Carpeta del juego</label>
-               <div className="row location">
-                  <input
-                     className="grow"
-                     id="game-root"
-                     value={draft ?? path}
-                     disabled={saving}
-                     required
-                     onChange={(e) => {
-                        setDraft(e.target.value);
-                        setError('');
-                     }}
-                  />
-                  {desktop && (
+               <button
+                  type="button"
+                  role="tab"
+                  id="java-tab"
+                  aria-selected="true"
+                  aria-controls="java-library"
+               >
+                  Minecraft Java
+               </button>
+            </div>
+            <div
+               className="library-settings stack"
+               role="tabpanel"
+               id="java-library"
+               aria-labelledby="java-tab"
+            >
+               <form
+                  className="stack"
+                  onSubmit={(e) => {
+                     e.preventDefault();
+                     if (!saving) void update(changed ? draft.trim() : undefined);
+                  }}
+               >
+                  <div>
+                     <div className="row library-path-heading">
+                        <label htmlFor="game-root">Carpeta de Minecraft</label>
+                        <button type="button" disabled={saving} onClick={() => void update('')}>
+                           <RotateCcw size={15} />
+                           Restaurar ruta
+                        </button>
+                     </div>
+                     <div className="row location">
+                        <input
+                           className="grow"
+                           id="game-root"
+                           title={draft ?? path}
+                           value={draft ?? path}
+                           disabled={saving}
+                           required
+                           onChange={(e) => {
+                              setDraft(e.target.value);
+                              setError('');
+                           }}
+                        />
+                        {desktop && (
+                           <button
+                              type="button"
+                              className="btn"
+                              onClick={browse}
+                              title="Elegir carpeta"
+                              aria-label="Elegir carpeta"
+                              disabled={saving}
+                           >
+                              <FolderOpen size={18} />
+                           </button>
+                        )}
+                     </div>
+                  </div>
+                  {error && (
+                     <p role="alert" className="error">
+                        {error}
+                     </p>
+                  )}
+                  {changed && (
+                     <button className="btn primary" disabled={saving || !draft.trim()}>
+                        Guardar ruta
+                     </button>
+                  )}
+               </form>
+               <BlockLanguage app={app} />
+               <div className="installed">
+                  <div className="row settings-card-heading">
+                     <h3>Versiones instaladas</h3>
                      <button
                         type="button"
                         className="btn"
-                        onClick={browse}
-                        title="Elegir carpeta"
-                        aria-label="Elegir carpeta"
+                        title="Actualizar librería"
                         disabled={saving}
+                        onClick={() => void update()}
+                        aria-label="Actualizar librería"
                      >
-                        <FolderOpen size={18} />
+                        <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
+                        <span>Actualizar</span>
                      </button>
+                  </div>
+                  {versions.length ? (
+                     <ul>
+                        {versions.map((v) => (
+                           <li key={v.id} className="row">
+                              <Box size={17} className="muted" aria-hidden="true" />
+                              <span className="grow">Java {v.id}</span>
+                              <span className="muted">
+                                 {number(v.count)} {v.count === 1 ? 'bloque' : 'bloques'}
+                              </span>
+                           </li>
+                        ))}
+                     </ul>
+                  ) : (
+                     <p className="muted">
+                        No se encontraron versiones compatibles. Revisa la carpeta seleccionada y
+                        vuelve a buscar.
+                     </p>
                   )}
                </div>
             </div>
-            {error && (
-               <p role="alert" className="error">
-                  {error}
-               </p>
-            )}
-            <div className="row settings-links">
-               <button type="button" disabled={saving} onClick={() => void update('')}>
-                  <RotateCcw size={16} />
-                  Restaurar ruta
-               </button>
-               {changed && (
-                  <button className="btn primary" disabled={saving || !draft.trim()}>
-                     Guardar ruta
-                  </button>
-               )}
-            </div>
-         </form>
-         <BlockLanguage app={app} />
-         <div className="installed">
-            <strong>Versiones instaladas</strong>
-            {versions.length ? (
-               <ul>
-                  {versions.map((v) => (
-                     <li key={v.id} className="row">
-                        <span className="grow">Java {v.id}</span>
-                        <span className="muted">{number(v.count)} bloques</span>
-                     </li>
-                  ))}
-               </ul>
-            ) : (
-               <p className="muted">
-                  No se encontró ninguna versión compatible. Si solo tienes Bedrock para PC, abre
-                  Java Edition desde Minecraft Launcher con la misma cuenta y vuelve a buscar.
-               </p>
-            )}
          </div>
       </section>
    );
 }
 
-/** Present application preferences as a full page.
+/** Present application preferences with one visible category and keep edits across navigation.
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
- * @returns Display, sound, installation, MCP and movement controls.
+ * @param props.category Category from the current URL, empty for application preferences.
+ * @param props.projectId Project to resume when leaving settings, absent in the library.
+ * @returns A back action, the active preference panel and a sidebar with application information.
  */
-export function Settings({ app }: { app: Workspace }) {
+export function Settings({
+   app,
+   category,
+   projectId,
+}: {
+   app: Workspace;
+   category: string;
+   projectId?: string;
+}) {
+   const back = projectId ? projectLink(projectId) : '#';
+   const backLabel = projectId ? 'Volver al simulador' : 'Volver a proyectos';
+   useEffect(() => {
+      if (!projectId) return;
+      /** Return to the project after nested controls have handled their own dismissal.
+       * @param event Key pressed while settings are open.
+       * @returns Nothing.
+       */
+      function resume(event: KeyboardEvent) {
+         if (
+            event.key !== 'Escape' ||
+            event.defaultPrevented ||
+            event.repeat ||
+            event.isComposing ||
+            document.querySelector('dialog:modal, :popover-open')
+         )
+            return;
+         event.preventDefault();
+         location.hash = back;
+      }
+      window.addEventListener('keydown', resume);
+      return () => window.removeEventListener('keydown', resume);
+   }, [back, projectId]);
+   const aboutPath = 'acerca-de';
+   const categories = [
+      {
+         path: '',
+         label: 'Aplicación',
+         Icon: Palette,
+         panel: <ApplicationSettings />,
+      },
+      {
+         path: 'graficos',
+         label: 'Gráficos',
+         Icon: Monitor,
+         panel: <DisplaySettings app={app} />,
+      },
+      {
+         path: 'sonido',
+         label: 'Sonido',
+         Icon: Volume2,
+         panel: (
+            <section className="settings-panel stack" aria-labelledby="sound-title">
+               <h2 id="sound-title">Sonido</h2>
+               <p className="muted">Ajusta lo que escuchas al recorrer tus construcciones.</p>
+               <section className="settings-surface" aria-labelledby="volume-title">
+                  <SoundControls detailed />
+               </section>
+            </section>
+         ),
+      },
+      {
+         path: 'controles',
+         label: 'Controles',
+         Icon: Keyboard,
+         panel: <ControlSettings />,
+      },
+      {
+         path: 'libreria',
+         label: 'Librería',
+         Icon: Library,
+         panel: <Installations app={app} />,
+      },
+      {
+         path: 'ia',
+         label: 'Crear con IA',
+         Icon: PlugZap,
+         panel: <Connect app={app} />,
+      },
+      {
+         path: aboutPath,
+         panel: <About version={app.config.release} />,
+      },
+   ] as const;
+   const active = categories.find(({ path }) => path === category) ?? categories[0];
+
    return (
       <main className="wrap settings-page">
-         <div className="row">
-            <h1 className="grow">Ajustes</h1>
-            <span className="muted">Blocksmith v{app.config.release}</span>
-         </div>
-         <div className="settings-grid">
-            <div className="stack">
-               <DisplaySettings app={app} />
-               <section className="settings-panel stack" aria-labelledby="sound-title">
-                  <h2 id="sound-title" className="row">
-                     <Volume2 size={21} />
-                     Sonido
-                  </h2>
-                  <SoundControls />
-               </section>
-               <Installations app={app} />
+         <header className="settings-title row">
+            <a
+               className="icon settings-back"
+               href={back}
+               aria-label={backLabel}
+               title={backLabel}
+               aria-keyshortcuts={projectId ? 'Escape' : undefined}
+            >
+               <ArrowLeft size={22} aria-hidden="true" />
+            </a>
+            <h1>Ajustes</h1>
+         </header>
+         <div className="settings-layout">
+            <aside className="settings-sidebar">
+               <nav aria-label="Categorías de ajustes">
+                  {categories
+                     .filter((item) => 'Icon' in item)
+                     .map(({ path, label, Icon }) => (
+                        <a
+                           key={path}
+                           href={settingsLink(projectId, path)}
+                           aria-current={path === active.path ? 'page' : undefined}
+                        >
+                           <Icon size={18} aria-hidden="true" />
+                           {label}
+                        </a>
+                     ))}
+               </nav>
+               <footer className="settings-about">
+                  <p className="muted settings-version">v{app.config.release}</p>
+                  <a
+                     href={settingsLink(projectId, aboutPath)}
+                     aria-current={active.path === aboutPath ? 'page' : undefined}
+                  >
+                     Acerca de Blocksmith
+                  </a>
+               </footer>
+            </aside>
+            <div>
+               {categories.map(({ path, panel }) => (
+                  <div key={path} hidden={path !== active.path}>
+                     {panel}
+                  </div>
+               ))}
             </div>
-            <Connect app={app} />
-            <section className="settings-panel stack binding-settings" aria-labelledby="keys-title">
-               <KeyBindings
-                  heading={
-                     <h2 id="keys-title" className="row grow">
-                        <Keyboard size={21} />
-                        Controles
-                     </h2>
-                  }
-               />
-            </section>
          </div>
       </main>
    );

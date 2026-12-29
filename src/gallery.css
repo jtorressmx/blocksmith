@@ -2,10 +2,63 @@
    padding-bottom: 80px;
 }
 .library-bar {
+   scroll-margin-top: 16px;
    justify-content: space-between;
    flex-wrap: wrap;
    gap: 16px;
    margin-bottom: 22px;
+}
+.project-pages {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px;
+   margin-top: 24px;
+   padding-top: 18px;
+   border-top: 1px solid var(--line);
+   font-size: 13px;
+   font-variant-numeric: tabular-nums;
+}
+.project-pages .row {
+   gap: 4px;
+   color: var(--muted);
+}
+.project-pages button {
+   min-width: 36px;
+   height: 36px;
+   padding-inline: 6px;
+   border-radius: var(--small);
+   transition: none;
+}
+.project-pages button:hover:not(:disabled, [aria-current]) {
+   color: var(--ink);
+   background: var(--surface);
+}
+.project-pages button[aria-current] {
+   color: var(--green);
+   background: var(--accent-surface);
+}
+.project-pages button:disabled {
+   opacity: 0.4;
+}
+.project-pages .row span {
+   padding-inline: 5px;
+}
+@media (max-width: 740px) {
+   .project-pages {
+      flex-direction: column;
+   }
+}
+@media (max-width: 420px) {
+   .project-pages .row {
+      gap: 2px;
+      flex-wrap: wrap;
+      justify-content: center;
+   }
+   .project-pages button {
+      min-width: 28px;
+      padding-inline: 3px;
+   }
 }
 .library-search,
 .library-options {
@@ -32,21 +85,31 @@
    color: var(--ink);
 }
 .segment button[aria-pressed='true'] {
-   background: #3a4044;
+   background: var(--selected);
    color: var(--ink);
 }
 .library-filter {
+   transition:
+      color var(--motion),
+      background-color var(--motion);
+   display: inline-flex;
+   align-items: center;
    flex: none;
-   height: 42px;
-   padding-inline: 12px;
+   height: 36px;
+   padding-inline: 10px;
+   font-size: 13px;
+   font-weight: 500;
+   text-decoration: none;
+   border-radius: var(--small);
    color: var(--muted);
 }
-.library-filter:hover,
-.library-filter[aria-pressed='true'] {
-   color: var(--green);
+.library-filter:hover {
+   color: var(--ink);
+   background: var(--panel);
 }
-.library-filter[aria-pressed='true'] {
-   box-shadow: inset 0 -4px var(--green);
+.library-filter[aria-current] {
+   color: var(--green);
+   background: var(--surface);
 }
 .cards {
    display: grid;
@@ -59,13 +122,15 @@
    min-width: 0;
    background: var(--panel);
    border-radius: var(--radius);
-   border: 1px solid #32363a;
+   border: 1px solid var(--line);
    transition: border-color var(--motion);
 }
 .card:hover {
-   border-color: #5c6469;
+   border-color: var(--subtle);
 }
 .cover {
+   --ink: #f5f6f7;
+   --green: #98e66c;
    --sky: #46605b;
    --shade: #21302f;
    overflow: hidden;
@@ -113,7 +178,7 @@
    align-items: center;
    justify-content: center;
    gap: 10px;
-   color: #fff9;
+   color: var(--ink);
 }
 .preview img {
    height: 100%;
@@ -136,7 +201,7 @@
    align-items: center;
    justify-content: center;
    top: 14px;
-   background: #101317ad;
+   background: #101317cc;
    color: #f0f3f5;
    backdrop-filter: blur(8px);
    border-radius: 6px;
@@ -147,8 +212,16 @@
 }
 .favorite:hover,
 .favorite[aria-pressed='true'] {
-   color: var(--warning);
+   color: #ffc975;
    background: #14181ce0;
+}
+.favorite svg {
+   transition: scale var(--panel-motion);
+}
+@media (prefers-reduced-motion: no-preference) {
+   .favorite[aria-pressed='true'] svg {
+      scale: 1.12;
+   }
 }
 .summary {
    padding: 18px 14px 19px 20px;
@@ -185,7 +258,7 @@
    content: '';
    width: 1px;
    height: 12px;
-   background: #43484d;
+   background: var(--line);
    margin-right: 7px;
 }
 .stats svg {
@@ -203,8 +276,8 @@
    bottom: 100%;
    right: 0;
    z-index: 3;
-   background: #25292d;
-   border: 1px solid #414549;
+   background: var(--panel);
+   border: 1px solid var(--line);
    border-radius: 10px;
    box-shadow: var(--shadow);
    padding: 5px;
@@ -221,7 +294,7 @@
    border-radius: 5px;
 }
 .menu button:hover {
-   background: #ffffff0e;
+   background: var(--hover);
 }
 .cards.list {
    grid-template-columns: 1fr;
@@ -260,11 +333,10 @@
 }
 @media (max-width: 740px) {
    .library-search {
-      flex-wrap: wrap;
       width: 100%;
    }
    .library-bar .search {
-      width: 100%;
+      flex: 1;
    }
    .library-options {
       width: 100%;
@@ -315,4 +387,7 @@
    .stats svg {
       display: none;
    }
+}
+.gallery > :is(.banner, .library-bar, .center) {
+   animation: appear var(--panel-motion);
 }

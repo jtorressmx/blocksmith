@@ -1,9 +1,18 @@
 import { ArrowLeft, Check, ChevronDown, Search, X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+   type CSSProperties,
+   type ReactNode,
+   type Ref,
+   useEffect,
+   useId,
+   useLayoutEffect,
+   useRef,
+   useState,
+} from 'react';
 
 import { fold } from './workspace.ts';
 
-/** Open one orbit tool at a time and release its controls on dismissal.
+/** Open one viewer tool at a time and release its controls on dismissal.
  * @param props Sidebar content and trigger.
  * @param props.title Panel heading and default trigger label.
  * @param props.label Optional trigger label reflecting the current setting.
@@ -149,21 +158,25 @@ export function Dialog({
  * @param props.label Search field description.
  * @param props.value Current query.
  * @param props.change Receives each new query.
+ * @param props.inputRef Optional DOM ref for callers that reveal the filter and move focus.
  * @returns Search input.
  */
 export function SearchBox({
    label,
    value,
    change,
+   inputRef,
 }: {
    label: string;
    value: string;
    change: (value: string) => void;
+   inputRef?: Ref<HTMLInputElement>;
 }) {
    return (
       <div className="search row">
          <Search size={18} />
          <input
+            ref={inputRef}
             className="grow"
             placeholder={label}
             aria-label={label}
@@ -341,31 +354,48 @@ export function SearchSelect({
    );
 }
 
-/** Adjust a normalized setting with a visible percentage.
+/** Adjust a normalized setting with the same percentage for the track and the readout.
  * @param props Percentage control.
  * @param props.label Name of the slider.
- * @param props.value Current fraction from zero to one.
+ * @param props.caption Optional content displayed in place of the plain label.
+ * @param props.value Current multiplier, where one represents 100 percent.
+ * @param props.min Minimum selectable percentage.
+ * @param props.max Maximum selectable percentage.
+ * @param props.step Distance between selectable percentages.
  * @param props.change Receives the selected fraction.
- * @returns A labeled slider in one-percent increments.
+ * @returns A labeled slider with a percentage readout.
  */
 export function Percentage({
    label,
+   caption,
    value,
+   min = 0,
+   max = 100,
+   step = 1,
    change,
 }: {
    label: string;
+   caption?: ReactNode;
    value: number;
+   min?: number;
+   max?: number;
+   step?: number;
    change: (value: number) => void;
 }) {
-   const percent = Math.round(value * 100);
+   const percent = Math.round((value * 100) / step) * step;
+   const track: CSSProperties & { '--level': string } = {
+      '--level': ((percent - min) * 100) / (max - min) + '%',
+   };
    return (
       <label className="percentage">
-         {label}
+         {caption ?? label}
          <input
             type="range"
-            min={0}
-            max={100}
+            min={min}
+            max={max}
+            step={step}
             value={percent}
+            style={track}
             aria-label={label}
             aria-valuetext={percent + ' %'}
             onChange={(event) => change(event.target.valueAsNumber / 100)}

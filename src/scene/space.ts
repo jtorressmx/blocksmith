@@ -3,8 +3,8 @@ import { Box3, Vector3 } from 'three';
 import { type Layers, terrain } from '../../shared/layers.ts';
 import { box } from '../../shared/map.ts';
 import type { Build, Corners } from '../../shared/types.ts';
+import { complete } from '../../shared/work.ts';
 import { lightGrid } from './lightGrid.ts';
-import { complete } from './work.ts';
 
 export type Block = Build['blocks'][number];
 

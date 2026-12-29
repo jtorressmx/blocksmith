@@ -1,15 +1,13 @@
 import {
-   ArrowLeft,
-   BookOpen,
    Box,
    Crosshair,
-   LoaderCircle,
    Map as MapIcon,
+   Navigation,
    PackageOpen,
-   Send,
+   RotateCcw,
    X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
 import {
@@ -22,19 +20,112 @@ import {
    zoneDestination,
 } from '../shared/map.ts';
 import type { Build, Point, Project } from '../shared/types.ts';
+import valley from './art/startup-valley.webp';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
+import type { InventoryScope } from './inventory.ts';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
+import { ModelError } from './ModelError.tsx';
+import { ProjectsLink } from './ProjectsLink.tsx';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
+import { useBlockOption } from './useBlockOption.ts';
 import { useLive } from './useLive.ts';
+import { ViewerNavigation } from './ViewerNavigation.tsx';
 import { Viewport } from './Viewport.tsx';
-import { blockLocale, type Workspace } from './workspace.ts';
+import { blockLocale, settingsLink, type Workspace } from './workspace.ts';
 import './viewer.css';
+
+/** Cover the previous error before rebuilding and reveal the result after the first frame.
+ * @param props Model loading state.
+ * @param props.opening Whether the project read or first render is pending.
+ * @param props.restarting Whether the previous error is fading into the loading screen.
+ * @param props.attempt Current read or render attempt, used to restart the slow-load timer.
+ * @param props.preparing Whether project data has arrived and the scene is being prepared.
+ * @param props.retry Cancel and restart the current stage. No inputs.
+ * @returns A full-window loading screen until the result is visible, then nothing.
+ */
+function ModelLoading({
+   opening,
+   restarting,
+   attempt,
+   preparing,
+   retry,
+}: {
+   opening: boolean;
+   restarting: boolean;
+   attempt: number;
+   preparing: boolean;
+   retry: () => void;
+}) {
+   const screen = useRef<HTMLDivElement>(null);
+   const [slow, setSlow] = useState<number>();
+   const [visible, setVisible] = useState(opening);
+   const phase = restarting ? 'enter' : opening ? 'loading' : 'leave';
+   if (!visible && phase !== 'leave') setVisible(true);
+   useLayoutEffect(() => {
+      const element = screen.current;
+      if (!element || phase === 'loading') return;
+      let active = true;
+      const fade = element.getAnimations().map((animation) => animation.finished);
+      void Promise.allSettled(fade).then(() => {
+         if (!active) return;
+         if (phase === 'enter') retry();
+         else setVisible(false);
+      });
+      return () => {
+         active = false;
+      };
+   }, [phase, retry]);
+   useEffect(() => {
+      if (phase === 'leave') return;
+      /** Leave the pending project without interfering with other shortcuts.
+       * @param event Key pressed during initial loading.
+       * @returns Nothing.
+       */
+      function leave(event: KeyboardEvent) {
+         if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
+         event.preventDefault();
+         window.location.hash = '';
+      }
+      window.addEventListener('keydown', leave);
+      const timer = window.setTimeout(() => setSlow(attempt), 30_000);
+      return () => {
+         window.removeEventListener('keydown', leave);
+         window.clearTimeout(timer);
+      };
+   }, [phase, attempt]);
+   if (!visible) return null;
+   return (
+      <div
+         ref={screen}
+         className="startup model-loading"
+         data-phase={phase}
+         inert={phase === 'leave'}
+      >
+         <img className="startup-art" src={valley} alt="" />
+         <ProjectsLink variant="loading" />
+         <div className="startup-footer">
+            <div className="startup-brand">
+               <img src="/block.svg" alt="" width="32" height="32" />
+               <strong>Blocksmith</strong>
+            </div>
+            <div className="startup-progress" aria-hidden="true" />
+            <p role="status">{preparing ? 'Preparando el modelo…' : 'Abriendo el proyecto…'}</p>
+            {slow === attempt && phase === 'loading' && (
+               <button className="btn" onClick={retry}>
+                  <RotateCcw size={16} aria-hidden="true" />
+                  Reintentar
+               </button>
+            )}
+         </div>
+      </div>
+   );
+}
 
 /** Check whether a map destination can be highlighted in a layer plan.
  * @param build Active project or isolated zone.
@@ -53,12 +144,25 @@ function onPlan(build: Build, [x, , z]: Point) {
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Project revision to read.
+ * @param props.hidden Suspend the viewer while application settings occupy the workspace.
  * @returns Map controls, flight even before placement, saved plans or installation recovery.
  */
-export function Viewer({ app, project }: { app: Workspace; project: Project }) {
+export function Viewer({
+   app,
+   project,
+   hidden,
+}: {
+   app: Workspace;
+   project: Project;
+   hidden: boolean;
+}) {
    const [build, set] = useState<Build>();
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const [guide, follow] = useState(false);
+   const [docked, toggleDock] = useBlockOption('sidebar');
+   const [sidebarClosed, setSidebarClosed] = useState(false);
+   const blockLayout = sidebarClosed ? 'hidden' : docked ? 'sidebar' : 'floating';
+   const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
    const [live, enable] = useState(true);
    const [messages, showMessages] = useState(true);
@@ -104,9 +208,28 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       [target, view]
    );
    const [error, fail] = useState('');
+   const [opened, setOpened] = useState(false);
+   const [attempt, setAttempt] = useState(0);
+   const [restarting, setRestarting] = useState(false);
+   const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !view?.count;
-   const [cut, slice] = useState<number>();
-   const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
+   const opening = !hidden && available && !error && !opened && (!view || !empty);
+   /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
+    * @returns Nothing.
+    */
+   const retryOpening = useCallback(() => {
+      setRestarting(false);
+      fail('');
+      setOpened(false);
+      setAttempt((value) => value + 1);
+   }, []);
+   /** Cover the error before replacing its renderer. No inputs.
+    * @returns Nothing.
+    */
+   function startRetry() {
+      setRestarting(true);
+   }
+   const [inventoryScope, slice] = useState<InventoryScope>();
    const [titles, setTitles] = useState(new Map<string, string>());
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
    useEffect(() => {
@@ -130,7 +253,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       };
    }, [project.version, available, locale, notify]);
    useEffect(() => {
-      if (!available || current) return;
+      if (hidden || !available || current) return;
       const controller = new AbortController();
       const { signal } = controller;
       let retry: number | undefined;
@@ -170,6 +293,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       project.revision,
       project.count,
       project.snapshot,
+      attempt,
+      hidden,
       available,
       current,
       build,
@@ -177,7 +302,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       notify,
    ]);
    useEffect(() => {
-      if (!selection) return;
+      if (hidden || !selection) return;
       /** Cancel a pending canvas pick without closing a layer popover.
        * @param event Key press in the viewer.
        * @returns Nothing.
@@ -187,7 +312,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       }
       window.addEventListener('keydown', cancel);
       return () => window.removeEventListener('keydown', cancel);
-   }, [selection]);
+   }, [hidden, selection]);
 
    /** Open a zone or point in the current view, using orbit beyond the plan's extents.
     * @param entry Destination, omitted to restore the full map.
@@ -283,70 +408,99 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       </button>
    );
    const key = build?.snapshot + ':' + (zone?.id ?? '');
-   const mcpVersion = draft || task ? (draft?.mcpVersion ?? task?.mcpVersion) : build?.builtWithMcp;
    return (
-      <main className="viewer">
-         <header className="row">
-            <a className="icon" href="#" aria-label="Volver a proyectos">
-               <ArrowLeft size={22} />
-            </a>
-            <div className="project-heading grow row">
-               <h1 className="ellipsis">{project.name}</h1>
-               <span className="muted ellipsis">
-                  Java {project.version}
-                  {mcpVersion && ' · MCP ' + mcpVersion}
-               </span>
-            </div>
-            {location && !selection && (
-               <div className="row map-location">
-                  <span className="ellipsis" title={location}>
-                     {location}
-                  </span>
-                  <button
-                     className="icon"
-                     aria-label="Ver mapa completo"
-                     title="Ver mapa completo"
-                     onClick={() => visit()}
-                  >
-                     <X size={16} />
-                  </button>
+      <main className="viewer" hidden={hidden}>
+         <ModelLoading
+            opening={opening}
+            restarting={restarting}
+            attempt={attempt}
+            preparing={!!view}
+            retry={retryOpening}
+         />
+         <header>
+            <div className="viewer-bar">
+               <ProjectsLink variant="header" />
+               <div className="project-heading row">
+                  <h1 className="ellipsis" title={project.name}>
+                     {project.name}
+                  </h1>
+                  <span className="muted">Java {project.version}</span>
                </div>
-            )}
-            {guide && selection && mapAction}
-            <button
-               className="icon"
-               title={viewLabel}
-               aria-label={viewLabel}
-               disabled={!view?.count || directory}
-               onClick={() => follow(!guide)}
-            >
-               {guide ? <Box size={19} /> : <BookOpen size={19} />}
-            </button>
-            <BlockNames value={titles}>
-               <Export
-                  key={key}
+               <BlockNames value={titles}>
+                  <Export
+                     key={key}
+                     project={project}
+                     zone={zone}
+                     map={map}
+                     disabled={!current || !!selection}
+                     schematic={!!view?.count}
+                     support={view?.support}
+                  />
+               </BlockNames>
+            </div>
+            <div className="viewer-toolbar row">
+               <div ref={setMovementBar} className="movement-slot" />
+               {guide && !selection && (
+                  <button
+                     className="return-to-model"
+                     disabled={directory}
+                     onClick={() => follow(false)}
+                  >
+                     <Box size={17} aria-hidden="true" />
+                     Vista 3D
+                  </button>
+               )}
+               {location && !selection && (
+                  <div className="row map-location">
+                     <span className="ellipsis" title={location}>
+                        {location}
+                     </span>
+                     <button
+                        className="icon"
+                        aria-label="Ver mapa completo"
+                        title="Ver mapa completo"
+                        onClick={() => visit()}
+                     >
+                        <X size={16} />
+                     </button>
+                  </div>
+               )}
+               {guide && selection && mapAction}
+               <ViewerNavigation
+                  key={attempt}
                   project={project}
-                  zone={zone}
-                  map={map}
-                  disabled={!current || !!selection}
-                  schematic={!!view?.count}
-                  support={view?.support}
+                  guide={guide}
+                  follow={follow}
+                  sidebar={blockLayout === 'sidebar'}
+                  toggleSidebar={() => {
+                     if (!sidebarClosed) toggleDock();
+                     setSidebarClosed(false);
+                  }}
+                  canSwitch={available && !!view?.count && !directory}
                />
-            </BlockNames>
+            </div>
          </header>
          {!available ? (
             <div className="center">
                <h2>Falta Minecraft Java {project.version}</h2>
                <p>Inicia esa versión desde el Launcher y vuelve a buscar las instalaciones.</p>
-               <a className="btn primary" href="#ajustes">
+               <a className="btn primary" href={settingsLink(project.id, 'libreria')}>
                   Configurar Java
                </a>
             </div>
          ) : error ? (
-            <div className="center error">{error}</div>
+            <ModelError detail={error} retry={startRetry} />
          ) : view && visible ? (
             <BlockNames value={titles}>
                <Viewport
+                  key={attempt}
+                  movementBar={movementBar}
+                  blockLayout={blockLayout}
+                  toggleSidebar={() => {
+                     if (!docked) toggleDock();
+                     setSidebarClosed(blockLayout === 'sidebar');
+                  }}
+                  onOpen={finishOpening}
                   mode={mode}
                   select={select}
                   zone={zone}
@@ -382,13 +536,10 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   pick={selection && pick}
                   display={app.display}
                   setDisplay={app.setDisplay}
-                  hidden={guide || empty}
-                  cut={cut}
+                  hidden={hidden || guide || empty}
+                  inventoryScope={inventoryScope}
                   slice={slice}
-                  openGuide={() => {
-                     select('orbit');
-                     follow(true);
-                  }}
+                  retry={startRetry}
                />
                {empty && (
                   <div className="center">
@@ -421,7 +572,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                         </>
                      )}
                      <button className="btn primary" onClick={() => select('fly')}>
-                        <Send size={18} />
+                        <Navigation size={18} />
                         Vuelo libre
                      </button>
                      <div className="row">
@@ -431,7 +582,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                               Ver mapa completo
                            </button>
                         ) : (
-                           <a className="btn" href="#ajustes">
+                           <a className="btn" href={settingsLink(project.id)}>
                               Ir a ajustes
                            </a>
                         )}
@@ -445,7 +596,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                      context={saved?.surroundings ? build : undefined}
                      zones={zones}
                      zone={zone}
-                     cut={cut}
+                     cut={typeof inventoryScope === 'number' ? inventoryScope : undefined}
                      visit={visit}
                      mapAction={!selection && mapAction}
                      target={focus}
@@ -453,11 +604,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   />
                )}
             </BlockNames>
-         ) : (
-            <div className="center">
-               <LoaderCircle className="spin" />
-            </div>
-         )}
+         ) : null}
          {(empty || guide) && mapPanel}
       </main>
    );

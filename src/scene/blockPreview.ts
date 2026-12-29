@@ -23,7 +23,7 @@ export async function blockPreview(build: Build, state: string) {
    const chunks = chunkGroup(space, shapes, atlas, 'lit');
    try {
       const camera = frameThumbnail(chunks.positions(), space.bounds, 1);
-      const image = rasterPreview({ atlas, chunks }, camera, 108, 108);
+      const image = rasterPreview({ atlas, chunks }, camera, 108, 108).toDataURL('image/png');
       cache.set(index, image);
       previews.set(build, cache);
       return image;

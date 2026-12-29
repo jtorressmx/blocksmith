@@ -1,6 +1,16 @@
-import { ArrowDownWideNarrow, Box, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
-import { useState } from 'react';
+import {
+   ArrowDownWideNarrow,
+   Boxes,
+   ChevronLeft,
+   ChevronRight,
+   FolderOpen,
+   Grid2x2,
+   List,
+   Star,
+} from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
+import { manualProjectCreation } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
@@ -8,6 +18,20 @@ import { Preview } from './Preview.tsx';
 import { ProjectActions } from './ProjectActions.tsx';
 import { fold, number, projectLink, type Workspace } from './workspace.ts';
 import './gallery.css';
+
+const pageSize = 12;
+
+/** Keep the first, last and nearby pages reachable in a bounded row.
+ * @param current Selected page, starting at one.
+ * @param total Number of pages after filtering.
+ * @returns Page numbers and gaps in display order.
+ */
+function pageNumbers(current: number, total: number) {
+   if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+   if (current <= 4) return [1, 2, 3, 4, 5, 'end', total];
+   if (current >= total - 3) return [1, 'start', total - 4, total - 3, total - 2, total - 1, total];
+   return [1, 'start', current - 1, current, current + 1, 'end', total];
+}
 
 /** Load the user's local favorites. No inputs.
  * @returns A validated set of project identifiers.
@@ -27,29 +51,62 @@ function saved() {
  * @param props Current library.
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries in recent-first order.
- * @param props.initialFavorites Whether a saved favorites URL opens with the filter active.
- * @returns Project controls, cards and empty states.
+ * @param props.favorites Whether the current route shows only favorite projects.
+ * @returns Project search, filters, sorting controls, cards and available actions in empty states.
  */
 export function Gallery({
    app,
    items,
-   initialFavorites,
+   favorites,
 }: {
    app: Workspace;
    items: Project[];
-   initialFavorites: boolean;
+   favorites: boolean;
 }) {
    const [query, search] = useState('');
-   const [favorites, filterFavorites] = useState(initialFavorites);
    const [order, sort] = useState('recent');
    const [stars, setStars] = useState(saved);
    const [list, layout] = useState(() => localStorage.getItem('layout') === 'list');
+   const toolbar = useRef<HTMLDivElement>(null);
+   const results = useRef<HTMLElement>(null);
+   const [pagination, setPagination] = useState({ favorites, page: 1 });
+   const term = fold(query);
    const filtered = items.filter(
-      (p) => (!favorites || stars.has(p.id)) && fold(p.name + ' ' + p.version).includes(fold(query))
+      (p) => (!favorites || stars.has(p.id)) && fold(p.name + ' ' + p.version).includes(term)
    );
    if (order === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name, 'es'));
    if (order === 'blocks') filtered.sort((a, b) => b.count - a.count);
    if (order === 'old') filtered.reverse();
+   const total = Math.max(1, Math.ceil(filtered.length / pageSize));
+   const page = pagination.favorites === favorites ? Math.min(pagination.page, total) : 1;
+   if (pagination.favorites !== favorites || page !== pagination.page)
+      setPagination({ favorites, page });
+   const start = (page - 1) * pageSize;
+   const visible = filtered.slice(start, start + pageSize);
+
+   useLayoutEffect(() => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const entry = results.current?.animate(
+         [
+            { opacity: 0.45, translate: '0 6px' },
+            { opacity: 1, translate: '0 0' },
+         ],
+         { duration: 180, easing: 'ease-out' }
+      );
+      return () => entry?.cancel();
+   }, [favorites, list, order, page]);
+
+   /** Show the requested page and return focus to the start of the results.
+    * @param next One-based page selected in the footer.
+    * @returns Nothing.
+    */
+   function goToPage(next: number) {
+      if (next === page) return;
+      setPagination({ favorites, page: next });
+      toolbar.current?.focus({ preventScroll: true });
+      toolbar.current?.scrollIntoView({ block: 'start' });
+   }
+
    /** Toggle one local favorite without changing project revisions.
     * @param id Project identifier.
     * @returns Nothing.
@@ -63,31 +120,39 @@ export function Gallery({
    return (
       <main className="wrap gallery">
          <Banner app={app} />
-         <div className="library-bar row" role="group" aria-label="Opciones de proyectos">
+         <div
+            className="library-bar row"
+            role="group"
+            aria-label="Opciones de proyectos"
+            ref={toolbar}
+            tabIndex={-1}
+         >
             <div className="library-search row">
-               <SearchBox label="Buscar proyectos..." value={query} change={search} />
-               <button
+               <SearchBox
+                  label="Buscar proyectos..."
+                  value={query}
+                  change={(value) => {
+                     search(value);
+                     setPagination({ favorites, page: 1 });
+                  }}
+               />
+               <a
                   className="library-filter"
-                  aria-pressed={!favorites}
-                  onClick={() => filterFavorites(false)}
+                  href={favorites ? '#' : '#favoritos'}
+                  aria-current={favorites ? 'page' : undefined}
+                  title={favorites ? 'Mostrar todos los proyectos' : 'Solo favoritos'}
                >
-                  <Box size={18} />
-                  Todos
-               </button>
+                  Favoritos
+               </a>
             </div>
             <div className="library-options row">
-               <button
-                  className="library-filter"
-                  aria-pressed={favorites}
-                  onClick={() => filterFavorites(true)}
-               >
-                  <Star size={18} />
-                  Favoritos
-               </button>
                <Select
                   label="Ordenar por"
                   value={order}
-                  change={sort}
+                  change={(value) => {
+                     sort(value);
+                     setPagination({ favorites, page: 1 });
+                  }}
                   icon={<ArrowDownWideNarrow size={18} />}
                >
                   <option value="recent">Más recientes</option>
@@ -139,7 +204,9 @@ export function Gallery({
                      ? 'Prueba otro nombre o versión.'
                      : favorites
                        ? 'Marca la estrella de un proyecto para añadirlo a favoritos.'
-                       : 'Crea un proyecto o importa una construcción de Litematica.'}
+                       : manualProjectCreation.enabled
+                         ? 'Crea un proyecto o importa una construcción de Litematica.'
+                         : 'Importa una construcción de Litematica o un mapa de Blocksmith.'}
                </p>
                {query && (
                   <button className="btn" onClick={() => search('')}>
@@ -148,8 +215,12 @@ export function Gallery({
                )}
             </div>
          ) : (
-            <section aria-label="Construcciones" className={'cards ' + (list ? 'list' : '')}>
-               {filtered.map((p) => {
+            <section
+               ref={results}
+               aria-label="Construcciones"
+               className={'cards ' + (list ? 'list' : '')}
+            >
+               {visible.map((p) => {
                   const favorite = stars.has(p.id);
                   const available = app.config.versions.some((v) => v.id === p.version);
                   return (
@@ -203,6 +274,49 @@ export function Gallery({
                   );
                })}
             </section>
+         )}
+         {total > 1 && (
+            <nav className="project-pages" aria-label="Páginas de proyectos">
+               <span className="muted" role="status">
+                  {number(start + 1)}–{number(start + visible.length)} de {number(filtered.length)}{' '}
+                  proyectos
+               </span>
+               <div className="row">
+                  <button
+                     type="button"
+                     aria-label="Página anterior"
+                     disabled={page === 1}
+                     onClick={() => goToPage(page - 1)}
+                  >
+                     <ChevronLeft size={18} />
+                  </button>
+                  {pageNumbers(page, total).map((item) =>
+                     typeof item === 'number' ? (
+                        <button
+                           key={item}
+                           type="button"
+                           aria-label={'Página ' + item}
+                           aria-current={item === page ? 'page' : undefined}
+                           onClick={() => goToPage(item)}
+                        >
+                           {item}
+                        </button>
+                     ) : (
+                        <span key={item} aria-hidden="true">
+                           …
+                        </span>
+                     )
+                  )}
+                  <button
+                     type="button"
+                     aria-label="Página siguiente"
+                     disabled={page === total}
+                     onClick={() => goToPage(page + 1)}
+                  >
+                     <ChevronRight size={18} />
+                  </button>
+               </div>
+            </nav>
          )}
       </main>
    );

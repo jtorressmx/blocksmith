@@ -1,6 +1,7 @@
 import { Scene, Vector3, WebGLRenderer } from 'three';
 
 import type { Build, Model, Point, Zone } from '../../shared/types.ts';
+import { complete, schedule } from '../../shared/work.ts';
 import { type Atlas, loadAtlas } from './atlas.ts';
 import { type chunkGroup, chunkSteps } from './chunks.ts';
 import type { DisplayMode } from './display.ts';
@@ -10,7 +11,6 @@ import { loadModels } from './models.ts';
 import { bakePalette, type Shape } from './palette.ts';
 import { assetSource } from './scope.ts';
 import { type Block, indexSteps } from './space.ts';
-import { complete, schedule } from './work.ts';
 
 type Assets = {
    version: string;

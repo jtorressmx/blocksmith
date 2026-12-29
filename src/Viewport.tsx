@@ -1,19 +1,20 @@
 import {
    ArrowLeft,
-   BookOpen,
+   Focus,
    Footprints,
    Keyboard,
    LoaderCircle,
    Maximize,
+   Menu,
    Minimize,
    Minus,
+   Navigation,
    Orbit,
    Palette,
    Pause,
    Play,
    Plus,
    RotateCcw,
-   Send,
    Volume2,
    X,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ import {
    useRef,
    useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { Build, Point, Zone } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
@@ -34,8 +36,11 @@ import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
+import type { InventoryScope } from './inventory.ts';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
+import { ModelError } from './ModelError.tsx';
+import { ProjectsLink } from './ProjectsLink.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import type { Scene } from './scene/index.ts';
 import type { Inspection } from './scene/inspection.ts';
@@ -45,8 +50,20 @@ import { useBindings } from './useBindings.ts';
 
 type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
+/** Distinguish viewer fullscreen from the native window's F11 mode. No inputs.
+ * @returns The fullscreen owner, or null while the project header is available.
+ */
+function fullscreenMode() {
+   if (document.fullscreenElement) return 'viewer';
+   return window.matchMedia('(display-mode: fullscreen)').matches ? 'window' : null;
+}
+
 /** Show complete views in sequence, coalescing only pending batches of the same live draft.
  * @param props View context.
+ * @param props.movementBar Header slot for the sidebar toggle, movement modes or map selection.
+ * @param props.blockLayout Placement of block information while orbiting outside the map.
+ * @param props.toggleSidebar Open or close the sidebar without changing its width. No inputs.
+ * @param props.onOpen Reveal the first rendered frame or the initial error. No inputs.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
  * @param props.mode Navigation mode shared with the project viewer.
@@ -60,10 +77,10 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
- * @param props.hidden Keep the orbit and layer controls mounted while consulting the guide.
- * @param props.cut Current inclusive layer cutoff, absent for the complete model.
- * @param props.slice Receives a cutoff or undefined to restore the full model.
- * @param props.openGuide Show the guide at the shared cutoff or resume saved progress. No inputs.
+ * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
+ * @param props.inventoryScope Material view whose numeric height also limits the visible model.
+ * @param props.slice Receives a height, the layer directory or undefined for all materials.
+ * @param props.retry Recreate the renderer after a failed load. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
  * @param props.walk Enter the full scene on foot when a new destination arrives.
  * @param props.leavePlace Return from the current zone to the complete project.
@@ -71,6 +88,10 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
+   movementBar,
+   blockLayout,
+   toggleSidebar,
+   onOpen,
    surroundings,
    zone,
    mode,
@@ -85,14 +106,18 @@ export function Viewport({
    display,
    setDisplay,
    hidden,
-   cut,
+   inventoryScope,
    slice,
-   openGuide,
+   retry,
    target,
    walk,
    leavePlace,
    pick: choose,
 }: {
+   movementBar: HTMLDivElement | null;
+   blockLayout: 'sidebar' | 'floating' | 'hidden';
+   toggleSidebar: () => void;
+   onOpen: () => void;
    surroundings?: Build;
    zone?: Zone;
    mode: Mode;
@@ -107,9 +132,9 @@ export function Viewport({
    display: DisplayMode;
    setDisplay: (mode: DisplayMode) => void;
    hidden: boolean;
-   cut?: number;
-   slice: (cut?: number) => void;
-   openGuide: () => void;
+   inventoryScope: InventoryScope;
+   slice: (scope: InventoryScope) => void;
+   retry: () => void;
    target?: Point;
    walk: boolean;
    leavePlace?: () => void;
@@ -131,7 +156,7 @@ export function Viewport({
    const [panel, setPanel] = useState<Panel | null>(null);
    const [soundIssue, setSoundIssue] = useState('');
    const [grid, toggle] = useState(true);
-   const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement);
+   const [fullscreen, setFullscreen] = useState(fullscreenMode);
    const [error, fail] = useState('');
    const [inspect, pick] = useState<Inspection | null>(null);
    const [elevation, setElevation] = useState<number>();
@@ -142,6 +167,7 @@ export function Viewport({
             : (build.layers?.seaLevel ?? 0),
       [build]
    );
+   const cut = typeof inventoryScope === 'number' ? inventoryScope : undefined;
    const layer = cut ?? top;
    const choosing = !!choose;
    /** Capture a cell only once the requested map is on screen.
@@ -154,18 +180,23 @@ export function Viewport({
       return true;
    });
    useEffect(() => {
+      const windowMode = window.matchMedia('(display-mode: fullscreen)');
       /** Reflect fullscreen changes, including leaving with Escape. No inputs.
        * @returns Nothing.
        */
       function sync() {
-         setFullscreen(!!document.fullscreenElement);
+         setFullscreen(fullscreenMode());
       }
+      windowMode.addEventListener('change', sync);
       document.addEventListener('fullscreenchange', sync);
-      return () => document.removeEventListener('fullscreenchange', sync);
+      return () => {
+         windowMode.removeEventListener('change', sync);
+         document.removeEventListener('fullscreenchange', sync);
+      };
    }, []);
    useLayoutEffect(() => {
-      scene?.layer(cut ?? Infinity, build);
-   }, [scene, cut, build]);
+      scene?.layer(layer < top ? layer : Infinity, build);
+   }, [scene, layer, top, build]);
    useLayoutEffect(() => {
       return () => {
          loading.current?.controller.abort();
@@ -206,6 +237,7 @@ export function Viewport({
                   setSoundIssue,
                   setElevation,
                   capture,
+                  onOpen,
                   signal
                );
                if (signal.aborted) instance.dispose();
@@ -216,7 +248,11 @@ export function Viewport({
                fail('');
             }
          } catch (error) {
-            if (!signal.aborted) fail(message(error));
+            if (!signal.aborted) {
+               setPanel(null);
+               fail(message(error));
+               if (!scene) onOpen();
+            }
          }
       }
       /** Let the active frame finish and keep at most one newer complete proposal. No inputs.
@@ -231,7 +267,7 @@ export function Viewport({
          if (loading.current === task) loading.current = undefined;
       }
       void drain();
-   }, [scene, model, stream, zone, target, display, walk, select]);
+   }, [scene, model, stream, zone, target, display, walk, select, onOpen]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useLayoutEffect(() => {
       scene?.appearance(display);
@@ -240,8 +276,9 @@ export function Viewport({
       if (choosing) select('orbit');
    }, [choosing, select]);
    useLayoutEffect(() => {
-      if (!panel) scene?.mode(mode);
-   }, [mode, panel, scene]);
+      if (hidden) scene?.pause();
+      else if (!panel) scene?.mode(error ? 'orbit' : mode);
+   }, [hidden, mode, panel, scene, error]);
    const canLeave = !hidden && mode === 'orbit' && !mapPanel && !choosing && !!leavePlace;
    useEffect(() => {
       if (!canLeave || !leavePlace) return;
@@ -278,13 +315,6 @@ export function Viewport({
       select('orbit');
       setPanel(null);
    }
-   /** Leave fullscreen and open the guide at the current cut, or resume progress. No inputs.
-    * @returns Completion once the guide can be displayed.
-    */
-   async function guide() {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      openGuide();
-   }
    const appearance = scene && (
       <>
          <DisplayOptions display={display} setDisplay={setDisplay} />
@@ -313,33 +343,66 @@ export function Viewport({
          aria-label="Restablecer posición"
          onClick={scene?.reset}
       >
-         <RotateCcw size={19} />
+         {mode === 'orbit' ? <Focus size={19} /> : <RotateCcw size={19} />}
       </button>
    );
+   const toolbar = fullscreen ? null : movementBar;
+   const sidebar = blockLayout === 'sidebar';
+   const sidebarOpen = sidebar && !mapPanel;
+   const sidebarLabel = sidebarOpen ? 'Cerrar barra lateral' : 'Abrir barra lateral';
+   const SidebarIcon = sidebarOpen ? X : Menu;
+   const movementClass = toolbar ? 'mode' : 'mode float';
+   const movement = choose ? (
+      <div className={movementClass}>{mapAction}</div>
+   ) : (
+      <>
+         {toolbar && (
+            <button
+               className="icon sidebar-trigger"
+               aria-label={sidebarLabel}
+               title={sidebarLabel}
+               aria-expanded={sidebarOpen}
+               disabled={!!mapPanel}
+               onClick={toggleSidebar}
+            >
+               <SidebarIcon size={20} aria-hidden="true" />
+            </button>
+         )}
+         <div className={movementClass + ' row'} role="group" aria-label="Movimiento">
+            {(
+               [
+                  ['orbit', 'Órbita', Orbit],
+                  ['walk', 'Caminar', Footprints],
+                  ['fly', 'Vuelo libre', Navigation],
+               ] as const
+            ).map(([value, label, Icon]) => (
+               <button
+                  key={value}
+                  disabled={!!mapPanel && value !== 'orbit'}
+                  aria-pressed={mode === value}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => select(value)}
+               >
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{label}</span>
+               </button>
+            ))}
+         </div>
+      </>
+   );
+   const fullscreenLabel =
+      fullscreen === 'viewer' ? 'Salir de pantalla completa' : 'Pantalla completa';
    return (
       <section
          className="viewport"
          data-map={!!mapPanel && !choosing}
-         data-immersive={mode !== 'orbit'}
+         data-immersive={!error && mode !== 'orbit'}
          hidden={hidden}
       >
-         <div ref={host} className="canvas" />
+         <div ref={host} className="canvas" inert={!!error} />
          {error ? (
-            <div className="center overlay">
-               <p className="error">{error}</p>
-               {mapAction}
-               {mode === 'orbit' ? (
-                  <button className="btn" onClick={guide} disabled={!build.count}>
-                     <BookOpen size={18} />
-                     Guía por capas
-                  </button>
-               ) : (
-                  <button className="btn" onClick={exit}>
-                     <Orbit size={18} />
-                     Salir a órbita
-                  </button>
-               )}
-            </div>
+            <ModelError detail={error} retry={retry} />
          ) : !scene ? (
             <div className="center overlay">
                <LoaderCircle className="spin" />
@@ -349,31 +412,8 @@ export function Viewport({
             <>
                {mode === 'orbit' ? (
                   <>
-                     {choose ? (
-                        <div className="mode float">{mapAction}</div>
-                     ) : (
-                        <div className="mode float row" role="group" aria-label="Movimiento">
-                           {(
-                              [
-                                 ['orbit', 'Órbita', Orbit],
-                                 ['walk', 'Caminar', Footprints],
-                                 ['fly', 'Vuelo libre', Send],
-                              ] as const
-                           ).map(([value, label, Icon]) => (
-                              <button
-                                 key={value}
-                                 disabled={!!mapPanel && value !== 'orbit'}
-                                 aria-pressed={mode === value}
-                                 onClick={() => select(value)}
-                              >
-                                 <Icon size={17} />
-                                 {label}
-                              </button>
-                           ))}
-                           {resetPosition}
-                        </div>
-                     )}
-                     <div className="camera float" role="group" aria-label="Zoom">
+                     {!hidden && (toolbar ? createPortal(movement, toolbar) : movement)}
+                     <div className="camera float" role="group" aria-label="Cámara">
                         <button
                            title="Acercar"
                            aria-label="Acercar"
@@ -384,22 +424,23 @@ export function Viewport({
                         <button title="Alejar" aria-label="Alejar" onClick={() => scene.zoom(0.8)}>
                            <Minus size={19} />
                         </button>
+                        {!choose && resetPosition}
                      </div>
                      <div className="view-tools float row" role="group" aria-label="Vista">
                         {document.fullscreenEnabled && !choosing && (
                            <button
-                              title={
-                                 fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'
-                              }
-                              aria-label={
-                                 fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'
-                              }
+                              title={fullscreenLabel}
+                              aria-label={fullscreenLabel}
                               onClick={(e) => {
                                  if (document.fullscreenElement) void document.exitFullscreen();
-                                 else void e.currentTarget.closest('section')?.requestFullscreen();
+                                 else void e.currentTarget.closest('.viewer')?.requestFullscreen();
                               }}
                            >
-                              {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+                              {fullscreen === 'viewer' ? (
+                                 <Minimize size={18} />
+                              ) : (
+                                 <Maximize size={18} />
+                              )}
                            </button>
                         )}
                         <ViewPanel title="Apariencia" icon={<Palette size={19} />}>
@@ -429,10 +470,8 @@ export function Viewport({
                         bottom={Math.min(layer, top - Math.max(1, build.size[1]) + 1)}
                         top={Math.max(layer, top)}
                         seaLevel={build.layers?.seaLevel}
-                        layer={layer}
-                        change={(y) => {
-                           slice(y < top ? y : undefined);
-                        }}
+                        selected={cut}
+                        change={slice}
                      />
                   </>
                ) : (
@@ -456,19 +495,23 @@ export function Viewport({
                )}
             </>
          )}
+         {!error && mode === 'orbit' && <ProjectsLink />}
          <div className="map-dock" data-open={!!mapPanel}>
-            {scene && !error && (
+            {scene && !error && (blockLayout !== 'hidden' || mode !== 'orbit' || !!mapPanel) && (
                <BlockPanel
                   build={draft ? presented : build}
                   block={inspect}
+                  sidebar={sidebar}
+                  scope={inventoryScope}
+                  change={slice}
                   mode={mode}
                   elevation={elevation}
                   minimized={!!mapPanel}
                />
             )}
-            {mapPanel}
+            {!error && mapPanel}
          </div>
-         {panel === 'pause' && (
+         {!hidden && panel === 'pause' && (
             <Dialog variant="menu" title="Pausa" close={back}>
                <button className="btn primary" onClick={back}>
                   <Play size={18} />
@@ -493,19 +536,22 @@ export function Viewport({
                   Restablecer posición
                </button>
                {mode === 'fly' && liveSettings}
-               <button className="btn" onClick={exit}>
-                  <Orbit size={18} />
-                  Salir a órbita
-               </button>
+               <div className="pause-settings">
+                  <button className="btn" onClick={exit}>
+                     <Orbit size={18} />
+                     Salir a órbita
+                  </button>
+                  <ProjectsLink variant="pause" />
+               </div>
             </Dialog>
          )}
-         {panel === 'appearance' && (
+         {!hidden && panel === 'appearance' && (
             <Dialog title="Apariencia" close={back}>
                <div>{appearance}</div>
                {returnToMenu}
             </Dialog>
          )}
-         {panel === 'sound' && (
+         {!hidden && panel === 'sound' && (
             <Dialog title="Sonido" close={back}>
                <SoundControls />
                {soundIssue && (
@@ -516,7 +562,7 @@ export function Viewport({
                {returnToMenu}
             </Dialog>
          )}
-         {panel === 'controls' && (
+         {!hidden && panel === 'controls' && (
             <Dialog variant="back" title="Controles de la vista" close={back}>
                {controls}
             </Dialog>

@@ -1,25 +1,31 @@
+import antigravity from '@lobehub/icons-static-svg/icons/antigravity-color.svg';
+import aws from '@lobehub/icons-static-svg/icons/aws.svg';
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg';
 import claudeCode from '@lobehub/icons-static-svg/icons/claudecode-color.svg';
+import cline from '@lobehub/icons-static-svg/icons/cline.svg';
 import codex from '@lobehub/icons-static-svg/icons/codex-color.svg';
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg';
 import gemini from '@lobehub/icons-static-svg/icons/geminicli-color.svg';
+import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg';
+import junie from '@lobehub/icons-static-svg/icons/junie-color.svg';
+import kilo from '@lobehub/icons-static-svg/icons/kilocode.svg';
+import kiro from '@lobehub/icons-static-svg/icons/kiro-color.svg';
+import lmstudio from '@lobehub/icons-static-svg/icons/lmstudio.svg';
 import opencode from '@lobehub/icons-static-svg/icons/opencode.svg';
-import { Braces, Check, ChevronDown, Copy, PlugZap, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import qoder from '@lobehub/icons-static-svg/icons/qoder-color.svg';
+import roo from '@lobehub/icons-static-svg/icons/roocode.svg';
+import windsurf from '@lobehub/icons-static-svg/icons/windsurf.svg';
+import { Check, ChevronDown, CodeXml, Search } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 
-import {
-   type AgentId,
-   type AgentStatus,
-   codexEntry,
-   mcpSettings,
-   openCodeSettings,
-} from '../shared/agents.ts';
+import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import vscode from './art/vscode.svg';
 import { agents, installAgent, message } from './client.ts';
-import type { Workspace } from './workspace.ts';
+import { SearchBox } from './Controls.tsx';
+import { fold, type Workspace } from './workspace.ts';
 import './connect.css';
 
-const logos: Record<AgentId, string> = {
+const logos: Record<AgentId, string | null> = {
    codex,
    vscode,
    'claude-code': claudeCode,
@@ -27,96 +33,50 @@ const logos: Record<AgentId, string> = {
    cursor,
    gemini,
    opencode,
+   'copilot-cli': copilot,
+   antigravity,
+   windsurf,
+   kiro,
+   cline,
+   'roo-code': roo,
+   'kilo-code': kilo,
+   zed: null,
+   junie,
+   qoder,
+   'amazon-q': aws,
+   'lm-studio': lmstudio,
 };
-const manualNode = '<RUTA_DEL_EJECUTABLE>';
-const manualMcp = '<RUTA_DEL_SERVIDOR_MCP>';
 
-/** Let the user copy a locally generated configuration.
- * @param props Copy content.
- * @param props.label Name of the text.
- * @param props.text Complete clipboard value.
- * @returns Selectable text with a copy action.
- */
-function CopyField({ label, text }: { label: string; text: string }) {
-   const [status, set] = useState('');
-   /** Write the selected string. No inputs.
-    * @returns Completion after updating the status.
-    */
-   async function copy() {
-      try {
-         await navigator.clipboard.writeText(text);
-         set('Copiado');
-      } catch {
-         set('Selecciona el texto y cópialo manualmente.');
-      }
-   }
-   return (
-      <section className="copy">
-         <div className="row">
-            <strong className="grow">{label}</strong>
-            <button type="button" onClick={copy} aria-live="polite">
-               {status === 'Copiado' ? <Check size={16} /> : <Copy size={16} />}
-               {status === 'Copiado' ? status : 'Copiar'}
-            </button>
-         </div>
-         <pre tabIndex={0}>{text}</pre>
-         {status && status !== 'Copiado' && <small role="status">{status}</small>}
-      </section>
-   );
-}
-
-/** Manage desktop connectors and provide manual configuration for each format.
+/** Group desktop registrations and show their startup version check.
  * @param props Integration context.
  * @param props.app Workspace with the desktop mode flag.
- * @returns Connection controls and optional manual configuration.
+ * @returns Connected services and a searchable disclosure for other clients.
  */
 export function Connect({ app }: { app: Workspace }) {
-   const [selection, select] = useState(0);
    const { desktop } = app.config;
-   const settings = mcpSettings(manualNode, manualMcp, desktop);
-   const [executable, entryPoint] = !desktop
-      ? ['Node.js', 'server/mcp.ts']
-      : import.meta.env.DEV
-        ? ['Electron', '.desktop/dev/agent/mcp.mjs']
-        : ['Blocksmith.exe', 'resources/agent/mcp.mjs'];
-   const formats = [
-      {
-         name: 'Codex',
-         logo: codex,
-         label: 'config.toml de Codex',
-         text: codexEntry(manualNode, manualMcp, desktop),
-      },
-      {
-         name: 'VS Code',
-         logo: vscode,
-         label: 'mcp.json',
-         text: JSON.stringify({ servers: { blocksmith: { type: 'stdio', ...settings } } }, null, 2),
-      },
-      {
-         name: 'OpenCode',
-         logo: opencode,
-         label: 'opencode.json u opencode.jsonc',
-         text: JSON.stringify(
-            { mcp: { blocksmith: openCodeSettings(manualNode, manualMcp, desktop) } },
-            null,
-            2
-         ),
-      },
-      {
-         name: 'JSON',
-         logo: null,
-         label: 'Configuración del cliente MCP',
-         text: JSON.stringify({ mcpServers: { blocksmith: settings } }, null, 2),
-      },
-   ];
-   const format = formats[selection];
    const [clients, setClients] = useState<AgentStatus[]>([]);
    const [pending, setPending] = useState<AgentId | 'scan' | null>('scan');
    const [error, setError] = useState('');
-   /** Read the current profile without writing any settings. No inputs.
-    * @returns Completion after displaying the latest results or an error.
+   const [expanded, setExpanded] = useState(false);
+   const [searching, setSearching] = useState(false);
+   const [query, setQuery] = useState('');
+   const listId = useId();
+   const searchId = useId();
+   const searchInput = useRef<HTMLInputElement>(null);
+
+   useEffect(
+      /** Focus the search field when the user reveals it. No inputs.
+       * @returns Nothing.
+       */
+      function focusSearch() {
+         if (searching) searchInput.current?.focus();
+      },
+      [searching]
+   );
+   /** Read connection states after the desktop startup check completes. No inputs.
+    * @returns Completion after displaying the states or an error.
     */
-   async function refresh() {
+   async function readConnections() {
       setPending('scan');
       setError('');
       try {
@@ -129,7 +89,7 @@ export function Connect({ app }: { app: Workspace }) {
       }
    }
    useEffect(() => {
-      if (desktop) void refresh();
+      if (desktop) void readConnections();
    }, [desktop]);
    /** Request a single installation and update the matching row.
     * @param client Client selected by the user.
@@ -147,130 +107,175 @@ export function Connect({ app }: { app: Workspace }) {
          setPending(null);
       }
    }
-   return (
-      <section className="settings-panel stack" aria-labelledby="connect-title">
-         <div className="row settings-heading">
-            <h2 id="connect-title" className="row grow">
-               <PlugZap size={21} />
-               Crear con IA
-            </h2>
-            {desktop && (
+   const connected = clients.filter(
+      (client) => client.state === 'installed' || client.state === 'outdated'
+   );
+   const disconnected = clients.filter(
+      (client) => client.state !== 'installed' && client.state !== 'outdated'
+   );
+   const terms = fold(query).split(/\s+/);
+   const filtered = disconnected.filter(({ name, id }) => {
+      const service = fold(name + ' ' + id);
+      return terms.every((term) => service.includes(term));
+   });
+
+   /** Toggle the list and clear its search when it closes. No inputs.
+    * @returns Nothing.
+    */
+   function toggleServices() {
+      setExpanded(!expanded);
+      if (expanded) {
+         setSearching(false);
+         setQuery('');
+      }
+   }
+
+   /** Expand the list and toggle the search input. No inputs.
+    * @returns Nothing.
+    */
+   function toggleSearch() {
+      setExpanded(true);
+      setSearching(!searching);
+      if (searching) setQuery('');
+   }
+
+   /** Show one service and the action or status applicable to its registration.
+    * @param client Status returned by the native connection check.
+    * @returns A service row with its connection state, action or issue.
+    */
+   function service(client: AgentStatus) {
+      const logo = logos[client.id];
+      return (
+         <li key={client.id} className="row">
+            {logo ? (
+               <img
+                  className="agent-logo"
+                  data-agent={client.id}
+                  src={logo}
+                  alt=""
+                  width={24}
+                  height={24}
+               />
+            ) : (
+               <CodeXml className="agent-logo muted" size={24} aria-hidden="true" />
+            )}
+            <div className="grow">
+               {client.name}
+               {client.state !== 'available' && client.detail && (
+                  <small className={client.state === 'error' ? 'error' : 'agent-warning'}>
+                     {client.detail}
+                  </small>
+               )}
+            </div>
+            {client.state === 'installed' && (
+               <span className="agent-ready">
+                  <Check size={16} aria-hidden="true" />
+                  {client.restartRequired ? 'Reinicio pendiente' : 'Conectado'}
+               </span>
+            )}
+            {client.state === 'outdated' && <span className="agent-warning">Desactualizado</span>}
+            {client.state === 'available' && (
                <button
                   type="button"
-                  onClick={refresh}
+                  className="btn"
+                  aria-label={'Conectar Blocksmith con ' + client.name}
+                  title={client.detail}
+                  aria-description={client.detail}
                   disabled={pending !== null}
-                  aria-label="Actualizar conexiones de IA"
-                  title="Actualizar conexiones de IA"
+                  onClick={() => void install(client)}
                >
-                  <RefreshCw size={16} className={pending === 'scan' ? 'spin' : ''} />
-                  <span>Actualizar</span>
+                  {pending === client.id ? 'Conectando…' : 'Conectar'}
                </button>
             )}
+         </li>
+      );
+   }
+
+   return (
+      <section className="settings-panel stack" aria-labelledby="connect-title">
+         <div className="row agent-heading">
+            <h2 id="connect-title" className="grow">
+               Crear con IA
+            </h2>
+            <p className="muted agent-version">MCP v{app.config.release}</p>
          </div>
          <p className="muted">
-            {desktop && 'Elige qué aplicación conectar. '}La conexión incluye una guía de diseño y
-            permite a la IA ver, crear, editar y exportar todos tus proyectos locales.
+            {desktop
+               ? 'Elige qué aplicación conectar. La conexión incluye una guía de diseño y permite a tu agente ver, crear, editar y exportar todos tus proyectos locales.'
+               : 'Abre una sesión nueva de Codex en la carpeta de Blocksmith para usar el servidor MCP incluido.'}
          </p>
          {desktop && (
-            <div className="agent-list" aria-busy={pending !== null}>
-               <ul aria-live="polite">
-                  {clients.map((client) => (
-                     <li key={client.id} className="row">
-                        <img
-                           className="agent-logo"
-                           data-agent={client.id}
-                           src={logos[client.id]}
-                           alt=""
-                           width={24}
-                           height={24}
-                        />
-                        <div className="grow">
-                           {client.name}
-                           {client.state === 'conflict' ? (
-                              <small className="agent-conflict">
-                                 {client.detail || 'Ya existe otra configuración de Blocksmith.'}
-                              </small>
-                           ) : client.state === 'error' ? (
-                              <small className="error">
-                                 {client.detail ||
-                                    'Revisa los ajustes del cliente y pulsa Actualizar.'}
-                              </small>
-                           ) : null}
-                        </div>
-                        {client.state === 'installed' && (
-                           <span className="agent-ready">
-                              <Check size={16} /> Configurado
-                           </span>
-                        )}
-                        {client.state === 'available' && (
-                           <button
-                              type="button"
-                              className="btn"
-                              aria-label={'Conectar Blocksmith con ' + client.name}
-                              title={client.detail}
-                              aria-description={client.detail}
-                              disabled={pending !== null}
-                              onClick={() => void install(client)}
-                           >
-                              {pending === client.id ? 'Conectando…' : 'Conectar'}
-                           </button>
-                        )}
-                     </li>
-                  ))}
-               </ul>
+            <div className="stack" aria-busy={pending !== null}>
+               {pending === 'scan' && <p role="status">Comprobando versiones del MCP…</p>}
                {error && (
                   <p role="alert" className="error">
                      {error}
                   </p>
                )}
-               {clients.some((client) => client.state === 'installed') && (
-                  <p className="muted" role="status">
-                     Tras conectar, reinicia la aplicación y autoriza el acceso a Blocksmith si te
-                     lo pide.
-                  </p>
+               {clients.length > 0 && (
+                  <div className="agent-groups settings-surface">
+                     <section className="agent-list" aria-labelledby="agents-connected">
+                        <h3 id="agents-connected">Servicios conectados</h3>
+                        {connected.length ? (
+                           <ul aria-live="polite">{connected.map(service)}</ul>
+                        ) : (
+                           <p className="muted">Aún no hay servicios conectados.</p>
+                        )}
+                        {connected.some((client) => client.restartRequired) && (
+                           <p className="muted" role="status">
+                              Reinicia los clientes cuya conexión cambió para cargar su MCP.
+                           </p>
+                        )}
+                     </section>
+                     {disconnected.length > 0 && (
+                        <section className="agent-list" aria-labelledby="agents-disconnected">
+                           <div className="row agent-disclosure">
+                              <h3 id="agents-disconnected" className="grow">
+                                 <button
+                                    type="button"
+                                    aria-expanded={expanded}
+                                    aria-controls={listId}
+                                    onClick={toggleServices}
+                                 >
+                                    <ChevronDown size={18} aria-hidden="true" />
+                                    Otros servicios
+                                 </button>
+                              </h3>
+                              <button
+                                 type="button"
+                                 className="icon agent-search-toggle"
+                                 aria-label="Buscar servicios"
+                                 title="Buscar servicios"
+                                 aria-expanded={searching}
+                                 aria-controls={searchId}
+                                 onClick={toggleSearch}
+                              >
+                                 <Search size={18} aria-hidden="true" />
+                              </button>
+                           </div>
+                           <div id={listId} hidden={!expanded}>
+                              <div id={searchId} hidden={!searching}>
+                                 <SearchBox
+                                    label="Buscar servicios por nombre"
+                                    value={query}
+                                    change={setQuery}
+                                    inputRef={searchInput}
+                                 />
+                              </div>
+                              {filtered.length ? (
+                                 <ul aria-live="polite">{filtered.map(service)}</ul>
+                              ) : (
+                                 <p className="muted" role="status">
+                                    No se encontraron servicios.
+                                 </p>
+                              )}
+                           </div>
+                        </section>
+                     )}
+                  </div>
                )}
             </div>
          )}
-         <details className="agent-manual" open={!desktop}>
-            <summary className="row">
-               Configuración manual <ChevronDown size={16} />
-            </summary>
-            <div className="stack">
-               <div className="segment">
-                  {formats.map(({ name, logo }, index) => (
-                     <button
-                        key={name}
-                        aria-pressed={selection === index}
-                        onClick={() => select(index)}
-                     >
-                        {logo ? (
-                           <img
-                              src={logo}
-                              data-agent={name.toLowerCase()}
-                              alt=""
-                              width={16}
-                              height={16}
-                           />
-                        ) : (
-                           <Braces size={16} />
-                        )}
-                        {name}
-                     </button>
-                  ))}
-               </div>
-               <CopyField key={format.name} label={format.label} text={format.text} />
-               <p className="muted">
-                  Sustituye los marcadores por las rutas completas del ejecutable ({executable}) y
-                  del servidor (<code>{entryPoint}</code>). En Windows, escribe <code>\\</code> para
-                  separar carpetas.
-               </p>
-               <p className="muted">
-                  {format.name === 'Codex' && !desktop
-                     ? 'Este proyecto ya incluye el servidor. Abre una sesión nueva de Codex en esta carpeta. Copia la configuración solo si quieres usarlo desde otros proyectos.'
-                     : 'Agrega la entrada blocksmith sin sustituir los demás servidores. Reinicia la aplicación y autoriza el acceso si te lo pide.'}
-               </p>
-            </div>
-         </details>
       </section>
    );
 }

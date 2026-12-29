@@ -35,12 +35,35 @@ export function projectLink(id: string) {
    return '#proyecto/' + id;
 }
 
+/** Keep the origin of application settings across category changes.
+ * @param projectId Open project to return to, omitted when entering from the library.
+ * @param category Optional settings category, empty for application preferences.
+ * @returns A local hash for the requested settings page.
+ */
+export function settingsLink(projectId?: string, category = '') {
+   const base = projectId ? projectLink(projectId) + '/ajustes' : '#ajustes';
+   return category ? base + '/' + category : base;
+}
+
 /** Format a total for Spanish readers.
  * @param n Block count.
  * @returns Human-readable integer.
  */
 export function number(n: number) {
    return n.toLocaleString('es-MX');
+}
+
+const shortCount = new Intl.NumberFormat('es-MX', {
+   notation: 'compact',
+   maximumFractionDigits: 1,
+});
+
+/** Keep six-digit block counts exact in the narrow inventory.
+ * @param count Number of blocks or required items.
+ * @returns A localized count, abbreviated from one million onward.
+ */
+export function inventoryCount(count: number) {
+   return count < 1_000_000 ? number(count) : shortCount.format(count);
 }
 
 /** Normalize Spanish queries.

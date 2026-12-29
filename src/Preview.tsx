@@ -2,13 +2,10 @@ import { Box, LoaderCircle, PackageOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '../shared/types.ts';
-import { read } from './client.ts';
 import type { DisplayMode } from './scene/display.ts';
+import { projectThumbnail } from './thumbnails.ts';
 
-const cache = new Map<string, string>();
-let pending = Promise.resolve();
-
-/** Generate thumbnails on demand with a single GPU queue and bounded cache.
+/** Display a project image while its gallery card is mounted.
  * @param props Preview source.
  * @param props.project Current library entry.
  * @param props.display Lighting mode used to render and cache the thumbnail.
@@ -16,40 +13,37 @@ let pending = Promise.resolve();
  */
 export function Preview({ project, display }: { project: Project; display: DisplayMode }) {
    const host = useRef<HTMLDivElement>(null);
-   const key = project.id + ':' + project.snapshot + ':' + display;
-   const [image, set] = useState(() => cache.get(key));
+   const [image, set] = useState<string>();
+   const [repair, setRepair] = useState(false);
    useEffect(() => {
       const node = host.current;
-      if (!node || !project.count || image !== undefined) return;
-      let active = true;
+      if (!node || !project.count) return;
+      let url: string | undefined;
+      const controller = new AbortController();
+      const { signal } = controller;
       const observer = new IntersectionObserver(
          (entries) => {
             if (!entries[0].isIntersecting) return;
             observer.disconnect();
-            pending = pending
-               .then(async () => {
-                  if (!active) return;
-                  const { thumbnail } = await import('./scene/preview.ts');
-                  const data = cache.get(key) ?? (await thumbnail(await read(project.id), display));
-                  if (cache.size >= 42) {
-                     const first = cache.keys().next().value;
-                     if (first) cache.delete(first);
-                  }
-                  cache.set(key, data);
-                  if (active) set(data);
+            void projectThumbnail(project.id, project.snapshot, display, signal, repair)
+               .then((png) => {
+                  if (signal.aborted) return;
+                  url = URL.createObjectURL(png);
+                  set(url);
                })
                .catch(() => {
-                  if (active) set('');
+                  if (!signal.aborted) set('');
                });
          },
          { rootMargin: '140px' }
       );
       observer.observe(node);
       return () => {
-         active = false;
+         controller.abort();
          observer.disconnect();
+         if (url) URL.revokeObjectURL(url);
       };
-   }, [project.id, project.count, key, display, image]);
+   }, [project.id, project.snapshot, project.count, display, repair]);
    return (
       <div className="preview" data-display={display} ref={host}>
          {!project.count ? (
@@ -60,7 +54,14 @@ export function Preview({ project, display }: { project: Project; display: Displ
          ) : image === undefined ? (
             <LoaderCircle className="spin" />
          ) : image ? (
-            <img alt="" src={image} />
+            <img
+               alt=""
+               src={image}
+               onError={() => {
+                  set(repair ? '' : undefined);
+                  setRepair(true);
+               }}
+            />
          ) : (
             <>
                <Box size={28} />
