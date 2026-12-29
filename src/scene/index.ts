@@ -164,10 +164,12 @@ export async function mountScene(
    let saved: typeof current | undefined;
    let overview: typeof current | undefined;
    let destination: Point | undefined;
+   const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    let surface: ReturnType<typeof createRenderer> | undefined;
    try {
       signal.throwIfAborted();
       surface = createRenderer();
+      await surface.compileAsync(world.scene, camera);
       await uploadTerrain(surface, exterior ? [world, exterior] : [world], signal);
       signal.throwIfAborted();
    } catch (error) {
@@ -188,7 +190,6 @@ export async function mountScene(
    canvas.style.cssText = 'display:block;width:100%;height:100%;';
    canvas.tabIndex = 0;
    canvas.setAttribute('aria-label', 'Vista 3D de ' + model.build.name);
-   const camera = new PerspectiveCamera(38, 1, 0.025, 1000);
    const frames = frameScheduler(paint);
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    const climate = createClimate(frames.request, reduced.matches);

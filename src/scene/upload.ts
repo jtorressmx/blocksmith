@@ -5,13 +5,14 @@ import type { World } from './world.ts';
 
 const batchBytes = 2 * 1024 * 1024;
 
-/** Wait for another frame without stranding a cancelled upload in a hidden window.
+/** Yield to input without waiting indefinitely for a throttled animation frame.
  * @param signal Lifetime of the incoming view.
- * @returns Completion at the next frame, cancellation or window visibility change.
+ * @returns Completion at the next frame, cancellation, visibility change or timer fallback.
  */
 function nextFrame(signal: AbortSignal) {
    return new Promise<void>((resolve) => {
       const frame = requestAnimationFrame(resume);
+      const fallback = window.setTimeout(resume, 32);
       signal.addEventListener('abort', resume, { once: true });
       document.addEventListener('visibilitychange', resume, { once: true });
 
@@ -20,6 +21,7 @@ function nextFrame(signal: AbortSignal) {
        */
       function resume() {
          cancelAnimationFrame(frame);
+         window.clearTimeout(fallback);
          signal.removeEventListener('abort', resume);
          document.removeEventListener('visibilitychange', resume);
          resolve();
@@ -34,7 +36,18 @@ function nextFrame(signal: AbortSignal) {
  * @returns Completion once the new meshes can be drawn without a single bulk upload.
  */
 export async function uploadTerrain(renderer: WebGLRenderer, worlds: World[], signal: AbortSignal) {
-   signal.throwIfAborted();
+   /** Stop scheduling buffers after cancellation or graphics memory loss. No inputs.
+    * @returns Nothing. Throws if the prepared scene can no longer be displayed.
+    */
+   function checkContext() {
+      signal.throwIfAborted();
+      if (renderer.getContext().isContextLost())
+         throw new Error(
+            'Se perdió la conexión con la tarjeta gráfica. Vuelve a abrir el proyecto.'
+         );
+   }
+
+   checkContext();
    const pending: ChunkMesh[] = [];
    let bytes = 0;
    for (const world of worlds) {
@@ -80,9 +93,12 @@ export async function uploadTerrain(renderer: WebGLRenderer, worlds: World[], si
          flush();
          size = 0;
          if (!document.hidden) await nextFrame(signal);
-         signal.throwIfAborted();
+         checkContext();
       }
-      if (scene.children.length) flush();
+      if (scene.children.length) {
+         flush();
+         checkContext();
+      }
    } finally {
       target.dispose();
    }
