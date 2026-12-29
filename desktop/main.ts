@@ -89,6 +89,24 @@ async function launch() {
 
    contents.on('before-input-event', handleShortcut);
 
+   /** Match native caption buttons to the application's selected palette.
+    * @param _event Electron theme change notification.
+    * @param color Background reported by the document's theme-color metadata.
+    * @returns Nothing.
+    */
+   function syncTheme(_event: Electron.Event, color: string | null) {
+      if (window.isDestroyed()) return;
+      const light = color?.toLowerCase() === '#eff2eb';
+      window.setBackgroundColor(light ? '#eff2eb' : '#101214');
+      if (windows)
+         window.setTitleBarOverlay({
+            color: light ? '#fbfcf8' : '#1c1f22',
+            symbolColor: light ? '#1d2922' : '#f5f6f7',
+         });
+   }
+
+   contents.on('did-change-theme-color', syncTheme);
+
    /** Reflect the native fullscreen state in the Windows title bar layout. No inputs.
     * @returns Nothing.
     */
