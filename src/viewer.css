@@ -59,7 +59,7 @@
    border-color: #ffffff30;
    color: inherit;
 }
-:is(.model-loading, .model-error) > .projects-back {
+.model-loading > .projects-back {
    position: absolute;
    top: 12px;
    left: var(--viewer-gutter);
@@ -297,41 +297,11 @@
 }
 .model-error {
    grid-row: 1 / -1;
-   position: relative;
-   display: grid;
-   grid-template-rows: minmax(0, 1fr);
-   padding-block: 64px;
    background: var(--bg);
 }
 .viewport > .model-error {
    position: absolute;
    inset: 0;
-}
-.model-error > section {
-   display: grid;
-   justify-items: center;
-   align-content: safe center;
-   overflow: auto;
-   gap: var(--gap);
-   padding: 12px 24px;
-   text-align: center;
-   animation: fade-in var(--panel-motion);
-}
-.model-error > section > svg {
-   color: var(--warning);
-}
-.model-error h1 {
-   font-size: clamp(24px, 3vw, 32px);
-   text-wrap: balance;
-}
-.model-error p {
-   max-width: 56ch;
-   margin-top: 8px;
-   text-wrap: balance;
-   overflow-wrap: anywhere;
-}
-.model-error .btn {
-   margin-top: 4px;
 }
 .viewer a {
    display: grid;

@@ -1,28 +1,34 @@
 import { MonitorX, RotateCcw } from 'lucide-react';
 
+import { ProjectIntro } from './EmptyProject.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 
 /** Explain why a saved project could not be displayed and offer a fresh attempt.
  * @param props Recovery context.
  * @param props.detail Localized reason for the failed read or render.
  * @param props.retry Restart the failed stage without leaving the project. No inputs.
- * @returns A full-window error screen with a ghost retry action and project navigation.
+ * @returns An illustrated recovery screen with retry and project navigation.
  */
 export function ModelError({ detail, retry }: { detail: string; retry: () => void }) {
    return (
-      <div className="model-error">
-         <ProjectsLink />
-         <section>
-            <MonitorX size={44} aria-hidden="true" />
-            <div role="alert">
-               <h1>No se pudo mostrar el modelo</h1>
-               <p className="muted">{detail}</p>
-            </div>
-            <button className="btn model-retry" onClick={retry}>
-               <RotateCcw size={17} aria-hidden="true" />
+      <ProjectIntro
+         error
+         title="No se pudo mostrar el modelo"
+         status={
+            <>
+               <MonitorX size={18} aria-hidden="true" />
+               Vista 3D
+            </>
+         }
+         description={detail}
+      >
+         <div className="row empty-actions">
+            <button className="btn primary" onClick={retry}>
+               <RotateCcw size={18} aria-hidden="true" />
                Reintentar
             </button>
-         </section>
-      </div>
+            <ProjectsLink />
+         </div>
+      </ProjectIntro>
    );
 }

@@ -1,4 +1,5 @@
-.empty-project {
+.empty-project,
+.model-error {
    display: grid;
    grid-template-columns: minmax(0, 1fr);
    min-height: 0;
@@ -20,6 +21,9 @@
    font-weight: 600;
    gap: 8px;
 }
+.model-error .empty-activity {
+   color: var(--warning);
+}
 .empty-intro h1 {
    margin-block: 16px;
    font-size: clamp(32px, 3.55vw, 48px);
@@ -38,7 +42,8 @@
    flex-wrap: wrap;
    margin-top: 28px;
 }
-.empty-actions .btn {
+.empty-actions .btn,
+.viewer .empty-actions a.projects-back {
    padding-inline: 20px;
    height: 46px;
 }
@@ -99,8 +104,6 @@
    }
    .empty-description {
       margin-inline: auto;
-   }
-   .empty-description {
       font-size: 15px;
    }
    .empty-intro .row {
@@ -109,7 +112,8 @@
    .empty-actions {
       margin-top: 20px;
    }
-   .empty-actions .btn {
+   .empty-actions .btn,
+   .viewer .empty-actions a.projects-back {
       padding-inline: 12px;
       height: 42px;
    }
