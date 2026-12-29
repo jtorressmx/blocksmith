@@ -27,6 +27,73 @@ export function profile(id: AgentId): string {
          return join(process.env.CLAUDE_CONFIG_DIR || home, '.claude.json');
       case 'gemini':
          return join(home, '.gemini', 'settings.json');
+      case 'copilot-cli':
+         return join(process.env.COPILOT_HOME || join(home, '.copilot'), 'mcp-config.json');
+      case 'antigravity':
+         return join(home, '.gemini', 'config', 'mcp_config.json');
+      case 'windsurf': {
+         const current = join(roaming, 'devin', 'mcp_config.json');
+         const legacy = join(home, '.codeium', 'windsurf', 'mcp_config.json');
+         if (existsSync(current)) return current;
+         if (existsSync(legacy) || (!existsSync(dirname(current)) && existsSync(dirname(legacy))))
+            return legacy;
+         return current;
+      }
+      case 'kiro':
+         return join(home, '.kiro', 'settings', 'mcp.json');
+      case 'cline': {
+         const global = join(
+            process.env.CLINE_DIR || join(home, '.cline'),
+            'data',
+            'settings',
+            'cline_mcp_settings.json'
+         );
+         const extension = join(
+            roaming,
+            'Code',
+            'User',
+            'globalStorage',
+            'saoudrizwan.claude-dev',
+            'settings',
+            'cline_mcp_settings.json'
+         );
+         return (
+            process.env.CLINE_MCP_SETTINGS_PATH ||
+            (existsSync(global) || !existsSync(extension) ? global : extension)
+         );
+      }
+      case 'roo-code':
+         return join(
+            roaming,
+            'Code',
+            'User',
+            'globalStorage',
+            'rooveterinaryinc.roo-cline',
+            'settings',
+            'mcp_settings.json'
+         );
+      case 'kilo-code': {
+         const dir = join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'kilo');
+         return (
+            ['kilo.jsonc', 'kilo.json', 'config.json', 'opencode.jsonc', 'opencode.json']
+               .map((name) => join(dir, name))
+               .find(existsSync) ?? join(dir, 'kilo.jsonc')
+         );
+      }
+      case 'zed':
+         return join(roaming, 'Zed', 'settings.json');
+      case 'junie':
+         return join(home, '.junie', 'mcp', 'mcp.json');
+      case 'qoder':
+         return join(home, '.qoder', 'settings.json');
+      case 'lm-studio':
+         return join(home, '.lmstudio', 'mcp.json');
+      case 'amazon-q': {
+         const dir = join(home, '.aws', 'amazonq');
+         const current = join(dir, 'default.json');
+         const legacy = join(dir, 'mcp.json');
+         return existsSync(current) || !existsSync(legacy) ? current : legacy;
+      }
       case 'opencode': {
          const dir = join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
          const json = join(dir, 'opencode.json');

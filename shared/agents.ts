@@ -6,6 +6,18 @@ export const agents = [
    'cursor',
    'gemini',
    'opencode',
+   'copilot-cli',
+   'antigravity',
+   'windsurf',
+   'kiro',
+   'cline',
+   'roo-code',
+   'kilo-code',
+   'zed',
+   'junie',
+   'qoder',
+   'amazon-q',
+   'lm-studio',
 ] as const;
 export type AgentId = (typeof agents)[number];
 export type AgentStatus = {

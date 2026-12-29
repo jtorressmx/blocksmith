@@ -30,6 +30,18 @@ const names: Record<AgentId, string> = {
    claude: 'Claude Desktop',
    gemini: 'Gemini CLI',
    opencode: 'OpenCode',
+   'copilot-cli': 'GitHub Copilot CLI',
+   antigravity: 'Google Antigravity',
+   windsurf: 'Windsurf (Cascade)',
+   kiro: 'Kiro',
+   cline: 'Cline',
+   'roo-code': 'Roo Code',
+   'kilo-code': 'Kilo Code',
+   zed: 'Zed',
+   junie: 'JetBrains Junie',
+   qoder: 'Qoder CLI',
+   'amazon-q': 'Amazon Q Developer',
+   'lm-studio': 'LM Studio',
 };
 
 /** Prepare one client-specific registration or replacement from the main process runtime.
@@ -46,7 +58,7 @@ function entry(id: AgentId, source: string, server: typeof runtime, upgrade = fa
          ? { ...result, next: upgradeCodexRegistration(source, server.node, server.mcp) }
          : result;
    }
-   if (id === 'opencode')
+   if (id === 'opencode' || id === 'kilo-code')
       return jsonEntry(
          source.trim() ? source : '{}\n',
          'mcp',
@@ -55,13 +67,18 @@ function entry(id: AgentId, source: string, server: typeof runtime, upgrade = fa
          upgrade
       );
    const settings = mcpSettings(server.node, server.mcp, true);
-   const typed = id === 'vscode' || id === 'cursor' || id === 'claude-code';
-   const launch = typed ? { type: 'stdio', ...settings } : settings;
+   const typed = id === 'vscode' || id === 'cursor' || id === 'claude-code' || id === 'roo-code';
+   const launch =
+      id === 'copilot-cli'
+         ? { type: 'local', ...settings, tools: ['*'] }
+         : typed
+           ? { type: 'stdio', ...settings }
+           : settings;
    return jsonEntry(
       source.trim() ? source : '{}\n',
-      id === 'vscode' ? 'servers' : 'mcpServers',
+      id === 'vscode' ? 'servers' : id === 'zed' ? 'context_servers' : 'mcpServers',
       launch,
-      id === 'vscode' || id === 'cursor' || id === 'gemini',
+      id === 'vscode' || id === 'cursor' || id === 'gemini' || id === 'zed',
       upgrade
    );
 }

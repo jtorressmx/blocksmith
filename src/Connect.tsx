@@ -1,9 +1,20 @@
+import antigravity from '@lobehub/icons-static-svg/icons/antigravity-color.svg';
+import aws from '@lobehub/icons-static-svg/icons/aws.svg';
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg';
 import claudeCode from '@lobehub/icons-static-svg/icons/claudecode-color.svg';
+import cline from '@lobehub/icons-static-svg/icons/cline.svg';
 import codex from '@lobehub/icons-static-svg/icons/codex-color.svg';
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg';
 import gemini from '@lobehub/icons-static-svg/icons/geminicli-color.svg';
+import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg';
+import junie from '@lobehub/icons-static-svg/icons/junie-color.svg';
+import kilo from '@lobehub/icons-static-svg/icons/kilocode.svg';
+import kiro from '@lobehub/icons-static-svg/icons/kiro-color.svg';
+import lmstudio from '@lobehub/icons-static-svg/icons/lmstudio.svg';
 import opencode from '@lobehub/icons-static-svg/icons/opencode.svg';
+import qoder from '@lobehub/icons-static-svg/icons/qoder-color.svg';
+import roo from '@lobehub/icons-static-svg/icons/roocode.svg';
+import windsurf from '@lobehub/icons-static-svg/icons/windsurf.svg';
 import { Check, ChevronDown, CodeXml, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -22,6 +33,18 @@ const logos: Record<AgentId, string | null> = {
    cursor,
    gemini,
    opencode,
+   'copilot-cli': copilot,
+   antigravity,
+   windsurf,
+   kiro,
+   cline,
+   'roo-code': roo,
+   'kilo-code': kilo,
+   zed: null,
+   junie,
+   qoder,
+   'amazon-q': aws,
+   'lm-studio': lmstudio,
 };
 
 /** Group desktop registrations and show their startup version check.
