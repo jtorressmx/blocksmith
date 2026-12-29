@@ -5,15 +5,13 @@ import {
    Crosshair,
    Map as MapIcon,
    MapPin,
-   Navigation,
-   PackageOpen,
    RotateCcw,
    SquareArrowDown,
    X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { SEA_LEVEL } from '../shared/layers.ts';
+import type { LibraryProject } from '../shared/api.ts';
 import {
    box,
    crop,
@@ -23,15 +21,17 @@ import {
    navigationZones,
    zoneDestination,
 } from '../shared/map.ts';
-import type { Build, Point, Project } from '../shared/types.ts';
+import type { Build, Point } from '../shared/types.ts';
 import valley from './art/startup-valley.webp';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { SearchSelect, Select } from './Controls.tsx';
+import { EmptyProject } from './EmptyProject.tsx';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { noOffset, type Placement, placementOffset, readPlacement } from './guide/placement.ts';
 import { PlacementDialog } from './guide/PlacementDialog.tsx';
+import { SettingsLink } from './Header.tsx';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
 import { MapDialog } from './MapDialog.tsx';
 import type { Place, Selection } from './MapEditor.tsx';
@@ -148,7 +148,7 @@ function onPlan(build: Build, [x, , z]: Point) {
 /** Reuse the saved zone surroundings during live edits and keep the guide on saved data.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
- * @param props.project Project revision to read.
+ * @param props.project Project revision to read and current MCP activity.
  * @param props.guidePage Whether the project URL requests the layer guide.
  * @param props.hidden Suspend the viewer while application settings occupy the workspace.
  * @returns Map controls, flight even before placement, saved plans or installation recovery.
@@ -160,7 +160,7 @@ export function Viewer({
    guidePage,
 }: {
    app: Workspace;
-   project: Project;
+   project: LibraryProject;
    hidden: boolean;
    guidePage: boolean;
 }) {
@@ -243,6 +243,7 @@ export function Viewer({
    const [restarting, setRestarting] = useState(false);
    const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !build?.count;
+   const welcome = empty && !!view && available;
    const opening = !hidden && !guide && available && !error && !opened && (!view || !empty);
    /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
     * @returns Nothing.
@@ -531,7 +532,11 @@ export function Viewer({
       <button
          ref={launcher}
          className={
-            menu ? 'menu-entry map-trigger' : guide ? 'btn map-trigger' : 'icon map-trigger'
+            menu
+               ? 'menu-entry map-trigger'
+               : guide || welcome
+                 ? 'btn map-trigger'
+                 : 'icon map-trigger'
          }
          title={location ? 'Mapa · ' + location : 'Mapa · Zonas y puntos'}
          aria-label="Zonas y puntos"
@@ -549,7 +554,7 @@ export function Viewer({
          }}
       >
          <MapIcon size={18} />
-         {guide && <span>Zonas y puntos</span>}
+         {(guide || welcome) && <span>Zonas y puntos</span>}
          {menu && (
             <>
                <span className="grow">Zonas y puntos</span>
@@ -622,6 +627,12 @@ export function Viewer({
                      </h1>
                      <span className="muted">Java {project.version}</span>
                   </div>
+                  {welcome && (
+                     <div className="empty-tools row">
+                        {mapAction}
+                        <SettingsLink projectId={project.id} />
+                     </div>
+                  )}
                   <BlockNames value={titles}>
                      <Export
                         key={key}
@@ -634,14 +645,20 @@ export function Viewer({
                      />
                   </BlockNames>
                </div>
-               <div className="viewer-toolbar row">
-                  <div ref={setMovementBar} className="movement-slot" />
-                  {locationLabel}
-                  <ViewerNavigation
-                     projectId={project.id}
-                     canOpenGuide={available && !!view?.count && !directory}
-                  />
-               </div>
+               {welcome ? (
+                  (!!zones.length || !!map.points.length || overhead) && (
+                     <div className="viewer-toolbar row">{locationLabel}</div>
+                  )
+               ) : (
+                  <div className="viewer-toolbar row">
+                     <div ref={setMovementBar} className="movement-slot" />
+                     {locationLabel}
+                     <ViewerNavigation
+                        projectId={project.id}
+                        canOpenGuide={available && !!view?.count && !directory}
+                     />
+                  </div>
+               )}
             </header>
          )}
          {!available ? (
@@ -718,53 +735,15 @@ export function Viewer({
                   hidden={hidden || guide || empty}
                   retry={startRetry}
                />
-               {empty && (
-                  <div className="center">
-                     <PackageOpen className="construction-icon" size={44} aria-hidden="true" />
-                     {zone ? (
-                        <>
-                           <h2>Esta zona aún no tiene bloques</h2>
-                           <p>
-                              Pide a tu IA que construya dentro de «{zone.name}»
-                              {!build?.agentPlaces?.includes(zone.id) &&
-                                 ' o ajusta sus esquinas en el mapa'}
-                              .
-                           </p>
-                        </>
-                     ) : (
-                        <>
-                           <h2>En construcción</h2>
-                           <p>
-                              Dile a tu IA qué construir en este proyecto de Blocksmith e indica su
-                              nombre. Si hay varios con el mismo nombre, comparte este
-                              identificador.
-                           </p>
-                           <code>{project.id}</code>
-                           {!project.canUndo && (
-                              <p>
-                                 El nivel del mar está en Y {SEA_LEVEL}. Puedes pedir sótanos o
-                                 cimientos por debajo.
-                              </p>
-                           )}
-                        </>
-                     )}
-                     <button className="btn primary" onClick={() => select('fly')}>
-                        <Navigation size={18} />
-                        Vuelo libre
-                     </button>
-                     <div className="row">
-                        {mapAction}
-                        {zone ? (
-                           <button className="btn" onClick={() => visit()}>
-                              Ver mapa completo
-                           </button>
-                        ) : (
-                           <a className="btn" href={settingsLink(project.id)}>
-                              Ir a ajustes
-                           </a>
-                        )}
-                     </div>
-                  </div>
+               {welcome && (
+                  <EmptyProject
+                     project={project}
+                     zone={zone}
+                     canEditZone={!!zone && !build?.agentPlaces?.includes(zone.id)}
+                     fly={() => select('fly')}
+                     leaveZone={() => visit()}
+                     notify={notify}
+                  />
                )}
                {guide && !!plan?.count && (
                   <Guide

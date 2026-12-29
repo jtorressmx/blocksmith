@@ -309,9 +309,6 @@
 .viewer a.btn:not(.primary) {
    color: var(--ink);
 }
-.viewer code {
-   user-select: all;
-}
 .viewport {
    grid-row: 2;
    anchor-name: --viewer-viewport;
