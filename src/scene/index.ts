@@ -141,6 +141,7 @@ async function prepare(
  * @param onSoundIssue Receives a localized audio availability warning.
  * @param onElevation Receives the feet layer on foot or camera layer in flight when it changes.
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
+ * @param onFirstFrame Called once without arguments after drawing the initial model.
  * @param signal Cancels the initial load when the host disappears or the requested model changes.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
  */
@@ -153,8 +154,10 @@ export async function mountScene(
    onSoundIssue: (message: string) => void,
    onElevation: (y: number) => void,
    onSelect: (at: Point) => boolean,
+   onFirstFrame: () => void,
    signal: AbortSignal
 ) {
+   let firstFrame = true;
    const worker = lightingWorker();
    let current = await prepare(model, display, signal, worker).catch((error: unknown) => {
       worker.dispose();
@@ -486,6 +489,10 @@ export async function mountScene(
          renderer.setRenderTarget(null);
       }
       renderer.render(world.scene, camera);
+      if (firstFrame) {
+         firstFrame = false;
+         onFirstFrame();
+      }
       if (canvas.style.opacity) canvas.style.opacity = '';
       return moving || revealing || feedback || viewChanged || conditions.playing || falling;
    }

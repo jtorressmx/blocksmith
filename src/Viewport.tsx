@@ -47,6 +47,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
 
 /** Show complete views in sequence, coalescing only pending batches of the same live draft.
  * @param props View context.
+ * @param props.onOpen Reveal the first rendered frame or the initial error. No inputs.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
  * @param props.mode Navigation mode shared with the project viewer.
@@ -71,6 +72,7 @@ type Panel = 'pause' | 'controls' | 'appearance' | 'sound';
  * @returns A 3D view with first-person controls available through the pause menu.
  */
 export function Viewport({
+   onOpen,
    surroundings,
    zone,
    mode,
@@ -93,6 +95,7 @@ export function Viewport({
    leavePlace,
    pick: choose,
 }: {
+   onOpen: () => void;
    surroundings?: Build;
    zone?: Zone;
    mode: Mode;
@@ -206,6 +209,7 @@ export function Viewport({
                   setSoundIssue,
                   setElevation,
                   capture,
+                  onOpen,
                   signal
                );
                if (signal.aborted) instance.dispose();
@@ -216,7 +220,10 @@ export function Viewport({
                fail('');
             }
          } catch (error) {
-            if (!signal.aborted) fail(message(error));
+            if (!signal.aborted) {
+               fail(message(error));
+               if (!scene) onOpen();
+            }
          }
       }
       /** Let the active frame finish and keep at most one newer complete proposal. No inputs.
@@ -231,7 +238,7 @@ export function Viewport({
          if (loading.current === task) loading.current = undefined;
       }
       void drain();
-   }, [scene, model, stream, zone, target, display, walk, select]);
+   }, [scene, model, stream, zone, target, display, walk, select, onOpen]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useLayoutEffect(() => {
       scene?.appearance(display);

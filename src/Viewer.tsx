@@ -3,13 +3,13 @@ import {
    BookOpen,
    Box,
    Crosshair,
-   LoaderCircle,
    Map as MapIcon,
    PackageOpen,
+   RotateCcw,
    Send,
    X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
 import {
@@ -22,6 +22,7 @@ import {
    zoneDestination,
 } from '../shared/map.ts';
 import type { Build, Point, Project } from '../shared/types.ts';
+import valley from './art/startup-valley.webp';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
 import { Export } from './Export.tsx';
@@ -35,6 +36,57 @@ import { useLive } from './useLive.ts';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
+
+/** Keep navigation separate from the loading status and offer recovery for slow opens.
+ * @param props Initial load state.
+ * @param props.preparing Whether project data has arrived and the scene is being prepared.
+ * @param props.retry Cancel and restart the current stage. No inputs.
+ * @returns A full-window loading screen with a keyboard-accessible exit.
+ */
+function ModelLoading({ preparing, retry }: { preparing: boolean; retry: () => void }) {
+   const [slow, setSlow] = useState(false);
+   useEffect(() => {
+      /** Leave the pending project without interfering with other shortcuts.
+       * @param event Key pressed during initial loading.
+       * @returns Nothing.
+       */
+      function leave(event: KeyboardEvent) {
+         if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
+         event.preventDefault();
+         window.location.hash = '';
+      }
+      window.addEventListener('keydown', leave);
+      const timer = window.setTimeout(() => setSlow(true), 30_000);
+      return () => {
+         window.removeEventListener('keydown', leave);
+         window.clearTimeout(timer);
+      };
+   }, []);
+   return (
+      <div className="startup model-loading">
+         <img className="startup-art" src={valley} alt="" />
+         <a className="loading-back" href="#" aria-keyshortcuts="Escape">
+            <ArrowLeft size={18} aria-hidden="true" />
+            Volver a proyectos
+            <kbd aria-hidden="true">Esc</kbd>
+         </a>
+         <div className="startup-footer">
+            <div className="startup-brand">
+               <img src="/block.svg" alt="" width="32" height="32" />
+               <strong>Blocksmith</strong>
+            </div>
+            <div className="startup-progress" aria-hidden="true" />
+            <p role="status">{preparing ? 'Preparando el modelo…' : 'Abriendo el proyecto…'}</p>
+            {slow && (
+               <button className="btn" onClick={retry}>
+                  <RotateCcw size={16} aria-hidden="true" />
+                  Reintentar
+               </button>
+            )}
+         </div>
+      </div>
+   );
+}
 
 /** Check whether a map destination can be highlighted in a layer plan.
  * @param build Active project or isolated zone.
@@ -104,7 +156,11 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       [target, view]
    );
    const [error, fail] = useState('');
+   const [opened, setOpened] = useState(false);
+   const [attempt, setAttempt] = useState(0);
+   const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !view?.count;
+   const opening = available && !error && !opened && (!view || !empty);
    const [cut, slice] = useState<number>();
    const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
@@ -170,6 +226,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
       project.revision,
       project.count,
       project.snapshot,
+      attempt,
       available,
       current,
       build,
@@ -286,6 +343,9 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const mcpVersion = draft || task ? (draft?.mcpVersion ?? task?.mcpVersion) : build?.builtWithMcp;
    return (
       <main className="viewer">
+         {opening && (
+            <ModelLoading key={attempt} preparing={!!view} retry={() => setAttempt(attempt + 1)} />
+         )}
          <header className="row">
             <a className="icon" href="#" aria-label="Volver a proyectos">
                <ArrowLeft size={22} />
@@ -347,6 +407,8 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
          ) : view && visible ? (
             <BlockNames value={titles}>
                <Viewport
+                  key={attempt}
+                  onOpen={finishOpening}
                   mode={mode}
                   select={select}
                   zone={zone}
@@ -453,11 +515,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   />
                )}
             </BlockNames>
-         ) : (
-            <div className="center">
-               <LoaderCircle className="spin" />
-            </div>
-         )}
+         ) : null}
          {(empty || guide) && mapPanel}
       </main>
    );
