@@ -56,11 +56,12 @@ export function profile(id: AgentId): string {
    }
 }
 
-/** Reject remote paths, linked directories, special files and oversized profiles.
- * @param file Allowlisted local configuration file.
+/** Reject remote paths, linked directories, special files and oversized local files.
+ * @param file Allowlisted local configuration file or MCP artifact.
+ * @param limit Maximum permitted size in bytes.
  * @returns Original bytes including the BOM, or null when not yet created.
  */
-export async function readProfile(file: string): Promise<Buffer | null> {
+export async function readProfile(file: string, limit = profileLimit): Promise<Buffer | null> {
    if (!/^[a-z]:\\/i.test(file) || normalize(file) !== file)
       throw new Error('Ruta de configuración no admitida.');
    for (let dir = dirname(file); dirname(dir) !== dir; dir = dirname(dir)) {
@@ -69,7 +70,7 @@ export async function readProfile(file: string): Promise<Buffer | null> {
    }
    const stat = lstatSync(file, { throwIfNoEntry: false });
    if (!stat) return null;
-   if (!stat.isFile() || stat.nlink !== 1 || stat.size > profileLimit)
+   if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit)
       throw new Error('Archivo de configuración no admitido.');
    return readFile(file);
 }
