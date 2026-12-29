@@ -91,7 +91,7 @@ export function litematic(id: string, zone?: string): Buffer {
    return schematic(selection, dataVersion(build.version));
 }
 
-/** Import a Bedrock structure without synthesizing additional halves of paired blocks.
+/** Import a Bedrock structure, inferring only properties absent from the file.
  * @param name New project name.
  * @param version Bedrock target key.
  * @param bytes Uploaded structure data.
@@ -99,9 +99,9 @@ export function litematic(id: string, zone?: string): Buffer {
  */
 export function importStructure(name: string, version: string, bytes: Buffer): Project {
    const seed = parseStructure(version, bytes);
-   const build = new Grid(seed, version).compact();
+   const build = new Grid(seed, version).compact(true);
    return insert(name, version, {
-      ...resolveBuild(version, build, true),
+      ...resolveBuild(version, build),
       layers: seed.layers,
       entities: seed.entities,
    });

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { SEA_LEVEL, worldLayers } from '../../shared/layers.ts';
 import type { Point } from '../../shared/types.ts';
-import { type BedrockCatalog, fromBedrock, nativeState } from '../game/bedrock.ts';
+import { type BedrockCatalog, bedrockInput, fromBedrock, nativeState } from '../game/bedrock.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse } from '../game/state.ts';
 import { entities } from './entity-schema.ts';
@@ -69,11 +69,11 @@ const file = z.object({
 /** Translate typed Bedrock properties, preserving hints only for the same native permutation.
  * @param catalog Target release registry.
  * @param entry Validated palette compound.
- * @returns Canonical Blocksmith placement, empty for air.
+ * @returns Effective state and original placement constraints, or undefined for air.
  */
-function placement(catalog: BedrockCatalog, entry: z.infer<typeof block>): string {
+function placement(catalog: BedrockCatalog, entry: z.infer<typeof block>) {
    const name = entry.name.slice(10);
-   if (name === 'air' && !Object.keys(entry.states).length) return '';
+   if (name === 'air' && !Object.keys(entry.states).length) return;
    const native = catalog.native.get(name);
    const fields: Record<string, string> = {};
    for (const [key, value] of Object.entries(entry.states)) {
@@ -85,7 +85,9 @@ function placement(catalog: BedrockCatalog, entry: z.infer<typeof block>): strin
    }
    const state = fromBedrock(catalog, name, fields);
    const hint = entry.BlocksmithState;
-   return hint && catalog.forward.get(hint) === nativeState(catalog, state) ? hint : state;
+   if (hint && catalog.forward.get(hint) === nativeState(catalog, state))
+      return { state: hint, input: hint };
+   return { state, input: bedrockInput(catalog, name, fields) };
 }
 
 /** Apply native block entity colors and plants while excluding inventories and commands.
@@ -109,7 +111,8 @@ function decorate(catalog: BedrockCatalog, state: string, tag: z.infer<typeof da
       );
    if (tag.id === 'FlowerPot' && id === 'flower_pot') {
       if (!tag.PlantBlock) return state;
-      const plant = placement(catalog, tag.PlantBlock).slice(10).split('[')[0];
+      const plant = placement(catalog, tag.PlantBlock)?.state.slice(10).split('[')[0];
+      if (!plant) return state;
       return 'minecraft:potted_' + plant.replace(/azalea$/, 'azalea_bush');
    }
    if (
@@ -125,7 +128,7 @@ function decorate(catalog: BedrockCatalog, state: string, tag: z.infer<typeof da
 /** Decode static blocks, source water and supported decorative figures.
  * @param version Selected Bedrock registry key.
  * @param bytes Bounded Bedrock file, in format 1 or 2.
- * @returns A sparse blueprint with local coordinates unless a Blocksmith origin was saved.
+ * @returns Sparse placement instructions with local coordinates unless a Blocksmith origin was saved.
  */
 export function parseStructure(version: string, bytes: Buffer): Blueprint {
    const catalog = structureCatalog(version);
@@ -162,11 +165,14 @@ export function parseStructure(version: string, bytes: Buffer): Blueprint {
          b = secondary?.[cell] ?? -1;
       if (a < -1 || a >= states.length || b < -1 || b >= states.length)
          throw new UserError('El índice del bloque no existe en la paleta de Bedrock.');
-      let state = states[a];
-      const liquid = states[b];
+      const source = states[a];
+      let state = source?.state;
+      const liquid = states[b]?.state;
       const tag = positions[cell]?.block_entity_data;
-      if (tag && !state) throw new UserError('La estructura contiene datos en una celda vacía.');
-      if (tag) state = decorate(catalog, state, tag);
+      if (tag) {
+         if (!state) throw new UserError('La estructura contiene datos en una celda vacía.');
+         state = decorate(catalog, state, tag);
+      }
       if (liquid && liquid !== 'minecraft:water[level=0]')
          throw new UserError('La segunda capa solo admite agua de origen.');
       if (!state) state = liquid;
@@ -188,10 +194,11 @@ export function parseStructure(version: string, bytes: Buffer): Blueprint {
       if (!state) continue;
       if (result.blocks.length >= MAX_BLOCKS)
          throw new UserError('Cada proyecto admite hasta 250 000 bloques.');
-      let index = ids.get(state);
+      const input = source?.state === state ? source.input : state;
+      let index = ids.get(input);
       if (index === undefined) {
-         index = result.palette.push(state) - 1;
-         ids.set(state, index);
+         index = result.palette.push(input) - 1;
+         ids.set(input, index);
       }
       const column = Math.floor(cell / size[2]);
       result.blocks.push([
