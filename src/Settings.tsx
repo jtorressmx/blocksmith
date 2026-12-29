@@ -91,10 +91,10 @@ function DisplaySettings({ app }: { app: Workspace }) {
          <h2 id="display-title">Gráficos</h2>
          <p className="muted">Elige cómo se iluminan tus construcciones y sus miniaturas.</p>
          <section className="settings-surface display-settings" aria-labelledby="appearance-title">
-            <h3 id="appearance-title">Aspectos de Minecraft</h3>
+            <h3 id="appearance-title">Iluminación</h3>
             <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
          </section>
-         {app.display === 'lit' && (
+         {app.display !== 'unlit' && (
             <div className="settings-surface">
                <Percentage label="Brillo" value={app.brightness} change={app.setBrightness} />
             </div>

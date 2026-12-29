@@ -8,18 +8,19 @@ import { command, message, projects, setup } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import { Gallery } from './Gallery.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
-import { defaultBrightness, type DisplayMode } from './scene/display.ts';
+import { defaultBrightness, type DisplayMode, displayModes } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
 import { pruneThumbnails } from './thumbnails.ts';
 import { Viewer } from './Viewer.tsx';
 import type { Panel, Workspace } from './workspace.ts';
 
-/** Restore the lighting preference, including the former Minecraft Vanilla selection. No inputs.
- * @returns Minecraft lighting unless the user explicitly selected constant brightness.
+/** Restore the lighting preference on this device. No inputs.
+ * @returns The selected mode or Vanilla for legacy, missing or unreadable settings.
  */
 function savedDisplay(): DisplayMode {
    try {
-      return localStorage.getItem('display') === 'unlit' ? 'unlit' : 'lit';
+      const saved = localStorage.getItem('display');
+      return displayModes.find((mode) => mode === saved) ?? 'lit';
    } catch {
       return 'lit';
    }

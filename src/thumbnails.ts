@@ -1,6 +1,6 @@
 import type { Project } from '../shared/types.ts';
 import { read } from './client.ts';
-import type { DisplayMode } from './scene/display.ts';
+import { type DisplayMode, displayModes } from './scene/display.ts';
 
 const images = new Map<string, Blob>();
 let database: Promise<IDBDatabase> | undefined;
@@ -58,7 +58,7 @@ async function access<T>(
    }
 }
 
-/** Keep only the current nonempty snapshots, including both lighting variants.
+/** Keep only the current nonempty snapshots, including every lighting variant.
  * @param projects Complete library before filtering or pagination.
  * @returns Completion after obsolete image keys have been removed.
  */
@@ -66,8 +66,7 @@ export async function pruneThumbnails(projects: Project[]) {
    const active = new Set<string>();
    for (const { id, snapshot, count } of projects) {
       if (!count) continue;
-      active.add(imageKey(id, snapshot, 'lit'));
-      active.add(imageKey(id, snapshot, 'unlit'));
+      for (const mode of displayModes) active.add(imageKey(id, snapshot, mode));
    }
    for (const key of images.keys()) if (!active.has(key)) images.delete(key);
    await access('readwrite', (store) => {
