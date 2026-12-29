@@ -9,7 +9,13 @@
    z-index: 1;
    background-color: #101214;
 }
-.model-loading ~ :is(header, .viewport) {
+.model-loading[data-phase='enter'] {
+   animation: fade-in var(--panel-motion) both;
+}
+.model-loading[data-phase='leave'] {
+   animation: fade-in var(--panel-motion) reverse both;
+}
+.model-loading[data-phase='loading'] ~ :is(header, .viewport) {
    visibility: hidden;
    animation: none;
 }
@@ -77,7 +83,7 @@
    background-color: var(--overlay);
    border-color: var(--overlay-border);
 }
-.viewport:fullscreen {
+.viewer:fullscreen {
    --fullscreen-back: inline-flex;
    --back-space: 54px;
 }
@@ -86,7 +92,8 @@
    justify-content: center;
    gap: 9px;
 }
-.viewer:has(> .viewport:is(:fullscreen, [data-immersive='true']):not([hidden])) > header,
+.viewer:fullscreen > header,
+.viewer:has(> .viewport[data-immersive='true']:not([hidden])) > header,
 .viewer:has(> .model-error, > .viewport:not([hidden]) > .model-error) > header {
    display: none;
 }

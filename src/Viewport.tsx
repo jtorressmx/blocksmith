@@ -384,7 +384,7 @@ export function Viewport({
                               }
                               onClick={(e) => {
                                  if (document.fullscreenElement) void document.exitFullscreen();
-                                 else void e.currentTarget.closest('section')?.requestFullscreen();
+                                 else void e.currentTarget.closest('.viewer')?.requestFullscreen();
                               }}
                            >
                               {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}

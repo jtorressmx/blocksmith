@@ -8,7 +8,7 @@ import {
    Send,
    X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
 import {
@@ -38,15 +38,49 @@ import { Viewport } from './Viewport.tsx';
 import { blockLocale, type Workspace } from './workspace.ts';
 import './viewer.css';
 
-/** Keep navigation separate from the loading status and offer recovery for slow opens.
- * @param props Initial load state.
+/** Cover the previous error before rebuilding and reveal the result after the first frame.
+ * @param props Model loading state.
+ * @param props.opening Whether the project read or first render is pending.
+ * @param props.restarting Whether the previous error is fading into the loading screen.
+ * @param props.attempt Current read or render attempt, used to restart the slow-load timer.
  * @param props.preparing Whether project data has arrived and the scene is being prepared.
  * @param props.retry Cancel and restart the current stage. No inputs.
- * @returns A full-window loading screen with a keyboard-accessible exit.
+ * @returns A full-window loading screen until the result is visible, then nothing.
  */
-function ModelLoading({ preparing, retry }: { preparing: boolean; retry: () => void }) {
-   const [slow, setSlow] = useState(false);
+function ModelLoading({
+   opening,
+   restarting,
+   attempt,
+   preparing,
+   retry,
+}: {
+   opening: boolean;
+   restarting: boolean;
+   attempt: number;
+   preparing: boolean;
+   retry: () => void;
+}) {
+   const screen = useRef<HTMLDivElement>(null);
+   const [slow, setSlow] = useState<number>();
+   const [visible, setVisible] = useState(opening);
+   const phase = restarting ? 'enter' : opening ? 'loading' : 'leave';
+   if (!visible && phase !== 'leave') setVisible(true);
+   useLayoutEffect(() => {
+      const element = screen.current;
+      if (!element || phase === 'loading') return;
+      let active = true;
+      const fade = element.getAnimations().map((animation) => animation.finished);
+      void Promise.allSettled(fade).then(() => {
+         if (!active) return;
+         if (phase === 'enter') retry();
+         else setVisible(false);
+      });
+      return () => {
+         active = false;
+      };
+   }, [phase, retry]);
    useEffect(() => {
+      if (phase === 'leave') return;
       /** Leave the pending project without interfering with other shortcuts.
        * @param event Key pressed during initial loading.
        * @returns Nothing.
@@ -57,14 +91,20 @@ function ModelLoading({ preparing, retry }: { preparing: boolean; retry: () => v
          window.location.hash = '';
       }
       window.addEventListener('keydown', leave);
-      const timer = window.setTimeout(() => setSlow(true), 30_000);
+      const timer = window.setTimeout(() => setSlow(attempt), 30_000);
       return () => {
          window.removeEventListener('keydown', leave);
          window.clearTimeout(timer);
       };
-   }, []);
+   }, [phase, attempt]);
+   if (!visible) return null;
    return (
-      <div className="startup model-loading">
+      <div
+         ref={screen}
+         className="startup model-loading"
+         data-phase={phase}
+         inert={phase === 'leave'}
+      >
          <img className="startup-art" src={valley} alt="" />
          <ProjectsLink variant="loading" />
          <div className="startup-footer">
@@ -74,7 +114,7 @@ function ModelLoading({ preparing, retry }: { preparing: boolean; retry: () => v
             </div>
             <div className="startup-progress" aria-hidden="true" />
             <p role="status">{preparing ? 'Preparando el modelo…' : 'Abriendo el proyecto…'}</p>
-            {slow && (
+            {slow === attempt && phase === 'loading' && (
                <button className="btn" onClick={retry}>
                   <RotateCcw size={16} aria-hidden="true" />
                   Reintentar
@@ -155,16 +195,24 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const [error, fail] = useState('');
    const [opened, setOpened] = useState(false);
    const [attempt, setAttempt] = useState(0);
+   const [restarting, setRestarting] = useState(false);
    const finishOpening = useCallback(() => setOpened(true), []);
    const empty = mode === 'orbit' && !view?.count;
    const opening = available && !error && !opened && (!view || !empty);
    /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
     * @returns Nothing.
     */
-   function retryOpening() {
+   const retryOpening = useCallback(() => {
+      setRestarting(false);
       fail('');
       setOpened(false);
       setAttempt((value) => value + 1);
+   }, []);
+   /** Cover the error before replacing its renderer. No inputs.
+    * @returns Nothing.
+    */
+   function startRetry() {
+      setRestarting(true);
    }
    const [cut, slice] = useState<number>();
    const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
@@ -348,7 +396,13 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
    const mcpVersion = draft || task ? (draft?.mcpVersion ?? task?.mcpVersion) : build?.builtWithMcp;
    return (
       <main className="viewer">
-         {opening && <ModelLoading key={attempt} preparing={!!view} retry={retryOpening} />}
+         <ModelLoading
+            opening={opening}
+            restarting={restarting}
+            attempt={attempt}
+            preparing={!!view}
+            retry={retryOpening}
+         />
          <header className="row">
             <ProjectsLink />
             <div className="project-heading grow row">
@@ -412,7 +466,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                </a>
             </div>
          ) : error ? (
-            <ModelError detail={error} retry={retryOpening} />
+            <ModelError detail={error} retry={startRetry} />
          ) : view && visible ? (
             <BlockNames value={titles}>
                <Viewport
@@ -456,7 +510,7 @@ export function Viewer({ app, project }: { app: Workspace; project: Project }) {
                   hidden={guide || empty}
                   cut={cut}
                   slice={slice}
-                  retry={retryOpening}
+                  retry={startRetry}
                />
                {empty && (
                   <div className="center">
