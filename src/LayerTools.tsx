@@ -10,7 +10,7 @@ export type LayerSelection = {
    change: (height: number | undefined) => void;
 };
 
-/** Select one height or all layers in the material list.
+/** Number layers from one at the lowest Y coordinate and select one or all layers in the material list.
  * @param props Layer selection and presentation.
  * @param props.bottom Lowest available height.
  * @param props.top Highest available height.
@@ -20,28 +20,28 @@ export type LayerSelection = {
  */
 export function LayerSelector({ bottom, top, selected, change }: LayerSelection) {
    const id = useId();
-   const max = top + 1;
-   const position = selected ?? max;
-   const all = position > top;
+   const count = top - bottom + 1;
+   const max = count + 1;
+   const all = selected === undefined;
+   const position = all ? max : selected - bottom + 1;
    const [draft, edit] = useState<string>();
    const invalid =
-      draft !== undefined &&
-      (!/^-?\d+$/.test(draft) || Number(draft) < bottom || Number(draft) > top);
+      draft !== undefined && (!/^\d+$/.test(draft) || Number(draft) < 1 || Number(draft) > count);
 
-   /** Commit a typed height when it belongs to the occupied range. No inputs.
+   /** Commit a typed layer number when it belongs to the occupied range. No inputs.
     * @returns Nothing. Discards uncommitted text after validation.
     */
    function commit() {
-      if (draft !== undefined && !invalid) change(Number(draft));
+      if (draft !== undefined && !invalid) select(Number(draft));
       edit(undefined);
    }
 
-   /** Select a height or restore all materials at the last slider stop.
-    * @param value Slider position between the bottom and the final stop.
+   /** Convert a layer number to world Y or restore all materials at the last slider stop.
+    * @param value One-based layer number or the final stop for all layers.
     * @returns Nothing.
     */
    function select(value: number) {
-      change(value > top ? undefined : value);
+      change(value > count ? undefined : bottom + value - 1);
    }
 
    return (
@@ -49,12 +49,11 @@ export function LayerSelector({ bottom, top, selected, change }: LayerSelection)
          <div className="row">
             <label className="row grow" htmlFor={id + '-height'}>
                <strong className="grow">Capa</strong>
-               {(!all || draft !== undefined) && 'Y'}
                <input
                   id={id + '-height'}
                   type="number"
-                  min={bottom}
-                  max={top}
+                  min={1}
+                  max={count}
                   value={draft ?? (all ? '' : position)}
                   placeholder={all && draft === undefined ? 'Todas' : undefined}
                   aria-invalid={invalid}
@@ -82,13 +81,13 @@ export function LayerSelector({ bottom, top, selected, change }: LayerSelection)
          </div>
          {invalid && (
             <p className="error" id={id + '-error'} role="alert">
-               Elige una capa entera entre {bottom} y {top}.
+               Elige una capa entera entre 1 y {count}.
             </p>
          )}
          <div className="row">
             <button
                aria-label="Bajar una capa"
-               disabled={position === bottom}
+               disabled={position === 1}
                onClick={() => select(position - 1)}
             >
                <Minus size={17} />
@@ -96,15 +95,15 @@ export function LayerSelector({ bottom, top, selected, change }: LayerSelection)
             <input
                className="grow"
                aria-label="Capa de materiales"
-               aria-valuetext={all ? 'Todas las capas' : 'Y ' + position}
+               aria-valuetext={all ? 'Todas las capas' : 'Capa ' + position}
                type="range"
-               min={bottom}
+               min={1}
                max={max}
                value={position}
                onChange={(event) => select(event.target.valueAsNumber)}
             />
             <button
-               aria-label={position === top ? 'Ver todas las capas' : 'Subir una capa'}
+               aria-label={position === count ? 'Ver todas las capas' : 'Subir una capa'}
                disabled={position === max}
                onClick={() => select(position + 1)}
             >

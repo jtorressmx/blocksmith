@@ -20,6 +20,7 @@ function stackLabel(qty: number, size: number) {
 /** Filter the panel inventory by localized name or block identifier.
  * @param props Inventory options.
  * @param props.build Project snapshot.
+ * @param props.bottom Y coordinate corresponding to layer one.
  * @param props.height Exact Y coordinate to inspect, omitted for the complete inventory.
  * @param props.showStacks Include stack capacity and occupied slots in the expanded view.
  * @param props.compact Show a column of previews with names in tooltips instead of the filter.
@@ -28,12 +29,14 @@ function stackLabel(qty: number, size: number) {
  */
 export const MaterialList = memo(function MaterialList({
    build,
+   bottom,
    height,
    showStacks = false,
    compact = false,
    quantities = true,
 }: {
    build: Build;
+   bottom: number;
    height?: number;
    showStacks?: boolean;
    compact?: boolean;
@@ -61,7 +64,7 @@ export const MaterialList = memo(function MaterialList({
             aria-label={
                height === undefined
                   ? 'Materiales del proyecto'
-                  : 'Materiales de la capa Y ' + height
+                  : 'Materiales de la capa ' + (height - bottom + 1)
             }
          >
             {!matches.length && (

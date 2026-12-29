@@ -35,6 +35,7 @@ export const BlockInventory = memo(function BlockInventory({
          )}
          <MaterialList
             build={build}
+            bottom={layers.bottom}
             height={layers.selected}
             compact={compact}
             quantities={quantities}
