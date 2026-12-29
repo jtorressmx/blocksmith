@@ -110,6 +110,78 @@
 .settings-panel h2 {
    font-size: clamp(22px, 2.6vw, 28px);
 }
+.theme-options {
+   --theme-ring: var(--green);
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 18px;
+}
+.theme-options label {
+   cursor: pointer;
+   gap: 12px;
+}
+.theme-options .row {
+   gap: 9px;
+}
+.theme-options input {
+   min-height: 0;
+   width: 17px;
+   height: 17px;
+   margin: 0;
+   accent-color: var(--green);
+   cursor: pointer;
+}
+.theme-preview {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 10px;
+   padding: 0 14px 14px;
+   overflow: hidden;
+   background: var(--bg);
+   color: var(--ink);
+   border-radius: var(--radius);
+   box-shadow: 0 0 0 1px var(--line);
+}
+.theme-options label:hover .theme-preview {
+   box-shadow: 0 0 0 1px var(--subtle);
+}
+.theme-options label:has(:checked) {
+   color: var(--green);
+}
+.theme-options label:has(:checked) .theme-preview {
+   outline: 2px solid var(--theme-ring);
+   outline-offset: 2px;
+}
+.theme-preview-header {
+   margin-inline: -14px;
+   padding: 9px 12px 9px 33px;
+   font: 700 13px var(--brand);
+   background: var(--header) url('/block.svg') no-repeat 12px center / 15px;
+   border-bottom: 1px solid var(--line);
+}
+.theme-preview-banner {
+   height: clamp(48px, 10cqi, 78px);
+   border-radius: 6px;
+   background: url('./art/valley.png') center 30% / cover;
+}
+.theme-preview-projects {
+   display: flex;
+   gap: 8px;
+}
+.theme-preview-projects span {
+   flex: 1;
+   height: 38px;
+   border: 1px solid var(--line);
+   border-radius: 5px;
+   background:
+      linear-gradient(var(--subtle) 0 0) 8px 10px / 52% 4px no-repeat,
+      linear-gradient(var(--line) 0 0) 8px 21px / 70% 3px no-repeat var(--panel);
+}
+@container (max-width: 450px) {
+   .theme-options {
+      grid-template-columns: minmax(0, 1fr);
+   }
+}
 .controls-card {
    container-type: inline-size;
 }

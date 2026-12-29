@@ -5,6 +5,7 @@ import {
    Keyboard,
    Library,
    Monitor,
+   Palette,
    PlugZap,
    RefreshCw,
    RotateCcw,
@@ -19,8 +20,63 @@ import { Connect } from './Connect.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { ControlSettings } from './ControlSettings.tsx';
 import { SoundControls } from './SoundControls.tsx';
+import { saveTheme, type Theme } from './theme.ts';
 import { number, type Workspace } from './workspace.ts';
 import './settings.css';
+
+const themes = [
+   { value: 'dark', label: 'Oscuro' },
+   { value: 'light', label: 'Claro' },
+] as const;
+
+/** Preview and select the application palette. No inputs.
+ * @returns Two keyboard-accessible theme choices and any storage warning.
+ */
+function ApplicationSettings() {
+   const [theme, select] = useState<Theme>(() =>
+      document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+   );
+   const [saved, setSaved] = useState(true);
+   return (
+      <section className="settings-panel stack" aria-labelledby="application-title">
+         <h2 id="application-title">Aplicación</h2>
+         <p className="muted">Elige el tema de Blocksmith.</p>
+         <div className="theme-options" role="radiogroup" aria-label="Tema">
+            {themes.map(({ value, label }) => (
+               <label key={value}>
+                  <span className="theme-preview" data-theme={value} aria-hidden="true">
+                     <span className="theme-preview-header">Blocksmith</span>
+                     <span className="theme-preview-banner" />
+                     <span className="theme-preview-projects">
+                        <span />
+                        <span />
+                        <span />
+                     </span>
+                  </span>
+                  <span className="row">
+                     <input
+                        type="radio"
+                        name="theme"
+                        value={value}
+                        checked={theme === value}
+                        onChange={() => {
+                           select(value);
+                           setSaved(saveTheme(value));
+                        }}
+                     />
+                     {label}
+                  </span>
+               </label>
+            ))}
+         </div>
+         {!saved && (
+            <p role="status" className="error">
+               El tema solo se aplicará durante esta sesión.
+            </p>
+         )}
+      </section>
+   );
+}
 
 /** Set the appearance of thumbnails and the 3D viewer.
  * @param props Display controls.
@@ -218,7 +274,7 @@ function Installations({ app }: { app: Workspace }) {
 /** Present application preferences with one visible category and keep edits across navigation.
  * @param props Settings context.
  * @param props.app Shared configuration and actions.
- * @param props.category Category from the current URL, empty for display preferences.
+ * @param props.category Category from the current URL, empty for application preferences.
  * @returns A back action, the active preference panel and a sidebar with application information.
  */
 export function Settings({ app, category }: { app: Workspace; category: string }) {
@@ -226,6 +282,12 @@ export function Settings({ app, category }: { app: Workspace; category: string }
    const categories = [
       {
          path: '',
+         label: 'Aplicación',
+         Icon: Palette,
+         panel: <ApplicationSettings />,
+      },
+      {
+         path: 'graficos',
          label: 'Gráficos',
          Icon: Monitor,
          panel: <DisplaySettings app={app} />,
