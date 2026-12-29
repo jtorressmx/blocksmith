@@ -12,22 +12,59 @@
    src: url('@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2')
       format('woff2');
 }
-:root {
+:root,
+.theme-preview {
    color-scheme: dark;
    --bg: #101214;
    --panel: #1c1f22;
    --surface: #24282c;
-   --line: #33373b;
+   --line: #3a4045;
+   --control-border: #838e95;
    --ink: #f5f6f7;
-   --muted: #abb0b7;
-   --subtle: #9299a2;
-   --scroll-thumb: color-mix(in srgb, var(--subtle) 68%, var(--surface));
-   --scroll-size: 12px;
+   --muted: #bcc4c6;
+   --subtle: #a8b1b6;
+   --header: #16181b;
+   --hover: #32383d;
+   --selected: #373f43;
+   --accent-surface: #263a2b;
+   --overlay: #1c2025f7;
+   --overlay-border: #fff2;
+   --pause-backdrop: #080e14c9;
+   --logo-invert: 1;
    --green: #98e66c;
    --on-green: #14210e;
    --warning: #ffc975;
    --error: #ff9797;
    --shadow: 0 12px 40px #0005;
+}
+:root[data-theme='light'],
+.theme-preview[data-theme='light'] {
+   color-scheme: light;
+   --bg: #eff2eb;
+   --panel: #fbfcf8;
+   --surface: #e2e9df;
+   --line: #cbd4c8;
+   --control-border: #748177;
+   --ink: #1d2922;
+   --muted: #47564e;
+   --subtle: #525f57;
+   --header: #f8faf4;
+   --hover: #dce5da;
+   --selected: #d6e1d4;
+   --accent-surface: #dcecd4;
+   --overlay: #fbfcf8fa;
+   --overlay-border: #233b292e;
+   --pause-backdrop: #eff2ebd6;
+   --logo-invert: 0;
+   --green: #236629;
+   --on-green: #ffffff;
+   --warning: #804300;
+   --error: #a41e31;
+   --shadow: 0 10px 32px #26382620;
+}
+:root {
+   --scroll-thumb: var(--control-border);
+   --scroll-size: 12px;
    --motion: 180ms ease;
    --panel-motion: 220ms ease-out;
    --radius: 12px;
@@ -161,7 +198,7 @@ button {
 }
 button:disabled {
    cursor: not-allowed;
-   opacity: 0.48;
+   opacity: 0.72;
 }
 button:focus-visible,
 a:focus-visible,
@@ -175,7 +212,7 @@ summary:focus-visible {
 input,
 select,
 textarea {
-   border: 1px solid var(--line);
+   border: 1px solid var(--control-border);
    background: var(--bg);
    border-radius: var(--small);
    padding: 10px 13px;
@@ -236,7 +273,7 @@ input[type='range'] {
 }
 .icon:hover,
 .btn:hover {
-   background-color: #ffffff16;
+   background-color: var(--hover);
    color: var(--ink);
 }
 .primary,
@@ -252,7 +289,7 @@ input[type='range'] {
 .danger,
 .danger:hover {
    background: var(--error);
-   color: var(--bg);
+   color: var(--on-green);
 }
 .spin {
    animation: spin 1s linear infinite;

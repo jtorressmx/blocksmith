@@ -1,7 +1,9 @@
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App.tsx';
+import { applyTheme, readTheme } from './theme.ts';
 
+applyTheme(readTheme());
 const name = document.title;
 const caption = location.protocol === 'app:' ? document.getElementById('window-title') : null;
 
