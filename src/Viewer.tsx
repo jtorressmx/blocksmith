@@ -1,13 +1,4 @@
-import {
-   BookOpen,
-   Box,
-   Crosshair,
-   Map as MapIcon,
-   PackageOpen,
-   RotateCcw,
-   Send,
-   X,
-} from 'lucide-react';
+import { Box, Crosshair, Map as MapIcon, PackageOpen, RotateCcw, Send, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { SEA_LEVEL } from '../shared/layers.ts';
@@ -34,6 +25,7 @@ import { ProjectsLink } from './ProjectsLink.tsx';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
 import { useLive } from './useLive.ts';
+import { ViewerNavigation } from './ViewerNavigation.tsx';
 import { Viewport } from './Viewport.tsx';
 import { blockLocale, settingsLink, type Workspace } from './workspace.ts';
 import './viewer.css';
@@ -224,7 +216,6 @@ export function Viewer({
       setRestarting(true);
    }
    const [cut, slice] = useState<number>();
-   const viewLabel = guide ? 'Vista 3D' : 'Guía por capas';
    const [titles, setTitles] = useState(new Map<string, string>());
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
    useEffect(() => {
@@ -403,7 +394,6 @@ export function Viewer({
       </button>
    );
    const key = build?.snapshot + ':' + (zone?.id ?? '');
-   const mcpVersion = draft || task ? (draft?.mcpVersion ?? task?.mcpVersion) : build?.builtWithMcp;
    return (
       <main className="viewer" hidden={hidden}>
          <ModelLoading
@@ -413,59 +403,62 @@ export function Viewer({
             preparing={!!view}
             retry={retryOpening}
          />
-         <header className="row">
-            <ProjectsLink />
-            <div className="project-heading grow row">
-               <img src="/block.svg" width="32" height="36" alt="" />
-               <div className="grow">
+         <header>
+            <div className="viewer-bar">
+               <ProjectsLink variant="header" />
+               <div className="project-heading row">
                   <h1 className="ellipsis" title={project.name}>
                      {project.name}
                   </h1>
-                  <p className="muted ellipsis">
-                     Java {project.version}
-                     {mcpVersion && ' · MCP ' + mcpVersion}
-                  </p>
+                  <span className="muted">Java {project.version}</span>
                </div>
+               <BlockNames value={titles}>
+                  <Export
+                     key={key}
+                     project={project}
+                     zone={zone}
+                     map={map}
+                     disabled={!current || !!selection}
+                     schematic={!!view?.count}
+                     support={view?.support}
+                  />
+               </BlockNames>
             </div>
-            {location && !selection && (
-               <div className="row map-location">
-                  <span className="ellipsis" title={location}>
-                     {location}
-                  </span>
+            <div className="viewer-toolbar row">
+               {guide && !selection && (
                   <button
-                     className="icon"
-                     aria-label="Ver mapa completo"
-                     title="Ver mapa completo"
-                     onClick={() => visit()}
+                     className="return-to-model"
+                     disabled={directory}
+                     onClick={() => follow(false)}
                   >
-                     <X size={16} />
+                     <Box size={17} aria-hidden="true" />
+                     Vista 3D
                   </button>
-               </div>
-            )}
-            {guide && selection && mapAction}
-            {available && !error && !!view?.count && (
-               <button
-                  className="guide-toggle"
-                  title={viewLabel}
-                  aria-label={viewLabel}
-                  disabled={directory}
-                  onClick={() => follow(!guide)}
-               >
-                  {guide ? <Box size={19} /> : <BookOpen size={19} />}
-                  <span>{viewLabel}</span>
-               </button>
-            )}
-            <BlockNames value={titles}>
-               <Export
-                  key={key}
+               )}
+               {location && !selection && (
+                  <div className="row map-location">
+                     <span className="ellipsis" title={location}>
+                        {location}
+                     </span>
+                     <button
+                        className="icon"
+                        aria-label="Ver mapa completo"
+                        title="Ver mapa completo"
+                        onClick={() => visit()}
+                     >
+                        <X size={16} />
+                     </button>
+                  </div>
+               )}
+               {guide && selection && mapAction}
+               <ViewerNavigation
+                  key={attempt}
                   project={project}
-                  zone={zone}
-                  map={map}
-                  disabled={!current || !!selection}
-                  schematic={!!view?.count}
-                  support={view?.support}
+                  guide={guide}
+                  follow={follow}
+                  canSwitch={available && !!view?.count && !directory}
                />
-            </BlockNames>
+            </div>
          </header>
          {!available ? (
             <div className="center">

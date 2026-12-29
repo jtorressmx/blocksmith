@@ -4,7 +4,8 @@
    gap: 8px;
 }
 .map-location {
-   max-width: min(32vw, 360px);
+   min-width: 0;
+   max-width: 360px;
    font-size: 13px;
    color: var(--green);
 }
@@ -152,9 +153,7 @@
       flex: 1;
       max-width: none;
    }
-}
-@media (max-width: 780px) {
-   .viewer:has(.map-pick) header > :is(.export-trigger, .guide-toggle) {
+   .viewer-toolbar:has(.map-pick) .viewer-nav {
       display: none;
    }
 }

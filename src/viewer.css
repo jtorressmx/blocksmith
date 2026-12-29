@@ -44,8 +44,7 @@
    border-radius: var(--small);
    transition: background-color var(--motion);
 }
-.viewer a.projects-back:hover,
-.viewer .guide-toggle:hover:not(:disabled) {
+.viewer a.projects-back:hover {
    background: var(--hover);
 }
 .viewer .model-loading .projects-back,
@@ -71,9 +70,55 @@
    background-color: #081217;
 }
 .viewer > header {
-   padding: 11px var(--viewer-gutter);
    background: var(--header);
    border-bottom: 1px solid var(--line);
+}
+.viewer-bar {
+   display: grid;
+   grid-template-columns: auto minmax(0, 1fr) auto;
+   align-items: center;
+   gap: 8px;
+   padding: 9px var(--viewer-gutter);
+}
+.viewer-bar a.projects-back {
+   width: 40px;
+   padding: 0;
+   color: var(--muted);
+   border: none;
+   background: transparent;
+}
+.viewer-bar a.projects-back:hover {
+   color: var(--ink);
+}
+.viewer-bar .export-trigger {
+   justify-self: end;
+   height: 36px;
+   padding-inline: 14px;
+}
+.viewer-toolbar {
+   min-height: 45px;
+   padding-inline: var(--viewer-gutter);
+   border-top: 1px solid var(--line);
+   background: var(--panel);
+}
+.viewer-toolbar .settings-trigger {
+   width: 36px;
+   height: 36px;
+   outline-offset: 1px;
+}
+.return-to-model {
+   height: 34px;
+   color: var(--muted);
+   padding-inline: 10px;
+   border-radius: var(--small);
+   font-size: 13px;
+}
+.return-to-model:hover {
+   color: var(--ink);
+   background: var(--hover);
+}
+.viewer-toolbar :is(.map-location, .map-pick) button {
+   height: 32px;
 }
 .viewport > a.projects-back {
    position: absolute;
@@ -107,21 +152,17 @@
    }
 }
 .project-heading {
+   min-width: 0;
    gap: 10px;
-   margin-left: 8px;
 }
 .project-heading .muted {
-   margin-top: 2px;
+   border-left: 1px solid var(--line);
+   padding-left: 10px;
+   white-space: nowrap;
    font-size: 12px;
 }
 .viewer > header h1 {
    font-size: 18px;
-}
-.guide-toggle {
-   flex: none;
-   height: 42px;
-   padding: 0 12px;
-   border-radius: var(--small);
 }
 .model-error {
    grid-row: 1 / -1;
@@ -174,6 +215,7 @@
 }
 .viewport {
    grid-row: 2;
+   anchor-name: --viewer-viewport;
    --view-panel-width: 356px;
    position: relative;
    isolation: isolate;
@@ -269,7 +311,8 @@
    color: var(--green);
    background: var(--accent-surface);
 }
-.viewer > header > :not(.projects-back, [popover]),
+.viewer-bar > :not(.projects-back, [popover]),
+.viewer-toolbar > *,
 .map-dock > .block-panel {
    animation: appear var(--panel-motion);
 }
@@ -280,7 +323,7 @@
    top: calc(anchor(bottom) + 8px);
    right: anchor(right);
    width: min(var(--view-panel-width), 100vw - 24px);
-   max-height: calc(var(--workspace-height) - 170px);
+   max-height: calc(anchor-size(--viewer-viewport height, var(--workspace-height)) - 96px);
    overflow-y: auto;
    overscroll-behavior: contain;
    margin: 0;
@@ -388,30 +431,16 @@
    }
 }
 @media (max-width: 960px) {
-   .viewer > header {
-      gap: 7px;
-   }
    .viewport > a.projects-back {
       top: 16px;
    }
 }
 @media (max-width: 940px) {
-   .guide-toggle span {
-      display: none;
-   }
-   .guide-toggle {
-      width: 40px;
-      padding: 0;
-   }
    .viewer > header h1 {
       font-size: 17px;
    }
    .project-heading {
       gap: 8px;
-      margin-left: 4px;
-   }
-   .viewer > header .map-location {
-      max-width: 24vw;
    }
    .mode {
       top: 12px;
@@ -436,23 +465,13 @@
    .viewport > a.projects-back {
       top: 76px;
    }
-   .project-heading img {
+   .project-heading .muted {
       display: none;
-   }
-   .viewer > header:has(.map-location) {
-      flex-wrap: wrap;
-   }
-   .viewer > header .map-location {
-      order: 1;
-      max-width: 100%;
-      flex-basis: 100%;
-      justify-content: space-between;
    }
    .viewer > header .wide {
       display: none;
    }
-   .viewer > header .export-trigger,
-   .viewer > header .guide-toggle {
+   .viewer > header .export-trigger {
       width: 36px;
       height: 36px;
       padding: 0;

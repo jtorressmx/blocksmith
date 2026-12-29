@@ -112,7 +112,7 @@ export function Guide({
          <aside>
             <div className="steps stack">
                <div className="row">
-                  <h2 className="grow">Guía por capas</h2>
+                  <h2 className="grow">Guía de capas</h2>
                   {mapAction}
                </div>
                {!!zones.length && !pick && (
