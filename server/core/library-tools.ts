@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 
 import { progress } from '../live/session.ts';
 import { creationGuide } from './design.ts';
@@ -8,7 +9,7 @@ import { addition, id, modification, name, offset, query, reply, version } from 
 
 /**
  * Register library tools, preserving MCP place ownership and reporting presence on creation.
- * @param server Host for handlers receiving a project id, name, version, optional map or page offset.
+ * @param server Host for handlers receiving a project id, name, version, optional map, guide preference or page offset.
  * @returns Nothing.
  */
 export function registerLibrary(server: McpServer): void {
@@ -32,9 +33,19 @@ export function registerLibrary(server: McpServer): void {
          description:
             'Start a new Minecraft Java project with no blocks. Optionally supply a complete user-provided .bsmap as map to import places atomically. These places are read-only in the app. Returns layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
          annotations: addition,
-         inputSchema: { name, version, map: mapInput.optional() },
+         inputSchema: {
+            name,
+            version,
+            map: mapInput.optional(),
+            guide: z
+               .boolean()
+               .optional()
+               .describe(
+                  'Set false if minecraft-architect is already loaded to skip the duplicate guide. Defaults to true.'
+               ),
+         },
       },
-      ({ name, version, map }) =>
+      ({ name, version, map, guide = true }) =>
          reply(() => {
             const project = create(name, version, { palette: [], blocks: [], map }, 'mcp');
             return {
@@ -45,7 +56,11 @@ export function registerLibrary(server: McpServer): void {
                   'Proyecto creado. La construcción empieza con el trazado del plano.',
                   'planning'
                ),
-               next: creationGuide,
+               next: guide
+                  ? creationGuide
+                  : map
+                    ? 'Check get_map for imported places.'
+                    : 'Use these layers and revision for the new project.',
             };
          })
    );
