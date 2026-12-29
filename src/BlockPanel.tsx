@@ -13,12 +13,11 @@ import type { Build } from '../shared/types.ts';
 import { BlockInventory } from './BlockInventory.tsx';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { Dialog } from './Controls.tsx';
-import { inventory, type InventoryScope } from './inventory.ts';
+import type { LayerSelection } from './LayerTools.tsx';
 import type { Inspection } from './scene/inspection.ts';
 import type { Mode } from './scene/motion.ts';
 import { Swatch } from './Swatch.tsx';
 import { useBlockOption } from './useBlockOption.ts';
-import { inventoryCount, number } from './workspace.ts';
 import './block-panel.css';
 
 /** Show a docked or floating inventory and the block under the pointer.
@@ -26,8 +25,7 @@ import './block-panel.css';
  * @param props.build Project providing the block count and model palette.
  * @param props.block Current hit, or null when pointing at empty space.
  * @param props.sidebar Prefer a sidebar when the camera and map permit it.
- * @param props.scope Full inventory, layer directory or selected height.
- * @param props.change Receives the new inventory scope and synchronizes the model.
+ * @param props.layers Height limits and selection shared with the viewer.
  * @param props.minimized Temporarily collapse the inventory without changing the saved preference.
  * @param props.mode Camera mode controlling inventory and elevation visibility.
  * @param props.elevation Current feet or flight layer, absent before the first frame.
@@ -37,8 +35,7 @@ export function BlockPanel({
    build,
    block,
    sidebar,
-   scope,
-   change,
+   layers,
    minimized,
    mode,
    elevation,
@@ -46,8 +43,7 @@ export function BlockPanel({
    build: Build;
    block: Inspection | null;
    sidebar: boolean;
-   scope: InventoryScope;
-   change: (scope: InventoryScope) => void;
+   layers: LayerSelection;
    minimized: boolean;
    mode: Mode;
    elevation?: number;
@@ -67,20 +63,10 @@ export function BlockPanel({
    const resizeLabel = wide ? 'Contraer barra de bloques' : 'Ampliar barra de bloques';
    const compact = docked && !wide;
    const showList = docked || (!minimized && !immersive && open);
-   const directory = !immersive && scope === 'layers';
-   const count =
-      immersive || scope === undefined
-         ? build.count
-         : scope === 'layers'
-           ? inventory(build).heights.length
-           : (inventory(build).layers.get(scope)?.count ?? 0);
-   const unit = (directory ? 'capa' : 'bloque') + (count === 1 ? '' : 's');
-   const total = number(count) + ' ' + unit;
    const summary = (
       <>
-         {!docked && <Boxes size={18} aria-hidden="true" />}
-         <strong>{compact ? inventoryCount(count) : total}</strong>
-         {compact && <span>{unit}</span>}
+         <Boxes size={18} aria-hidden="true" />
+         <strong>Materiales</strong>
       </>
    );
 
@@ -120,12 +106,10 @@ export function BlockPanel({
                         <PanelLeftOpen size={19} aria-hidden="true" />
                      )}
                   </button>
-                  <div className="block-count row" title={total} aria-label={total} role="status">
-                     {summary}
-                  </div>
+                  {wide && <strong>Materiales</strong>}
                </div>
             ) : immersive ? (
-               <div className="block-count row">
+               <div className="block-heading row">
                   {summary}
                   {elevation !== undefined && (
                      <span className="muted">
@@ -136,14 +120,14 @@ export function BlockPanel({
             ) : (
                <div className="row inventory-heading">
                   {minimized ? (
-                     <div className="block-count row grow">{summary}</div>
+                     <div className="block-heading row grow">{summary}</div>
                   ) : (
                      <button
                         type="button"
-                        className="block-count row grow"
+                        className="block-heading row grow"
                         aria-expanded={open}
                         aria-controls={id}
-                        aria-label={total + ', ' + label}
+                        aria-label={label}
                         title={label}
                         onClick={toggle}
                      >
@@ -158,8 +142,7 @@ export function BlockPanel({
                {showList && (
                   <BlockInventory
                      build={build}
-                     scope={scope}
-                     change={change}
+                     {...layers}
                      compact={compact}
                      quantities={!docked || quantities}
                   />
@@ -241,9 +224,9 @@ export function BlockPanel({
             )}
          </aside>
          {expanded && (
-            <Dialog title={'Materiales · ' + total} close={() => setExpanded(false)}>
+            <Dialog title="Materiales" close={() => setExpanded(false)}>
                <div className="inventory-expanded stack">
-                  <BlockInventory build={build} scope={scope} change={change} showStacks />
+                  <BlockInventory build={build} {...layers} showStacks />
                </div>
             </Dialog>
          )}

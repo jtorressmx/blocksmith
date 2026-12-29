@@ -1,27 +1,23 @@
 import { quantity } from '../shared/materials.ts';
 import type { Build } from '../shared/types.ts';
 
-/** Undefined shows the entire build, 'layers' lists occupied heights, a number selects one Y. */
-export type InventoryScope = 'layers' | number | undefined;
-
-type Layer = { count: number; items: Map<string, number> };
+type Items = Map<string, number>;
 type Inventory = {
-   items: Map<string, number>;
-   layers: Map<number, Layer>;
-   heights: number[];
+   items: Items;
+   layers: Map<number, Items>;
 };
 
 const inventories = new WeakMap<Build, Inventory>();
 
-/** Index block totals and required items together without retaining a second copy of each voxel.
+/** Index required items for the model and each occupied height in a single pass.
  * @param build Immutable snapshot of the current project or zone.
- * @returns Shared project totals, occupied heights in construction order and exact layer breakdowns.
+ * @returns Cached project totals and material quantities by Y coordinate.
  */
 export function inventory(build: Build) {
    const cached = inventories.get(build);
    if (cached) return cached;
    const items = new Map<string, number>();
-   const layers = new Map<number, Layer>();
+   const layers = new Map<number, Items>();
    const palette = build.palette.map((state) => ({
       name: state.split('[')[0],
       amount: quantity(state),
@@ -29,15 +25,14 @@ export function inventory(build: Build) {
    for (const [, y, , index] of build.blocks) {
       let layer = layers.get(y);
       if (!layer) {
-         layer = { count: 0, items: new Map() };
+         layer = new Map();
          layers.set(y, layer);
       }
       const { name, amount } = palette[index];
-      layer.count++;
-      layer.items.set(name, (layer.items.get(name) ?? 0) + amount);
+      layer.set(name, (layer.get(name) ?? 0) + amount);
       if (amount) items.set(name, (items.get(name) ?? 0) + amount);
    }
-   const result = { items, layers, heights: [...layers.keys()].sort((a, b) => a - b) };
+   const result = { items, layers };
    inventories.set(build, result);
    return result;
 }

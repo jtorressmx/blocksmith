@@ -45,7 +45,7 @@ export const MaterialList = memo(function MaterialList({
    const identifier = term.replaceAll(' ', '_');
    const totals = useMemo(() => {
       const { items, layers } = inventory(build);
-      const source = height === undefined ? items : layers.get(height)?.items;
+      const source = height === undefined ? items : layers.get(height);
       return source ? [...source].sort((a, b) => b[1] - a[1]) : [];
    }, [build, height]);
    const matches = term

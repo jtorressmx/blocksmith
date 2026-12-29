@@ -36,7 +36,6 @@ import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
-import type { InventoryScope } from './inventory.ts';
 import { KeyBindings } from './KeyBindings.tsx';
 import { LayerTools } from './LayerTools.tsx';
 import { ModelError } from './ModelError.tsx';
@@ -78,8 +77,8 @@ function fullscreenMode() {
  * @param props.display Lighting mode for the 3D model and its brightness controls.
  * @param props.setDisplay Receives the new viewer and gallery lighting mode.
  * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
- * @param props.inventoryScope Material view whose numeric height also limits the visible model.
- * @param props.slice Receives a height, the layer directory or undefined for all materials.
+ * @param props.cut Y coordinate for the material list and model cutoff, omitted for all layers.
+ * @param props.slice Receives a height or undefined to restore the complete model and inventory.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
  * @param props.target Optional destination to frame and use for first-person navigation.
  * @param props.walk Enter the full scene on foot when a new destination arrives.
@@ -106,7 +105,7 @@ export function Viewport({
    display,
    setDisplay,
    hidden,
-   inventoryScope,
+   cut,
    slice,
    retry,
    target,
@@ -132,8 +131,8 @@ export function Viewport({
    display: DisplayMode;
    setDisplay: (mode: DisplayMode) => void;
    hidden: boolean;
-   inventoryScope: InventoryScope;
-   slice: (scope: InventoryScope) => void;
+   cut?: number;
+   slice: (height: number | undefined) => void;
    retry: () => void;
    target?: Point;
    walk: boolean;
@@ -167,8 +166,13 @@ export function Viewport({
             : (build.layers?.seaLevel ?? 0),
       [build]
    );
-   const cut = typeof inventoryScope === 'number' ? inventoryScope : undefined;
    const layer = cut ?? top;
+   const layers = {
+      bottom: Math.min(layer, top - Math.max(1, build.size[1]) + 1),
+      top: Math.max(layer, top),
+      selected: cut,
+      change: slice,
+   };
    const choosing = !!choose;
    /** Capture a cell only once the requested map is on screen.
     * @param at Clicked voxel in absolute project coordinates.
@@ -467,11 +471,8 @@ export function Viewport({
                            scene.grid(!grid);
                            toggle(!grid);
                         }}
-                        bottom={Math.min(layer, top - Math.max(1, build.size[1]) + 1)}
-                        top={Math.max(layer, top)}
+                        {...layers}
                         seaLevel={build.layers?.seaLevel}
-                        selected={cut}
-                        change={slice}
                      />
                   </>
                ) : (
@@ -502,8 +503,7 @@ export function Viewport({
                   build={draft ? presented : build}
                   block={inspect}
                   sidebar={sidebar}
-                  scope={inventoryScope}
-                  change={slice}
+                  layers={layers}
                   mode={mode}
                   elevation={elevation}
                   minimized={!!mapPanel}
