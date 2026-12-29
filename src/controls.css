@@ -84,6 +84,7 @@ dialog[data-side] .dialog-body > .row:first-child {
    box-shadow: none;
 }
 .dialog-menu::backdrop {
+   background: var(--pause-backdrop);
    backdrop-filter: blur(3px);
 }
 .dialog-menu .dialog-body {
@@ -98,7 +99,7 @@ dialog[data-side] .dialog-body > .row:first-child {
    font: 700 36px/1.1 var(--brand);
 }
 .dialog-menu .btn {
-   --face: var(--line);
+   --face: var(--surface);
    height: 52px;
    border-radius: calc(var(--small) / 2);
    border: 2px solid var(--bg);
@@ -182,7 +183,7 @@ label select {
 .select select {
    height: 42px;
    background: var(--panel);
-   border: 1px solid var(--line);
+   border: 1px solid var(--control-border);
    border-radius: var(--small);
 }
 .search {
@@ -245,7 +246,7 @@ label select {
    text-align: left;
    font-weight: 500;
    background: var(--bg);
-   border: 1px solid var(--line);
+   border: 1px solid var(--control-border);
    border-radius: var(--small);
 }
 .search-select > button svg {
@@ -371,7 +372,11 @@ select option {
       appearance: none;
       background: transparent;
       border: 0;
-      --track: linear-gradient(to right, var(--green) var(--level), var(--line) var(--level));
+      --track: linear-gradient(
+         to right,
+         var(--green) var(--level),
+         var(--control-border) var(--level)
+      );
       --thumb-ring: 0 0 0 0 transparent;
    }
    :is(.sound-controls, .mouse-settings) input[type='range']:is(:hover, :focus-visible, :active) {
@@ -394,7 +399,9 @@ select option {
       margin-top: -5px;
       border-radius: 50%;
       background: var(--ink);
-      box-shadow: var(--thumb-ring);
+      box-shadow:
+         0 0 0 2px var(--panel),
+         var(--thumb-ring);
       transition: box-shadow var(--motion);
    }
    :is(.sound-controls, .mouse-settings) input::-moz-range-thumb {
@@ -403,7 +410,9 @@ select option {
       border: 0;
       border-radius: 50%;
       background: var(--ink);
-      box-shadow: var(--thumb-ring);
+      box-shadow:
+         0 0 0 2px var(--panel),
+         var(--thumb-ring);
       transition: box-shadow var(--motion);
    }
 }
