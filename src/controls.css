@@ -105,15 +105,21 @@ dialog[data-side] .dialog-body > .row:first-child {
 .dialog-menu h2 {
    font: 700 36px/1.1 var(--brand);
 }
-.dialog-menu .btn {
+.dialog-menu .btn,
+.viewport[data-immersive='true'] > :is(.player-position, .block-hit) {
    --face: var(--surface);
-   height: 52px;
    border-radius: calc(var(--small) / 2);
    border: 2px solid var(--bg);
    border-top-color: color-mix(in srgb, var(--face) 75%, var(--ink));
    border-bottom: 5px solid color-mix(in srgb, var(--face) 45%, var(--bg));
    background: var(--face);
-   font: 700 17px var(--display);
+   font-family: var(--display);
+   font-weight: 700;
+}
+.dialog-menu .btn {
+   height: 52px;
+   font-size: 17px;
+   line-height: normal;
 }
 .dialog-menu .primary {
    --face: var(--green);

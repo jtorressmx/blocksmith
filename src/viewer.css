@@ -470,43 +470,45 @@
 .viewport:has(.view-panel:popover-open) .camera {
    visibility: hidden;
 }
+.viewport[data-immersive='true'] > :is(.player-position, .block-hit) {
+   font-size: 15px;
+   line-height: 1.3;
+}
+.viewport[data-immersive='true'] :is(.player-position, .block-hit) b {
+   margin-right: 3px;
+   color: var(--muted);
+   font-weight: 600;
+}
 .player-position.float {
-   top: 20px;
-   left: 124px;
+   top: var(--viewer-gutter);
+   left: calc(var(--viewer-gutter) + 104px);
    gap: 14px;
    padding: 0 14px;
    min-height: 48px;
-   max-width: calc(100% - 40px);
+   max-width: calc(100% - 2 * var(--viewer-gutter));
    flex-wrap: wrap;
    row-gap: 0;
    pointer-events: none;
-   font-size: 13px;
-   font-weight: 600;
    font-variant-numeric: tabular-nums;
-}
-.player-position b {
-   margin-right: 3px;
-   color: var(--muted);
-   font-weight: 500;
 }
 .player-position svg {
    color: var(--green);
 }
 .canvas:has(canvas[data-pointer='look'], canvas[data-pointer='locked']) ~ .player-position {
-   left: 20px;
+   left: var(--viewer-gutter);
 }
 @media (max-width: 780px) {
    .player-position.float {
-      left: 20px;
-      top: 76px;
+      left: var(--viewer-gutter);
+      top: calc(var(--viewer-gutter) + 56px);
    }
    .canvas:has(canvas[data-pointer='look'], canvas[data-pointer='locked']) ~ .player-position {
-      top: 20px;
+      top: var(--viewer-gutter);
    }
 }
 .immersive-tools {
-   top: 20px;
-   left: 20px;
+   top: var(--viewer-gutter);
+   left: var(--viewer-gutter);
 }
 .live-status {
    top: 20px;
