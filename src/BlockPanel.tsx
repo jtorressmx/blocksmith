@@ -4,6 +4,7 @@ import {
    Boxes,
    ChevronDown,
    ChevronRight,
+   Layers,
    Maximize2,
    PanelLeftClose,
    PanelLeftOpen,
@@ -17,6 +18,8 @@ import type { Inspection } from './scene/inspection.ts';
 import { Swatch } from './Swatch.tsx';
 import { useBlockOption } from './useBlockOption.ts';
 import './block-panel.css';
+
+export type SidebarSection = 'menu' | 'materials' | 'layers';
 
 /** Keep block details visible independently of the sidebar.
  * @param props Inspection data.
@@ -58,31 +61,34 @@ export function BlockInfo({
    );
 }
 
-/** Show a docked or floating inventory.
+/** Show the viewer menu, layer controls or material inventory.
  * @param props Inspection panel data.
  * @param props.build Project providing the block count and model palette.
  * @param props.sidebar Prefer a sidebar when the camera and map permit it.
  * @param props.mapAction Directory button for the sidebar menu.
- * @param props.inventoryOpen Whether materials are selected in the sidebar.
- * @param props.showInventory Select materials with true or return to the menu with false.
+ * @param props.section Current sidebar section.
+ * @param props.openSection Receives the requested section.
+ * @param props.layers Visible layer selector and reset action.
  * @param props.openMaterials Open the materials page without arguments.
  * @param props.minimized Temporarily collapse the inventory without changing the saved preference.
- * @returns A menu or inventory with a page launcher and a quantity switch in expanded layouts.
+ * @returns The current section or the minimized inventory while using the map.
  */
 export function BlockPanel({
    build,
    sidebar,
    mapAction,
-   inventoryOpen,
-   showInventory,
+   section,
+   openSection,
+   layers,
    openMaterials,
    minimized,
 }: {
    build: Build;
    sidebar: boolean;
    mapAction: ReactNode;
-   inventoryOpen: boolean;
-   showInventory: (open: boolean) => void;
+   section: SidebarSection;
+   openSection: (section: SidebarSection) => void;
+   layers: ReactNode;
    openMaterials: () => void;
    minimized: boolean;
 }) {
@@ -93,15 +99,20 @@ export function BlockPanel({
    const id = useId();
    const label = open ? 'Ocultar materiales' : 'Mostrar materiales';
    const resizeLabel = wide ? 'Contraer barra de bloques' : 'Ampliar barra de bloques';
-   const menu = docked && !inventoryOpen;
+   const menu = docked && section === 'menu';
+   const slicing = docked && section === 'layers';
    const sectionButton = useRef<HTMLButtonElement>(null);
-   const previous = useRef(inventoryOpen);
+   const layerButton = useRef<HTMLButtonElement>(null);
+   const previous = useRef(section);
    useLayoutEffect(() => {
-      if (docked && previous.current !== inventoryOpen) sectionButton.current?.focus();
-      previous.current = inventoryOpen;
-   }, [docked, inventoryOpen]);
-   const compact = docked && !menu && !wide;
-   const showList = docked ? inventoryOpen : !minimized && open;
+      if (docked && previous.current !== section) {
+         const button = menu && previous.current === 'layers' ? layerButton : sectionButton;
+         button.current?.focus();
+      }
+      previous.current = section;
+   }, [docked, menu, section]);
+   const compact = docked && section === 'materials' && !wide;
+   const showList = docked ? section === 'materials' : !minimized && open;
    const summary = (
       <>
          <Boxes size={18} aria-hidden="true" />
@@ -124,8 +135,8 @@ export function BlockPanel({
       <aside
          className={docked ? 'block-panel block-sidebar' : 'block-panel float'}
          data-compact={compact || undefined}
-         data-menu={menu || undefined}
-         aria-label={menu ? 'Menú lateral' : 'Información de bloques'}
+         data-menu={menu || slicing || undefined}
+         aria-label={menu ? 'Menú lateral' : slicing ? 'Capas' : 'Información de bloques'}
       >
          {menu ? (
             <nav className="sidebar-menu" aria-label="Secciones">
@@ -133,10 +144,19 @@ export function BlockPanel({
                <button
                   ref={sectionButton}
                   className="menu-entry"
-                  onClick={() => showInventory(true)}
+                  onClick={() => openSection('materials')}
                >
                   <Boxes size={18} />
                   <span className="grow">Materiales</span>
+                  <ChevronRight size={16} />
+               </button>
+               <button
+                  ref={layerButton}
+                  className="menu-entry"
+                  onClick={() => openSection('layers')}
+               >
+                  <Layers size={18} />
+                  <span className="grow">Capas</span>
                   <ChevronRight size={16} />
                </button>
                {mapAction}
@@ -148,26 +168,30 @@ export function BlockPanel({
                   className="icon"
                   title="Volver al menú"
                   aria-label="Volver al menú"
-                  onClick={() => showInventory(false)}
+                  onClick={() => openSection('menu')}
                >
                   <ArrowLeft size={20} />
                </button>
-               {wide && <strong className="grow ellipsis">Materiales</strong>}
-               {wide && materialsButton}
-               <button
-                  className="icon"
-                  aria-label={resizeLabel}
-                  title={resizeLabel}
-                  aria-expanded={wide}
-                  aria-controls={id}
-                  onClick={resize}
-               >
-                  {wide ? (
-                     <PanelLeftClose size={19} aria-hidden="true" />
-                  ) : (
-                     <PanelLeftOpen size={19} aria-hidden="true" />
-                  )}
-               </button>
+               {!compact && (
+                  <strong className="grow ellipsis">{slicing ? 'Capas' : 'Materiales'}</strong>
+               )}
+               {!slicing && wide && materialsButton}
+               {!slicing && (
+                  <button
+                     className="icon"
+                     aria-label={resizeLabel}
+                     title={resizeLabel}
+                     aria-expanded={wide}
+                     aria-controls={id}
+                     onClick={resize}
+                  >
+                     {wide ? (
+                        <PanelLeftClose size={19} aria-hidden="true" />
+                     ) : (
+                        <PanelLeftOpen size={19} aria-hidden="true" />
+                     )}
+                  </button>
+               )}
             </div>
          ) : (
             <div className="row inventory-heading">
@@ -190,6 +214,7 @@ export function BlockPanel({
                {materialsButton}
             </div>
          )}
+         {slicing && layers}
          <div className="block-details" id={id} hidden={!showList}>
             {showList && (
                <>

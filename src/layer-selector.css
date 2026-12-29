@@ -1,0 +1,77 @@
+.layer-title,
+.layer-title label {
+   gap: 9px;
+}
+.layer-title label {
+   font: 700 19px/1.2 var(--display);
+   letter-spacing: -0.025em;
+}
+.layer-title input {
+   width: 6ch;
+   height: 36px;
+   min-height: 0;
+   padding: 0 4px;
+   text-align: center;
+   font:
+      600 16px Inter,
+      sans-serif;
+   font-variant-numeric: tabular-nums;
+   appearance: textfield;
+}
+.layer-title input::-webkit-inner-spin-button {
+   appearance: none;
+}
+.layer-height {
+   gap: 6px;
+   color: var(--muted);
+   font-weight: 550;
+}
+.layer-slider {
+   margin-inline: -7px;
+   gap: 8px;
+}
+.layer-slider .icon {
+   width: 34px;
+   height: 34px;
+   color: var(--ink);
+}
+.layer-slider input {
+   min-height: 0;
+   height: 28px;
+   margin: 0;
+   padding: 0;
+}
+.visible-layers {
+   gap: 12px;
+   font-variant-numeric: tabular-nums;
+}
+.visible-layers .layer-title {
+   flex-wrap: wrap;
+}
+.visible-layers .layer-title label {
+   font-size: 16px;
+}
+.visible-layers .layer-height {
+   gap: 4px;
+   overflow-wrap: anywhere;
+}
+.visible-layers .layer-slider {
+   margin: 0;
+}
+.visible-layers .layer-slider .icon {
+   width: 36px;
+   height: 36px;
+}
+.visible-layers .layer-slider input {
+   height: 36px;
+   min-width: 0;
+   padding-inline: 2px;
+}
+.block-sidebar .visible-layers {
+   padding: 14px;
+   border-top: 1px solid var(--line);
+}
+.layer-indicator {
+   color: var(--green);
+   white-space: nowrap;
+}

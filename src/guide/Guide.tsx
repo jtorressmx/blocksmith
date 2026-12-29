@@ -1,17 +1,11 @@
-import { Check, ChevronLeft, ChevronRight, Layers, Undo2 } from 'lucide-react';
-import {
-   type CSSProperties,
-   useContext,
-   useEffect,
-   useEffectEvent,
-   useMemo,
-   useState,
-} from 'react';
+import { Check, Undo2 } from 'lucide-react';
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
 
 import type { Build, Point, Zone } from '../../shared/types.ts';
 import { blockLabel, BlockNames } from '../blockNames.ts';
 import { SearchBox } from '../Controls.tsx';
 import { filterMaterials } from '../inventory.ts';
+import { LayerSelector } from '../LayerSelector.tsx';
 import { Swatch } from '../Swatch.tsx';
 import { number } from '../workspace.ts';
 import { guideVersion, type Level, progress, sections } from './levels.ts';
@@ -155,7 +149,6 @@ export function Guide({
       );
    });
    const [highlight, filter] = useState('');
-   const [draft, edit] = useState<string>();
    const [error, fail] = useState(false);
    const height = heights[index];
    const worldY = height + offset[1];
@@ -163,16 +156,11 @@ export function Guide({
    const sea = build.layers?.seaLevel;
    const complete = done.has(height);
    const total = heights.length;
-   const label = 'Capa ' + (index + 1) + ' de ' + total + ', Y ' + worldY;
-   const track: CSSProperties & { '--level': string } = {
-      '--level': (index * 100) / Math.max(1, total - 1) + '%',
-   };
    /** Move to an occupied height, preserving the current selection at either limit.
     * @param next Zero-based index in the ascending height list.
     * @returns Nothing.
     */
    function go(next: number) {
-      edit(undefined);
       if (!Number.isInteger(next) || next < 0 || next >= total || next === index) return;
       choose(next);
       filter('');
@@ -241,77 +229,14 @@ export function Guide({
          />
          <aside aria-label="Construcción por capas">
             <div className="steps stack">
-               <div className="layer-title row">
-                  <label className="row">
-                     Capa
-                     <input
-                        type="number"
-                        aria-label="Número de capa"
-                        min={1}
-                        max={total}
-                        value={draft ?? index + 1}
-                        onFocus={(event) => event.currentTarget.select()}
-                        onChange={(event) => edit(event.target.value)}
-                        onBlur={(event) => go(event.currentTarget.valueAsNumber - 1)}
-                        onKeyDown={(event) => {
-                           if (event.key === 'Escape') {
-                              event.preventDefault();
-                              edit(undefined);
-                              event.currentTarget.select();
-                           } else if (event.key === 'Enter') event.currentTarget.blur();
-                        }}
-                     />
-                  </label>
-                  <span className="grow muted">de {number(total)}</span>
-                  <span
-                     className="layer-height row"
-                     title={
-                        sea === undefined
-                           ? undefined
-                           : worldY === sea
-                             ? 'Nivel del mar'
-                             : worldY < sea
-                               ? 'Bajo el nivel del mar'
-                               : 'Sobre el nivel del mar'
-                     }
-                  >
-                     <Layers size={17} /> Y {worldY}
-                  </span>
-               </div>
-               <div className="layer-slider row">
-                  <button
-                     className="icon"
-                     title="Capa anterior (Av Pág)"
-                     aria-label="Capa anterior"
-                     aria-keyshortcuts="PageDown"
-                     disabled={!index}
-                     onClick={() => go(index - 1)}
-                  >
-                     <ChevronLeft size={20} />
-                  </button>
-                  <input
-                     className="grow"
-                     type="range"
-                     aria-label="Capa de la guía"
-                     aria-valuetext={label}
-                     style={track}
-                     value={index + 1}
-                     min={1}
-                     max={total}
-                     disabled={total === 1}
-                     onChange={(e) => go(e.target.valueAsNumber - 1)}
-                  />
-                  <button
-                     className="icon"
-                     title="Capa siguiente (Re Pág)"
-                     aria-label="Capa siguiente"
-                     aria-keyshortcuts="PageUp"
-                     disabled={index === total - 1}
-                     onClick={() => go(index + 1)}
-                  >
-                     <ChevronRight size={20} />
-                  </button>
-               </div>
+               <LayerSelector
+                  index={index}
+                  total={total}
+                  worldY={worldY}
+                  sea={sea}
+                  name="Capa de la guía"
+                  go={go}
+               />
                <button
                   className={complete ? 'btn' : 'btn primary'}
                   disabled={!!pick}

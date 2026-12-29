@@ -29,7 +29,8 @@
    grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
    gap: inherit;
 }
-.pause-settings > :first-child:nth-last-child(3) {
+.pause-settings > :first-child:nth-last-child(3),
+.pause-settings > [value='layers']:nth-child(odd) {
    grid-column: 1 / -1;
 }
 dialog.dialog-menu :is(button, .btn),

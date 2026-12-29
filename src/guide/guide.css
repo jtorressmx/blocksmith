@@ -129,49 +129,9 @@
    gap: 12px;
    border-bottom: 1px solid var(--line);
 }
-.layer-title,
-.layer-title label {
-   gap: 9px;
-}
-.layer-title label,
 .supplies h2 {
    font: 700 19px/1.2 var(--display);
    letter-spacing: -0.025em;
-}
-.layer-title input {
-   width: 6ch;
-   height: 36px;
-   min-height: 0;
-   padding: 0 4px;
-   text-align: center;
-   font:
-      600 16px Inter,
-      sans-serif;
-   font-variant-numeric: tabular-nums;
-   appearance: textfield;
-}
-.layer-title input::-webkit-inner-spin-button {
-   appearance: none;
-}
-.layer-height {
-   gap: 6px;
-   color: var(--muted);
-   font-weight: 550;
-}
-.layer-slider {
-   margin-inline: -7px;
-   gap: 8px;
-}
-.layer-slider .icon {
-   width: 34px;
-   height: 34px;
-   color: var(--ink);
-}
-.layer-slider input {
-   min-height: 0;
-   height: 28px;
-   margin: 0;
-   padding: 0;
 }
 .guide :is(button, input):disabled {
    opacity: 0.45;

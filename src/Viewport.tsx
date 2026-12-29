@@ -5,6 +5,7 @@ import {
    Footprints,
    Grid3x3,
    Keyboard,
+   Layers,
    LoaderCircle,
    MapPin,
    Maximize,
@@ -18,6 +19,7 @@ import {
    Pin,
    Play,
    Plus,
+   RotateCcw,
    Volume2,
    X,
 } from 'lucide-react';
@@ -35,13 +37,14 @@ import { createPortal } from 'react-dom';
 
 import type { Build, Point, Zone } from '../shared/types.ts';
 import { keyLabel } from './bindings.ts';
-import { BlockInfo, BlockPanel } from './BlockPanel.tsx';
+import { BlockInfo, BlockPanel, type SidebarSection } from './BlockPanel.tsx';
 import { message } from './client.ts';
 import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
 import { type Bounds, noOffset, type Placement, placementOffset } from './guide/placement.ts';
 import { PlacementDialog } from './guide/PlacementDialog.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
+import { LayerSelector } from './LayerSelector.tsx';
 import { MaterialList } from './Materials.tsx';
 import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
@@ -60,6 +63,7 @@ const sections = [
    ['location', 'Ubicación', MapPin],
    ['climate', 'Clima', CloudSun],
    ['sound', 'Sonido', Volume2],
+   ['layers', 'Capas', Layers],
 ] as const;
 type Panel = 'pause' | (typeof sections)[number][0];
 
@@ -86,6 +90,8 @@ function fullscreenMode() {
  * @param props.zone Active map selection for framing an empty scene.
  * @param props.mode Navigation mode shared with the project viewer.
  * @param props.select Receives the requested navigation mode.
+ * @param props.cut Highest visible project Y, absent for the entire model.
+ * @param props.slice Receives an inclusive Y cutoff or undefined to show all layers.
  * @param props.liveOverlay Noninteractive draft status displayed in flight.
  * @param props.liveSettings Observation preferences accessible while flight is paused.
  * @param props.segment Whether the current model represents a newly accepted live batch.
@@ -113,6 +119,8 @@ export function Viewport({
    zone,
    mode,
    select,
+   cut,
+   slice,
    liveOverlay,
    liveSettings,
    draftId,
@@ -142,6 +150,8 @@ export function Viewport({
    surroundings?: Build;
    zone?: Zone;
    mode: Mode;
+   cut?: number;
+   slice: (height?: number) => void;
    select: (mode: Mode) => void;
    liveOverlay?: ReactNode;
    liveSettings?: ReactNode;
@@ -161,7 +171,7 @@ export function Viewport({
 }) {
    const arrival = useRef<Point | undefined>(undefined);
    const host = useRef<HTMLDivElement>(null);
-   const { reset: resetKey } = useBindings();
+   const bindings = useBindings();
    const draft = !!draftId;
    const model = useMemo(
       () => ({ build, surroundings, zone, draft, segment }),
@@ -188,7 +198,7 @@ export function Viewport({
    const [grid, toggle] = useState(true);
    const [fullscreen, setFullscreen] = useState(fullscreenMode);
    const [error, fail] = useState('');
-   const [inventoryOpen, showInventory] = useState(false);
+   const [section, openSection] = useState<SidebarSection>('menu');
    const sidebar = blockLayout !== 'hidden';
    const trigger = useRef<HTMLButtonElement>(null);
    const dock = useRef<HTMLDivElement>(null);
@@ -205,13 +215,13 @@ export function Viewport({
       void Promise.allSettled(transitions).then(() => {
          if (!active) return;
          setDisplayed('hidden');
-         showInventory(false);
+         openSection('menu');
       });
       return () => {
          active = false;
       };
    }, [closing, leaving]);
-   const inInventory = sidebar && inventoryOpen && mode === 'orbit';
+   const inSection = sidebar && section !== 'menu' && mode === 'orbit';
    const [expanded, setExpanded] = useState(false);
    const returnButton = useRef<HTMLButtonElement>(null);
    const opener = useRef<HTMLElement | null>(null);
@@ -231,6 +241,54 @@ export function Viewport({
       mode !== 'orbit' && locationSettings?.value
          ? placementOffset(locationSettings.bounds, locationSettings.value)
          : noOffset;
+   const heights = useMemo(() => {
+      const occupied = new Set<number>();
+      for (const block of build.blocks) occupied.add(block[1]);
+      return [...occupied].sort((a, b) => a - b);
+   }, [build.blocks]);
+   const last = heights.length - 1;
+   const index =
+      cut === undefined || last < 0
+         ? last
+         : Math.max(
+              0,
+              heights.findLastIndex((y) => y <= cut)
+           );
+   const ceiling = index === last ? Infinity : heights[index];
+   useLayoutEffect(() => {
+      scene?.layer(ceiling, build);
+   }, [scene, ceiling, build]);
+   /** Keep all layers visible at the top, including new blocks in a live draft.
+    * @param next Zero-based index among the occupied layers of the current view.
+    * @returns Nothing. Out-of-range steps leave the cut unchanged.
+    */
+   function go(next: number) {
+      if (next >= 0 && next <= last) slice(next === last ? undefined : heights[next]);
+   }
+   /** Step through layers without overriding assigned movement keys or other panels.
+    * @param event Key pressed in the active viewer.
+    * @returns Nothing.
+    */
+   const stepLayer = useEffectEvent((event: KeyboardEvent) => {
+      if (
+         (event.key !== 'PageUp' && event.key !== 'PageDown') ||
+         event.defaultPrevented ||
+         event.isComposing ||
+         event.ctrlKey ||
+         event.altKey ||
+         event.metaKey ||
+         last < 1 ||
+         (panel && panel !== 'layers') ||
+         (mode === 'orbit' && (!sidebar || section !== 'layers' || mapPanel)) ||
+         Object.values(bindings).includes(event.key) ||
+         document.querySelector(':popover-open') ||
+         (event.target instanceof HTMLElement &&
+            event.target.closest('input, textarea, select, [contenteditable]'))
+      )
+         return;
+      event.preventDefault();
+      go(index + (event.key === 'PageUp' ? 1 : -1));
+   });
    /** Capture a cell only once the requested map is on screen.
     * @param at Clicked voxel in absolute project coordinates.
     * @returns Whether the map editor consumed the click.
@@ -343,7 +401,7 @@ export function Viewport({
       mode === 'orbit' &&
       !mapPanel &&
       !choosing &&
-      (inInventory || !!leavePlace);
+      (inSection || !!leavePlace);
    useEffect(() => {
       if (!canLeave) return;
       /** Leave one level of focus after any open dialog or popover has been dismissed.
@@ -356,18 +414,18 @@ export function Viewport({
             event.defaultPrevented ||
             event.repeat ||
             document.querySelector('dialog[open], :popover-open') ||
-            (!inInventory &&
+            (!inSection &&
                event.target instanceof HTMLElement &&
                event.target.closest('input,textarea,select,[contenteditable]'))
          )
             return;
          event.preventDefault();
-         if (inInventory) showInventory(false);
+         if (inSection) openSection('menu');
          else leavePlace?.();
       }
       window.addEventListener('keydown', escape);
       return () => window.removeEventListener('keydown', escape);
-   }, [canLeave, inInventory, leavePlace]);
+   }, [canLeave, inSection, leavePlace]);
    /** Dismiss settings to the originating view or resume from the pause menu. No inputs.
     * @returns Nothing.
     */
@@ -398,6 +456,7 @@ export function Viewport({
       window.addEventListener('mousedown', mouseBack, options);
       window.addEventListener('mouseup', mouseBack, options);
       window.addEventListener('blocksmith:back', viewerBack, options);
+      document.addEventListener('keydown', stepLayer, { signal: controller.signal });
       window.addEventListener(
          'keydown',
          (event) => {
@@ -417,11 +476,36 @@ export function Viewport({
       setPanel(null);
    }
    const climate = scene && <ClimateControls climate={scene.climate} />;
+   const layers =
+      last < 0 ? (
+         <p className="muted">No hay bloques para mostrar.</p>
+      ) : (
+         <div className="visible-layers stack">
+            <LayerSelector
+               index={index}
+               total={heights.length}
+               worldY={heights[index] + offset[1]}
+               sea={build.layers?.seaLevel}
+               name="Capa superior visible"
+               go={go}
+            />
+            <button className="btn" disabled={cut === undefined} onClick={() => slice(undefined)}>
+               <RotateCcw size={16} />
+               Mostrar todas las capas
+            </button>
+            {mode !== 'orbit' && (
+               <button className="btn primary" onClick={() => setPanel(null)}>
+                  <Play size={18} />
+                  Reanudar
+               </button>
+            )}
+         </div>
+      );
    const resetPosition = (
       <button
          className="reset-position"
          type="button"
-         title={'Restablecer posición (' + keyLabel(resetKey) + ' o Atrás)'}
+         title={'Restablecer posición (' + keyLabel(bindings.reset) + ' o Atrás)'}
          aria-label="Restablecer posición"
          onClick={scene?.reset}
       >
@@ -453,7 +537,7 @@ export function Viewport({
             disabled={!!mapPanel && !sidebar}
             onClick={() => {
                if (!sidebar) {
-                  showInventory(false);
+                  openSection('menu');
                   changeSidebar('floating');
                } else if (!pinned) changeSidebar('pinned');
                else closeSidebar();
@@ -602,11 +686,11 @@ export function Viewport({
                         <div className="focus-exit float">
                            <button
                               onClick={leavePlace}
-                              aria-keyshortcuts={inInventory ? undefined : 'Escape'}
+                              aria-keyshortcuts={inSection ? undefined : 'Escape'}
                            >
                               <X size={16} />
                               Salir de la zona
-                              {!inInventory && <kbd aria-hidden="true">Esc</kbd>}
+                              {!inSection && <kbd aria-hidden="true">Esc</kbd>}
                            </button>
                         </div>
                      )}
@@ -638,6 +722,9 @@ export function Viewport({
                                     <b>{axis}</b> {position[i] + offset[i]}
                                  </span>
                               ))}
+                              {index < last && (
+                                 <span className="layer-indicator">Capa {index + 1}</span>
+                              )}
                            </div>
                         )}
                         <div className="crosshair" aria-hidden="true" />
@@ -674,8 +761,9 @@ export function Viewport({
                      }}
                      sidebar={sidebar || leaving}
                      mapAction={mapAction}
-                     inventoryOpen={inventoryOpen}
-                     showInventory={showInventory}
+                     section={section}
+                     openSection={openSection}
+                     layers={layers}
                      minimized={!!mapPanel}
                   />
                )}
@@ -693,7 +781,8 @@ export function Viewport({
                </button>
                <div className="pause-settings" ref={pauseOptions}>
                   {sections.map(([id, label, Icon]) =>
-                     id === 'location' && !locationSettings ? null : (
+                     (id === 'location' && !locationSettings) ||
+                     (id === 'layers' && last < 0) ? null : (
                         <button
                            className="btn"
                            key={id}
@@ -703,6 +792,11 @@ export function Viewport({
                         >
                            <Icon size={18} />
                            {label}
+                           {id === 'layers' && index < last && (
+                              <span>
+                                 {index + 1} / {heights.length}
+                              </span>
+                           )}
                         </button>
                      )
                   )}
@@ -712,6 +806,11 @@ export function Viewport({
                   <Orbit size={18} />
                   Salir
                </button>
+            </Dialog>
+         )}
+         {!hidden && panel === 'layers' && (
+            <Dialog variant="submenu" title="Capas" close={back}>
+               {layers}
             </Dialog>
          )}
          {!hidden && panel === 'location' && locationSettings && (

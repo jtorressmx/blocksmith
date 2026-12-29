@@ -173,6 +173,7 @@ export function Viewer({
    const [blockLayout, setBlockLayout] = useState<SidebarLayout>('hidden');
    const [movementBar, setMovementBar] = useState<HTMLDivElement | null>(null);
    const [mode, select] = useState<Mode>('orbit');
+   const [cut, slice] = useState<number>();
    const [live, enable] = useState(true);
    const [messages, showMessages] = useState(true);
    const available = app.config.versions.some((v) => v.id === project.version);
@@ -363,6 +364,7 @@ export function Viewer({
     * @returns Nothing.
     */
    function visit(entry?: Place) {
+      slice(undefined);
       showMap(false);
       if (entry && 'at' in entry) {
          const local = zone && view?.count && inside(box(zone.from, zone.to), ...entry.at);
@@ -381,6 +383,7 @@ export function Viewer({
     * @returns Nothing.
     */
    function walk(entry: Place) {
+      slice(undefined);
       showMap(false);
       if (guide) window.location.hash = back;
       isolate(undefined);
@@ -621,6 +624,8 @@ export function Viewer({
                   onOpen={finishOpening}
                   mode={mode}
                   select={select}
+                  cut={cut}
+                  slice={slice}
                   zone={zone}
                   build={visible.build}
                   draftId={draft?.draftId}
