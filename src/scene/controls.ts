@@ -5,7 +5,7 @@ import type { Point } from '../../shared/types.ts';
 import { actionsFor, getBindings, keyCode } from '../bindings.ts';
 import { getSensitivity } from '../mouse.ts';
 import type { Footstep } from './footsteps.ts';
-import { frameOrbit } from './framing.ts';
+import { frameOrbit, frameWaypoint } from './framing.ts';
 import { type Mode, motion } from './motion.ts';
 import type { World } from './world.ts';
 
@@ -21,6 +21,7 @@ type PointerMode = 'drag' | 'look' | 'locked';
  * @param onPause Called without arguments when first-person navigation pauses.
  * @param activate Uses the current reticle target without arguments.
  * @param onStep Receives the supporting block index, stride force and water contact.
+ * @param clearFocus Clear a saved destination so the project or zone can be reframed.
  * @returns Camera controls with layer-aware framing, a resumable pause and event cleanup.
  */
 export function controls(
@@ -30,7 +31,8 @@ export function controls(
    redraw: () => void,
    onPause: () => void,
    activate: () => void,
-   onStep: Footstep
+   onStep: Footstep,
+   clearFocus: () => void
 ) {
    const orbit = new OrbitControls(camera, canvas);
    const travel = motion(camera, world, onStep);
@@ -143,7 +145,7 @@ export function controls(
       if (active === value && !paused) return;
       paused = false;
       if (active !== value) {
-         if (active === 'orbit') bookmark.copy(camera.position);
+         if (active === 'orbit') bookmark.copy(travel.orbitDestination() ?? camera.position);
          active = value;
          orbit.enabled = value === 'orbit';
          travel.enter(value, waypoint);
@@ -407,7 +409,7 @@ export function controls(
          interact();
          waypoint = point;
          orbit.target.fromArray(point).addScalar(0.5);
-         camera.position.copy(from.camera.position).sub(from.target).add(orbit.target);
+         frameWaypoint(camera, orbit.target, world.space.at);
          orbit.update();
       } else reset();
       travel.approach(from.camera, { target: orbit.target, from: from.target });
@@ -418,8 +420,9 @@ export function controls(
     * @returns Nothing.
     */
    function restore() {
-      if (active === 'orbit') visit();
-      else reset();
+      if (active !== 'orbit') reset();
+      else if (waypoint) clearFocus();
+      else visit();
    }
 
    /**

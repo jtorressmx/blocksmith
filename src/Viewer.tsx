@@ -188,6 +188,12 @@ export function Viewer({
    const [selection, request] = useState<Selection>();
    const [scope, isolate] = useState<string>();
    const [pin, locate] = useState<{ id: string; visit: number; walkRevision?: number }>();
+   /** Clear a point on camera reset, retaining the current zone. No inputs.
+    * @returns Nothing.
+    */
+   const clearFocus = useCallback(() => {
+      locate(undefined);
+   }, []);
    const map = build?.map ?? emptyMap;
    const zones = useMemo(() => (build ? navigationZones(build) : []), [build]);
    const zone = zones.find((entry) => entry.id === scope);
@@ -660,6 +666,7 @@ export function Viewer({
                   }
                   surroundings={visible.surroundings}
                   mapPanel={!guide && !empty && mapPanel}
+                  clearFocus={clearFocus}
                   mapAction={mode === 'orbit' && !guide && !empty && mapAction}
                   target={target}
                   walk={pin?.walkRevision === view.revision}

@@ -1,6 +1,44 @@
 import { Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 
+import type { Space } from './space.ts';
+
 const viewpoint = new Vector3(0.78, 0.74, 1).normalize();
+
+/** Frame a few blocks around a waypoint, preferring an unobstructed view from the current side.
+ * @param camera Orbit camera before the visit.
+ * @param center Center of the destination voxel.
+ * @param at Looks up occupied cells along each candidate sightline.
+ * @returns Nothing. Updates the camera position before the orbit controls aim it.
+ */
+export function frameWaypoint(camera: PerspectiveCamera, center: Vector3, at: Space['at']) {
+   const direction = camera.getWorldDirection(new Vector3());
+   const heading = Math.atan2(-direction.x, -direction.z);
+   const voxel = center.clone().floor();
+   const sample = new Vector3();
+   const radius = 9;
+   let best = 0;
+   for (const elevation of [32, 12, 60]) {
+      for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+         direction.setFromSphericalCoords(
+            1,
+            MathUtils.degToRad(90 - elevation),
+            heading + (turn * Math.PI) / 4
+         );
+         let distance = radius;
+         for (let step = 0.5; step <= radius + 0.25; step += 0.25) {
+            sample.copy(center).addScaledVector(direction, step).floor();
+            if (sample.equals(voxel)) continue;
+            if (at(sample.x, sample.y, sample.z) < 0) continue;
+            distance = step - 0.5;
+            break;
+         }
+         if (distance <= best) continue;
+         best = distance;
+         camera.position.copy(center).addScaledVector(direction, distance);
+         if (best === radius) return;
+      }
+   }
+}
 
 /**
  * Frame a visible slice while keeping high and low layers clear of the floating controls.

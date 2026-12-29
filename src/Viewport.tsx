@@ -97,6 +97,7 @@ function fullscreenMode() {
  * @param props.segment Whether the current model represents a newly accepted live batch.
  * @param props.draftId Identifier of the active proposal, absent outside live flight.
  * @param props.mapPanel Directory or editor replacing the sidebar menu in orbit mode.
+ * @param props.clearFocus Clear the selected waypoint when resetting the orbit.
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
@@ -126,6 +127,7 @@ export function Viewport({
    draftId,
    segment = false,
    mapPanel,
+   clearFocus,
    mapAction,
    build,
    display,
@@ -158,6 +160,7 @@ export function Viewport({
    segment?: boolean;
    draftId?: string;
    mapPanel: ReactNode;
+   clearFocus: () => void;
    mapAction: ReactNode;
    build: Build;
    display: DisplayMode;
@@ -353,6 +356,7 @@ export function Viewport({
                   setSoundIssue,
                   setPosition,
                   capture,
+                  clearFocus,
                   onOpen,
                   signal
                );
@@ -383,7 +387,7 @@ export function Viewport({
          if (loading.current === task) loading.current = undefined;
       }
       void drain();
-   }, [scene, model, stream, zone, target, display, walk, select, onOpen]);
+   }, [scene, model, stream, zone, target, display, walk, select, clearFocus, onOpen]);
    useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useLayoutEffect(() => {
       scene?.appearance(display, brightness);

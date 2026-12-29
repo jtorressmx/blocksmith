@@ -221,6 +221,15 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       return 1 - progress();
    }
 
+   /** Remember the intended orbit when walking starts mid-transition. No inputs.
+    * @returns The destination camera position, or undefined when there is no orbit trip.
+    */
+   function orbitDestination() {
+      if (!entry?.orbit) return;
+      entry.orbit.target.copy(entry.orbit.to);
+      return entry.to.position;
+   }
+
    return {
       approach,
       interrupt,
@@ -234,6 +243,7 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
       layer: walk.layer,
       walking,
       orbitWeight,
+      orbitDestination,
       progress,
    };
 }

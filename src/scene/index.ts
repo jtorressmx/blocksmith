@@ -141,6 +141,7 @@ async function prepare(
  * @param onSoundIssue Receives a localized audio availability warning.
  * @param onPosition Receives the occupied block at the feet or flight camera when it changes.
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
+ * @param clearFocus Release the active destination on an explicit orbit reset.
  * @param onFirstFrame Called once without arguments after drawing the initial model.
  * @param signal Cancels the initial load when the host disappears or the requested model changes.
  * @returns Pausable navigation, synchronized terrain and weather controls and a host disposer.
@@ -154,6 +155,7 @@ export async function mountScene(
    onSoundIssue: (message: string) => void,
    onPosition: (point: Point) => void,
    onSelect: (at: Point) => boolean,
+   clearFocus: () => void,
    onFirstFrame: () => void,
    signal: AbortSignal
 ) {
@@ -187,6 +189,9 @@ export async function mountScene(
    const lens = document.createElement('div');
    lens.className = 'focus-lens';
    lens.hidden = true;
+   const marker = document.createElement('div');
+   marker.className = 'waypoint-marker';
+   marker.hidden = true;
    const center = new Vector3();
    let leavingZone: Vector3 | undefined;
    let located = false;
@@ -201,7 +206,16 @@ export async function mountScene(
    let flying = false;
    let viewChanged = true;
    const audio = createAudio(model.build, world, frames.request, onSoundIssue);
-   const navigation = controls(canvas, camera, world, refresh, pause, activate, audio.step);
+   const navigation = controls(
+      canvas,
+      camera,
+      world,
+      refresh,
+      pause,
+      activate,
+      audio.step,
+      clearFocus
+   );
    let motion = hinges(world);
    let actions = interactions(world, audio, refresh);
    const picker = inspection(
@@ -378,11 +392,20 @@ export async function mountScene(
       if (!located || destination !== target) locate(target);
    }
 
-   /** Fade the zone surroundings during entry and exit without filtering the controls.
-    * @returns Nothing. Removes the effect when the subject leaves the frame.
+   /** Project the current destination and fade the zone surroundings during travel. No inputs.
+    * @returns Nothing. Hides offscreen markers and clears completed transitions.
     */
    function updateFocus() {
       const progress = navigation.progress();
+      marker.hidden = true;
+      if (destination && navigation.orbit.enabled && destination[1] <= maxY && progress === 1) {
+         center.fromArray(destination).addScalar(0.5).project(camera);
+         if (Math.max(Math.abs(center.x), Math.abs(center.y), Math.abs(center.z)) <= 1) {
+            marker.style.left = (1 + center.x) * 50 + '%';
+            marker.style.top = (1 - center.y) * 50 + '%';
+            marker.hidden = false;
+         }
+      }
       if (exterior) backdrop.isolate(progress, renderer.getPixelRatio());
       if (progress === 1) leavingZone = undefined;
       lens.hidden = true;
@@ -598,10 +621,11 @@ export async function mountScene(
       renderer.forceContextLoss();
       canvas.remove();
       lens.remove();
+      marker.remove();
    }
 
    const observer = new ResizeObserver(resize);
-   host.append(canvas, lens);
+   host.append(canvas, lens, marker);
    document.addEventListener('visibilitychange', resize);
    canvas.addEventListener('webglcontextrestored', refresh);
    observer.observe(host);
