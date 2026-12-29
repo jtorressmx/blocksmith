@@ -1,33 +1,11 @@
-import { memo, useContext, useState } from 'react';
+import { memo, useContext, useMemo, useState } from 'react';
 
-import { quantity } from '../shared/materials.ts';
 import type { Build } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { SearchBox } from './Controls.tsx';
+import { inventory } from './inventory.ts';
 import { Swatch } from './Swatch.tsx';
-import { fold, number } from './workspace.ts';
-
-const inventories = new WeakMap<Build, [string, number][]>();
-
-/** Aggregate required items by base ID once per snapshot across panel toggles.
- * @param build Immutable project snapshot.
- * @returns Shared material totals, highest usage first.
- */
-function counts(build: Build) {
-   const cached = inventories.get(build);
-   if (cached) return cached;
-   const totals = new Map<string, number>();
-   const names = build.palette.map((s) => s.split('[')[0]);
-   const items = build.palette.map(quantity);
-   for (const [, , , index] of build.blocks) {
-      if (!items[index]) continue;
-      const name = names[index];
-      totals.set(name, (totals.get(name) ?? 0) + items[index]);
-   }
-   const sorted = [...totals].sort((a, b) => b[1] - a[1]);
-   inventories.set(build, sorted);
-   return sorted;
-}
+import { fold, inventoryCount, number } from './workspace.ts';
 
 /** Count occupied stacks, rounding partial stacks up.
  * @param qty Total placement items.
@@ -42,21 +20,34 @@ function stackLabel(qty: number, size: number) {
 /** Filter the panel inventory by localized name or block identifier.
  * @param props Inventory options.
  * @param props.build Project snapshot.
+ * @param props.height Exact Y coordinate to inspect, omitted for the complete inventory.
  * @param props.showStacks Include stack capacity and occupied slots in the expanded view.
+ * @param props.compact Show a column of previews with names in tooltips instead of the filter.
+ * @param props.quantities Show the required item counts beside each preview.
  * @returns A search field and material rows ordered by usage.
  */
 export const MaterialList = memo(function MaterialList({
    build,
+   height,
    showStacks = false,
+   compact = false,
+   quantities = true,
 }: {
    build: Build;
+   height?: number;
    showStacks?: boolean;
+   compact?: boolean;
+   quantities?: boolean;
 }) {
    const [query, search] = useState('');
    const titles = useContext(BlockNames);
-   const term = fold(query);
+   const term = compact ? '' : fold(query);
    const identifier = term.replaceAll(' ', '_');
-   const totals = counts(build);
+   const totals = useMemo(() => {
+      const { items, layers } = inventory(build);
+      const source = height === undefined ? items : layers.get(height)?.items;
+      return source ? [...source].sort((a, b) => b[1] - a[1]) : [];
+   }, [build, height]);
    const matches = term
       ? totals.filter(
            ([id]) => id.includes(identifier) || fold(blockLabel(titles, id)).includes(term)
@@ -64,30 +55,48 @@ export const MaterialList = memo(function MaterialList({
       : totals;
    return (
       <>
-         <SearchBox label="Buscar materiales..." value={query} change={search} />
-         <ul className="material-list" aria-label="Materiales del proyecto">
+         {!compact && <SearchBox label="Buscar materiales..." value={query} change={search} />}
+         <ul
+            className="material-list"
+            aria-label={
+               height === undefined
+                  ? 'Materiales del proyecto'
+                  : 'Materiales de la capa Y ' + height
+            }
+         >
             {!matches.length && (
                <li className="muted" role="status">
-                  {totals.length ? 'Sin resultados' : 'Sin materiales adicionales'}
+                  {totals.length
+                     ? 'Sin resultados'
+                     : height === undefined
+                       ? 'Sin materiales adicionales'
+                       : 'Capa vacía'}
                </li>
             )}
             {matches.map(([id, qty]) => {
-               const size = showStacks ? build.stackSizes?.[id] : undefined;
+               const size = showStacks && qty ? build.stackSizes?.[id] : undefined;
+               const name = blockLabel(titles, id);
+               const total = qty ? number(qty) : 'Incluido';
+               const hint = compact ? name + ' · ' + total : undefined;
                return (
-                  <li key={id} className="row">
+                  <li key={id} className="row" aria-label={hint}>
                      <Swatch build={build} state={id} />
-                     <div className="grow material-name">
-                        <bdi>{blockLabel(titles, id)}</bdi>
-                        {showStacks && (
-                           <div className="stack-count muted">
-                              {size ? `${size} por stack` : 'Sin equivalencia de stack'}
-                           </div>
-                        )}
-                     </div>
-                     <div className="material-total">
-                        <strong>{number(qty)}</strong>
-                        {size && <span className="muted"> · {stackLabel(qty, size)}</span>}
-                     </div>
+                     {!compact && (
+                        <div className="grow material-name">
+                           <bdi>{name}</bdi>
+                           {showStacks && qty > 0 && (
+                              <div className="stack-count muted">
+                                 {size ? `${size} por stack` : 'Sin equivalencia de stack'}
+                              </div>
+                           )}
+                        </div>
+                     )}
+                     {quantities && (
+                        <div className="material-total">
+                           <strong>{compact && qty ? inventoryCount(qty) : total}</strong>
+                           {size && <span className="muted"> · {stackLabel(qty, size)}</span>}
+                        </div>
+                     )}
                   </li>
                );
             })}
