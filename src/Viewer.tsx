@@ -37,6 +37,7 @@ import type { Place, Selection } from './MapEditor.tsx';
 import { ModelError } from './ModelError.tsx';
 import { CopyProjectId } from './ProjectActions.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
+import { ContextLostError } from './scene/context.ts';
 import type { Mode } from './scene/motion.ts';
 import { splitView } from './scene/scope.ts';
 import { useLive } from './useLive.ts';
@@ -254,6 +255,7 @@ export function Viewer({
       [target, view]
    );
    const [attempt, setAttempt] = useState(0);
+   const lastRecovery = useRef(-Infinity);
    const [restarting, setRestarting] = useState(false);
    /** Allow live updates after the saved scene draws its first frame. No inputs.
     * @returns Nothing.
@@ -271,6 +273,22 @@ export function Viewer({
       setOpened(false);
       setAttempt((value) => value + 1);
    }, []);
+   /** Rebuild once after an unrecovered graphics interruption, avoiding restart loops.
+    * @param error Failure while opening, uploading or drawing the model.
+    * @returns Nothing. Repeated failures leave recovery under the player's control.
+    */
+   const renderFailure = useCallback(
+      (error: unknown) => {
+         const now = performance.now();
+         if (error instanceof ContextLostError && now - lastRecovery.current >= 30_000) {
+            lastRecovery.current = now;
+            retryOpening();
+            return;
+         }
+         fail(message(error));
+      },
+      [retryOpening]
+   );
    /** Cover the error before replacing its renderer. No inputs.
     * @returns Nothing.
     */
@@ -697,7 +715,7 @@ export function Viewer({
                      setBlockLayout(layout);
                   }}
                   onOpen={finishOpening}
-                  onRenderError={fail}
+                  onRenderError={renderFailure}
                   mode={mode}
                   select={select}
                   cut={cut}

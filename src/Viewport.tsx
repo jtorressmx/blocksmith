@@ -51,6 +51,7 @@ import type { Place } from './MapEditor.tsx';
 import { MaterialList } from './Materials.tsx';
 import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
+import { ContextLostError } from './scene/context.ts';
 import type { DisplayMode } from './scene/display.ts';
 import type { OrbitTarget } from './scene/framing.ts';
 import type { Scene } from './scene/index.ts';
@@ -90,7 +91,7 @@ function fullscreenMode() {
  * @param props.blockLayout Placement of block information while orbiting outside the map.
  * @param props.changeSidebar Receives the requested closed, floating or pinned menu layout.
  * @param props.onOpen Reveal the first rendered frame. No inputs.
- * @param props.onRenderError Receives a safe message when a scene cannot open or draw.
+ * @param props.onRenderError Receives a scene failure, including recoverable context loss.
  * @param props.surroundings Noninteractive geometry outside the active zone.
  * @param props.zone Active map selection for framing an empty scene.
  * @param props.mode Navigation mode shared with the project viewer.
@@ -159,7 +160,7 @@ export function Viewport({
    blockLayout: SidebarLayout;
    changeSidebar: (layout: SidebarLayout) => void;
    onOpen: () => void;
-   onRenderError: (detail: string) => void;
+   onRenderError: (error: unknown) => void;
    surroundings?: Build;
    zone?: Zone;
    mode: Mode;
@@ -194,6 +195,8 @@ export function Viewport({
       [build, surroundings, zone, draft, segment]
    );
    const [scene, set] = useState<Scene>();
+   const owner = useRef<Scene | undefined>(undefined);
+   const deferred = hidden && !scene;
    const stream = scene && segment && draftId ? draftId : model;
    type Update = { controller: AbortController; next?: typeof model };
    const loading = useRef<Update | undefined>(undefined);
@@ -330,12 +333,28 @@ export function Viewport({
       };
    }, []);
    useLayoutEffect(() => {
+      const slot = owner;
+      slot.current = scene;
+      /** Let a refresh reclaim the same renderer before releasing its GPU resources. No inputs.
+       * @returns Nothing. A replaced or unmounted scene is freed after the commit.
+       */
+      return function release() {
+         const previous = slot.current;
+         slot.current = undefined;
+         if (previous)
+            queueMicrotask(() => {
+               if (slot.current !== previous) previous.dispose();
+            });
+      };
+   }, [scene]);
+   useLayoutEffect(() => {
       return () => {
          loading.current?.controller.abort();
          loading.current = undefined;
       };
-   }, [scene, stream, zone, target, display, walk, select]);
+   }, [deferred, scene, stream, zone, target, display, walk, select]);
    useLayoutEffect(() => {
+      if (deferred) return;
       if (loading.current) {
          loading.current.next = model;
          return;
@@ -381,7 +400,10 @@ export function Viewport({
                   signal
                );
                if (signal.aborted) instance.dispose();
-               else set(instance);
+               else {
+                  owner.current = instance;
+                  set(instance);
+               }
             }
             if (!signal.aborted) {
                present(view.build);
@@ -390,8 +412,8 @@ export function Viewport({
          } catch (error) {
             if (!signal.aborted) {
                setPanel(null);
-               if (scene?.rendered) fail(message(error));
-               else onRenderError(message(error));
+               if (scene?.rendered && !(error instanceof ContextLostError)) fail(message(error));
+               else onRenderError(error);
             }
          }
       }
@@ -408,6 +430,7 @@ export function Viewport({
       }
       void drain();
    }, [
+      deferred,
       scene,
       model,
       stream,
@@ -420,7 +443,6 @@ export function Viewport({
       onOpen,
       onRenderError,
    ]);
-   useLayoutEffect(() => () => scene?.dispose(), [scene]);
    useLayoutEffect(() => {
       scene?.appearance(display, brightness);
    }, [scene, display, brightness]);

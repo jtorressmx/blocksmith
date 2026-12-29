@@ -3,6 +3,7 @@ import { PerspectiveCamera, Vector3, WebGLRenderTarget } from 'three';
 import type { Build, Point, Zone } from '../../shared/types.ts';
 import { createAudio } from './audio.ts';
 import { createClimate } from './climate.ts';
+import { ContextLostError } from './context.ts';
 import { controls } from './controls.ts';
 import { defaultBrightness, type DisplayMode } from './display.ts';
 import { environment } from './environment.ts';
@@ -144,7 +145,7 @@ async function prepare(
  * @param onSelect Receives the clicked cell and returns whether it was used for map placement.
  * @param clearFocus Release the active destination on an explicit orbit reset.
  * @param onFirstFrame Called once without arguments after drawing the initial model.
- * @param onRenderError Receives a localized message if a frame cannot be drawn.
+ * @param onRenderError Receives a drawing failure or an unrecovered graphics interruption.
  * @param signal Cancels the initial load when the host disappears or the requested model changes.
  * @returns First frame status, navigation, terrain and weather controls and a host disposer.
  */
@@ -159,7 +160,7 @@ export async function mountScene(
    onSelect: (at: Point) => boolean,
    clearFocus: () => void,
    onFirstFrame: () => void,
-   onRenderError: (detail: string) => void,
+   onRenderError: (error: Error) => void,
    signal: AbortSignal
 ) {
    let firstFrame = true;
@@ -177,14 +178,27 @@ export async function mountScene(
    try {
       signal.throwIfAborted();
       surface = createRenderer();
-      await surface.compileAsync(world.scene, camera);
+      const canvas = surface.domElement;
+      const compiling = new AbortController();
+      const interrupted = new Promise<never>((_, reject) => {
+         const options = { signal: compiling.signal };
+         canvas.addEventListener('webglcontextlost', () => reject(new ContextLostError()), options);
+         signal.addEventListener('abort', () => reject(signal.reason), options);
+      });
+      try {
+         await Promise.race([surface.compileAsync(world.scene, camera), interrupted]);
+      } finally {
+         compiling.abort();
+      }
       await uploadTerrain(surface, exterior ? [world, exterior] : [world], signal);
       signal.throwIfAborted();
    } catch (error) {
+      const lost = surface?.getContext().isContextLost();
       surface?.dispose();
-      surface?.forceContextLoss();
+      if (!lost) surface?.forceContextLoss();
       worker.dispose();
       current.dispose();
+      if (lost) throw new ContextLostError();
       throw error;
    }
    const renderer = surface;
@@ -202,8 +216,35 @@ export async function mountScene(
    canvas.tabIndex = 0;
    canvas.setAttribute('aria-label', 'Vista 3D de ' + model.build.name);
    const frames = frameScheduler(paint, () =>
-      onRenderError('No se pudo dibujar la vista 3D. Vuelve a intentarlo para reiniciarla.')
+      onRenderError(
+         renderer.getContext().isContextLost()
+            ? new ContextLostError()
+            : new Error('No se pudo dibujar la vista 3D. Vuelve a intentarlo para reiniciarla.')
+      )
    );
+   let recoveryTimer: number | undefined;
+
+   /** Give Three.js time to restore the context and preserve the current camera.
+    * @param event Browser notification for this live canvas.
+    * @returns Nothing. Only a persistent interruption requests a replacement renderer.
+    */
+   function contextLost(event: Event) {
+      event.preventDefault();
+      frames.pause();
+      if (recoveryTimer !== undefined) return;
+      recoveryTimer = window.setTimeout(() => {
+         if (renderer.getContext().isContextLost()) onRenderError(new ContextLostError());
+      }, 2500);
+   }
+
+   /** Redraw the active world once Three.js has rebuilt its WebGL state. No inputs.
+    * @returns Nothing.
+    */
+   function contextRestored() {
+      window.clearTimeout(recoveryTimer);
+      recoveryTimer = undefined;
+      refresh();
+   }
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
    let brightness = defaultBrightness;
    const climate = createClimate(frames.request, reduced.matches);
@@ -348,6 +389,7 @@ export async function mountScene(
             signal.throwIfAborted();
          } catch (error) {
             if (!restore) ready.dispose();
+            if (renderer.getContext().isContextLost()) throw new ContextLostError();
             throw error;
          }
          const from = travel && pose();
@@ -477,6 +519,7 @@ export async function mountScene(
     */
    function paint(seconds: number, elapsed: number, dirty: boolean, inspect: boolean) {
       if (!visible || !located || (current.model.draft && !flying)) return false;
+      if (recoveryTimer !== undefined || renderer.getContext().isContextLost()) return false;
       const cameraChanged = viewChanged || requestedLayer !== maxY;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
@@ -533,6 +576,7 @@ export async function mountScene(
       }
       renderer.render(world.scene, camera);
       if (firstFrame) {
+         if (renderer.getContext().isContextLost()) return false;
          firstFrame = false;
          onFirstFrame();
       }
@@ -619,7 +663,9 @@ export async function mountScene(
       frames.dispose();
       observer.disconnect();
       document.removeEventListener('visibilitychange', resize);
-      canvas.removeEventListener('webglcontextrestored', refresh);
+      window.clearTimeout(recoveryTimer);
+      canvas.removeEventListener('webglcontextlost', contextLost);
+      canvas.removeEventListener('webglcontextrestored', contextRestored);
       window.clearTimeout(ambient);
       actions.dispose();
       audio.dispose();
@@ -629,7 +675,7 @@ export async function mountScene(
       saved?.dispose();
       overview?.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
+      if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
       canvas.remove();
       lens.remove();
       marker.remove();
@@ -638,7 +684,8 @@ export async function mountScene(
    const observer = new ResizeObserver(resize);
    host.append(canvas, lens, marker);
    document.addEventListener('visibilitychange', resize);
-   canvas.addEventListener('webglcontextrestored', refresh);
+   canvas.addEventListener('webglcontextlost', contextLost);
+   canvas.addEventListener('webglcontextrestored', contextRestored);
    observer.observe(host);
    resize();
 

@@ -1,6 +1,7 @@
 import { Camera, Mesh, Scene, WebGLRenderTarget, type WebGLRenderer } from 'three';
 
 import { ChunkMesh } from './chunks.ts';
+import { ContextLostError } from './context.ts';
 import type { World } from './world.ts';
 
 const batchBytes = 2 * 1024 * 1024;
@@ -41,8 +42,7 @@ export async function uploadTerrain(renderer: WebGLRenderer, worlds: World[], si
     */
    function checkContext() {
       signal.throwIfAborted();
-      if (renderer.getContext().isContextLost())
-         throw new Error('Se perdió la conexión con la tarjeta gráfica.');
+      if (renderer.getContext().isContextLost()) throw new ContextLostError();
    }
 
    checkContext();
