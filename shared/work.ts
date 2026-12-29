@@ -1,5 +1,5 @@
-/** Finish a geometry operation synchronously for tools, workers and small previews.
- * @param task Geometry steps with safe interruption points.
+/** Finish an operation synchronously for tools and workers.
+ * @param task Work with safe interruption points.
  * @returns The completed operation's result.
  */
 export function complete<T>(task: Generator<void, T>) {
@@ -8,10 +8,10 @@ export function complete<T>(task: Generator<void, T>) {
    return step.value;
 }
 
-/** Resume at normal priority so repeated slices cannot outrank queued animation frames.
- * @param task Geometry steps that do not mutate the displayed model.
- * @param signal Cancels a stale view at the next interruption point.
- * @returns The complete result, never a partially constructed view.
+/** Yield between bounded runs so the application can process input and cancellations.
+ * @param task Work that does not mutate the displayed model.
+ * @param signal Cancels a stale request at the next interruption point.
+ * @returns The complete result, never a partially constructed value.
  */
 export async function schedule<T>(task: Generator<void, T>, signal: AbortSignal) {
    let start = performance.now();
