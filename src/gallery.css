@@ -32,7 +32,7 @@
    color: var(--ink);
 }
 .segment button[aria-pressed='true'] {
-   background: #3a4044;
+   background: var(--selected);
    color: var(--ink);
 }
 .library-filter {
@@ -66,13 +66,15 @@
    min-width: 0;
    background: var(--panel);
    border-radius: var(--radius);
-   border: 1px solid #32363a;
+   border: 1px solid var(--line);
    transition: border-color var(--motion);
 }
 .card:hover {
-   border-color: #5c6469;
+   border-color: var(--subtle);
 }
 .cover {
+   --ink: #f5f6f7;
+   --green: #98e66c;
    --sky: #46605b;
    --shade: #21302f;
    overflow: hidden;
@@ -120,7 +122,7 @@
    align-items: center;
    justify-content: center;
    gap: 10px;
-   color: #fff9;
+   color: var(--ink);
 }
 .preview img {
    height: 100%;
@@ -143,7 +145,7 @@
    align-items: center;
    justify-content: center;
    top: 14px;
-   background: #101317ad;
+   background: #101317cc;
    color: #f0f3f5;
    backdrop-filter: blur(8px);
    border-radius: 6px;
@@ -154,7 +156,7 @@
 }
 .favorite:hover,
 .favorite[aria-pressed='true'] {
-   color: var(--warning);
+   color: #ffc975;
    background: #14181ce0;
 }
 .summary {
@@ -192,7 +194,7 @@
    content: '';
    width: 1px;
    height: 12px;
-   background: #43484d;
+   background: var(--line);
    margin-right: 7px;
 }
 .stats svg {
@@ -210,8 +212,8 @@
    bottom: 100%;
    right: 0;
    z-index: 3;
-   background: #25292d;
-   border: 1px solid #414549;
+   background: var(--panel);
+   border: 1px solid var(--line);
    border-radius: 10px;
    box-shadow: var(--shadow);
    padding: 5px;
@@ -228,7 +230,7 @@
    border-radius: 5px;
 }
 .menu button:hover {
-   background: #ffffff0e;
+   background: var(--hover);
 }
 .cards.list {
    grid-template-columns: 1fr;

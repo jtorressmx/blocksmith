@@ -9,8 +9,8 @@
    position: sticky;
    top: 0;
    z-index: 4;
-   background: #16181b;
-   border-bottom: 1px solid #2a2c30;
+   background: var(--header);
+   border-bottom: 1px solid var(--line);
 }
 .top > .wrap {
    height: var(--app-header-height);
