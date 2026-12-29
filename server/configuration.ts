@@ -6,7 +6,7 @@ import { gamePath, installations, languages } from './game/index.ts';
 import { runtime } from './runtime.ts';
 
 /** Resolve local integrations and compatible templates. No inputs.
- * @returns Startup data without credentials or game binaries.
+ * @returns Startup data without credentials, game binaries or local MCP launch paths.
  */
 export function configuration(): Setup {
    const versions = installations();
@@ -18,7 +18,7 @@ export function configuration(): Setup {
       languages: languages(),
       templates: available,
       path: gamePath(),
-      ...runtime,
+      desktop: runtime.desktop,
       release: pkg.version,
    };
 }

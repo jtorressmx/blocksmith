@@ -28,6 +28,8 @@ const logos: Record<AgentId, string> = {
    gemini,
    opencode,
 };
+const manualNode = '<RUTA_DEL_EJECUTABLE>';
+const manualMcp = '<RUTA_DEL_SERVIDOR_MCP>';
 
 /** Let the user copy a locally generated configuration.
  * @param props Copy content.
@@ -65,19 +67,24 @@ function CopyField({ label, text }: { label: string; text: string }) {
 
 /** Manage desktop connectors and provide manual configuration for each format.
  * @param props Integration context.
- * @param props.app Local executable and server paths.
+ * @param props.app Workspace with the desktop mode flag.
  * @returns Connection controls and optional manual configuration.
  */
 export function Connect({ app }: { app: Workspace }) {
    const [selection, select] = useState(0);
-   const { node, mcp, desktop } = app.config;
-   const settings = mcpSettings(node, mcp, desktop);
+   const { desktop } = app.config;
+   const settings = mcpSettings(manualNode, manualMcp, desktop);
+   const [executable, entryPoint] = !desktop
+      ? ['Node.js', 'server/mcp.ts']
+      : import.meta.env.DEV
+        ? ['Electron', '.desktop/dev/agent/mcp.mjs']
+        : ['Blocksmith.exe', 'resources/agent/mcp.mjs'];
    const formats = [
       {
          name: 'Codex',
          logo: codex,
-         label: '~/.codex/config.toml',
-         text: codexEntry(node, mcp, desktop),
+         label: 'config.toml de Codex',
+         text: codexEntry(manualNode, manualMcp, desktop),
       },
       {
          name: 'VS Code',
@@ -88,9 +95,9 @@ export function Connect({ app }: { app: Workspace }) {
       {
          name: 'OpenCode',
          logo: opencode,
-         label: '~/.config/opencode/opencode.jsonc',
+         label: 'opencode.json u opencode.jsonc',
          text: JSON.stringify(
-            { mcp: { servers: { blocksmith: openCodeSettings(node, mcp, desktop) } } },
+            { mcp: { blocksmith: openCodeSettings(manualNode, manualMcp, desktop) } },
             null,
             2
          ),
@@ -252,6 +259,11 @@ export function Connect({ app }: { app: Workspace }) {
                   ))}
                </div>
                <CopyField key={format.name} label={format.label} text={format.text} />
+               <p className="muted">
+                  Sustituye los marcadores por las rutas completas del ejecutable ({executable}) y
+                  del servidor (<code>{entryPoint}</code>). En Windows, escribe <code>\\</code> para
+                  separar carpetas.
+               </p>
                <p className="muted">
                   {format.name === 'Codex' && !desktop
                      ? 'Este proyecto ya incluye el servidor. Abre una sesión nueva de Codex en esta carpeta. Copia la configuración solo si quieres usarlo desde otros proyectos.'
