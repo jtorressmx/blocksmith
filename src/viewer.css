@@ -441,12 +441,8 @@
    padding: 16px;
    color: var(--ink);
 }
-.view-panel .key-bindings,
-.view-panel > p {
+.view-panel .key-bindings {
    margin-top: 12px;
-}
-.view-panel .key-bindings,
-.view-panel > p {
    font-size: 13px;
 }
 .view-panel:popover-open {

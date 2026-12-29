@@ -346,14 +346,6 @@ export function Viewport({
       setPanel(null);
    }
    const climate = scene && <ClimateControls climate={scene.climate} />;
-   const controls = (
-      <>
-         <KeyBindings />
-         <p className="muted">
-            Usa el clic izquierdo o derecho para interactuar con el bloque resaltado.
-         </p>
-      </>
-   );
    const returnToMenu = mode !== 'orbit' && (
       <button className="btn" onClick={back}>
          <ArrowLeft size={18} />
@@ -518,7 +510,7 @@ export function Viewport({
                            {climate}
                         </ViewPanel>
                         <ViewPanel title="Controles" icon={<Keyboard size={19} />}>
-                           {controls}
+                           <KeyBindings />
                         </ViewPanel>
                         {document.fullscreenEnabled && !choosing && (
                            <button
@@ -661,7 +653,7 @@ export function Viewport({
          )}
          {!hidden && panel === 'controls' && (
             <Dialog variant="back" title="Controles de la vista" close={back}>
-               {controls}
+               <KeyBindings />
             </Dialog>
          )}
       </section>
