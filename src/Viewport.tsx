@@ -20,6 +20,7 @@ import {
    X,
 } from 'lucide-react';
 import {
+   type KeyboardEvent as ReactKeyboardEvent,
    type ReactNode,
    useEffect,
    useEffectEvent,
@@ -38,6 +39,7 @@ import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
+import { MaterialList } from './Materials.tsx';
 import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { DisplayMode } from './scene/display.ts';
@@ -82,7 +84,7 @@ function fullscreenMode() {
  * @param props.walk Enter the full scene on foot when a new destination arrives.
  * @param props.leavePlace Return from the current zone to the complete project.
  * @param props.pick Receives a clicked voxel while editing map coordinates.
- * @returns A 3D view with first-person controls available through the pause menu.
+ * @returns A 3D view and an optional materials page for the current project or zone.
  */
 export function Viewport({
    movementBar,
@@ -151,9 +153,21 @@ export function Viewport({
    const [grid, toggle] = useState(true);
    const [fullscreen, setFullscreen] = useState(fullscreenMode);
    const [error, fail] = useState('');
+   const [expanded, setExpanded] = useState(false);
+   const returnButton = useRef<HTMLButtonElement>(null);
+   const opener = useRef<HTMLElement | null>(null);
+   const choosing = !!choose;
+   const materials = expanded && !hidden && !error && mode === 'orbit';
+   const inventoryBuild = draft ? presented : build;
+   useLayoutEffect(() => {
+      if (materials) returnButton.current?.focus();
+      else if (!expanded && opener.current) {
+         opener.current.focus();
+         opener.current = null;
+      }
+   }, [materials, expanded]);
    const [inspect, pick] = useState<Inspection | null>(null);
    const [elevation, setElevation] = useState<number>();
-   const choosing = !!choose;
    /** Capture a cell only once the requested map is on screen.
     * @param at Clicked voxel in absolute project coordinates.
     * @returns Whether the map editor consumed the click.
@@ -260,7 +274,8 @@ export function Viewport({
       if (hidden) scene?.pause();
       else if (!panel) scene?.mode(error ? 'orbit' : mode);
    }, [hidden, mode, panel, scene, error]);
-   const canLeave = !hidden && mode === 'orbit' && !mapPanel && !choosing && !!leavePlace;
+   const canLeave =
+      !materials && !hidden && mode === 'orbit' && !mapPanel && !choosing && !!leavePlace;
    useEffect(() => {
       if (!canLeave || !leavePlace) return;
       /** Leave one level of focus after any open dialog or popover has been dismissed.
@@ -374,12 +389,22 @@ export function Viewport({
    );
    const fullscreenLabel =
       fullscreen === 'viewer' ? 'Salir de pantalla completa' : 'Pantalla completa';
-   return (
+   /** Return to the scene unless a field consumed Escape.
+    * @param event Keyboard action from the materials page.
+    * @returns Nothing.
+    */
+   function leaveMaterials(event: ReactKeyboardEvent) {
+      if (!materials || event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setExpanded(false);
+   }
+
+   const viewport = (
       <section
          className="viewport"
          data-map={!!mapPanel && !choosing}
          data-immersive={!error && mode !== 'orbit'}
-         hidden={hidden}
+         hidden={hidden || materials}
       >
          <div ref={host} className="canvas" inert={!!error} />
          {error ? (
@@ -393,7 +418,9 @@ export function Viewport({
             <>
                {mode === 'orbit' ? (
                   <>
-                     {!hidden && (toolbar ? createPortal(movement, toolbar) : movement)}
+                     {!hidden &&
+                        !materials &&
+                        (toolbar ? createPortal(movement, toolbar) : movement)}
                      <div className="camera float" role="group" aria-label="Cámara">
                         <button
                            title="Acercar"
@@ -485,7 +512,14 @@ export function Viewport({
          <div className="map-dock" data-open={!!mapPanel}>
             {scene && !error && (blockLayout !== 'hidden' || mode !== 'orbit' || !!mapPanel) && (
                <BlockPanel
-                  build={draft ? presented : build}
+                  build={inventoryBuild}
+                  openMaterials={() => {
+                     opener.current =
+                        document.activeElement instanceof HTMLElement
+                           ? document.activeElement
+                           : null;
+                     setExpanded(true);
+                  }}
                   block={inspect}
                   sidebar={sidebar}
                   mode={mode}
@@ -552,5 +586,30 @@ export function Viewport({
             </Dialog>
          )}
       </section>
+   );
+   return (
+      <>
+         {viewport}
+         {materials && (
+            <section className="inventory-page" aria-label="Materiales" onKeyDown={leaveMaterials}>
+               <div className="inventory-expanded">
+                  <div className="inventory-title row">
+                     <button
+                        ref={returnButton}
+                        className="icon"
+                        aria-label="Volver a la vista 3D"
+                        title="Volver a la vista 3D"
+                        aria-keyshortcuts="Escape"
+                        onClick={() => setExpanded(false)}
+                     >
+                        <ArrowLeft size={22} aria-hidden="true" />
+                     </button>
+                     <h1>Materiales</h1>
+                  </div>
+                  <MaterialList build={inventoryBuild} showStacks />
+               </div>
+            </section>
+         )}
+      </>
    );
 }

@@ -23,38 +23,132 @@
 .block-panel button.block-heading {
    justify-content: flex-start;
 }
-dialog:has(.inventory-expanded) {
-   max-width: min(92vw, 780px);
+
+.material-total {
+   white-space: nowrap;
+}
+.viewer:has(> .inventory-page) > header {
+   display: none;
+}
+.inventory-page {
+   grid-row: 1 / -1;
+   background: var(--bg);
+   overflow: auto;
+}
+.inventory-expanded {
+   --inventory-inset: clamp(20px, 3vw, 40px);
+   container-type: inline-size;
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   grid-template-rows: auto auto minmax(160px, 1fr);
+   align-items: center;
+   gap: 20px;
+   width: min(100%, 1080px);
+   height: 100%;
+   margin-inline: auto;
+   padding: var(--inventory-inset);
+   padding-top: clamp(40px, 7dvh, 76px);
+   animation: appear var(--panel-motion);
+}
+.inventory-title .icon {
+   width: 40px;
+   height: 40px;
+}
+.inventory-title h1 {
+   font-size: clamp(26px, 3vw, 34px);
 }
 .inventory-expanded .search {
    width: 100%;
 }
-.inventory-expanded .material-list {
-   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
-   gap: 0 24px;
-   max-height: min(56dvh, 580px);
-   overflow-y: auto;
-   scrollbar-gutter: stable;
+.inventory-scroll {
+   align-self: start;
+   max-height: 100%;
+   margin-inline: calc(-1 * var(--inventory-inset));
+   overflow: auto;
+   overscroll-behavior: contain;
+   scrollbar-gutter: stable both-edges;
+}
+.inventory-scroll:focus-visible {
+   outline: 2px solid var(--green);
+   outline-offset: -2px;
+   border-radius: var(--radius);
+}
+.inventory-table {
+   width: min(100%, 100cqi);
+   margin-inline: auto;
+   overflow: clip;
+   border: 1px solid var(--line);
+   border-radius: var(--radius);
+   background: var(--panel);
    font-variant-numeric: tabular-nums;
 }
-.inventory-expanded .material-list li {
-   padding: 8px;
-   border-bottom: 1px solid var(--line);
+.inventory-table table {
+   width: 100%;
+   border-spacing: 0;
+   text-align: right;
 }
-.inventory-expanded .swatch {
-   width: 40px;
-   height: 40px;
+.inventory-table :is(th, td) {
+   padding: 10px clamp(12px, 2vw, 24px);
 }
-.material-total {
+.inventory-table th {
+   font-weight: 550;
+}
+.inventory-table th:first-child {
+   text-align: left;
+}
+.inventory-table thead {
+   position: sticky;
+   top: 0;
+   z-index: 1;
+}
+.inventory-table thead th {
+   background: var(--surface);
+   color: var(--muted);
+   font-size: 13px;
    white-space: nowrap;
 }
-.material-total span {
-   font-size: 13px;
+.inventory-table tbody :is(th, td) {
+   border-top: 1px solid var(--line);
 }
-.stack-count {
-   margin-top: 4px;
-   font-size: 12px;
-   line-height: 1.4;
+.inventory-table tbody tr:hover {
+   background: var(--hover);
+}
+.inventory-table bdi {
+   overflow-wrap: anywhere;
+}
+.inventory-table .swatch {
+   width: 42px;
+   height: 42px;
+}
+.inventory-table td {
+   width: 14%;
+   color: var(--muted);
+}
+.inventory-table strong {
+   color: var(--ink);
+}
+.inventory-table p {
+   text-align: center;
+   padding: 32px 12px;
+}
+@media (max-width: 680px) {
+   .inventory-expanded {
+      gap: 12px;
+   }
+   .inventory-table .stack-size {
+      display: none;
+   }
+   .inventory-table :is(th, td) {
+      padding: 9px 6px;
+      font-size: 13px;
+   }
+   .inventory-table .row {
+      gap: 6px;
+   }
+   .inventory-table .swatch {
+      width: 32px;
+      height: 32px;
+   }
 }
 .block-heading {
    min-height: 36px;

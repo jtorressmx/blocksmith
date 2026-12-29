@@ -7,20 +7,10 @@ import { inventory } from './inventory.ts';
 import { Swatch } from './Swatch.tsx';
 import { fold, inventoryCount, number } from './workspace.ts';
 
-/** Count occupied stacks, rounding partial stacks up.
- * @param qty Total placement items.
- * @param size Maximum items per stack.
- * @returns Localized whole stack count.
- */
-function stackLabel(qty: number, size: number) {
-   const stacks = Math.ceil(qty / size);
-   return stacks === 1 ? '1 stack' : number(stacks) + ' stacks';
-}
-
 /** Filter the full inventory by localized name or block identifier.
  * @param props Inventory options.
  * @param props.build Project snapshot.
- * @param props.showStacks Include stack capacity and occupied slots in the expanded view.
+ * @param props.showStacks Include stack capacity and occupied slots in the materials page.
  * @param props.compact Show a column of previews with names in tooltips instead of the filter.
  * @param props.quantities Show the required item counts beside each preview.
  * @returns A search field and material rows ordered by usage.
@@ -46,17 +36,74 @@ export const MaterialList = memo(function MaterialList({
            ([id]) => id.includes(identifier) || fold(blockLabel(titles, id)).includes(term)
         )
       : totals;
+   const filter = !compact && (
+      <SearchBox label="Buscar materiales..." value={query} change={search} />
+   );
+   const label = 'Materiales del proyecto';
+   const empty = term ? 'Sin resultados' : 'Sin materiales adicionales';
+   if (showStacks) {
+      return (
+         <>
+            {filter}
+            <div
+               className="inventory-scroll"
+               role="region"
+               aria-label="Lista de materiales"
+               tabIndex={0}
+            >
+               <div className="inventory-table">
+                  <table aria-label={label}>
+                     <thead>
+                        <tr>
+                           <th scope="col">Material</th>
+                           <th scope="col">Cantidad</th>
+                           <th scope="col" className="stack-size">
+                              Por stack
+                           </th>
+                           <th scope="col">Stacks</th>
+                        </tr>
+                     </thead>
+                     <tbody>
+                        {matches.map(([id, qty]) => {
+                           const size = build.stackSizes?.[id];
+                           return (
+                              <tr key={id}>
+                                 <th scope="row">
+                                    <div className="row">
+                                       <Swatch build={build} state={id} />
+                                       <bdi>{blockLabel(titles, id)}</bdi>
+                                    </div>
+                                 </th>
+                                 <td>
+                                    <strong>{number(qty)}</strong>
+                                 </td>
+                                 <td className="stack-size">{size || '—'}</td>
+                                 <td>{size ? number(Math.ceil(qty / size)) : '—'}</td>
+                              </tr>
+                           );
+                        })}
+                     </tbody>
+                  </table>
+                  {!matches.length && (
+                     <p className="muted" role="status">
+                        {empty}
+                     </p>
+                  )}
+               </div>
+            </div>
+         </>
+      );
+   }
    return (
       <>
-         {!compact && <SearchBox label="Buscar materiales..." value={query} change={search} />}
-         <ul className="material-list" aria-label="Materiales del proyecto">
+         {filter}
+         <ul className="material-list" aria-label={label}>
             {!matches.length && (
                <li className="muted" role="status">
-                  {term ? 'Sin resultados' : 'Sin materiales adicionales'}
+                  {empty}
                </li>
             )}
             {matches.map(([id, qty]) => {
-               const size = showStacks ? build.stackSizes?.[id] : undefined;
                const name = blockLabel(titles, id);
                const total = number(qty);
                const hint = compact ? name + ' · ' + total : undefined;
@@ -66,17 +113,11 @@ export const MaterialList = memo(function MaterialList({
                      {!compact && (
                         <div className="grow material-name">
                            <bdi>{name}</bdi>
-                           {showStacks && (
-                              <div className="stack-count muted">
-                                 {size ? `${size} por stack` : 'Sin equivalencia de stack'}
-                              </div>
-                           )}
                         </div>
                      )}
                      {quantities && (
                         <div className="material-total">
                            <strong>{compact ? inventoryCount(qty) : total}</strong>
-                           {size && <span className="muted"> · {stackLabel(qty, size)}</span>}
                         </div>
                      )}
                   </li>

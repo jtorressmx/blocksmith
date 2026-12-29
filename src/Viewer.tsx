@@ -301,12 +301,17 @@ export function Viewer({
    ]);
    useEffect(() => {
       if (hidden || !selection) return;
-      /** Cancel a pending canvas pick without closing a layer popover.
+      /** Cancel a pending canvas pick when the active view did not consume Escape.
        * @param event Key press in the viewer.
        * @returns Nothing.
        */
       function cancel(event: KeyboardEvent) {
-         if (event.key === 'Escape' && !document.querySelector(':popover-open')) request(undefined);
+         if (
+            !event.defaultPrevented &&
+            event.key === 'Escape' &&
+            !document.querySelector(':popover-open')
+         )
+            request(undefined);
       }
       window.addEventListener('keydown', cancel);
       return () => window.removeEventListener('keydown', cancel);
