@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
+import { manualProjectCreation } from '../shared/api.ts';
 import { mapRequirement } from '../shared/map.ts';
 import type { Project } from '../shared/types.ts';
 import { command, message, upload } from './client.ts';
@@ -55,7 +56,7 @@ function VersionHelp() {
  * @param props.app Active workspace.
  * @param props.items Library projects available as map destinations.
  * @param props.panel Operation and target.
- * @returns A form for the selected project action.
+ * @returns A form for the selected action, with manual creation disabled when paused.
  */
 export function ProjectDialog({
    app,
@@ -77,11 +78,13 @@ export function ProjectDialog({
    const { kind } = panel;
    const [title, action] = labels[kind];
    const creating = kind === 'create' || (kind === 'import' && !!file && !target);
+   const creationDisabled = kind === 'create' && !manualProjectCreation.enabled;
 
-   /** Execute the selected command and refresh the library. No inputs.
+   /** Execute the available command and refresh the library. No inputs.
     * @returns Completion after the dialog closes or validation fails.
     */
    async function submit() {
+      if (creationDisabled) return;
       fail('');
       save(true);
       try {
@@ -228,9 +231,9 @@ export function ProjectDialog({
                   permanente.
                </p>
             )}
-            {error && (
+            {(creationDisabled || error) && (
                <div role="alert" className="error">
-                  {error}
+                  {creationDisabled ? manualProjectCreation.disabledMessage : error}
                </div>
             )}
             <div className="actions">
@@ -239,7 +242,12 @@ export function ProjectDialog({
                </button>
                <button
                   className={'btn ' + (kind === 'remove' ? 'danger' : 'primary')}
-                  disabled={busy || (kind === 'import' && !file) || (creating && !version)}
+                  disabled={
+                     busy ||
+                     creationDisabled ||
+                     (kind === 'import' && !file) ||
+                     (creating && !version)
+                  }
                >
                   {target ? 'Reemplazar mapa' : action}
                </button>

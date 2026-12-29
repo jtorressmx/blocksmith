@@ -1,6 +1,7 @@
 import { ArrowDownWideNarrow, Boxes, FolderOpen, Grid2x2, List, Star } from 'lucide-react';
 import { useState } from 'react';
 
+import { manualProjectCreation } from '../shared/api.ts';
 import type { Project } from '../shared/types.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
@@ -28,7 +29,7 @@ function saved() {
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries in recent-first order.
  * @param props.initialFavorites Whether a saved favorites URL opens with the filter active.
- * @returns Project search, a favorites toggle, sorting controls, cards and empty states.
+ * @returns Project search, filters, sorting controls, cards and available actions in empty states.
  */
 export function Gallery({
    app,
@@ -141,7 +142,9 @@ export function Gallery({
                      ? 'Prueba otro nombre o versión.'
                      : favorites
                        ? 'Marca la estrella de un proyecto para añadirlo a favoritos.'
-                       : 'Crea un proyecto o importa una construcción de Litematica.'}
+                       : manualProjectCreation.enabled
+                         ? 'Crea un proyecto o importa una construcción de Litematica.'
+                         : 'Importa una construcción de Litematica o un mapa de Blocksmith.'}
                </p>
                {query && (
                   <button className="btn" onClick={() => search('')}>

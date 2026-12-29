@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
+import { manualProjectCreation } from '../shared/api.ts';
 import { setBlockLanguage } from './core/database.ts';
-import { create, duplicate, remove, rename, undo } from './core/index.ts';
+import { create, duplicate, remove, rename, undo, UserError } from './core/index.ts';
 import { editMap } from './core/maps.ts';
 import { plan } from './design/index.ts';
 import { setGamePath } from './game/index.ts';
@@ -34,7 +35,7 @@ const schema = z.discriminatedUnion('action', [
    z.object({ action: z.literal('language'), locale }),
 ]);
 
-/** Apply a validated local command with application permissions for map replacements.
+/** Apply a validated local command subject to the application's creation and map permissions.
  * @param data Decoded command request.
  * @returns A project summary or no data for deletion and preferences.
  */
@@ -42,6 +43,8 @@ export function command(data: unknown) {
    const op = schema.parse(data);
    switch (op.action) {
       case 'create':
+         if (!manualProjectCreation.enabled)
+            throw new UserError(manualProjectCreation.disabledMessage);
          return create(op.name, op.version, plan(op.template));
       case 'rename':
          return rename(op.id, op.name);
