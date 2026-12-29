@@ -1,5 +1,5 @@
-import { ChevronUp, Grid3x3, Layers, Minus, Plus, RotateCcw, Waves } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { Minus, Plus, RotateCcw } from 'lucide-react';
+import { useId, useState } from 'react';
 
 import './layer-tools.css';
 
@@ -10,24 +10,17 @@ export type LayerSelection = {
    change: (height: number | undefined) => void;
 };
 
-/** Share the numeric height and slider between the model and its material list.
+/** Select one height or all layers in the material list.
  * @param props Layer selection and presentation.
  * @param props.bottom Lowest available height.
  * @param props.top Highest available height.
  * @param props.selected Active height, omitted for the entire model.
  * @param props.change Receives a height or undefined to show all layers.
- * @param props.inventory Add an all-materials stop above the highest layer.
  * @returns A height field, a reset button and a slider with one-block steps.
  */
-export function LayerSelector({
-   bottom,
-   top,
-   selected,
-   change,
-   inventory = false,
-}: LayerSelection & { inventory?: boolean }) {
+export function LayerSelector({ bottom, top, selected, change }: LayerSelection) {
    const id = useId();
-   const max = inventory ? top + 1 : top;
+   const max = top + 1;
    const position = selected ?? max;
    const all = position > top;
    const [draft, edit] = useState<string>();
@@ -52,10 +45,10 @@ export function LayerSelector({
    }
 
    return (
-      <div className={inventory ? 'layer-selector inventory-selector' : 'layer-selector'}>
+      <div className="layer-selector inventory-selector">
          <div className="row">
             <label className="row grow" htmlFor={id + '-height'}>
-               <strong className="grow">{inventory ? 'Capa' : 'Capa superior'}</strong>
+               <strong className="grow">Capa</strong>
                {(!all || draft !== undefined) && 'Y'}
                <input
                   id={id + '-height'}
@@ -102,7 +95,7 @@ export function LayerSelector({
             </button>
             <input
                className="grow"
-               aria-label={inventory ? 'Capa de materiales' : 'Capa superior visible'}
+               aria-label="Capa de materiales"
                aria-valuetext={all ? 'Todas las capas' : 'Y ' + position}
                type="range"
                min={bottom}
@@ -111,97 +104,12 @@ export function LayerSelector({
                onChange={(event) => select(event.target.valueAsNumber)}
             />
             <button
-               aria-label={inventory && position === top ? 'Ver todas las capas' : 'Subir una capa'}
+               aria-label={position === top ? 'Ver todas las capas' : 'Subir una capa'}
                disabled={position === max}
                onClick={() => select(position + 1)}
             >
                <Plus size={17} />
             </button>
-         </div>
-      </div>
-   );
-}
-
-/** Group the map, grid and height cutoff in one floating toolbar.
- * @param props Layer settings.
- * @param props.mapAction Map launcher or active coordinate selection controls.
- * @param props.grid Whether the floor grid is visible.
- * @param props.toggleGrid Switch grid visibility without arguments.
- * @param props.bottom Lowest occupied Y coordinate.
- * @param props.top Highest occupied Y coordinate.
- * @param props.selected Selected inventory height, including the top layer, or undefined for all.
- * @param props.seaLevel Absolute terrain reference, absent for local schematics.
- * @param props.change Receives a height or undefined to restore the complete inventory.
- * @returns View toggles and a dismissible height control with one-block increments.
- */
-export function LayerTools({
-   mapAction,
-   grid,
-   toggleGrid,
-   bottom,
-   top,
-   selected,
-   seaLevel,
-   change,
-}: {
-   mapAction: ReactNode;
-   grid: boolean;
-   toggleGrid: () => void;
-   seaLevel?: number;
-} & LayerSelection) {
-   const id = useId();
-   const layer = selected ?? top;
-   return (
-      <div className="layers float row" role="group" aria-label="Mapa, cuadrícula y capas">
-         {mapAction}
-         <button
-            title="Cuadrícula"
-            aria-label="Cuadrícula"
-            aria-pressed={grid}
-            onClick={toggleGrid}
-         >
-            <Grid3x3 size={18} />
-         </button>
-         <button
-            className="layer-trigger"
-            title="Ajustar la capa superior visible"
-            disabled={bottom === top && selected === undefined}
-            data-clipped={selected !== undefined}
-            popoverTarget={id}
-         >
-            <Layers size={17} />
-            Capa Y {layer}
-            {bottom !== top && <ChevronUp size={16} />}
-         </button>
-         <div
-            className="layer-slice float"
-            id={id}
-            popover="auto"
-            role="group"
-            aria-label="Corte por altura"
-         >
-            <LayerSelector bottom={bottom} top={top} selected={selected} change={change} />
-            <div className="row layer-shortcuts">
-               <button title="Ver la primera capa" onClick={() => change(bottom)}>
-                  Y {bottom}
-               </button>
-               {seaLevel !== undefined &&
-                  (seaLevel >= bottom && seaLevel <= top ? (
-                     <button
-                        title="Cortar al nivel del mar"
-                        aria-pressed={layer === seaLevel}
-                        onClick={() => change(seaLevel)}
-                     >
-                        <Waves size={16} />
-                        Nivel del mar · Y {seaLevel}
-                     </button>
-                  ) : (
-                     <span className="muted">Nivel del mar · Y {seaLevel}</span>
-                  ))}
-               <button title="Ver la última capa" onClick={() => change(top)}>
-                  Y {top}
-               </button>
-            </div>
          </div>
       </div>
    );

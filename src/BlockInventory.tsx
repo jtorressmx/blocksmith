@@ -31,7 +31,7 @@ export const BlockInventory = memo(function BlockInventory({
    return (
       <>
          {!compact && (layers.bottom !== layers.top || layers.selected !== undefined) && (
-            <LayerSelector {...layers} inventory />
+            <LayerSelector {...layers} />
          )}
          <MaterialList
             build={build}

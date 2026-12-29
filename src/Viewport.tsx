@@ -2,6 +2,7 @@ import {
    ArrowLeft,
    Focus,
    Footprints,
+   Grid3x3,
    Keyboard,
    LoaderCircle,
    Maximize,
@@ -37,7 +38,6 @@ import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { KeyBindings } from './KeyBindings.tsx';
-import { LayerTools } from './LayerTools.tsx';
 import { ModelError } from './ModelError.tsx';
 import { ProjectsLink } from './ProjectsLink.tsx';
 import type { DisplayMode } from './scene/display.ts';
@@ -464,16 +464,20 @@ export function Viewport({
                            </button>
                         </div>
                      )}
-                     <LayerTools
-                        mapAction={!choose && mapAction}
-                        grid={grid}
-                        toggleGrid={() => {
-                           scene.grid(!grid);
-                           toggle(!grid);
-                        }}
-                        {...layers}
-                        seaLevel={build.layers?.seaLevel}
-                     />
+                     <div className="layers float row" role="group" aria-label="Mapa y cuadrícula">
+                        {!choose && mapAction}
+                        <button
+                           title="Cuadrícula"
+                           aria-label="Cuadrícula"
+                           aria-pressed={grid}
+                           onClick={() => {
+                              scene.grid(!grid);
+                              toggle(!grid);
+                           }}
+                        >
+                           <Grid3x3 size={18} />
+                        </button>
+                     </div>
                   </>
                ) : (
                   !panel && (
