@@ -3,9 +3,9 @@ import { memo, useContext, useState } from 'react';
 import type { Build } from '../shared/types.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
 import { SearchBox } from './Controls.tsx';
-import { inventory } from './inventory.ts';
+import { filterMaterials, inventory } from './inventory.ts';
 import { Swatch } from './Swatch.tsx';
-import { fold, number } from './workspace.ts';
+import { number } from './workspace.ts';
 
 /** Filter the full inventory by localized name or block identifier.
  * @param props Inventory options.
@@ -28,14 +28,8 @@ export const MaterialList = memo(function MaterialList({
 }) {
    const [query, search] = useState('');
    const titles = useContext(BlockNames);
-   const term = compact ? '' : fold(query);
-   const identifier = term.replaceAll(' ', '_');
-   const totals = inventory(build);
-   const matches = term
-      ? totals.filter(
-           ([id]) => id.includes(identifier) || fold(blockLabel(titles, id)).includes(term)
-        )
-      : totals;
+   const term = compact ? '' : query.trim();
+   const matches = filterMaterials(inventory(build), titles, term);
    const filter = !compact && (
       <SearchBox label="Buscar materiales..." value={query} change={search} />
    );

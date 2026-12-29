@@ -1,5 +1,5 @@
 import { axes } from './axes.ts';
-import { address, type Level } from './levels.ts';
+import { address, type Level, position } from './levels.ts';
 import type { Cell, View } from './projection.ts';
 import type { sprites } from './sprites.ts';
 
@@ -12,8 +12,12 @@ type Tiles = Awaited<ReturnType<typeof sprites>>;
  * @param names Base block IDs indexed by state.
  * @param images North-up state projections or undefined while loading.
  * @param highlight Optional base ID to isolate.
- * @param active Occupied cells of the selected zone, absent on the whole map.
  * @param cursor Selected block, absent when navigating to an area.
+ * @param options Plan overlays.
+ * @param options.lines Draw cell boundaries at readable zoom levels.
+ * @param options.active Occupied cells of the selected zone, absent on the whole map.
+ * @param options.below Optional cells at Y minus one, indexed against the same palette.
+ * @param options.zoneBelow Optional zone mask for the lower layer.
  * @returns Nothing.
  */
 export function paint(
@@ -24,7 +28,12 @@ export function paint(
    images: Tiles | undefined,
    highlight: string,
    cursor: Cell | undefined,
-   active?: Level['cells']
+   options: {
+      lines: boolean;
+      active?: Level['cells'];
+      below?: Level['cells'];
+      zoneBelow?: Level['cells'];
+   }
 ) {
    const ctx = canvas.getContext('2d');
    if (!ctx) return;
@@ -48,7 +57,8 @@ export function paint(
    ctx.clip();
    ctx.fillStyle = theme.getPropertyValue('--panel');
    ctx.fillRect(ox + x0 * unit, oz + z0 * unit, (x1 - x0) * unit, (z1 - z0) * unit);
-   const gap = unit >= 8 ? 1 : 0;
+   const { lines, active, below, zoneBelow } = options;
+   const gap = lines && unit >= 8 ? 1 : 0;
    if (gap) {
       ctx.fillStyle = theme.getPropertyValue('--line');
       for (let x = x0; x <= x1; x++)
@@ -62,18 +72,19 @@ export function paint(
     * @param x World column.
     * @param z World row.
     * @param at Palette index.
+    * @param lower Whether the tile is a reference on the layer below.
     * @returns Nothing.
     */
-   const tile = (x: number, z: number, at: number) => {
+   const tile = (x: number, z: number, at: number, lower: boolean) => {
+      const key = address(x, z);
+      if (lower && (cells.has(key) || (zoneBelow && !zoneBelow.has(key)))) return;
       const px = Math.round(ox + x * unit),
          py = Math.round(oz + z * unit);
       const dx = Math.max(1, Math.round(ox + (x + 1) * unit) - px - gap);
       const dy = Math.max(1, Math.round(oz + (z + 1) * unit) - py - gap);
       const image = images?.tiles[at];
-      ctx.globalAlpha =
-         (active && !active.has(address(x, z))) || (highlight && names[at] !== highlight)
-            ? 0.17
-            : 1;
+      const muted = (active && !active.has(key)) || (highlight && names[at] !== highlight);
+      ctx.globalAlpha = lower ? (highlight ? 0.07 : 0.24) : muted ? 0.14 : 1;
       if (image && images)
          ctx.drawImage(
             images.sheet,
@@ -87,32 +98,45 @@ export function paint(
             dy
          );
       else ctx.fillRect(px + gap, py + gap, dx, dy);
+      if (!lower && highlight && !muted && unit >= 5) {
+         ctx.strokeRect(px + gap + 0.5, py + gap + 0.5, dx - 1, dy - 1);
+      }
    };
 
-   if ((x1 - x0) * (z1 - z0) <= cells.size) {
-      for (let z = z0; z < z1; z++)
-         for (let x = x0; x < x1; x++) {
-            const at = cells.get(address(x, z));
-            if (at !== undefined) tile(x, z, at);
+   /** Traverse whichever is smaller, the viewport or the occupied cells.
+    * @param layer Indexed cells for a single height.
+    * @param lower Paint only exposed reference tiles when true.
+    * @returns Nothing.
+    */
+   function drawLayer(layer: Level['cells'], lower: boolean) {
+      if ((x1 - x0) * (z1 - z0) <= layer.size) {
+         for (let z = z0; z < z1; z++)
+            for (let x = x0; x < x1; x++) {
+               const at = layer.get(address(x, z));
+               if (at !== undefined) tile(x, z, at, lower);
+            }
+      } else {
+         for (const [key, at] of layer) {
+            const { x, z } = position(key);
+            if (x >= x0 && x < x1 && z >= z0 && z < z1) tile(x, z, at, lower);
          }
-   } else {
-      for (const [key, at] of cells) {
-         const x = (key << 16) >> 16,
-            z = (key - x) / 65536;
-         if (x >= x0 && x < x1 && z >= z0 && z < z1) tile(x, z, at);
       }
    }
+   ctx.strokeStyle = theme.getPropertyValue('--green');
+   ctx.lineWidth = 1;
+   if (below) drawLayer(below, true);
+   drawLayer(cells, false);
    ctx.globalAlpha = 1;
    if (cursor) {
+      const marker = Math.max(6, unit - 2);
+      const x = ox + (cursor.x + 0.5) * unit - marker / 2;
+      const z = oz + (cursor.z + 0.5) * unit - marker / 2;
+      ctx.strokeStyle = theme.getPropertyValue('--bg');
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x, z, marker, marker);
       ctx.strokeStyle = theme.getPropertyValue('--green');
       ctx.lineWidth = 2;
-      const marker = Math.max(4, unit - 2);
-      ctx.strokeRect(
-         ox + (cursor.x + 0.5) * unit - marker / 2,
-         oz + (cursor.z + 0.5) * unit - marker / 2,
-         marker,
-         marker
-      );
+      ctx.strokeRect(x, z, marker, marker);
    }
    ctx.restore();
    axes(ctx, view, cursor, theme);

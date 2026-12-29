@@ -166,8 +166,37 @@
    font-size: clamp(22px, 2.6vw, 32px);
    line-height: 1.1;
 }
+.guide-title .select {
+   width: min(32vw, 316px);
+}
+.guide-title .select select {
+   appearance: none;
+   text-overflow: ellipsis;
+}
 .guide-title:has(.map-pick) {
    flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+   .viewer > .guide-title {
+      min-height: 60px;
+      padding-block: 8px;
+   }
+   .guide-title .map-trigger {
+      padding: 0;
+      width: 40px;
+   }
+   .guide-title .map-trigger span {
+      display: none;
+   }
+}
+@media (max-width: 550px) {
+   .guide-title {
+      flex-wrap: wrap;
+   }
+   .guide-title .select {
+      order: 1;
+      width: 100%;
+   }
 }
 .viewer-toolbar :is(.map-location, .map-pick) button {
    height: 32px;

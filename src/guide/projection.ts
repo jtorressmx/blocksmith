@@ -1,4 +1,4 @@
-import type { sections } from './levels.ts';
+import { position, type sections } from './levels.ts';
 
 export type Grid = ReturnType<typeof sections> & { context?: ReturnType<typeof sections> };
 export type Cell = { x: number; z: number };
@@ -12,6 +12,32 @@ export type View = ReturnType<typeof project>;
  */
 export function fit(grid: Grid): Camera {
    return { x: grid.left + grid.width / 2, z: grid.top + grid.depth / 2, zoom: 1 };
+}
+
+/** Fit the occupied area of one layer with a block of context on each side.
+ * @param grid Project or active zone containing the layer.
+ * @param view Current canvas projection.
+ * @param height World Y of the active layer.
+ * @returns A centered camera, never farther out than the complete plan.
+ */
+export function fitLayer(grid: Grid, view: View, height: number): Camera {
+   const layer = grid.levels.get(height);
+   if (!layer?.cells.size) return fit(grid);
+   let left = Infinity,
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity;
+   for (const key of layer.cells.keys()) {
+      const { x, z } = position(key);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, z);
+      bottom = Math.max(bottom, z);
+   }
+   const scale = Math.min(view.width / (right - left + 3), view.height / (bottom - top + 3), 64);
+   const zoom = (view.zoom * scale) / view.unit;
+   if (zoom <= 1) return fit(grid);
+   return { x: (left + right + 1) / 2, z: (top + bottom + 1) / 2, zoom };
 }
 
 /** Keep the camera center inside the boundary cells while panning.

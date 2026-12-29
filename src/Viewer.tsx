@@ -24,6 +24,7 @@ import type { Build, Point, Project } from '../shared/types.ts';
 import valley from './art/startup-valley.webp';
 import { BlockNames } from './blockNames.ts';
 import { blockNames, message, read } from './client.ts';
+import { Select } from './Controls.tsx';
 import { Export } from './Export.tsx';
 import { Guide } from './guide/Guide.tsx';
 import { LiveSettings, LiveStatus } from './LiveControls.tsx';
@@ -415,7 +416,9 @@ export function Viewer({
    ) : (
       <button
          ref={launcher}
-         className={menu ? 'menu-entry map-trigger' : 'icon map-trigger'}
+         className={
+            menu ? 'menu-entry map-trigger' : guide ? 'btn map-trigger' : 'icon map-trigger'
+         }
          title={location ? 'Mapa · ' + location : 'Mapa · Zonas y puntos'}
          aria-label="Zonas y puntos"
          aria-haspopup="dialog"
@@ -432,6 +435,7 @@ export function Viewer({
          }}
       >
          <MapIcon size={18} />
+         {guide && <span>Zonas y puntos</span>}
          {menu && (
             <>
                <span className="grow">Zonas y puntos</span>
@@ -462,6 +466,20 @@ export function Viewer({
                   <ArrowLeft size={22} aria-hidden="true" />
                </a>
                <h1 className="grow">Guía de capas</h1>
+               {!!zones.length && !selection && (
+                  <Select
+                     label="Zona de construcción"
+                     value={zone?.id ?? ''}
+                     change={(id) => visit(zones.find((item) => item.id === id))}
+                  >
+                     <option value="">Mapa completo</option>
+                     {zones.map((item) => (
+                        <option key={item.id} value={item.id}>
+                           {item.name}
+                        </option>
+                     ))}
+                  </Select>
+               )}
                {mapAction}
             </header>
          ) : (
@@ -622,9 +640,7 @@ export function Viewer({
                      key={key + ':' + pin?.visit}
                      build={plan}
                      context={saved?.surroundings ? build : undefined}
-                     zones={zones}
                      zone={zone}
-                     visit={visit}
                      target={focus}
                      pick={selection && pick}
                   />

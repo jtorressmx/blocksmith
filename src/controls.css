@@ -15,7 +15,6 @@ dialog[open],
 .export-checks,
 :popover-open,
 .actions-menu .menu,
-.guide aside,
 .toast,
 .viewport > .float,
 .block-details > .search,
@@ -376,7 +375,7 @@ select option {
 }
 
 @media (forced-colors: none) {
-   :is(.sound-controls, .mouse-settings) input[type='range'] {
+   :is(.sound-controls, .mouse-settings, .layer-slider) input[type='range'] {
       appearance: none;
       background: transparent;
       border: 0;
@@ -387,20 +386,21 @@ select option {
       );
       --thumb-ring: 0 0 0 0 transparent;
    }
-   :is(.sound-controls, .mouse-settings) input[type='range']:is(:hover, :focus-visible, :active) {
+   :is(.sound-controls, .mouse-settings, .layer-slider)
+      input[type='range']:is(:hover, :focus-visible, :active) {
       --thumb-ring: 0 0 0 5px color-mix(in srgb, var(--green) 18%, transparent);
    }
-   :is(.sound-controls, .mouse-settings) input::-webkit-slider-runnable-track {
+   :is(.sound-controls, .mouse-settings, .layer-slider) input::-webkit-slider-runnable-track {
       height: 5px;
       border-radius: var(--small);
       background: var(--track);
    }
-   :is(.sound-controls, .mouse-settings) input::-moz-range-track {
+   :is(.sound-controls, .mouse-settings, .layer-slider) input::-moz-range-track {
       height: 5px;
       border-radius: var(--small);
       background: var(--track);
    }
-   :is(.sound-controls, .mouse-settings) input::-webkit-slider-thumb {
+   :is(.sound-controls, .mouse-settings, .layer-slider) input::-webkit-slider-thumb {
       appearance: none;
       width: 15px;
       height: 15px;
@@ -412,7 +412,7 @@ select option {
          var(--thumb-ring);
       transition: box-shadow var(--motion);
    }
-   :is(.sound-controls, .mouse-settings) input::-moz-range-thumb {
+   :is(.sound-controls, .mouse-settings, .layer-slider) input::-moz-range-thumb {
       width: 15px;
       height: 15px;
       border: 0;

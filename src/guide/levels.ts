@@ -12,6 +12,15 @@ export function address(x: number, z: number) {
    return z * 65536 + x;
 }
 
+/** Recover signed world coordinates from a packed layer cell.
+ * @param key Address returned by the layer index.
+ * @returns The horizontal position of that cell.
+ */
+export function position(key: number) {
+   const x = (key << 16) >> 16;
+   return { x, z: (key - x) / 65536 };
+}
+
 /** Group occupied levels and required items, keeping generated parts available as filters.
  * @param build Non-empty project snapshot.
  * @returns Ascending occupied heights, horizontal bounds and each layer's palette references.
