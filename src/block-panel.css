@@ -48,6 +48,8 @@
    margin-inline: auto;
    padding: var(--inventory-inset);
    padding-top: clamp(40px, 7dvh, 76px);
+}
+.inventory-expanded > * {
    animation: appear var(--panel-motion);
 }
 .inventory-title .icon {
