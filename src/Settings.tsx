@@ -16,7 +16,7 @@ import { BlockLanguage } from './BlockLanguage.tsx';
 import { command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
-import { KeyBindings } from './KeyBindings.tsx';
+import { ControlSettings } from './ControlSettings.tsx';
 import { SoundControls } from './SoundControls.tsx';
 import { number, type Workspace } from './workspace.ts';
 import './settings.css';
@@ -217,7 +217,7 @@ export function Settings({ app, category }: { app: Workspace; category: string }
          path: 'controles',
          label: 'Controles',
          Icon: Keyboard,
-         panel: <KeyBindings heading={<h2 id="keys-title">Controles</h2>} />,
+         panel: <ControlSettings />,
       },
       {
          path: 'libreria',
