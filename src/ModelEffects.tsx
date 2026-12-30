@@ -98,8 +98,7 @@ export function ModelEffects({
       renderer.current = scene.playback(motionSamples(program, 1));
       return () => {
          renderer.current = undefined;
-         if (view.current === scene)
-            scene.show(design, structure, { pose: [], isolate: false, markers: false });
+         scene.show(design, structure, { pose: [], isolate: false, markers: false });
       };
    }, [view, program, design, structure]);
    const draw = useCallback(

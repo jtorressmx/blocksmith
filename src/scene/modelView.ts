@@ -99,6 +99,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
    const ray = new Raycaster();
    const start = new Vector2();
    let pending = 0;
+   let disposed = false;
    let fitMatrix = new Matrix4();
    let batch: ReturnType<typeof visualScene> | undefined, visual: VisualFrame | undefined;
    let library: Visuals | undefined;
@@ -177,7 +178,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
     * @returns Nothing.
     */
    function redraw() {
-      pending ||= requestAnimationFrame(draw);
+      if (!disposed) pending ||= requestAnimationFrame(draw);
    }
 
    /** Bind the existing meshes to one stable framing volume for the whole performance.
@@ -259,6 +260,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
     * @returns Nothing.
     */
    function show(next: StaticDesign, rig: Structure | undefined, display: DisplayPose) {
+      if (disposed) return;
       clearEffects();
       const { pose, selected, isolate } = display;
       const sameOwners =
@@ -461,6 +463,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
     * @returns Nothing.
     */
    function dispose() {
+      disposed = true;
       observer.disconnect();
       host.removeEventListener('pointerdown', begin);
       host.removeEventListener('pointerup', choose);
