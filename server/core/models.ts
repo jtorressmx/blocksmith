@@ -2,11 +2,21 @@ import { randomUUID } from 'node:crypto';
 
 import { z } from 'zod';
 
-import type { ModelSummary, PublishedModel, VoxelDesign } from '../../shared/voxels.ts';
-import { database } from './database.ts';
+import type {
+   ModelFamily,
+   PublishedModel,
+   StaticDesign,
+   WorkshopModel,
+} from '../../shared/model-family.ts';
+import type { ModelPart } from '../../shared/model-parts.ts';
+import type { ModelSummary, VoxelDesign } from '../../shared/voxels.ts';
+import { type AnimationEdit, editAnimation } from './animation-edit.ts';
+import { database, transaction } from './database.ts';
 import { UserError } from './limits.ts';
 import { modelPreview } from './model-preview.ts';
-import { checkDesign, modelDesign, modelSize, modelStage } from './model-schema.ts';
+import { checkDesign, modelSize, modelStage, selectModel } from './model-schema.ts';
+import { checkGeometry, validateFamily } from './model-validation.ts';
+import { type SoundBank, storeAssets } from './sound-assets.ts';
 
 const columns = 'id,revision,updated,name,stage,count,stepCount,size';
 const metadata = z.object({
@@ -20,16 +30,26 @@ const metadata = z.object({
    size: z.string(),
 });
 
+type Target = Pick<ModelSummary, 'id' | 'revision'>;
+type Draft = ModelFamily & { name: string; replace?: Target };
+type Changes = Partial<Omit<Draft, 'purpose' | 'replace' | 'structure' | 'pixelsPerBlock'>> & {
+   purpose?: ModelFamily['purpose'] | null;
+   structure?: ModelFamily['structure'] | null;
+   editParts?: ModelPart[];
+   editAnimation?: AnimationEdit;
+   pixelsPerBlock?: number | null;
+};
+
 /** Decode a public row without loading the design or thumbnail.
  * @param row SQLite result with the model metadata columns.
- * @returns Gallery entry with the original canvas dimensions.
+ * @returns Gallery entry with visual status and no claim of game integration.
  */
 function summary(row: unknown): ModelSummary {
    const model = metadata.parse(row);
-   return { ...model, size: modelSize.parse(JSON.parse(model.size)) };
+   return { ...model, size: modelSize.parse(JSON.parse(model.size)), integration: 'unverified' };
 }
 
-/** List only models explicitly published by the agent. No inputs.
+/** List only families explicitly published by the agent. No inputs.
  * @returns Gallery summaries ordered by most recent publication.
  */
 export function listModels(): ModelSummary[] {
@@ -39,15 +59,68 @@ export function listModels(): ModelSummary[] {
       .map(summary);
 }
 
-/** Read a consistent snapshot of one public model.
- * @param id Published model identifier.
- * @returns Metadata, palette and all published steps of the same revision.
+/** Read a consistent snapshot, interpreting legacy designs as independent base models.
+ * @param id Family UUID, unchanged for a legacy model.
+ * @param revision Expected revision when starting a replacement or exporting.
+ * @returns Metadata and the editable family without writing back or guessing a purpose.
  */
-export function readModel(id: string): PublishedModel {
+export function readModel(id: string, revision?: number): PublishedModel {
    const row = database.prepare(`SELECT ${columns},design FROM voxel_models WHERE id=?`).get(id);
    if (!row) throw new UserError('El modelo no está disponible.');
-   const design = modelDesign.parse(JSON.parse(z.string().parse(row.design)));
-   return { ...summary(row), design };
+   const info = summary(row);
+   if (revision !== undefined && info.revision !== revision)
+      throw new UserError('El elemento ha cambiado. Consulta su revisión actual.');
+   const data: unknown = JSON.parse(z.string().parse(row.design));
+   const { family } = validateFamily(
+      data && typeof data === 'object' && 'format' in data
+         ? data
+         : { format: 3, design: data, variants: [], states: [] },
+      true
+   );
+   return { ...info, ...family };
+}
+
+/** Flatten a design for read-only HTTP use without exposing editing groups or erased pixels.
+ * @param design Validated base or alternative geometry.
+ * @returns One symbol per final cell in X, Z, Y order, with dots for air.
+ */
+function staticDesign(design: VoxelDesign): StaticDesign {
+   const { at, size, palette } = checkDesign(design);
+   const [w, h, d] = size;
+   const cells = Buffer.alloc(w * h * d, '.');
+   let index = 0;
+   for (let y = 0; y < h; y++)
+      for (let z = 0; z < d; z++)
+         for (let x = 0; x < w; x++) {
+            const key = at(x, y, z);
+            if (key) cells[index] = key.charCodeAt(0);
+            index++;
+         }
+   return { size, palette, cells: cells.toString('ascii') };
+}
+
+/** Present a single published family with each independent grid encoded once.
+ * @param id Family UUID from the gallery.
+ * @returns Read-only workshop data with shared references and static geometry.
+ */
+export function workshopModel(id: string): WorkshopModel {
+   const model = readModel(id);
+   return {
+      ...model,
+      design: staticDesign(model.design),
+      variants: model.variants.map((variant) => {
+         if ('colors' in variant) return variant;
+         const { id, name, description, structure, partOverrides } = variant;
+         return {
+            id,
+            name,
+            description,
+            structure,
+            partOverrides,
+            design: staticDesign(selectModel(model, { variantId: id }).design),
+         };
+      }),
+   };
 }
 
 /** Look up an image without transferring the design or returning an older cover.
@@ -63,54 +136,130 @@ export function modelCover(id: string, revision: number) {
    return z.instanceof(Uint8Array).parse(row.cover);
 }
 
-/** Prepare an immutable publication candidate outside the shared database.
- * @param name Validated model title.
- * @param design Parsed palette and steps selected for the workshop.
- * @returns A private candidate with a rendered thumbnail and verified voxel count.
+/** Resolve a complete, revision-bound publication candidate outside the database.
+ * @param changes New model fields or replacements for the corresponding fields of a source.
+ * @param changes.name New or updated family name.
+ * @param changes.design Base geometry, required for a new family.
+ * @param changes.purpose Complete intent, null to remove it.
+ * @param changes.variants Full replacement list, including retained IDs.
+ * @param changes.states Full replacement list of conditions and references.
+ * @param changes.structure Full base hierarchy or null to remove.
+ * @param changes.editParts Complete individual part definitions to insert or replace.
+ * @param changes.events Complete declarative event list.
+ * @param changes.animations Optional full animation library for an atomic family change.
+ * @param changes.sounds Optional replacement sound library.
+ * @param changes.soundLinks Optional replacement trigger list.
+ * @param changes.editAnimation Incremental changes to one named animation.
+ * @param changes.pixelsPerBlock Intended physical scale or null to clear.
+ * @param source Inspected publication target or previous private draft, omitted on creation.
+ * @returns Validated editable draft, count and base PNG for explicit publication.
  */
-export function prepareModel(name: string, design: VoxelDesign) {
-   const frame = checkDesign(design);
-   return { name, design, count: frame.count, cover: modelPreview(frame) };
+export function prepareModel(changes: Changes, source?: Target | Draft) {
+   const refining = source && 'design' in source;
+   const replace = refining ? source.replace : source;
+   const published = replace && readModel(replace.id, replace.revision);
+   const previous = refining ? source : published;
+   const name = changes.name ?? previous?.name;
+   const design = changes.design ?? previous?.design;
+   if (!name || !design)
+      throw new UserError('Indica el nombre y el diseño base del nuevo elemento.');
+   if (changes.editParts && changes.structure !== undefined)
+      throw new UserError('Elige structure o editParts para esta edición.');
+   const updates = changes.editParts;
+   if (updates && new Set(updates.map((p) => p.id)).size !== updates.length)
+      throw new UserError('Una parte se ha definido dos veces en la misma edición.');
+   const existing = previous?.structure?.parts ?? [];
+   const structure = updates
+      ? {
+           parts: [
+              ...existing.map((part) => updates.find((p) => p.id === part.id) ?? part),
+              ...updates.filter((p) => !existing.some((part) => part.id === p.id)),
+           ],
+        }
+      : changes.structure === null
+        ? undefined
+        : (changes.structure ?? previous?.structure);
+   const { family, document, warnings } = validateFamily({
+      format: 5,
+      sounds: changes.sounds ?? previous?.sounds,
+      soundLinks: changes.soundLinks ?? previous?.soundLinks,
+      animations: changes.editAnimation
+         ? editAnimation(previous?.animations ?? [], changes.editAnimation)
+         : (changes.animations ?? previous?.animations),
+      structure,
+      pixelsPerBlock:
+         changes.pixelsPerBlock === null
+            ? undefined
+            : (changes.pixelsPerBlock ?? previous?.pixelsPerBlock),
+      events: changes.events ?? previous?.events,
+      design,
+      purpose: changes.purpose === null ? undefined : (changes.purpose ?? previous?.purpose),
+      variants: changes.variants ?? previous?.variants ?? [],
+      states: changes.states ?? previous?.states ?? [],
+   });
+   for (const reference of [published, refining ? source : undefined]) {
+      if (!reference) continue;
+      const variants = new Set(reference.variants.map(({ id }) => id));
+      const states = new Set(reference.states.map(({ id }) => id));
+      if (
+         family.variants.some(({ id }) => states.has(id)) ||
+         family.states.some(({ id }) => variants.has(id))
+      )
+         throw new UserError('Un identificador no puede cambiar entre variante y estado.');
+   }
+   const frame = checkGeometry(family);
+   const draft: Draft = { ...family, name, replace };
+   return {
+      draft,
+      document,
+      warnings,
+      count: frame.count,
+      cover: modelPreview(frame, family.structure),
+   };
 }
 
-/** Publish a complete candidate atomically, rejecting stale replacements.
- * @param candidate Private result of a successful model preview.
- * @param stage Public sketch or finished model.
- * @param replace Target to update, omitted when creating a new gallery entry.
- * @param replace.id Published model identifier.
- * @param replace.revision Revision previously inspected by the agent.
- * @returns Saved metadata with the next revision.
+/** Publish the reviewed family, name, visual stage and thumbnail in one conditional write.
+ * @param candidate Private result of a successful family preview.
+ * @param stage Visual maturity selected for this publication.
+ * @param bank Private imports for the reviewed revision.
+ * @returns Saved metadata with the next revision. A concurrent write leaves the row untouched.
  */
 export function publishModel(
    candidate: ReturnType<typeof prepareModel>,
    stage: ModelSummary['stage'],
-   replace?: Pick<ModelSummary, 'id' | 'revision'>
+   bank: SoundBank = new Map()
 ): ModelSummary {
-   const { name, design, count, cover } = candidate;
-   const values = [
-      Date.now(),
-      name,
-      stage,
-      count,
-      design.steps.length,
-      JSON.stringify(design.size),
-      JSON.stringify(design),
-      cover,
-   ];
-   const row = replace
-      ? database
-           .prepare(
-              `UPDATE voxel_models SET revision=revision+1,updated=?,name=?,stage=?,count=?,stepCount=?,size=?,design=?,cover=?
+   return transaction(() => {
+      const { draft, document, count, cover } = candidate;
+      const { name, replace, ...family } = draft;
+      storeAssets(family, bank);
+      const values = [
+         Date.now(),
+         name,
+         stage,
+         count,
+         family.design.steps.length,
+         JSON.stringify(family.design.size),
+         document,
+         cover.image,
+      ];
+      const row = replace
+         ? database
+              .prepare(
+                 `UPDATE voxel_models SET revision=revision+1,updated=?,name=?,stage=?,count=?,stepCount=?,size=?,design=?,cover=?
             WHERE id=? AND revision=? RETURNING ${columns}`
-           )
-           .get(...values, replace.id, replace.revision)
-      : database
-           .prepare(
-              `INSERT INTO voxel_models (${columns},design,cover)
+              )
+              .get(...values, replace.id, replace.revision)
+         : database
+              .prepare(
+                 `INSERT INTO voxel_models (id,revision,updated,name,stage,count,stepCount,size,design,cover)
             VALUES (?,1,?,?,?,?,?,?,?,?) RETURNING ${columns}`
-           )
-           .get(randomUUID(), ...values);
-   if (!row)
-      throw new UserError('El modelo ha cambiado o ya no existe. Consulta su revisión actual.');
-   return summary(row);
+              )
+              .get(randomUUID(), ...values);
+      if (!row)
+         throw new UserError(
+            'El elemento ha cambiado o ya no existe. Consulta su revisión actual.'
+         );
+      return summary(row);
+   });
 }

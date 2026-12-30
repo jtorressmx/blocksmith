@@ -1,24 +1,163 @@
 import { randomUUID } from 'node:crypto';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { animations } from '../../shared/animation-schema.ts';
+import { type Appearance, AppearanceError } from '../../shared/model-family.ts';
+import type { Pose } from '../../shared/model-parts.ts';
+import { soundLinks, sounds } from '../../shared/sound-schema.ts';
+import { animationEdit } from './animation-edit.ts';
+import { reviewAnimation, reviewOptions } from './animation-review.ts';
 import { UserError } from './limits.ts';
-import { modelDesign, modelId, modelRevision, modelStage } from './model-schema.ts';
+import { modelPreview } from './model-preview.ts';
+import {
+   checkDesign,
+   editParts,
+   events,
+   modelDesign,
+   modelId,
+   modelStage,
+   modelTarget,
+   partId,
+   pixelsPerBlock,
+   pose,
+   purpose,
+   selection,
+   selectModel,
+   states,
+   structure,
+   variants,
+} from './model-schema.ts';
 import { listModels, prepareModel, publishModel, readModel } from './models.ts';
 import { addition, failure, modification, name, offset, query, reply } from './protocol.ts';
+import { assetWave, referencedAssets, type SoundBank } from './sound-assets.ts';
+import { registerSounds } from './sound-tools.ts';
 
-/** Attach the model workshop to a single MCP host, keeping unpublished designs in memory.
- * @param server Host for model listing, inspection, private preview and explicit publication.
- * @returns Nothing. Only published models cross the session boundary.
+type Candidate = ReturnType<typeof prepareModel>;
+const previewId = z.uuid().describe('Private preview_model ID from this session.');
+
+/** Review one static appearance alongside its family structure without serializing brush data.
+ * @param id Private draft ID to retain for further edits or publication.
+ * @param candidate Fully validated draft and base thumbnail.
+ * @param selected Optional local variant or state, defaulting to the base.
+ * @param offsets Temporary joint offsets, omitted for rest.
+ * @param isolated Optional part to frame on its own.
+ * @returns A labeled PNG plus purpose, relationships and the revision bound to this preview.
+ */
+function review(
+   id: string,
+   candidate: Candidate,
+   selected?: Appearance,
+   offsets: Pose = [],
+   isolated?: string
+): CallToolResult {
+   const { draft, count, cover } = candidate;
+   const { design, variant, state, source, structure } = selectModel(draft, selected);
+   const frame = selected || offsets.length || isolated ? checkDesign(design) : undefined;
+   const { image, parts, contactFaces } = frame
+      ? modelPreview(frame, structure, offsets, isolated)
+      : cover;
+   const details = {
+      previewId: id,
+      replace: draft.replace,
+      name: draft.name,
+      purpose: draft.purpose,
+      integration: 'unverified',
+      bytes: Buffer.byteLength(candidate.document),
+      warnings: candidate.warnings,
+      sounds: draft.sounds,
+      soundLinks: draft.soundLinks,
+      animations: draft.animations?.map(
+         ({ id, name, durationMs, mode, eventIds, variantIds, stateIds, tracks }) => ({
+            id,
+            name,
+            durationMs,
+            mode,
+            eventIds,
+            variantIds,
+            stateIds,
+            tracks: tracks.length,
+         })
+      ),
+      pixelsPerBlock: draft.pixelsPerBlock,
+      modelId: source?.id ?? 'base',
+      parts,
+      contactFaces,
+      isolated,
+      events: draft.events,
+      variants: draft.variants.map((entry) =>
+         !('colors' in entry)
+            ? {
+                 id: entry.id,
+                 name: entry.name,
+                 description: entry.description,
+                 size: 'design' in entry ? entry.design.size : draft.design.size,
+              }
+            : entry
+      ),
+      states: draft.states,
+      variantId: variant?.id ?? 'base',
+      stateId: state?.id,
+      size: design.size,
+      count: frame?.count ?? count,
+   };
+   return {
+      content: [
+         { type: 'text', text: JSON.stringify(details) },
+         { type: 'image', mimeType: 'image/png', data: image.toString('base64') },
+      ],
+   };
+}
+
+/** Attach the model workshop to a single MCP host, keeping unpublished families in memory.
+ * @param server Host for listing, inspection, private editing and review, and explicit publication.
+ * @returns Nothing. Only published families cross the session boundary.
  */
 export function registerModels(server: McpServer): void {
-   const previews = new Map<string, ReturnType<typeof prepareModel>>();
+   const previews = new Map<string, Candidate>();
+   const bank: SoundBank = new Map();
+
+   /** Locate an unconsumed preview in this session only.
+    * @param id Opaque candidate identifier.
+    * @returns The complete private candidate or a recoverable expiry error.
+    */
+   function find(id: string) {
+      const candidate = previews.get(id);
+      if (!candidate)
+         throw new UserError(
+            'Vista previa no disponible. Vuelve a generar el modelo en esta sesión.'
+         );
+      return candidate;
+   }
+
+   /** Retain a candidate only after successful validation and preview generation.
+    * @param candidate Fully prepared private family.
+    * @returns Family preview including the ID of this immutable draft.
+    */
+   function retain(candidate: Candidate) {
+      referencedAssets(candidate.draft, bank);
+      const id = randomUUID();
+      const result = review(id, candidate);
+      const oldest = previews.keys().next();
+      if (previews.size >= 4 && !oldest.done) previews.delete(oldest.value);
+      previews.set(id, candidate);
+      return result;
+   }
+
+   registerSounds(server, bank, find, retain, (id) =>
+      [...previews.values()].some(({ draft }) =>
+         draft.sounds?.some((s) =>
+            [...s.samples, ...(s.layers ?? [])].some((v) => v.assetId === id)
+         )
+      )
+   );
    server.registerTool(
       'list_models',
       {
          description:
-            'List published voxel sketches and finished 3D models, newest first. Separate from building projects. Returns up to 100 entries with IDs and revisions.',
+            'List up to 100 published element families by recency, including legacy models. The ID identifies the family and its base. Stage describes visual maturity only.',
          annotations: query,
          inputSchema: { offset },
       },
@@ -32,7 +171,7 @@ export function registerModels(server: McpServer): void {
       'inspect_model',
       {
          description:
-            'Read the complete published model, including palette, steps and revision. Reuse its design in preview_model to refine it before replacing the same entry.',
+            'Read a published family, its editable base design, purpose, physical scale, variants, shared conditions, hierarchy, anchors, events, animations with keys, sounds, soundLinks and revision. Missing purpose or target means undecided. Use its ID and revision as replace in preview_model.',
          annotations: query,
          inputSchema: { id: modelId },
       },
@@ -42,38 +181,116 @@ export function registerModels(server: McpServer): void {
       'preview_model',
       {
          description:
-            'Privately build and render a standalone colored voxel model (item, block, creature or other object). No world or installation required. Use zero-based XYZ pixels, usually 16 per block. Paint boxes or extrude pixel rows, e.g. {"at":[0,0,0],"rows":[".A.","ABA"],"depth":2}. Later paint overwrites earlier pixels. Submit the complete design, up to 512 KiB. Returns a PNG and a private previewId. Only the last four previews in this session are retained. Call publish_model to show one.',
+            'Privately create a family with name and design, edit a published one with replace, or refine a private previewId. Omitted fields are retained. Supplied purpose and lists replace those fields entirely. Use null to clear purpose and [] to remove all variants or states. Local IDs are unique across both lists. Use zero-based XYZ, usually 16 pixels per block. Paint boxes or extrude rows like {"at":[0,0,0],"rows":[".A.","ABA"],"depth":2}. Later paint wins. Use structure or incremental editParts to rig existing cells. Use events for intended triggers only. Null clears structure or pixelsPerBlock. Use edit_animation for incremental animation changes. Limit 512 KiB per design, 2 MiB including format plus 1 MiB for animations and 256 KiB for audio definitions. Up to 96 distinct resources and 24 MiB of PCM per family. Returns a base PNG and family details. Review alternatives with review_model. Last four previews retained per session.',
          annotations: addition,
-         inputSchema: { name, design: modelDesign },
+         inputSchema: z.strictObject({
+            replace: modelTarget
+               .optional()
+               .describe(
+                  'Bind this preview to the inspected family and revision. Mutually exclusive with previewId.'
+               ),
+            previewId: previewId.optional(),
+            name: name.optional(),
+            design: modelDesign.optional(),
+            purpose: purpose.nullable().optional(),
+            variants: variants.optional(),
+            states: states.optional(),
+            pixelsPerBlock: pixelsPerBlock.nullable().optional(),
+            structure: structure.nullable().optional(),
+            editParts: editParts.optional(),
+            events: events.optional(),
+            sounds: sounds
+               .optional()
+               .describe('Full replacement definitions. Use edit_sound for incremental changes.'),
+            soundLinks: soundLinks
+               .optional()
+               .describe('Full replacement audio triggers. Use stable marker IDs.'),
+            animations: animations
+               .optional()
+               .describe(
+                  'Replace the entire library atomically, including related clips or a structure change. Use edit_animation for individual updates.'
+               ),
+         }),
       },
-      ({ name, design }) => {
+      ({ replace, previewId, ...changes }) => {
          try {
-            const candidate = prepareModel(name, design);
-            const previewId = randomUUID();
-            const oldest = previews.keys().next();
-            if (previews.size >= 4 && !oldest.done) previews.delete(oldest.value);
-            previews.set(previewId, candidate);
-            return {
-               content: [
-                  {
-                     type: 'text',
-                     text: JSON.stringify({
-                        previewId,
-                        name,
-                        size: design.size,
-                        count: candidate.count,
-                        stepCount: design.steps.length,
-                     }),
-                  },
-                  {
-                     type: 'image',
-                     mimeType: 'image/png',
-                     data: candidate.cover.toString('base64'),
-                  },
-               ],
-            };
+            if (replace && previewId)
+               throw new UserError('Elige una revisión publicada o una vista previa como origen.');
+            return retain(prepareModel(changes, previewId ? find(previewId).draft : replace));
          } catch (error) {
-            return failure(error);
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'edit_animation',
+      {
+         description:
+            'Create or refine one private clip by stable ID. Provide either previewId or replace from inspect_model. Milliseconds, rest pixels, local XYZ degrees, positive scale. Use tracks to upsert channels, setKeys/removeKeys for individual keys. Other clips and geometry are preserved. Returns a new previewId and seam warnings. Review before publishing the family.',
+         annotations: addition,
+         inputSchema: z.strictObject({
+            previewId: previewId.optional(),
+            replace: modelTarget.optional(),
+            edit: animationEdit,
+         }),
+      },
+      ({ previewId, replace, edit }) => {
+         try {
+            if (Boolean(previewId) === Boolean(replace))
+               throw new UserError('Elige una vista previa o una revisión publicada.');
+            return retain(
+               prepareModel({ editAnimation: edit }, previewId ? find(previewId).draft : replace)
+            );
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'review_animation',
+      {
+         description:
+            'Inspect a private clip, sample poses directly at elapsed milliseconds, compare rest, check a loop seam or interrupt declared transitions. Stable framing across 2–12 frames, max 560×400 for one. Returns ordered images or a sheet plus local offsets, model-space column-major matrices, pivots, anchors and up to 2048 chronological marker crossings per interval (crossingsTruncated indicates overflow). Use review_sound with visual:true for synchronized WAV. Does not save playback. Include the clip definition with inspect:true.',
+         annotations: query,
+         inputSchema: z.strictObject({
+            previewId,
+            ...reviewOptions.shape,
+            inspect: z.boolean().optional(),
+         }),
+      },
+      ({ previewId, inspect, ...options }) => {
+         try {
+            const { draft } = find(previewId);
+            const result = reviewAnimation(draft, options);
+            if (inspect)
+               result.content.push({
+                  type: 'text',
+                  text: JSON.stringify(draft.animations?.find((c) => c.id === options.animationId)),
+               });
+            return result;
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'review_model',
+      {
+         description:
+            'Review the private family, a compatible variant and state, or isolate partId. Pass pose to test permitted offsets and inherited movement. Omit pose for exact rest. Returns PNG, contacts, world pivots, anchors, voxel counts and column-major model-space transforms. Does not publish or consume the preview.',
+         annotations: query,
+         inputSchema: z.strictObject({
+            previewId,
+            selection: selection.optional(),
+            pose: pose.optional(),
+            partId: partId.optional(),
+         }),
+      },
+      ({ previewId, selection, pose, partId }) => {
+         try {
+            return review(previewId, find(previewId), selection, pose, partId);
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
          }
       }
    );
@@ -81,24 +298,36 @@ export function registerModels(server: McpServer): void {
       'publish_model',
       {
          description:
-            'Show one reviewed preview and ALL its labeled steps in the local workshop. Publish only player-facing content. Use sketch for work in progress or final for a finished model. Omit replace for a new entry. Pass replace with the inspected ID and revision to update a sketch or existing model.',
+            'Explicitly publish the entire reviewed family with its referenced audio assets in one atomic write. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
          annotations: modification,
-         inputSchema: {
-            previewId: z.uuid().describe('Single-use ID from preview_model in this session.'),
+         inputSchema: z.strictObject({
+            previewId,
             stage: modelStage,
-            replace: z.strictObject({ id: modelId, revision: modelRevision }).optional(),
-         },
+            replace: modelTarget
+               .optional()
+               .describe(
+                  'Optional assertion. Must match the target already bound in preview_model.'
+               ),
+         }),
       },
-      ({ previewId, stage, replace }) =>
-         reply(() => {
-            const candidate = previews.get(previewId);
-            if (!candidate)
+      async ({ previewId, stage, replace }) => {
+         try {
+            const candidate = find(previewId);
+            const target = candidate.draft.replace;
+            if (replace && (replace.id !== target?.id || replace.revision !== target.revision))
                throw new UserError(
-                  'Vista previa no disponible. Vuelve a generar el modelo en esta sesión.'
+                  'La revisión no coincide con el origen. Usa replace al crear la vista previa.'
                );
-            const published = publishModel(candidate, stage, replace);
+            const ids = referencedAssets(candidate.draft, bank);
+            for (const id of ids) await assetWave(id, bank);
+            if (find(previewId) !== candidate) throw new UserError('La vista previa ha cambiado.');
+            const published = publishModel(candidate, stage, bank);
+            for (const id of ids) bank.delete(id);
             previews.delete(previewId);
-            return published;
-         })
+            return reply(() => published);
+         } catch (error) {
+            return failure(error);
+         }
+      }
    );
 }

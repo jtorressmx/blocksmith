@@ -19,6 +19,7 @@ export type ModelSummary = {
    size: Point;
    count: number;
    stepCount: number;
+   integration: 'unverified';
 };
 
 export type PublishedModel = ModelSummary & { design: VoxelDesign };
