@@ -35,6 +35,11 @@ function connect(): DatabaseSync {
          design TEXT NOT NULL,
          cover BLOB NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS sound_assets (
+         id TEXT PRIMARY KEY,
+         info TEXT NOT NULL,
+         pcm BLOB
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS projects (
          id TEXT PRIMARY KEY,
          name TEXT NOT NULL,
