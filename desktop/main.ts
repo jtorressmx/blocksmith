@@ -33,13 +33,13 @@ function focus() {
    main.focus();
 }
 
-/** Check MCP registrations and open the local, sandboxed project library. No inputs.
+/** Update global MCP registrations only in installed builds, then open the project library. No inputs.
  * @returns Completion when the first document loads.
  */
 async function launch() {
    await app.whenReady();
    Menu.setApplicationMenu(null);
-   const agentUpdates = updateConfiguredAgents(runtime);
+   const agentUpdates = development ? undefined : updateConfiguredAgents(runtime);
    const { handle } = await import('../server/handler.ts');
    const windows = process.platform === 'win32';
    const window = new BrowserWindow({
