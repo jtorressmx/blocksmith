@@ -12,6 +12,7 @@ const workspaceGuidance =
    'Keep the ID from create_project. Empty workspaces appear in the library after their first block save. If abandoning a new workspace, call finish_activity with discardEmpty:true.';
 
 export const instructions = [
+   'For standalone pixel or voxel models in the workshop, skip world, building and version instructions. Use list_models and inspect_model for existing objects. Call preview_model privately, check the PNG, then publish_model for the chosen sketch or final result. Only include steps intended for public replay. Never include reasoning, prompts, commands or secrets. Keep the same model ID when refining a sketch.',
    workspaceGuidance,
    'Active Blocksmith MCP ' +
       manifest.version +
