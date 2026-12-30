@@ -479,7 +479,9 @@ export async function mountScene(
     */
    function call() {
       const nearby = world.figures.filter(
-         ([x, y, z]) =>
+         ([x, y, z, index]) =>
+            world.states[index] !== 'entity:armor_stand' &&
+            world.states[index] !== 'entity:minecart' &&
             (maxY >= world.space.bounds.max.y - 1 || Math.floor(y) <= maxY) &&
             Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z) < 24
       );
