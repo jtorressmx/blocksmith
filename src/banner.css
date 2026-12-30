@@ -41,6 +41,9 @@
    padding-inline: 19px;
    text-decoration: none;
 }
+.banner > .row {
+   flex-wrap: wrap;
+}
 .banner .import {
    background: #1b2025da;
    border-color: #ffffff40;
@@ -53,7 +56,8 @@
 @media (max-width: 840px) {
    .banner {
       margin: 20px 0;
-      height: 190px;
+      height: auto;
+      min-height: 190px;
       background-position: 68% center;
    }
    .banner h1 {

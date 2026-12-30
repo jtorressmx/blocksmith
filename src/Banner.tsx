@@ -1,4 +1,4 @@
-import { FileUp, Plus, Settings } from 'lucide-react';
+import { FileUp, Map, Plus, Settings } from 'lucide-react';
 
 import { manualProjectCreation } from '../shared/api.ts';
 import type { Workspace } from './workspace.ts';
@@ -19,6 +19,15 @@ export function Banner({ app }: { app: Workspace }) {
                   <Plus size={20} />
                   {manualProjectCreation.enabled ? 'Nuevo proyecto' : 'Nuevo mundo'}
                </button>
+               {Object.keys(app.config.terrain).length > 0 && (
+                  <button
+                     className="btn import"
+                     onClick={() => app.show({ kind: 'create', saved: true })}
+                  >
+                     <Map size={18} />
+                     Abrir mundo
+                  </button>
+               )}
                <button className="btn import" onClick={() => app.show({ kind: 'import' })}>
                   <FileUp size={18} />
                   Importar

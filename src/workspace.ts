@@ -9,7 +9,10 @@ export const worldLabels: Record<WorldType, string> = {
    void: 'Mundo vacío',
 };
 
-export type Panel = { kind: 'create' | 'import' } | { kind: 'rename' | 'remove'; project: Project };
+export type Panel =
+   | { kind: 'create'; saved?: boolean }
+   | { kind: 'import' }
+   | { kind: 'rename' | 'remove'; project: Project };
 
 export type Workspace = {
    config: Setup;

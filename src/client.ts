@@ -3,7 +3,14 @@ import type { LibraryProject, Setup } from '../shared/api.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { exportName } from '../shared/filename.ts';
 import { serializeMap } from '../shared/map.ts';
-import { worldFormat, type WorldOptions, type WorldType } from '../shared/overworld.ts';
+import {
+   worldFormat,
+   type WorldInfo,
+   type WorldPreview,
+   type WorldSelection,
+   type WorldOptions,
+   type WorldType,
+} from '../shared/overworld.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
 
@@ -74,14 +81,64 @@ export async function changeBedrockServer(action: 'install' | 'remove') {
    });
 }
 
-/** Request local world names only when the user chooses saved terrain.
+/** Request local world metadata only when the user chooses saved terrain.
  * @param version Qualified release selected in the creation dialog.
  * @param signal Cancellation when changing terrain sources.
- * @returns Available labels for this edition.
+ * @returns Available worlds for this edition.
  */
-export async function savedWorlds(version: string, signal: AbortSignal): Promise<string[]> {
+export async function savedWorlds(version: string, signal: AbortSignal): Promise<WorldInfo[]> {
    return (
-      await request('saves?' + new URLSearchParams({ version }), { cache: 'no-store', signal })
+      await request('worlds?' + new URLSearchParams({ version }), { cache: 'no-store', signal })
+   ).json();
+}
+
+/** Read a selected folder on desktop or stream a single archive to the local service.
+ * @param signal Cancels the operation when closing the dialog.
+ * @param file Optional ZIP or MCWORLD upload. Omit for the native folder picker.
+ * @returns Temporary world handle, or null when the picker is dismissed.
+ */
+export async function openWorld(signal: AbortSignal, file?: File): Promise<WorldInfo | null> {
+   return (
+      await request(file ? 'world-import' : 'select-world', {
+         method: 'POST',
+         signal,
+         body: file,
+         headers: file
+            ? { 'Content-Type': 'application/octet-stream' }
+            : { 'X-Blocksmith-Desktop': '1' },
+      })
+   ).json();
+}
+
+/** Discard a manual source after copying or cancelling.
+ * @param save Opaque session token.
+ * @returns Completion after the local service drops the handle.
+ */
+export async function closeWorld(save: string) {
+   await request('world-release', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ save }),
+      keepalive: true,
+   });
+}
+
+/** Inspect terrain and missing coverage before creating a project.
+ * @param target Selected source, coordinates and radius.
+ * @param signal Cancels obsolete map requests.
+ * @returns A PNG preview and chunk counts.
+ */
+export async function worldArea(
+   target: WorldSelection,
+   signal: AbortSignal
+): Promise<WorldPreview> {
+   return (
+      await request('world-area', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(target),
+         signal,
+      })
    ).json();
 }
 

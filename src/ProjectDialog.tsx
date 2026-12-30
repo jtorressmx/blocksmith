@@ -1,13 +1,14 @@
-import { FolderOpen, Info, Sprout } from 'lucide-react';
+import { FileUp, FolderOpen, Info, Sprout } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { manualProjectCreation } from '../shared/api.ts';
 import { mapRequirement } from '../shared/map.ts';
-import { validSeed } from '../shared/overworld.ts';
+import { defaultRadius, validSeed, type WorldInfo } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
-import { command, message, savedWorlds, upload } from './client.ts';
+import { openWorld, closeWorld, command, message, savedWorlds, upload } from './client.ts';
 import { Dialog, EditionTabs, Select } from './Controls.tsx';
+import { Radius, useWorldArea, WorldArea } from './WorldArea.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
 
 const labels = {
@@ -80,8 +81,12 @@ export function ProjectDialog({
    const [edition, chooseEdition] = useState<Edition>(versions[0]?.edition ?? 'java');
    const [selection, select] = useState('');
    const [template, chooseTemplate] = useState('');
-   const [source, setSource] = useState('');
-   const [saves, setSaves] = useState<string[]>();
+   const [source, setSource] = useState(panel.kind === 'create' && panel.saved ? 'saved' : '');
+   const [saves, setSaves] = useState<WorldInfo[]>();
+   const [radius, setRadius] = useState(defaultRadius);
+   const [opening, setOpening] = useState(false);
+   const archive = useRef<HTMLInputElement>(null);
+   const handles = useRef(new Set<string>());
    const [worldName, setWorldName] = useState('');
    const [seed, setSeed] = useState('');
    const [x, setX] = useState('0');
@@ -109,7 +114,89 @@ export function ProjectDialog({
    const overworld = terrain && landscape !== 'flat';
    const saved = overworld && landscape === 'saved';
    const invalidSeed = overworld && !saved && !!seed.trim() && !validSeed(seed.trim());
-   const missingWorld = saved && !saves?.includes(worldName);
+   const selected = saved ? saves?.find((info) => info.save === worldName) : undefined;
+   const limit = Math.min(terrain?.maxTarget ?? 0, 32768 - radius * 16);
+   const validPosition = [x, z].every(
+      (value) => value !== '' && Number.isInteger(Number(value)) && Math.abs(Number(value)) <= limit
+   );
+   const areaTarget =
+      selected && !selected.issue && validPosition
+         ? { save: worldName, version, x: Number(x), z: Number(z), radius }
+         : undefined;
+   const result = useWorldArea(areaTarget);
+   const preview = result?.data;
+   const missingWorld = saved && (!preview || (!!preview.missing.length && !preview.canGenerate));
+   const locked = busy || opening;
+   useEffect(() => {
+      const opened = handles.current;
+      return () => {
+         pending.current?.abort();
+         for (const save of opened) void closeWorld(save).catch(() => undefined);
+         opened.clear();
+      };
+   }, []);
+   /** Set the next map target in absolute block coordinates.
+    * @param east X position.
+    * @param south Z position.
+    * @returns Nothing.
+    */
+   function move(east: number, south: number) {
+      setX(String(east));
+      setZ(String(south));
+      fail('');
+   }
+   /** Start at the original spawn and propose a project name.
+    * @param info Save metadata, or undefined to clear the selection.
+    * @returns Nothing.
+    */
+   function chooseWorld(info?: WorldInfo) {
+      setWorldName(info?.save ?? '');
+      if (info) {
+         if (!name || name === selected?.name.slice(0, 80)) setName(info.name.slice(0, 80));
+         move(...info.spawn);
+      }
+      fail('');
+   }
+   /** Open a desktop folder or local archive and switch to its matching edition.
+    * @param file Chosen archive. Omit for the native directory picker.
+    * @returns Completion when source metadata is ready.
+    */
+   async function pickWorld(file?: File) {
+      if (locked) return;
+      const controller = new AbortController();
+      pending.current = controller;
+      setOpening(true);
+      fail('');
+      try {
+         const info = await openWorld(controller.signal, file);
+         if (!info) return;
+         if (controller.signal.aborted) {
+            await closeWorld(info.save);
+            return;
+         }
+         handles.current.add(info.save);
+         const support = versions.find(
+            (v) => v.edition === info.edition && app.config.terrain[v.id]
+         );
+         if (!support)
+            throw new Error(
+               'Configura Minecraft ' +
+                  editionNames[info.edition] +
+                  ' en Ajustes → Librería para abrir este mundo.'
+            );
+         chooseEdition(info.edition);
+         select(support.id);
+         setSaves((prev) => [
+            info,
+            ...(prev ?? []).filter((s) => s.edition === info.edition && s.save !== info.save),
+         ]);
+         chooseWorld(info);
+      } catch (error) {
+         if (!controller.signal.aborted) fail(message(error));
+      } finally {
+         setOpening(false);
+      }
+   }
    /** Clear the previous save when switching editions, versions or sources.
     * @param value Selected terrain source, empty to use the edition default.
     * @returns Nothing.
@@ -125,7 +212,13 @@ export function ProjectDialog({
       const controller = new AbortController();
       void savedWorlds(version, controller.signal).then(
          (labels) => {
-            if (!controller.signal.aborted) setSaves(labels);
+            if (!controller.signal.aborted)
+               setSaves((prev) => [
+                  ...(prev ?? []).filter(
+                     (s) => s.imported && !labels.some((l) => l.save === s.save)
+                  ),
+                  ...labels.sort((a, b) => b.modified - a.modified),
+               ]);
          },
          (error: unknown) => {
             if (controller.signal.aborted) return;
@@ -149,7 +242,14 @@ export function ProjectDialog({
     * @returns Completion after the dialog closes or validation fails.
     */
    async function submit() {
-      if (creationDisabled || busy || invalidSeed || missingWorld) return;
+      if (
+         creationDisabled ||
+         locked ||
+         invalidSeed ||
+         missingWorld ||
+         (overworld && !validPosition)
+      )
+         return;
       fail('');
       save(true);
       try {
@@ -183,6 +283,7 @@ export function ProjectDialog({
                      world: overworld
                         ? {
                              ...(saved ? { save: worldName } : { seed: seed.trim() || undefined }),
+                             radius,
                              x: Number(x),
                              z: Number(z),
                           }
@@ -213,23 +314,23 @@ export function ProjectDialog({
       }
    }
    return (
-      <Dialog title={worldsOnly ? 'Nuevo mundo' : title} close={close}>
+      <Dialog title={saved ? 'Abrir mundo' : worldsOnly ? 'Nuevo mundo' : title} close={close}>
          <form
-            className={worldsOnly ? 'stack world-form' : 'stack'}
+            className={worldsOnly ? 'stack world-form' + (selected ? ' with-area' : '') : 'stack'}
             onSubmit={(e) => {
                e.preventDefault();
                void submit();
             }}
          >
             {worldsOnly && (
-               <div inert={busy}>
+               <div inert={locked}>
                   <EditionTabs
                      panelId={panelId}
                      edition={edition}
                      selectEdition={(choice) => {
                         if (choice === edition) return;
                         chooseEdition(choice);
-                        selectTerrain('');
+                        selectTerrain(saved ? 'saved' : '');
                         select('');
                      }}
                   />
@@ -237,7 +338,7 @@ export function ProjectDialog({
             )}
             <div
                className="stack"
-               inert={busy}
+               inert={locked}
                id={worldsOnly ? panelId : undefined}
                role={worldsOnly ? 'tabpanel' : undefined}
                aria-labelledby={worldsOnly ? panelId + '-' + edition : undefined}
@@ -296,7 +397,7 @@ export function ProjectDialog({
                )}
                {(creating || kind === 'rename') && (
                   <label>
-                     {worldsOnly ? 'Nombre del mundo' : 'Nombre del proyecto'}
+                     {worldsOnly && !saved ? 'Nombre del mundo' : 'Nombre del proyecto'}
                      <input
                         required
                         placeholder="Ej. Refugio de montaña"
@@ -327,7 +428,8 @@ export function ProjectDialog({
                )}
                {worldsOnly && choices.length === 1 ? (
                   <p className="muted">
-                     Minecraft {editionNames[active]} {choices[0].release} · Overworld
+                     {saved ? 'Catálogo de ' : ''}Minecraft {editionNames[active]}{' '}
+                     {choices[0].release} · Overworld
                   </p>
                ) : (
                   creating && (
@@ -404,7 +506,7 @@ export function ProjectDialog({
                      </Select>
                   </label>
                )}
-               {terrain?.bedrockServer && !terrain.sources.includes('seed') && (
+               {!saved && terrain?.bedrockServer && !terrain.sources.includes('seed') && (
                   <p className="muted">
                      Para generar por semilla necesitas Bedrock Dedicated Server{' '}
                      {terrain.bedrockServer}. Instálalo en Ajustes → Librería → Minecraft Bedrock o
@@ -414,35 +516,80 @@ export function ProjectDialog({
                {terrain && overworld && (
                   <div className="stack">
                      {saved ? (
-                        saves?.length ? (
-                           <label>
-                              Mundo guardado
-                              <Select
-                                 label="Mundo guardado"
-                                 value={worldName}
-                                 required
-                                 change={(value) => {
-                                    setWorldName(value);
-                                    fail('');
+                        <>
+                           {saves?.length ? (
+                              <label>
+                                 Mundo guardado
+                                 <Select
+                                    label="Mundo guardado"
+                                    value={worldName}
+                                    required
+                                    change={(value) =>
+                                       chooseWorld(saves.find((s) => s.save === value))
+                                    }
+                                 >
+                                    <option value="">Elige un mundo</option>
+                                    {saves.map((info) => (
+                                       <option key={info.save} value={info.save}>
+                                          {info.name}
+                                          {info.release ? ' · ' + info.release : ''}
+                                          {info.imported
+                                             ? ' · Importado'
+                                             : info.name !== info.save
+                                               ? ' · ' + info.save
+                                               : ''}
+                                       </option>
+                                    ))}
+                                 </Select>
+                              </label>
+                           ) : (
+                              <p className="muted" role="status">
+                                 {saves
+                                    ? 'No se encontraron partidas locales de ' +
+                                      editionNames[active] +
+                                      '.'
+                                    : 'Buscando mundos…'}
+                              </p>
+                           )}
+                           <div className="world-sources area-files">
+                              {app.config.desktop && (
+                                 <button
+                                    type="button"
+                                    className="btn"
+                                    onClick={() => void pickWorld()}
+                                 >
+                                    <FolderOpen size={16} />
+                                    Abrir carpeta
+                                 </button>
+                              )}
+                              <input
+                                 type="file"
+                                 hidden
+                                 accept=".zip,.mcworld"
+                                 ref={archive}
+                                 onChange={(event) => {
+                                    const file = event.target.files?.[0];
+                                    event.target.value = '';
+                                    if (file) void pickWorld(file);
                                  }}
+                              />
+                              <button
+                                 type="button"
+                                 className="btn"
+                                 onClick={() => archive.current?.click()}
                               >
-                                 <option value="">Elige un mundo</option>
-                                 {saves.map((save) => (
-                                    <option key={save} value={save}>
-                                       {save}
-                                    </option>
-                                 ))}
-                              </Select>
-                           </label>
-                        ) : (
-                           <p className="muted" role="status">
-                              {saves
-                                 ? 'No se encontraron mundos locales de Minecraft ' +
-                                   editionNames[active] +
-                                   '.'
-                                 : 'Buscando mundos guardados…'}
-                           </p>
-                        )
+                                 <FileUp size={16} />
+                                 ZIP o MCWORLD
+                              </button>
+                           </div>
+                           {selected && (
+                              <p className="muted area-data">
+                                 {selected.flat ? 'Plano · ' : ''}Semilla{' '}
+                                 {selected.seed ?? 'desconocida'} · Aparición{' '}
+                                 {selected.spawn.join(', ')}
+                              </p>
+                           )}
+                        </>
                      ) : (
                         <label>
                            Semilla
@@ -463,37 +610,38 @@ export function ProjectDialog({
                      )}
                      <p className="muted">
                         {saved
-                           ? 'Guarda y cierra el mundo antes de copiar la zona. Se conservarán los bloques existentes sin modificar tu partida.'
+                           ? 'Guarda y cierra la partida. Blocksmith abrirá una copia de la zona y conservará el mundo original.'
                            : 'La semilla reproduce el terreno original sin los cambios de los jugadores.'}
                      </p>
-                     <div className="row">
-                        <label className="grow">
-                           Coordenada X
-                           <input
-                              type="number"
-                              required
-                              min={terrain.minTarget}
-                              max={terrain.maxTarget}
-                              value={x}
-                              onChange={(event) => setX(event.target.value)}
-                           />
-                        </label>
-                        <label className="grow">
-                           Coordenada Z
-                           <input
-                              type="number"
-                              required
-                              min={terrain.minTarget}
-                              max={terrain.maxTarget}
-                              value={z}
-                              onChange={(event) => setZ(event.target.value)}
-                           />
-                        </label>
-                     </div>
-                     <p className="muted">
-                        Zona de {terrain.width} × {terrain.width} bloques alrededor de la ubicación.
-                        Puedes exportar el mundo con el terreno o solo la construcción.
-                     </p>
+                     {(!saved || selected) && (
+                        <>
+                           <Radius value={radius} change={setRadius} />
+                           <div className="row">
+                              <label className="grow">
+                                 Coordenada X
+                                 <input
+                                    type="number"
+                                    required
+                                    min={-limit}
+                                    max={limit}
+                                    value={x}
+                                    onChange={(event) => setX(event.target.value)}
+                                 />
+                              </label>
+                              <label className="grow">
+                                 Coordenada Z
+                                 <input
+                                    type="number"
+                                    required
+                                    min={-limit}
+                                    max={limit}
+                                    value={z}
+                                    onChange={(event) => setZ(event.target.value)}
+                                 />
+                              </label>
+                           </div>
+                        </>
+                     )}
                   </div>
                )}
                {kind === 'create' && !worldsOnly && !overworld && plans.length > 0 && (
@@ -520,6 +668,22 @@ export function ProjectDialog({
                   </p>
                )}
             </div>
+            {selected && (
+               <div inert={locked} className="area-side">
+                  <WorldArea
+                     info={selected}
+                     target={areaTarget}
+                     result={result}
+                     move={move}
+                     release={
+                        terrain?.bedrockServer ??
+                        choices.find((v) => v.id === version)?.release ??
+                        version
+                     }
+                  />
+               </div>
+            )}
+            {opening && <p role="status">Analizando la partida…</p>}
             {error && (
                <div role="alert" className="error">
                   {error}
@@ -528,8 +692,14 @@ export function ProjectDialog({
             {busy && overworld && (
                <p role="status">
                   {saved
-                     ? 'Leyendo 16 chunks del mundo guardado…'
-                     : 'Generando 16 chunks en Minecraft ' +
+                     ? preview?.missing.length
+                        ? 'Completando ' +
+                          preview.missing.length +
+                          ' chunks. Puede tardar unos minutos.'
+                        : 'Cargando zona guardada…'
+                     : 'Generando ' +
+                       (radius * 2) ** 2 +
+                       ' chunks en Minecraft ' +
                        editionNames[active] +
                        '. Puede tardar unos minutos.'}
                </p>
@@ -541,7 +711,8 @@ export function ProjectDialog({
                <button
                   className={'btn ' + (kind === 'remove' ? 'danger' : 'primary')}
                   disabled={
-                     busy ||
+                     locked ||
+                     (overworld && !validPosition) ||
                      creationDisabled ||
                      invalidSeed ||
                      missingWorld ||
@@ -551,8 +722,8 @@ export function ProjectDialog({
                >
                   {saved
                      ? busy
-                        ? 'Copiando…'
-                        : 'Copiar zona'
+                        ? 'Cargando…'
+                        : 'Cargar zona'
                      : overworld
                        ? busy
                           ? 'Generando…'

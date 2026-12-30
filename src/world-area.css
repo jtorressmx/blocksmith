@@ -1,0 +1,127 @@
+dialog:has(.with-area) {
+   max-width: min(92vw, 810px);
+}
+.dialog-body .with-area {
+   display: grid;
+   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+   gap: 18px 26px;
+}
+.with-area > :not([role='tabpanel'], .area-side) {
+   grid-column: 1 / -1;
+}
+.with-area > [role='tabpanel'],
+.world-form .stack,
+.world-form label,
+.world-form .row > label {
+   min-width: 0;
+}
+.with-area > [role='tabpanel'],
+.with-area .stack {
+   gap: 12px;
+   align-content: start;
+}
+.world-form select {
+   min-width: 0;
+   max-width: 100%;
+   text-overflow: ellipsis;
+}
+.world-form .area-files {
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+   gap: 8px;
+}
+.area-files .btn {
+   font-size: 13px;
+}
+.area-data {
+   overflow-wrap: anywhere;
+}
+.with-area .muted,
+.area-preview {
+   font-size: 13px;
+   line-height: 1.45;
+}
+.area-preview {
+   display: grid;
+   gap: 12px;
+   min-width: 0;
+}
+.area-preview strong {
+   font-size: 14px;
+}
+.area-map {
+   position: relative;
+   display: grid;
+   align-content: center;
+   justify-items: center;
+   gap: 12px;
+   text-align: center;
+   width: 100%;
+   max-width: 356px;
+   margin: auto;
+   aspect-ratio: 1;
+   border-radius: var(--small);
+   overflow: hidden;
+   padding: 0;
+   background: var(--bg);
+}
+.area-map p {
+   padding-inline: 18px;
+}
+button.area-map {
+   cursor: crosshair;
+}
+.area-map img,
+.area-grid {
+   width: 100%;
+   height: 100%;
+   position: absolute;
+   inset: 0;
+   image-rendering: pixelated;
+}
+.area-grid {
+   background-image:
+      linear-gradient(to right, #121e2b4d 1px, transparent 1px),
+      linear-gradient(to bottom, #121e2b4d 1px, transparent 1px);
+}
+button.area-map svg {
+   position: absolute;
+   transform: translate(-50%, -50%);
+   color: white;
+   filter: drop-shadow(0 1px 2px #000);
+}
+.area-nav {
+   justify-content: center;
+   gap: 4px;
+}
+.area-nav .btn {
+   height: 32px;
+   padding-inline: 12px;
+   font-size: 13px;
+   margin-inline-start: auto;
+}
+.area-legend {
+   display: grid;
+   gap: 6px;
+}
+.area-legend .row {
+   flex-wrap: wrap;
+   gap: 7px;
+}
+.area-hatch {
+   margin-left: 5px;
+   width: 16px;
+   height: 16px;
+   border-radius: 3px;
+   background: repeating-linear-gradient(135deg, #565961 0 3px, #363940 3px 7px);
+}
+@media (max-width: 810px) {
+   dialog:has(.with-area) {
+      max-width: min(92vw, 495px);
+   }
+   .dialog-body .with-area {
+      grid-template-columns: minmax(0, 1fr);
+   }
+   .area-nav .btn {
+      margin-inline-start: 6px;
+   }
+}
