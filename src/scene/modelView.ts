@@ -8,10 +8,13 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import type { Pose } from '../../shared/model-parts.ts';
 import { type VoxelDesign, voxelFrame } from '../../shared/voxels.ts';
 import { rasterize } from './raster.ts';
 import { voxelMesh, whitePixel } from './voxelMesh.ts';
 import { createRenderer } from './world.ts';
+
+export type DisplayPose = { pose: Pose; selected?: string; isolate: boolean; markers: boolean };
 
 /** Mount one orbiting camera for the entire replay, including software-only devices.
  * @param host Focusable surface receiving drag, touch and keyboard input.
