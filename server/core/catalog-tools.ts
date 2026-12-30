@@ -2,13 +2,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { worldLayers } from '../../shared/layers.ts';
-import { width, worldVersion } from '../../shared/overworld.ts';
 import type { BlockInfo } from '../../shared/types.ts';
 import { formats, minecraftVersion } from '../../shared/versions.ts';
 import { templates } from '../design/index.ts';
 import { index } from '../game/catalog.ts';
 import { catalog, installations } from '../game/index.ts';
 import { resources } from '../game/resources.ts';
+import { terrainSupport } from '../world/generate.ts';
 import { blockLanguage } from './database.ts';
 import { UserError } from './limits.ts';
 import { planPalette, roles } from './palette.ts';
@@ -95,16 +95,7 @@ export function registerCatalog(server: McpServer): void {
                   format: formats[client.edition],
                   layers: worldLayers(client),
                   templates: templates(client.id),
-                  terrain:
-                     client.id === worldVersion
-                        ? {
-                             dimension: 'overworld',
-                             sources: ['seed', 'random', 'save'],
-                             width,
-                             minTarget: -32768 + width / 2,
-                             maxTarget: 32768 - width / 2,
-                          }
-                        : undefined,
+                  terrain: terrainSupport(client.id),
                }))
          )
    );

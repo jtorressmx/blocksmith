@@ -8,6 +8,15 @@ export const volume = plane * 384;
 export const caveAir = 65535;
 export const voidAir = 65534;
 
+export type TerrainSupport = {
+   dimension: 'overworld';
+   sources: ('seed' | 'random' | 'save')[];
+   width: number;
+   minTarget: number;
+   maxTarget: number;
+   bedrockServer?: string;
+};
+
 export type Buried = { world: Overworld; cells: Uint16Array; start: number };
 export type WorldOptions = { seed?: string; save?: string; x: number; z: number };
 export type Overworld = { x: number; z: number; target?: [number, number] } & (

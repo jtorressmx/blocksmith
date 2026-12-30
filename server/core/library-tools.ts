@@ -1,10 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { width, worldVersion } from '../../shared/overworld.ts';
+import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
 import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
-import { generate, savedWorlds } from '../world/generate.ts';
+import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
 import { worldInput } from '../world/storage.ts';
 import { creationGuide } from './design.ts';
 import { create, duplicate, list, rename } from './index.ts';
@@ -34,15 +34,22 @@ export function registerLibrary(server: McpServer): void {
       'list_saved_worlds',
       {
          description:
-            'List local Java Overworld folders in the configured saves directory when the player wants an existing world. Use the selected name as create_project.world.save. The chosen area must already be saved in the supported version. No player files or coordinates are returned.',
+            'List local Java or Bedrock Overworld saves by edition or version from list_versions. Defaults to Java. Use the exact label as create_project.world.save with the same version. Ask the player to save and close the world first. No paths or player data are returned.',
          annotations: query,
-         inputSchema: { offset },
+         inputSchema: { offset, edition, version: version.optional() },
       },
-      ({ offset = 0 }) =>
+      ({ offset = 0, edition, version }) =>
          reply(() => {
-            const saves = savedWorlds();
+            const selected = version
+               ? targetVersion(version, edition)
+               : edition === 'bedrock'
+                 ? bedrockWorldVersion
+                 : worldVersion;
+            if (!terrainSupport(selected))
+               throw new UserError('Selecciona una versión con terreno en list_versions.');
+            const saves = savedWorlds(selected);
             return {
-               version: worldVersion,
+               version: selected,
                width,
                total: saves.length,
                saves: saves.slice(offset, offset + 100),
@@ -86,7 +93,7 @@ export function registerLibrary(server: McpServer): void {
             world: worldInput
                .optional()
                .describe(
-                  'Java 26.4.1 only. Use a 64x64 full-height Overworld as context. Pass {} for random, seed as signed decimal text for original terrain, or save for an existing local world. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
+                  'Use a 64x64 full-height Overworld as context. Check list_versions.terrain.sources for the exact edition. Pass {} for random, seed as signed decimal text for vanilla terrain or save from list_saved_worlds for a closed local world. Bedrock seeds use the local official server. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
                ),
             guide: z
                .boolean()

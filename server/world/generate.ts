@@ -11,6 +11,7 @@ import { z } from 'zod';
 import {
    bedrockWorldVersion,
    type Overworld,
+   type TerrainSupport,
    width,
    type WorldOptions,
    worldVersion,
@@ -19,7 +20,7 @@ import { UserError } from '../core/limits.ts';
 import { gamePath } from '../game/path.ts';
 import { packaged } from '../runtime.ts';
 import { bedrockSaves, bedrockTerrain } from './bedrock.ts';
-import { generateBedrock } from './dedicated.ts';
+import { generateBedrock, hasBedrockServer, serverVersion } from './dedicated.ts';
 import { matchingTerrain, packTerrain, worldInput } from './storage.ts';
 
 declare const BLOCKSMITH_WORLD_SOURCE: string | undefined;
@@ -107,6 +108,23 @@ function regionDirectory(name: string) {
       if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) return;
    }
    return path;
+}
+
+/** Describe the available Overworld sources for both the editor and MCP.
+ * @param version Qualified project version.
+ * @returns Source options and bounds, or undefined for unsupported releases.
+ */
+export function terrainSupport(version: string): TerrainSupport | undefined {
+   const bedrock = version === bedrockWorldVersion;
+   if (!bedrock && version !== worldVersion) return;
+   return {
+      dimension: 'overworld',
+      sources: bedrock && !hasBedrockServer() ? ['save'] : ['seed', 'random', 'save'],
+      width,
+      minTarget: -32768 + width / 2,
+      maxTarget: 32768 - width / 2,
+      bedrockServer: bedrock ? serverVersion : undefined,
+   };
 }
 
 /** List locally available saves for the selected release.
