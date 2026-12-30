@@ -40,7 +40,7 @@ const attached = /(?:^wall_torch|_wall_torch|^ladder|^tripwire_hook)$/;
 const small = /(?:^lantern|^soul_lantern|(?:^|_)(?:torch|candle|pressure_plate))$/;
 
 /**
- * Check structural requirements without removing unsupported placements from a plan.
+ * Check structural requirements and version-specific planting surfaces without removing blocks.
  * @param state Resolved block and its installation's catalog entry.
  * @param near Lookup by relative east, height and south offsets.
  * @param ground Whether terrain outside the bottom of this plan could provide support.
@@ -104,7 +104,15 @@ export function supportIssue(state: State, near: Neighbor, ground: boolean): str
       tagged(state, 'tall_flowers') ||
       id.endsWith('_sapling')
    ) {
-      if (below && (below.id === 'farmland' || tagged(below, 'dirt', soil.has(below.id)))) return;
+      if (
+         below &&
+         tagged(
+            below,
+            'supports_vegetation',
+            below.id === 'farmland' || tagged(below, 'dirt', soil.has(below.id))
+         )
+      )
+         return;
       if (
          id === 'wither_rose' &&
          below &&
