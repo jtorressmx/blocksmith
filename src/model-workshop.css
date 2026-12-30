@@ -20,7 +20,7 @@
    display: grid;
    grid-template-columns: minmax(0, 1fr);
    gap: var(--gap);
-   height: clamp(440px, calc(var(--workspace-height) - var(--app-header-height) - 140px), 860px);
+   height: clamp(440px, calc(var(--workspace-height) - 140px), 860px);
 }
 .workbench:has(.model-inspector) {
    grid-template-columns: minmax(0, 1fr) clamp(300px, 29vw, 390px);
@@ -308,7 +308,7 @@
 @media (max-width: 800px) and (min-height: 540px) {
    .model-stage:has(+ .model-inspector) {
       position: sticky;
-      top: calc(var(--app-header-height) + 8px);
+      top: 8px;
       z-index: 2;
       box-shadow: 0 0 0 10px var(--bg);
    }

@@ -127,7 +127,7 @@ function OpenModel({ id }: { id: string }) {
  * @param props.libraries Saved groups of publications.
  * @param props.app Shared clipboard, refresh and notification actions.
  * @param props.id Model selected in the URL, omitted for the full gallery.
- * @returns Workshop navigation, gallery and group management or a model viewer.
+ * @returns The gallery with navigation and group management, or the standalone model viewer.
  */
 export function ModelGallery({
    items,
@@ -170,7 +170,7 @@ export function ModelGallery({
 
    return (
       <>
-         <Header section="models" />
+         {!id && <Header section="models" />}
          {id ? (
             <OpenModel key={id + ':' + current?.revision} id={id} />
          ) : (
