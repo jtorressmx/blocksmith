@@ -5,6 +5,7 @@ import { worldFormat, type WorldType, worldVersion } from '../../shared/overworl
 import { schedule } from '../../shared/work.ts';
 import { read, UserError } from '../core/index.ts';
 import { project } from '../core/queries.ts';
+import { worldIcon } from '../core/render.ts';
 import { installation } from '../game/installations.ts';
 import { anvil } from './anvil.ts';
 import { mcworld } from './mcworld.ts';
@@ -15,7 +16,7 @@ import { plan } from './plan.ts';
  * @param revision Required revision of the complete project, including its entities.
  * @param signal Cancellation from HTTP or MCP.
  * @param type Optional terrain selection for the exported world.
- * @returns A playable native archive with placement information.
+ * @returns A playable native archive with a generated preview and placement information.
  */
 export async function exportWorld(
    id: string,
@@ -36,12 +37,15 @@ export async function exportWorld(
       );
    const layout = plan(build, type);
    signal.throwIfAborted();
+   const icon = worldIcon(build);
    const files: Record<string, Uint8Array> = {};
    if (client.edition === 'java') {
       const save = await schedule(anvil(layout, client.dataVersion), signal);
       const folder = (exportName(build.name) || 'Blocksmith') + '-' + id.slice(0, 8);
+      files[folder + '/icon.png'] = icon;
       for (const [path, data] of Object.entries(save)) files[folder + '/' + path] = data;
    } else {
+      files['world_icon.jpeg'] = icon;
       Object.assign(files, await schedule(mcworld(layout), signal));
    }
    signal.throwIfAborted();
