@@ -22,12 +22,14 @@ import { createRenderer } from './world.ts';
 export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => void) {
    const scene = new Scene();
    const camera = new OrthographicCamera();
-   const [w, h, d] = design.size;
-   const span = Math.hypot(w, h, d);
+   const complete = voxelFrame(design);
+   const { min, max } = complete;
+   const span = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
    camera.far = span * 4;
-   camera.position.set(w / 2 + span, h / 2 + span * 0.65, d / 2 + span * 1.6);
+   camera.position.set(span, span * 0.65, span * 1.6);
    const controls = new OrbitControls(camera, host);
-   controls.target.set(w / 2, h / 2, d / 2);
+   controls.target.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+   camera.position.add(controls.target);
    controls.enablePan = false;
    controls.minZoom = 0.5;
    controls.maxZoom = 6;
@@ -42,8 +44,8 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
    /** Switch to the shared rasterizer if WebGL is unavailable or lost. No inputs.
     * @returns Nothing.
     */
-   function useSoftware() {
-      renderer?.domElement.removeEventListener('webglcontextlost', useSoftware);
+   function switchToSoftware() {
+      renderer?.domElement.removeEventListener('webglcontextlost', switchToSoftware);
       renderer?.dispose();
       renderer = undefined;
       const canvas = document.createElement('canvas');
@@ -98,7 +100,7 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
     * @returns Nothing.
     */
    function show(step: number) {
-      const next = voxelMesh(voxelFrame(design, step));
+      const next = voxelMesh(step === design.steps.length ? complete : voxelFrame(design, step));
       scene.clear();
       frame?.geometry.dispose();
       frame = next;
@@ -153,10 +155,10 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
    try {
       renderer = createRenderer();
       renderer.outputColorSpace = LinearSRGBColorSpace;
-      renderer.domElement.addEventListener('webglcontextlost', useSoftware);
+      renderer.domElement.addEventListener('webglcontextlost', switchToSoftware);
       host.replaceChildren(renderer.domElement);
    } catch {
-      useSoftware();
+      switchToSoftware();
    }
    const observer = new ResizeObserver(redraw);
    observer.observe(host);
@@ -174,7 +176,7 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
       cancelAnimationFrame(pending);
       frame?.geometry.dispose();
       material.dispose();
-      renderer?.domElement.removeEventListener('webglcontextlost', useSoftware);
+      renderer?.domElement.removeEventListener('webglcontextlost', switchToSoftware);
       renderer?.dispose();
       host.replaceChildren();
    }

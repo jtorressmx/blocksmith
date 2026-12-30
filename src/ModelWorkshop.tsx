@@ -31,12 +31,16 @@ export function ModelWorkshop({ model }: { model: PublishedModel }) {
 
    useLayoutEffect(() => {
       if (!surface.current) return;
-      const scene = modelView(surface.current, design, () => fail(true));
-      view.current = scene;
-      return () => {
-         scene.dispose();
-         view.current = null;
-      };
+      try {
+         const scene = modelView(surface.current, design, () => fail(true));
+         view.current = scene;
+         return () => {
+            scene.dispose();
+            view.current = null;
+         };
+      } catch {
+         fail(true);
+      }
    }, [design]);
    useLayoutEffect(() => {
       try {

@@ -28,7 +28,7 @@ export class VoxelError extends Error {}
 /** Replay a bounded sequence of colored boxes and pixel stamps from the origin.
  * @param design Structurally validated canvas, symbols and ordered steps.
  * @param step One-based last step to include, defaulting to the complete design.
- * @returns Occupancy, exposed face count and a symbol lookup for the selected frame.
+ * @returns Occupancy, exposed face count, symbol lookup and bounds painted across the replay.
  */
 export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
    const { size, palette, steps } = design;
@@ -41,6 +41,8 @@ export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
    const layer = stride * (depth + 2);
    const cells = new Uint8Array(layer * (height + 2));
    const neighbors = [-1, 1, -stride, stride, -layer, layer];
+   const min: Point = [width, height, depth];
+   const max: Point = [0, 0, 0];
    let count = 0;
    let faces = 0;
    let budget = 2_000_000;
@@ -55,19 +57,30 @@ export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
       return x + 1 + (z + 1) * stride + (y + 1) * layer;
    }
 
-   /** Update a cell and account for every shared face exactly once.
-    * @param offset Index of a cell inside the canvas.
+   /** Update a cell and extend the camera bounds when painting new volume.
+    * @param x In-bounds column.
+    * @param y In-bounds height.
+    * @param z In-bounds depth.
     * @param symbol Valid palette key, a transparent dot or an eraser dash.
     * @returns Nothing.
     */
-   function write(offset: number, symbol: string) {
+   function write(x: number, y: number, z: number, symbol: string) {
       if (symbol === '.') return;
       if (symbol !== '-' && !Object.hasOwn(palette, symbol))
          throw new VoxelError('Falta el color «' + symbol + '» en la paleta.');
+      const offset = index(x, y, z);
       const value = symbol === '-' ? 0 : symbol.charCodeAt(0);
       const change = Number(!!value) - Number(!!cells[offset]);
       cells[offset] = value;
       if (!change) return;
+      if (change > 0) {
+         min[0] = Math.min(min[0], x);
+         min[1] = Math.min(min[1], y);
+         min[2] = Math.min(min[2], z);
+         max[0] = Math.max(max[0], x + 1);
+         max[1] = Math.max(max[1], y + 1);
+         max[2] = Math.max(max[2], z + 1);
+      }
       count += change;
       for (const delta of neighbors) faces += cells[offset + delta] ? -change : change;
    }
@@ -100,7 +113,7 @@ export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
                         : brush.rows[brush.plane === 'xz' ? t : h - 1 - v][
                              brush.plane === 'zy' ? t : u
                           ];
-                  write(index(x + u, y + v, z + t), symbol);
+                  write(x + u, y + v, z + t, symbol);
                }
       }
       if (!count) throw new VoxelError('El paso ' + (i + 1) + ' deja el modelo vacío.');
@@ -117,5 +130,5 @@ export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
       const code = cells[index(x, y, z)];
       return code ? String.fromCharCode(code) : '';
    }
-   return { at, count, faces, size, palette };
+   return { at, count, faces, size, palette, min, max };
 }
