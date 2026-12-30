@@ -7,6 +7,7 @@ import {
    Film,
    Focus,
    GitFork,
+   Info,
    Minus,
    Pause,
    Pencil,
@@ -33,7 +34,6 @@ import {
 } from '../shared/model-family.ts';
 import type { Structure } from '../shared/model-parts.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
-import { editionNames } from '../shared/versions.ts';
 import { modelStyles } from '../shared/voxels.ts';
 import { Select } from './Controls.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
@@ -52,34 +52,20 @@ const categories = {
    decoration: 'Decoración',
 };
 
-/** Show the model classification and compatibility target.
- * @param props Description of the published element.
- * @param props.purpose Public description, category and optional edition or version.
- * @returns Model details without planning notes.
+/** Show the model category and any explanation for a custom category.
+ * @param props Published classification.
+ * @param props.category Standard or custom category.
+ * @returns Classification for the information view.
  */
-function ModelMetadata({ purpose }: { purpose: Purpose }) {
-   const { category, target } = purpose;
+function ModelMetadata({ category }: { category: NonNullable<Purpose['category']> }) {
    return (
       <section>
-         {(category || target) && (
-            <dl>
-               {category && (
-                  <div>
-                     <dt>Categoría</dt>
-                     <dd>{typeof category === 'string' ? categories[category] : category.other}</dd>
-                  </div>
-               )}
-               {target && (
-                  <div>
-                     <dt>Destino</dt>
-                     <dd>
-                        {target.edition ? editionNames[target.edition] : 'Versión'}
-                        {target.version && ' ' + target.version}
-                     </dd>
-                  </div>
-               )}
-            </dl>
-         )}
+         <dl>
+            <div>
+               <dt>Categoría</dt>
+               <dd>{typeof category === 'string' ? categories[category] : category.other}</dd>
+            </div>
+         </dl>
          {typeof category === 'object' && <p>{category.reason}</p>}
       </section>
    );
@@ -291,7 +277,7 @@ export function ModelWorkshop({
    }, [audio]);
    const [initial, watch] = useState<string>();
    const [selection, select] = useState<Appearance>({ variantId: 'base' });
-   const [tab, setTab] = useState('Modelo');
+   const [requestedTab, setTab] = useState('Modelo');
    const [display, change] = useState<DisplayPose>({ pose: [], isolate: false, markers: false });
    const pick = useCallback(
       (id: string) => {
@@ -324,14 +310,24 @@ export function ModelWorkshop({
             (!event.variantIds || event.variantIds.includes(variantId)) &&
             (!event.stateIds || states.some((s) => event.stateIds?.includes(s.id)))
       ) ?? [];
+   const { purpose } = model;
+   const overview = !!(
+      purpose?.represents ||
+      purpose?.use ||
+      model.variants.length ||
+      states.length
+   );
    const tabs = [
-      { name: 'Modelo', icon: Box, available: true },
+      { name: 'Modelo', icon: Box, available: overview },
       { name: 'Estructura', icon: GitFork, available: structure },
       { name: 'Eventos', icon: Zap, available: events.length },
       { name: 'Animaciones', icon: Film, resources: model.animations },
       { name: 'Sonidos', icon: Volume2, resources: model.sounds },
       { name: 'Efectos', icon: Sparkles, resources: model.visuals?.effects },
+      { name: 'Info', icon: Info, available: true },
    ].filter((entry) => entry.available || entry.resources?.length);
+   const details = tabs.length > 1 || !!purpose?.category || !!model.pixelsPerBlock;
+   const tab = requestedTab === 'Modelo' && !overview ? tabs[0].name : requestedTab;
    const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
 
    /** Open a tool with a compatible appearance and clear transient playback.
@@ -351,15 +347,6 @@ export function ModelWorkshop({
       change({ pose: [], isolate: false, markers: false });
    }
 
-   const { purpose } = model;
-   const concept =
-      purpose && (purpose.represents || purpose.use || purpose.category || purpose.target);
-   const details =
-      concept ||
-      model.variants.length > 0 ||
-      states.length > 0 ||
-      tabs.length > 1 ||
-      model.pixelsPerBlock;
    const appearanceName = [variant?.name, state?.name].filter(Boolean).join(' · ');
    const label = [model.name, appearanceName].filter(Boolean).join(' · ');
    const sketch = model.stage === 'sketch';
@@ -599,13 +586,12 @@ export function ModelWorkshop({
                                  )}
                               </section>
                            )}
-                           <details className="model-technical">
-                              <summary>Datos técnicos</summary>
-                              {(purpose?.category || purpose?.target) && (
-                                 <ModelMetadata purpose={purpose} />
-                              )}
-                              <Dimensions size={design.size} scale={model.pixelsPerBlock} />
-                           </details>
+                        </>
+                     )}
+                     {tab === 'Info' && (
+                        <>
+                           {purpose?.category && <ModelMetadata category={purpose.category} />}
+                           <Dimensions size={design.size} scale={model.pixelsPerBlock} />
                         </>
                      )}
                   </div>
