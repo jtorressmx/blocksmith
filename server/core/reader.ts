@@ -116,16 +116,29 @@ class Reader {
       }
    }
 
-   /** Consume exactly one complete root compound. No inputs.
+   /** Consume a root compound and optionally leave following records unread.
+    * @param more Allow sibling compounds in Bedrock's subchunk palette.
     * @returns Decoded tags for edition-specific validation.
     */
-   root(): unknown {
+   root(more = false): unknown {
       if (this.bytes.readUInt8(this.take(1)) !== 10) throw new RangeError();
       this.text();
       const root = this.payload(10, 0);
-      if (this.offset !== this.bytes.length) throw new RangeError();
+      if (!more && this.offset !== this.bytes.length) throw new RangeError();
       return root;
    }
+}
+
+/** Decode a consecutive Bedrock palette without copying the subchunk.
+ * @param bytes Little-endian record starting at the first NBT compound.
+ * @param count Number of palette entries declared by the storage layer.
+ * @returns Untrusted compounds and bytes consumed.
+ */
+export function readBedrockPalette(bytes: Buffer, count: number) {
+   if (!Number.isInteger(count) || count < 1 || count > 4096) throw new RangeError();
+   const reader = new Reader(bytes, true);
+   const blocks = Array.from({ length: count }, () => reader.root(true));
+   return { blocks, length: reader.offset };
 }
 
 /** Decode uncompressed Bedrock NBT and version 2's nested zlib structure payload.
