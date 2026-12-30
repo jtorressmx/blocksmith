@@ -102,7 +102,7 @@ function furniture(state: State): Element[] {
  */
 function fluid(state: State): Element {
    const level = Number(state.fields.level ?? 0);
-   const height = level >= 8 ? 16 : ((8 - level) * 16) / 9;
+   const height = ((8 - (level >= 8 ? 0 : level)) * 16) / 9;
    const column = box([0, 0, 0], [16, height, 16]);
    for (const side of sides)
       column.faces[side] = { texture: '#particle', cullface: side, tintindex: 0 };

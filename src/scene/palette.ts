@@ -23,7 +23,13 @@ export type Shape = Omit<Model, 'faces'> & {
    entity?: boolean;
    offset?: ReturnType<typeof offsetType>;
    faces: Quad[];
-   liquid?: { type: 'water' | 'lava'; surface: Quad[]; submerged: Quad[] };
+   liquid?: {
+      type: 'water' | 'lava';
+      level: number;
+      height: number;
+      surface: Quad[];
+      submerged: Quad[];
+   };
 };
 
 /** Identify the light sampling plane independently of the culling direction.
@@ -104,7 +110,10 @@ export function bakePalette(models: Model[], atlas: Pick<Atlas, 'tiles'>, states
          const surface = water.length ? [...faces, ...water] : faces;
          const open = surface.some((face) => face.fluid && face.cull?.[1] === 1);
          const submerged = open ? surface.map(submerge) : surface;
-         liquid = { type, surface, submerged };
+         const level = Number(/\blevel=(\d+)/.exec(states[index])?.[1] ?? 0);
+         const height =
+            surface.find((face) => face.fluid && face.cull?.[1] === 1)?.corners[0][1] ?? 0.5;
+         liquid = { type, level, height, surface, submerged };
       }
       const offset = offsetType(states[index]);
       const collision = localBoxes(offset, model.collision);

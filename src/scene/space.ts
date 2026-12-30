@@ -224,7 +224,7 @@ export function layerCells(region: Region, space: Space, maxY: number) {
    return cells;
 }
 
-/** Match regions with the same cell order, visible cut and six neighboring regions.
+/** Match regions with the same cell order, visible cut and neighboring liquid corners.
  * @param before Previously rendered occupancy, including local interactions.
  * @param after Newly indexed occupancy with compatible palette indices.
  * @param previous Effective previous ceiling.
@@ -241,15 +241,14 @@ export function unchangedRegions(before: Space, after: Space, previous: number, 
     * @returns Nothing.
     */
    function excludeNeighbors([x, y, z]: Block) {
-      for (const region of [
-         after.regionAt(x - chunkSize, y, z),
-         after.regionAt(x + chunkSize, y, z),
-         after.regionAt(x, y - chunkSize, z),
-         after.regionAt(x, y + chunkSize, z),
-         after.regionAt(x, y, z - chunkSize),
-         after.regionAt(x, y, z + chunkSize),
-      ])
-         if (region) changed.add(region);
+      for (let dx = -chunkSize; dx <= chunkSize; dx += chunkSize)
+         for (let dz = -chunkSize; dz <= chunkSize; dz += chunkSize)
+            for (let dy = -chunkSize; dy <= 0; dy += chunkSize) {
+               const region = after.regionAt(x + dx, y + dy, z + dz);
+               if (region) changed.add(region);
+            }
+      const above = after.regionAt(x, y + chunkSize, z);
+      if (above) changed.add(above);
    }
 
    for (const next of after.regions) {
