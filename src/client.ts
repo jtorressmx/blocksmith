@@ -154,14 +154,15 @@ export async function agents(): Promise<AgentStatus[]> {
 
 /** Register Blocksmith in one desktop client.
  * @param id Supported agent selected by the user.
+ * @param replace Whether to switch an existing verified connection to this build.
  * @returns The registration status after the operation.
  */
-export async function installAgent(id: AgentId): Promise<AgentStatus> {
+export async function installAgent(id: AgentId, replace = false): Promise<AgentStatus> {
    return (
       await request('agents', {
          method: 'POST',
          headers: { 'Content-Type': 'application/json', 'X-Blocksmith-Desktop': '1' },
-         body: JSON.stringify({ id }),
+         body: JSON.stringify({ id, replace }),
       })
    ).json();
 }

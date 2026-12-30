@@ -144,11 +144,14 @@ async function generateJava(
 ): Promise<Area> {
    const width = terrainWidth(world);
    const java = javaPath();
+   const pinned = join(import.meta.dirname, 'Overworld.java');
    const source = packaged
       ? join(dirname(process.execPath), 'resources', 'Overworld.java')
-      : typeof BLOCKSMITH_WORLD_SOURCE === 'string'
-        ? BLOCKSMITH_WORLD_SOURCE
-        : join(import.meta.dirname, 'Overworld.java');
+      : existsSync(pinned)
+        ? pinned
+        : typeof BLOCKSMITH_WORLD_SOURCE === 'string'
+          ? BLOCKSMITH_WORLD_SOURCE
+          : pinned;
    const cp = await classPath();
    const cwd = await mkdtemp(join(tmpdir(), 'blocksmith-world-'));
    try {

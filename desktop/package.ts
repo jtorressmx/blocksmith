@@ -10,6 +10,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { appId, productName } from './brand.ts';
 import { bundle } from './bundle.ts';
 import { icon } from './icon.ts';
+import { registryFiles } from './registry-files.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const work = join(root, '.desktop');
@@ -71,13 +72,7 @@ try {
             {
                from: join(root, 'node_modules/minecraft-data/minecraft-data/data'),
                to: 'registry',
-               filter: [
-                  'dataPaths.json',
-                  'pc/*/blocks.json',
-                  'pc/*/items.json',
-                  'pc/*/blockCollisionShapes.json',
-                  'bedrock/{1.21.80,1.26.30,1.26.70}/{blockStates,blocksJ2B,items,blockCollisionShapes}.json',
-               ],
+               filter: registryFiles,
             },
             ...Object.keys(pkg.dependencies).map((name) => ({
                from: join(root, 'node_modules', name),

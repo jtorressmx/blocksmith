@@ -19,14 +19,16 @@ import {
    type McpVersionCache,
    missingDevMcp,
    registeredMcp,
+   selectsServer,
 } from './agent-version.ts';
 import { codexRegistration, upgradeCodexRegistration } from './codex-entry.ts';
 import { nativeAction } from './guard.ts';
 import { jsonEntry } from './json-entry.ts';
 import { compatibility } from './mcp-compatibility.ts';
+import { destination, pinServer } from './mcp-install.ts';
 import { AmbiguousOpenCodeProfile, profile, readProfile, updateProfile } from './profiles.ts';
 
-const registration = z.strictObject({ id: z.enum(agents) });
+const registration = z.strictObject({ id: z.enum(agents), replace: z.boolean().optional() });
 const names: Record<AgentId, string> = {
    codex: 'Codex',
    vscode: 'VS Code',
@@ -92,14 +94,23 @@ function entry(id: AgentId, source: string, server: typeof runtime, upgrade = fa
  * @param client Identifier and display name of the client being inspected.
  * @param configured Launch settings parsed from the client profile.
  * @param versions Version reads already made for this scan.
+ * @param selected Whether this profile targets the current persistent server.
  * @returns The version comparison or a message when the version cannot be identified.
  */
 async function versionStatus(
    client: Pick<AgentStatus, 'id' | 'name'>,
    configured: unknown,
-   versions: McpVersionCache
+   versions: McpVersionCache,
+   selected: boolean
 ): Promise<AgentStatus> {
    const installed = await registeredMcp(configured, versions);
+   if (!installed && (await missingDevMcp(configured)))
+      return {
+         ...client,
+         state: 'outdated',
+         canSwitch: true,
+         detail: 'La carpeta de desarrollo registrada ya no existe.',
+      };
    if (!installed)
       return {
          ...client,
@@ -109,7 +120,8 @@ async function versionStatus(
    return {
       ...client,
       ...compatibility(installed, mcpBuild),
-      otherWorktree: installed.development && installed.version !== mcpBuild,
+      otherWorktree: installed.development && !selected,
+      canSwitch: !selected,
    };
 }
 
@@ -117,14 +129,14 @@ async function versionStatus(
  * @param id Selected supported agent.
  * @param server Trusted paths supplied by Electron.
  * @param versions Version reads shared by the current scan or registration.
- * @param operation Whether to read, connect an available client, or refresh an existing one.
+ * @param operation Scan, connect, migrate a legacy launcher or explicitly select this build.
  * @returns Client name, registration state, verified version and actionable guidance.
  */
 async function inspect(
    id: AgentId,
    server: typeof runtime,
    versions: McpVersionCache,
-   operation: 'read' | 'connect' | 'upgrade'
+   operation: 'read' | 'connect' | 'upgrade' | 'switch'
 ): Promise<AgentStatus> {
    const client = { id, name: names[id] };
    let detail = 'No se pudo leer el perfil. Revisa la ruta y los permisos.';
@@ -134,25 +146,26 @@ async function inspect(
       const before = await readProfile(file);
       detail = 'Revisa el formato de ' + basename(file) + ' y vuelve a abrir Blocksmith.';
       const source = before ? new TextDecoder('utf-8', { fatal: true }).decode(before) : '';
+      const target = destination(server);
       const profileEntry: AgentEntry =
-         before || operation === 'connect' ? entry(id, source, server) : { state: 'available' };
+         before || operation === 'connect' ? entry(id, source, target) : { state: 'available' };
       const { state, next, configured } = profileEntry;
       if (state !== 'available') {
-         const status = await versionStatus(client, configured, versions);
-         if (
-            operation !== 'upgrade' ||
-            status.otherWorktree ||
-            status.compatibility === 'partial' ||
-            status.compatibility === 'incompatible'
-         )
-            return status;
-         if (
-            status.state !== 'outdated' &&
-            !(status.state === 'conflict' && (await missingDevMcp(configured)))
-         )
-            return status;
+         const status = await versionStatus(
+            client,
+            configured,
+            versions,
+            selectsServer(configured, target.node, target.mcp)
+         );
+         const migrate =
+            operation === 'upgrade' &&
+            !status.otherWorktree &&
+            (status.compatibility === 'update' || (!status.version && status.canSwitch));
+         if (!status.canSwitch || (operation !== 'switch' && !migrate)) return status;
          previous = status;
-         const bundled = await registeredMcp(mcpSettings(server.node, server.mcp, true), versions);
+         detail = 'No se pudo preparar el MCP. Se conservó la conexión anterior.';
+         await pinServer(server);
+         const bundled = await registeredMcp(mcpSettings(target.node, target.mcp, true), versions);
          if (
             bundled?.version !== mcpBuild ||
             compatibility(bundled, mcpBuild).compatibility !== 'current'
@@ -162,9 +175,9 @@ async function inspect(
                detail: 'No se pudo verificar el MCP incluido. Se conservó la conexión existente.',
             };
          detail = 'No se pudo actualizar el MCP. Revisa el perfil y vuelve a abrir Blocksmith.';
-         const updated = entry(id, source, server, true).next;
+         const updated = entry(id, source, target, true).next;
          if (!updated) return { ...status, detail };
-         const proposed = entry(id, updated, server);
+         const proposed = entry(id, updated, target);
          const updatedServer = await registeredMcp(proposed.configured, versions);
          if (updatedServer?.version !== bundled.version) return { ...status, detail };
          await updateProfile(file, before, updated);
@@ -178,11 +191,13 @@ async function inspect(
             : 'Se creará la configuración de usuario.';
          return { ...client, state, detail: hint };
       }
-      const proposed = next && entry(id, next, server);
+      detail = 'No se pudo preparar la compilación local del MCP.';
+      await pinServer(server);
+      const proposed = next && entry(id, next, target);
       if (!next || !proposed || proposed.state !== 'installed')
          throw new Error('Registro no válido.');
       detail = 'No se pudo guardar. Cierra el agente, revisa los permisos e inténtalo de nuevo.';
-      const status = await versionStatus(client, proposed.configured, versions);
+      const status = await versionStatus(client, proposed.configured, versions, true);
       if (status.compatibility !== 'current')
          return { ...client, state: 'error', detail: 'No se pudo verificar el MCP incluido.' };
       await updateProfile(file, before, next);
@@ -241,13 +256,27 @@ export async function agentRequest(
       return new Response(null, { status: 403 });
    if (!existsSync(server.node) || !existsSync(server.mcp))
       return json({ error: 'Falta el servidor MCP. Vuelve a instalar Blocksmith.' }, 503);
-   if (request.method === 'GET') return json(await (startup ?? scanProfiles(server, 'read')));
+   if (request.method === 'GET') {
+      const prior = await startup;
+      const clients = await scanProfiles(server, 'read');
+      for (const client of clients) {
+         const old = prior?.find((item) => item.id === client.id);
+         if (old?.restartRequired && old.version === client.version && !client.canSwitch)
+            client.restartRequired = true;
+      }
+      return json(clients);
+   }
    if (!nativeAction(request, focused))
       return json({ error: 'Vuelve a la ventana de Blocksmith e inténtalo de nuevo.' }, 403);
    const parsed = registration.safeParse(await payload(request).catch(() => null));
    if (!parsed.success) return json({ error: 'Elige un agente de la lista.' }, 400);
    const statuses = await startup;
-   let status = await inspect(parsed.data.id, server, new Map(), 'connect');
+   let status = await inspect(
+      parsed.data.id,
+      server,
+      new Map(),
+      parsed.data.replace ? 'switch' : 'connect'
+   );
    const index = statuses?.findIndex(({ id }) => id === status.id) ?? -1;
    if (statuses && index >= 0) {
       const previous = statuses[index];

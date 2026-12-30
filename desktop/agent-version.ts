@@ -187,6 +187,21 @@ function stdioLaunch(configured: unknown) {
    return { executable, script, env };
 }
 
+/** Match the effective executable and script while preserving extra client environment variables.
+ * @param configured Parsed client registration.
+ * @param node Expected local runtime.
+ * @param mcp Expected server entry.
+ * @returns Whether this registration already selects the requested build.
+ */
+export function selectsServer(configured: unknown, node: string, mcp: string) {
+   const launch = stdioLaunch(configured);
+   return (
+      !!launch &&
+      localPath(launch.executable)?.toLowerCase() === node.toLowerCase() &&
+      localPath(launch.script)?.toLowerCase() === mcp.toLowerCase()
+   );
+}
+
 /** Detect a missing launcher from a Blocksmith desktop development registration.
  * @param configured Untrusted connection settings from the client profile.
  * @returns Whether the expected development launcher is absent from its original checkout.

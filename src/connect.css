@@ -44,9 +44,13 @@
    margin: 0;
 }
 .agent-list li {
+   flex-wrap: wrap;
    min-height: 56px;
    padding-block: 8px;
    font-weight: 550;
+}
+.agent-list li > .grow {
+   min-width: min(100%, 165px);
 }
 .agent-list li + li {
    border-top: 1px solid var(--line);

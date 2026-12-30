@@ -15,7 +15,7 @@ import opencode from '@lobehub/icons-static-svg/icons/opencode.svg';
 import qoder from '@lobehub/icons-static-svg/icons/qoder-color.svg';
 import roo from '@lobehub/icons-static-svg/icons/roocode.svg';
 import windsurf from '@lobehub/icons-static-svg/icons/windsurf.svg';
-import { Check, ChevronDown, CodeXml, Search } from 'lucide-react';
+import { Check, ChevronDown, CodeXml, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
@@ -99,7 +99,7 @@ export function Connect({ app }: { app: Workspace }) {
       setPending(client.id);
       setError('');
       try {
-         const result = await installAgent(client.id);
+         const result = await installAgent(client.id, client.canSwitch);
          setClients((prev) => prev.map((item) => (item.id === client.id ? result : item)));
       } catch (e) {
          setError('No se pudo configurar ' + client.name + '. ' + message(e));
@@ -195,6 +195,17 @@ export function Connect({ app }: { app: Workspace }) {
                   {client.compatibility ? labels[client.compatibility] : 'Desactualizado'}
                </span>
             )}
+            {client.canSwitch && (
+               <button
+                  className="btn"
+                  type="button"
+                  disabled={pending !== null}
+                  onClick={() => void install(client)}
+                  aria-label={'Usar este MCP en ' + client.name}
+               >
+                  {pending === client.id ? 'Cambiando…' : 'Usar este MCP'}
+               </button>
+            )}
             {client.state === 'available' && (
                <button
                   type="button"
@@ -218,7 +229,24 @@ export function Connect({ app }: { app: Workspace }) {
             <h2 id="connect-title" className="grow">
                Crear con IA
             </h2>
-            <p className="muted agent-version">MCP v{app.config.mcpBuild}</p>
+            <p className="muted agent-version">
+               {import.meta.env.DEV && import.meta.env.VITE_GIT_BRANCH
+                  ? import.meta.env.VITE_GIT_BRANCH + ' · '
+                  : ''}
+               MCP v{app.config.mcpBuild}
+            </p>
+            {desktop && (
+               <button
+                  className="icon"
+                  type="button"
+                  aria-label="Revisar conexiones MCP"
+                  title="Revisar conexiones MCP"
+                  disabled={pending !== null}
+                  onClick={() => void readConnections()}
+               >
+                  <RefreshCw size={17} className={pending === 'scan' ? 'spin' : undefined} />
+               </button>
+            )}
          </div>
          <p className="muted">
             {desktop
@@ -236,6 +264,12 @@ export function Connect({ app }: { app: Workspace }) {
                {clients.length > 0 && (
                   <div className="agent-groups settings-surface">
                      <section className="agent-list" aria-labelledby="agents-connected">
+                        {connected.some((client) => client.canSwitch) && (
+                           <p className="muted">
+                              «Usar este MCP» cambia la conexión del cliente para todos sus
+                              proyectos. Reinicia el cliente para aplicar el cambio.
+                           </p>
+                        )}
                         <h3 id="agents-connected">Servicios conectados</h3>
                         {connected.length ? (
                            <ul aria-live="polite">{connected.map(service)}</ul>
