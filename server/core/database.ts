@@ -23,6 +23,18 @@ function connect(): DatabaseSync {
          key TEXT PRIMARY KEY,
          value TEXT NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS voxel_models (
+         id TEXT PRIMARY KEY,
+         revision INTEGER NOT NULL,
+         updated INTEGER NOT NULL,
+         name TEXT NOT NULL,
+         stage TEXT NOT NULL CHECK(stage IN ('sketch','final')),
+         count INTEGER NOT NULL,
+         stepCount INTEGER NOT NULL,
+         size TEXT NOT NULL,
+         design TEXT NOT NULL,
+         cover BLOB NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS projects (
          id TEXT PRIMARY KEY,
          name TEXT NOT NULL,
