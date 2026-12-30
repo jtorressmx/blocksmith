@@ -12,18 +12,23 @@ import { bindRig, modelPose } from '../../shared/model-pose.ts';
 import type { Origin } from '../../shared/sound-schema.ts';
 import { UserError } from './limits.ts';
 import { checkDesign, selectModel, storedFamily } from './model-schema.ts';
+import { validateVisuals } from './visual-validation.ts';
 
 /** Serialize exactly the document that will be persisted, including its format tag.
  * @param family Complete payload without publication metadata.
  * @param format Version being read or written. Only old v2 rows may use the former payload-only limit.
  * @returns Canonical validated JSON for a single SQLite field.
  */
-function encodeFamily(family: ModelFamily, format: 2 | 3 | 4 | 5) {
-   const { animations, sounds, soundLinks, ...base } = family;
+function encodeFamily(family: ModelFamily, format: 2 | 3 | 4 | 5 | 6) {
+   const { visuals, ...prior } = family;
+   const { animations, sounds, soundLinks, ...base } = prior;
    const core = JSON.stringify({ format, ...base });
    const motion = animations ? JSON.stringify({ format, ...base, animations }) : core;
-   const document = sounds || soundLinks ? JSON.stringify({ format, ...family }) : motion;
-   if (Buffer.byteLength(document) - Buffer.byteLength(motion) > 262144)
+   const audio = sounds || soundLinks ? JSON.stringify({ format, ...prior }) : motion;
+   const document = visuals ? JSON.stringify({ format, ...family }) : audio;
+   if (visuals && (format !== 6 || Buffer.byteLength(document) - Buffer.byteLength(audio) > 524288))
+      throw new UserError('Los efectos requieren el formato 6 y admiten hasta 512 KiB.');
+   if (Buffer.byteLength(audio) - Buffer.byteLength(motion) > 262144)
       throw new UserError('Las definiciones de sonido superan 256 KiB.');
    if (Buffer.byteLength(motion) - Buffer.byteLength(core) > 1024 * 1024)
       throw new UserError('La biblioteca de animaciones supera 1 MiB.');
@@ -119,7 +124,10 @@ function relations(family: ModelFamily, legacy: boolean, reading: boolean) {
    const library = family.animations ?? [];
    unique(library.map((c) => c.id));
    soundRelations(family, resolved);
-   return library.flatMap((clip) => validateClip(family, clip, resolved, reading));
+   return {
+      cost: validateVisuals(family, resolved),
+      warnings: library.flatMap((clip) => validateClip(family, clip, resolved, reading)),
+   };
 }
 
 type Resolved = { variantId: string; stateId?: string; source: string };
@@ -411,8 +419,8 @@ export function validateFamily(input: unknown, reading = false) {
    const { format, ...family } = result.data;
    const document = encodeFamily(family, format);
    try {
-      const warnings = relations(family, reading && format < 4, reading);
-      return { family, document, warnings };
+      const { cost, warnings } = relations(family, reading && format < 4, reading);
+      return { family, document, warnings, cost };
    } catch (error) {
       if (error instanceof AppearanceError) throw new UserError(error.message);
       throw error;

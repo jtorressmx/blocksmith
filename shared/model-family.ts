@@ -2,6 +2,7 @@ import type { Animation } from './animation-schema.ts';
 import type { ModelPart, Structure } from './model-parts.ts';
 import type { SoundDefinition, SoundLink } from './sound-schema.ts';
 import type { Edition } from './versions.ts';
+import type { Visuals } from './visual-schema.ts';
 import type { ModelSummary, VoxelDesign } from './voxels.ts';
 
 export const categories = ['block', 'item', 'creature', 'decoration'] as const;
@@ -61,6 +62,7 @@ export type ModelFamily<D = VoxelDesign> = {
    pixelsPerBlock?: number;
    events?: ModelEvent[];
    animations?: Animation[];
+   visuals?: Visuals;
    sounds?: SoundDefinition[];
    soundLinks?: SoundLink[];
 };

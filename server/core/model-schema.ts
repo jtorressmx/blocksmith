@@ -9,6 +9,7 @@ import {
    type ModelFamily,
 } from '../../shared/model-family.ts';
 import { soundLinks, sounds } from '../../shared/sound-schema.ts';
+import { visuals } from '../../shared/visual-schema.ts';
 import { type VoxelDesign, VoxelError, voxelFrame } from '../../shared/voxels.ts';
 import { UserError } from './limits.ts';
 import { name } from './protocol.ts';
@@ -278,7 +279,8 @@ export const selection = z
       'Select a variant, a state or both. State alone uses its first allowed variant or base.'
    );
 export const storedFamily = z.strictObject({
-   format: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+   format: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
+   visuals: visuals.optional(),
    sounds: sounds.optional(),
    soundLinks: soundLinks.optional(),
    animations: animations.optional(),

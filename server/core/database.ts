@@ -35,6 +35,12 @@ function connect(): DatabaseSync {
          design TEXT NOT NULL,
          cover BLOB NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS visual_assets (
+         id TEXT PRIMARY KEY,
+         local TEXT,
+         png BLOB,
+         CHECK ((local IS NULL) <> (png IS NULL))
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS sound_assets (
          id TEXT PRIMARY KEY,
          info TEXT NOT NULL,

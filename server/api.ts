@@ -4,6 +4,7 @@ import { emptyMap } from '../shared/map.ts';
 import { assetId } from '../shared/sound-schema.ts';
 import { worldTypes } from '../shared/overworld.ts';
 import { species } from '../shared/types.ts';
+import { visualAssetId } from '../shared/visual-schema.ts';
 import { schedule } from '../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
@@ -12,6 +13,7 @@ import { listModels, modelCover, workshopModel } from './core/models.ts';
 import { stored } from './core/queries.ts';
 import { assetWave } from './core/sound-assets.ts';
 import { supportSteps } from './core/support.ts';
+import { textureAsset } from './core/visual-assets.ts';
 import { exchange } from './exchange.ts';
 import { bedrock, nativeState } from './game/bedrock.ts';
 import { entityModel } from './game/entity.ts';
@@ -123,6 +125,12 @@ export async function api(req: Request, url: URL): Promise<Response> {
                   : model(data.version, state)
             )
          );
+      }
+      case 'GET /api/workshop-texture': {
+         const { png } = textureAsset(visualAssetId.parse(q.get('id')));
+         return new Response(new Uint8Array(png), {
+            headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' },
+         });
       }
       case 'GET /api/workshop-sound': {
          const data = await assetWave(assetId.parse(q.get('id')));

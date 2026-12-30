@@ -17,6 +17,7 @@ import { modelPreview } from './model-preview.ts';
 import { checkDesign, modelSize, modelStage, selectModel } from './model-schema.ts';
 import { checkGeometry, validateFamily } from './model-validation.ts';
 import { type SoundBank, storeAssets } from './sound-assets.ts';
+import { sprites, type TextureBank } from './visual-assets.ts';
 
 const columns = 'id,revision,updated,name,stage,count,size';
 const metadata = z.object({
@@ -148,6 +149,7 @@ export function modelCover(id: string, revision: number) {
  * @param changes.animations Optional full animation library for an atomic family change.
  * @param changes.sounds Optional replacement sound library.
  * @param changes.soundLinks Optional replacement trigger list.
+ * @param changes.visuals Optional replacement visual library.
  * @param changes.editAnimation Incremental changes to one named animation.
  * @param changes.pixelsPerBlock Intended physical scale or null to clear.
  * @param source Inspected publication target or previous private draft, omitted on creation.
@@ -178,8 +180,9 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
       : changes.structure === null
         ? undefined
         : (changes.structure ?? previous?.structure);
-   const { family, document, warnings } = validateFamily({
-      format: 5,
+   const { family, document, warnings, cost } = validateFamily({
+      format: 6,
+      visuals: changes.visuals ?? previous?.visuals,
       sounds: changes.sounds ?? previous?.sounds,
       soundLinks: changes.soundLinks ?? previous?.soundLinks,
       animations: changes.editAnimation
@@ -212,6 +215,7 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
       draft,
       document,
       warnings,
+      cost,
       count: frame.count,
       cover: modelPreview(frame, family.structure),
    };
@@ -220,18 +224,21 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
 /** Publish the reviewed family, name, visual stage and thumbnail in one conditional write.
  * @param candidate Private result of a successful family preview.
  * @param stage Visual maturity selected for this publication.
+ * @param textures Private textures to commit with this revision.
  * @param bank Private imports for the reviewed revision.
  * @returns Saved metadata with the next revision. A concurrent write leaves the row untouched.
  */
 export function publishModel(
    candidate: ReturnType<typeof prepareModel>,
    stage: ModelSummary['stage'],
-   bank: SoundBank = new Map()
+   bank: SoundBank = new Map(),
+   textures: TextureBank = new Map()
 ): ModelSummary {
    return transaction(() => {
       const { draft, document, count, cover } = candidate;
       const { name, replace, ...family } = draft;
       storeAssets(family, bank);
+      sprites(family, textures, true);
       const values = [
          Date.now(),
          name,
