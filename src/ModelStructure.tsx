@@ -19,7 +19,7 @@ import {
 import { hierarchy, type Motion, type Structure } from '../shared/model-parts.ts';
 import { modelPose } from '../shared/model-pose.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
-import { EventSound, SoundMix } from './ModelSounds.tsx';
+import { EventSound } from './ModelSounds.tsx';
 import type { DisplayPose } from './scene/modelView.ts';
 import type { WorkshopAudio } from './scene/workshopAudio.ts';
 
@@ -237,14 +237,6 @@ export function ModelEvents({
    );
    return (
       <>
-         {sounds.length > 0 && (
-            <section className="event-audio">
-               <SoundMix
-                  audio={audio}
-                  spatial={sounds.some(({ link, sound }) => !!(link.origin ?? sound.origin))}
-               />
-            </section>
-         )}
          {events.map((event) => {
             const states = model.states.filter(
                (s) => event.stateIds?.includes(s.id) && compatible(s, variantId)

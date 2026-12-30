@@ -1,5 +1,5 @@
 import { AudioLines, Headphones, Pause, Play, Square, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import {
    type Appearance,
@@ -20,6 +20,7 @@ import './model-sounds.css';
  * @param props.audio Live clock.
  * @param props.recording Decoded source.
  * @param props.sound Active definition.
+ * @param props.sample Selected take index.
  * @param props.playing Whether the playhead advances.
  * @returns A waveform of the source, independent of any mixed layers.
  */
@@ -28,11 +29,13 @@ function Waveform({
    recording,
    sound,
    playing,
+   sample,
 }: {
    audio: WorkshopAudio;
    recording: Recording;
    sound: SoundDefinition;
    playing: boolean;
+   sample: number;
 }) {
    const cursor = useRef<HTMLElement>(null);
    const duration = (recording.channels[0].length * 1000) / recording.rate;
@@ -71,7 +74,8 @@ function Waveform({
          </svg>
          {audio.get().status !== 'idle' && <i ref={cursor} />}
          <figcaption>
-            Toma · {(duration / 1000).toLocaleString('es', { maximumFractionDigits: 3 })} s
+            Toma {sample + 1} ·{' '}
+            {(duration / 1000).toLocaleString('es', { maximumFractionDigits: 3 })} s
          </figcaption>
       </figure>
    );
@@ -85,39 +89,50 @@ function Waveform({
  */
 export function SoundMix({ audio, spatial }: { audio: WorkshopAudio; spatial: boolean }) {
    const state = useSyncExternalStore(audio.subscribe, audio.get);
+   const id = useId();
+   const silent = state.muted || !state.level;
    return (
       <>
-         <div className="workshop-mix row">
-            <button
-               aria-pressed={state.muted}
-               title={state.muted ? 'Activar sonido' : 'Silenciar'}
-               aria-label={state.muted ? 'Activar sonido' : 'Silenciar'}
-               onClick={() => audio.set({ muted: !state.muted, level: state.level || 0.7 })}
-            >
-               {state.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
-            <input
-               aria-label="Volumen del taller"
-               type="range"
-               min={0}
-               max={1}
-               step={0.01}
-               value={state.level}
-               onChange={(e) => audio.set({ level: e.target.valueAsNumber, muted: false })}
-            />
-            <span>{Math.round(state.level * 100)} %</span>
-            {spatial && (
+         <button className="icon" title="Volumen" aria-label="Volumen" popoverTarget={id}>
+            {silent ? <VolumeX size={19} /> : <Volume2 size={19} />}
+         </button>
+         <div className="workshop-volume" id={id} popover="auto">
+            <div className="workshop-mix row">
                <button
-                  title="Sonido espacial"
-                  aria-label="Sonido espacial"
-                  aria-pressed={state.spatial}
-                  onClick={() => audio.set({ spatial: !state.spatial })}
+                  aria-pressed={silent}
+                  title={silent ? 'Activar sonido' : 'Silenciar'}
+                  aria-label={silent ? 'Activar sonido' : 'Silenciar'}
+                  onClick={() => audio.set({ muted: !silent, level: state.level || 0.7 })}
                >
-                  <Headphones size={18} />
+                  {silent ? <VolumeX size={18} /> : <Volume2 size={18} />}
                </button>
-            )}
+               <input
+                  aria-label="Volumen del taller"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={state.level}
+                  onChange={(e) => audio.set({ level: e.target.valueAsNumber, muted: false })}
+               />
+               <span>{Math.round(state.level * 100)} %</span>
+               {spatial && (
+                  <button
+                     title="Sonido espacial"
+                     aria-label="Sonido espacial"
+                     aria-pressed={state.spatial}
+                     onClick={() => audio.set({ spatial: !state.spatial })}
+                  >
+                     <Headphones size={18} />
+                  </button>
+               )}
+            </div>
          </div>
-         {state.warning && <p role="alert">{state.warning}</p>}
+         {state.warning && (
+            <p className="sound-warning" role="alert">
+               {state.warning}
+            </p>
+         )}
       </>
    );
 }
@@ -229,13 +244,17 @@ export function ModelSounds({
       audio.stop();
       select(next);
    }
-   /** Toggle a single isolated audition, preserving the paused sample cursor. No inputs.
+   /** Play a take immediately or pause and resume the active take.
+    * @param index Zero-based index in the current sound.
     * @returns Nothing.
     */
-   function toggle() {
-      if (playing) audio.pause();
-      else if (player.status === 'paused') audio.resume();
-      else void audio.start({ soundId: sound.id, sample }, selection);
+   function toggle(index: number) {
+      if (index === sample && playing) audio.pause();
+      else if (index === sample && player.status === 'paused') audio.resume();
+      else {
+         pick(index);
+         void audio.start({ soundId: sound.id, sample: index }, selection);
+      }
    }
    return (
       <>
@@ -259,43 +278,47 @@ export function ModelSounds({
             </Select>
             {sound.description && <p>{sound.description}</p>}
             {sound.purpose && <p>{sound.purpose}</p>}
-            {sound.samples.length > 1 && (
-               <div className="model-options">
-                  {sound.samples.map((s, i) => (
-                     <button
-                        key={s.assetId + i}
-                        aria-pressed={sample === i}
-                        onClick={() => {
-                           audio.stop();
-                           pick(i);
-                        }}
-                     >
-                        Toma {i + 1}
-                     </button>
-                  ))}
-               </div>
-            )}
+            <div className="sound-takes">
+               {sound.samples.map((take, index) => {
+                  const active = index === sample && player.status !== 'idle';
+                  const action = active ? (playing ? 'Pausar' : 'Reanudar') : 'Reproducir';
+                  return (
+                     <div className="row cue-row" key={take.assetId + index}>
+                        <span className="grow">Toma {index + 1}</span>
+                        {active && (
+                           <button
+                              className="icon"
+                              title="Detener"
+                              aria-label="Detener"
+                              onClick={audio.stop}
+                           >
+                              <Square size={16} />
+                           </button>
+                        )}
+                        <button
+                           className="cue-listen"
+                           title={action}
+                           aria-label={action + ' toma ' + (index + 1)}
+                           onClick={() => toggle(index)}
+                        >
+                           {active && playing ? <Pause size={16} /> : <Play size={16} />}
+                        </button>
+                     </div>
+                  );
+               })}
+            </div>
             {wave?.id === asset &&
                (wave.pcm ? (
-                  <Waveform sound={sound} playing={playing} recording={wave.pcm} audio={audio} />
+                  <Waveform
+                     sample={sample}
+                     sound={sound}
+                     playing={playing}
+                     recording={wave.pcm}
+                     audio={audio}
+                  />
                ) : (
                   <p>Esta muestra no está disponible.</p>
                ))}
-            <div className="row sound-transport">
-               <button className="listen" onClick={toggle}>
-                  {playing ? <Pause size={18} /> : <Play size={18} />}
-                  {playing ? 'Pausar' : player.status === 'paused' ? 'Reanudar' : 'Escuchar'}
-               </button>
-               <button
-                  className="rig-toggle"
-                  disabled={player.status === 'idle'}
-                  onClick={audio.stop}
-               >
-                  <Square size={16} />
-                  Detener
-               </button>
-            </div>
-            <SoundMix audio={audio} spatial={origins.size > 0} />
          </section>
          {!!(sound.category || origins.size || events.size || clips.size || sound.loop) && (
             <section>

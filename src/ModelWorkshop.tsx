@@ -384,6 +384,15 @@ export function ModelWorkshop({
                   {sketch ? 'Boceto' : 'Modelo terminado'}
                </span>
             </div>
+            {!!model.sounds?.length && (
+               <SoundMix
+                  audio={audio}
+                  spatial={
+                     model.sounds.some((s) => !!s.origin) ||
+                     !!model.soundLinks?.some((l) => l.origin)
+                  }
+               />
+            )}
             <button
                className="btn model-copy-id"
                aria-label="Copiar ID del modelo"
@@ -586,12 +595,6 @@ export function ModelWorkshop({
                                        <div className="model-options event-motions">
                                           <EventSound audio={audio} selection={selection} />
                                        </div>
-                                       <SoundMix
-                                          audio={audio}
-                                          spatial={stateSounds.some(
-                                             ({ link, sound }) => !!(link.origin ?? sound.origin)
-                                          )}
-                                       />
                                     </>
                                  )}
                               </section>

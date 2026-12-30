@@ -41,7 +41,6 @@ import { programCues } from '../shared/model-time.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
 import type { VisualSegment } from '../shared/visual-engine.ts';
 import { Select } from './Controls.tsx';
-import { SoundMix } from './ModelSounds.tsx';
 import type { modelView } from './scene/modelView.ts';
 import type { WorkshopAudio } from './scene/workshopAudio.ts';
 import './model-animations.css';
@@ -538,12 +537,6 @@ export function ModelAnimations({
                   ))}
                </Select>
             </div>
-            {!!links.length && (
-               <SoundMix
-                  audio={audio}
-                  spatial={links.some(({ link, sound }) => !!(link.origin ?? sound.origin))}
-               />
-            )}
             {effects.length > 1 && (
                <Select
                   label="Aislar sonido"
