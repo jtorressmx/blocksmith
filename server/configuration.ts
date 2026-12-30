@@ -4,6 +4,7 @@ import { blockLanguage } from './core/database.ts';
 import { templates } from './design/index.ts';
 import { gamePath, installations, languages } from './game/index.ts';
 import { runtime } from './runtime.ts';
+import { terrainSupport } from './world/generate.ts';
 
 /** Resolve local integrations and compatible templates. No inputs.
  * @returns Startup data without credentials, game binaries or local MCP launch paths.
@@ -17,6 +18,7 @@ export function configuration(): Setup {
       locale: blockLanguage(),
       languages: languages(),
       templates: available,
+      terrain: Object.fromEntries(versions.map(({ id }) => [id, terrainSupport(id)])),
       path: gamePath(),
       desktop: runtime.desktop,
       release: pkg.version,

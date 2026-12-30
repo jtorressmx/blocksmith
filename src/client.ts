@@ -59,11 +59,15 @@ export async function setup(): Promise<Setup> {
    return (await request('setup')).json();
 }
 
-/** Request local world names only when the user chooses saved terrain. No inputs.
- * @returns Available Java save folders for the configured launcher.
+/** Request local world names only when the user chooses saved terrain.
+ * @param version Qualified release selected in the creation dialog.
+ * @param signal Cancellation when changing terrain sources.
+ * @returns Available labels for this edition.
  */
-export async function savedWorlds(): Promise<string[]> {
-   return (await request('saves', { cache: 'no-store' })).json();
+export async function savedWorlds(version: string, signal: AbortSignal): Promise<string[]> {
+   return (
+      await request('saves?' + new URLSearchParams({ version }), { cache: 'no-store', signal })
+   ).json();
 }
 
 /** Check the current user's MCP registrations on desktop. No inputs.

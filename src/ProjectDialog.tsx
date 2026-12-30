@@ -3,7 +3,7 @@ import { useId, useRef, useState } from 'react';
 
 import { manualProjectCreation } from '../shared/api.ts';
 import { mapRequirement } from '../shared/map.ts';
-import { validSeed, width, worldVersion } from '../shared/overworld.ts';
+import { validSeed } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
 import { command, message, savedWorlds, upload } from './client.ts';
@@ -98,8 +98,8 @@ export function ProjectDialog({
    const [busy, save] = useState(false);
    const { kind } = panel;
    const [title, action] = labels[kind];
-   const compatible = kind === 'create' && version === worldVersion;
-   const overworld = compatible && landscape !== 'flat';
+   const terrain = kind === 'create' ? app.config.terrain[version] : undefined;
+   const overworld = terrain && landscape !== 'flat';
    const saved = overworld && landscape === 'saved';
    const invalidSeed = overworld && !saved && !!seed.trim() && !validSeed(seed.trim());
    const missingWorld = saved && !saves?.includes(worldName);
@@ -108,14 +108,19 @@ export function ProjectDialog({
     * @returns Completion after displaying choices or a local access error.
     */
    async function selectTerrain(value: string) {
+      pending.current?.abort();
       fail('');
       setLandscape(value);
-      if (value !== 'saved') return;
       setWorldName('');
       setSaves(undefined);
+      if (value !== 'saved') return;
+      const controller = new AbortController();
+      pending.current = controller;
       try {
-         setSaves(await savedWorlds());
+         const labels = await savedWorlds(version, controller.signal);
+         if (!controller.signal.aborted) setSaves(labels);
       } catch (error) {
+         if (controller.signal.aborted) return;
          setSaves([]);
          fail(message(error));
       }
@@ -279,6 +284,7 @@ export function ProjectDialog({
                         value={edition}
                         change={(value) => {
                            if (value === 'java' || value === 'bedrock') chooseEdition(value);
+                           void selectTerrain('flat');
                            select('');
                            chooseTemplate('');
                            fail('');
@@ -305,7 +311,7 @@ export function ProjectDialog({
                            value={version}
                            change={(id) => {
                               select(id);
-                              fail('');
+                              void selectTerrain('flat');
                            }}
                         >
                            {choices.map((v) => (
@@ -323,7 +329,7 @@ export function ProjectDialog({
                      )}
                   </div>
                )}
-               {compatible && (
+               {terrain && (
                   <label>
                      Terreno
                      <Select
@@ -332,12 +338,21 @@ export function ProjectDialog({
                         change={(value) => void selectTerrain(value)}
                      >
                         <option value="flat">Plano</option>
-                        <option value="world">Overworld por semilla</option>
+                        {terrain.sources.includes('seed') && (
+                           <option value="world">Overworld por semilla</option>
+                        )}
                         <option value="saved">Overworld de un mundo guardado</option>
                      </Select>
                   </label>
                )}
-               {overworld && (
+               {terrain?.bedrockServer && !terrain.sources.includes('seed') && (
+                  <p className="muted">
+                     Para generar por semilla necesitas Bedrock Dedicated Server{' '}
+                     {terrain.bedrockServer} para Windows. Puedes copiar una zona de un mundo
+                     guardado.
+                  </p>
+               )}
+               {terrain && overworld && (
                   <div className="stack">
                      {saved ? (
                         saves?.length ? (
@@ -363,7 +378,9 @@ export function ProjectDialog({
                         ) : (
                            <p className="muted" role="status">
                               {saves
-                                 ? 'No hay mundos compatibles en la carpeta saves de Minecraft Java.'
+                                 ? 'No se encontraron mundos locales de Minecraft ' +
+                                   editionNames[active] +
+                                   '.'
                                  : 'Buscando mundos guardados…'}
                            </p>
                         )
@@ -396,8 +413,8 @@ export function ProjectDialog({
                            <input
                               type="number"
                               required
-                              min={-32768 + width / 2}
-                              max={32768 - width / 2}
+                              min={terrain.minTarget}
+                              max={terrain.maxTarget}
                               value={x}
                               onChange={(event) => setX(event.target.value)}
                            />
@@ -407,16 +424,16 @@ export function ProjectDialog({
                            <input
                               type="number"
                               required
-                              min={-32768 + width / 2}
-                              max={32768 - width / 2}
+                              min={terrain.minTarget}
+                              max={terrain.maxTarget}
                               value={z}
                               onChange={(event) => setZ(event.target.value)}
                            />
                         </label>
                      </div>
                      <p className="muted">
-                        Zona de {width} × {width} bloques alrededor de la ubicación. Solo se exporta
-                        la construcción.
+                        Zona de {terrain.width} × {terrain.width} bloques alrededor de la ubicación.
+                        Solo se exporta la construcción.
                      </p>
                   </div>
                )}
@@ -453,7 +470,9 @@ export function ProjectDialog({
                <p role="status">
                   {saved
                      ? 'Leyendo 16 chunks del mundo guardado…'
-                     : 'Generando 16 chunks en Minecraft Java. Puede tardar unos minutos.'}
+                     : 'Generando 16 chunks en Minecraft ' +
+                       editionNames[active] +
+                       '. Puede tardar unos minutos.'}
                </p>
             )}
             <div className="actions">

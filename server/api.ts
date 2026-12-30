@@ -48,7 +48,7 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'GET /api/bsmap':
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
       case 'GET /api/saves':
-         return json(savedWorlds());
+         return json(savedWorlds(version.optional().parse(q.get('version') ?? undefined)));
       case 'GET /api/overworld':
          return new Response(new Uint8Array(terrainBytes(z.uuid().parse(q.get('id')))), {
             headers: {
