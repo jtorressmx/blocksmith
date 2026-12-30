@@ -40,7 +40,8 @@ export function index(assets: Resources): Map<string, Entry> {
    const dictionary = assets.bedrock?.dictionary ?? registry(assets.version);
    for (const key of ids) {
       const definition = json(files.get('assets/minecraft/blockstates/' + key + '.json'));
-      const { properties, defaults, ...physical } = dictionary.get(key) ?? infer(key, definition);
+      const { properties, defaults, ...physical } =
+         dictionary.get(key) ?? infer(key, definition, assets.version);
       const name = blockName(words, key);
       const bedrock = assets.bedrock && nativeInfo(assets.bedrock, key, defaults);
       map.set(key, {
