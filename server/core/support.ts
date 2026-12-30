@@ -39,7 +39,7 @@ export function* supportSteps(version: string, build: Blueprint & { id?: string 
    const ground = terrain(build.blocks, base, build.layers);
    const site =
       build.world && build.id
-         ? groundFor({ id: build.id, world: build.world, excavated: build.excavated })
+         ? groundFor({ id: build.id, version, world: build.world, excavated: build.excavated })
          : undefined;
    for (const [i, cell] of build.blocks.entries()) {
       if (i % 1024 === 0) yield;

@@ -12,7 +12,6 @@ import {
    voidAir,
    volume,
    width,
-   worldVersion,
 } from '../../shared/overworld.ts';
 import type { Build } from '../../shared/types.ts';
 import { database } from '../core/database.ts';
@@ -53,16 +52,23 @@ export const worldInput = z
    });
 
 /** Store every original state separately from its supported visual properties.
+ * @param version Project registry used for rendering and support checks.
  * @param cells Little-endian full-height block indices.
  * @param states Canonical Minecraft state strings in index order.
+ * @param placements Shared placements for native palettes that use a different vocabulary.
  * @returns Compressed immutable payload for SQLite and the local binary endpoint.
  */
-export function packTerrain(cells: Buffer, states: string[]) {
+export function packTerrain(
+   version: string,
+   cells: Buffer,
+   states: string[],
+   placements?: string[]
+) {
    if (cells.length !== volume * 2)
       throw new UserError('El generador devolvió un terreno incompleto.');
-   const assets = resources(worldVersion);
+   const assets = resources(version);
    const entries = index(assets);
-   const palette = states.map((state) => {
+   const palette = (placements ?? states).map((state) => {
       const [name, properties] = state.replace(/\]$/, '').split('[');
       const info = entries.get(name.replace(/^minecraft:/, ''))?.info;
       if (!info) throw new UserError('Falta el bloque ' + name + ' en el catálogo local.');
@@ -105,10 +111,10 @@ export function terrainData(id: string) {
 }
 
 /** Bind terrain lookup to one saved revision or draft.
- * @param build Project identity, origin and explicit removals.
+ * @param build Project identity, version, origin and explicit removals.
  * @returns A base lookup with mutable excavation mask, absent for flat projects.
  */
-export function groundFor(build: Pick<Build, 'id' | 'world' | 'excavated'>) {
+export function groundFor(build: Pick<Build, 'id' | 'version' | 'world' | 'excavated'>) {
    if (!build.world) return;
    const world = build.world;
    const data = terrainData(build.id);
@@ -175,7 +181,7 @@ export function groundFor(build: Pick<Build, 'id' | 'world' | 'excavated'>) {
       if (!key) return;
       const known = cache.get(key);
       if (known) return known;
-      const current = parse(resources(worldVersion), key);
+      const current = parse(resources(build.version), key);
       cache.set(key, current);
       return current;
    }
@@ -183,10 +189,11 @@ export function groundFor(build: Pick<Build, 'id' | 'world' | 'excavated'>) {
 }
 
 /** Reuse a generated fragment for any target in the same central chunk.
+ * @param version Exact edition and release, isolating equal seeds across generators.
  * @param world Seed and northwestern origin of the fixed-size Overworld.
  * @returns Stored bytes when a matching project still exists.
  */
-export function matchingTerrain(world: Overworld) {
+export function matchingTerrain(version: string, world: Overworld) {
    if (world.seed === undefined) return;
    const result = database
       .prepare(
@@ -194,6 +201,6 @@ export function matchingTerrain(world: Overworld) {
             AND json_extract(settings,'$.seed')=? AND json_extract(settings,'$.x')=?
             AND json_extract(settings,'$.z')=? LIMIT 1`
       )
-      .get(worldVersion, world.seed, world.x, world.z)?.data;
+      .get(version, world.seed, world.x, world.z)?.data;
    return result instanceof Uint8Array ? result : undefined;
 }

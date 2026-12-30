@@ -58,7 +58,7 @@ export function terrainColumns(
 ) {
    const build = inspectBuild(id, previewId);
    const { world, revision } = build;
-   const ground = groundFor(original ? { id, world } : build);
+   const ground = groundFor(original ? { id, world, version: build.version } : build);
    if (!world || !ground) throw new UserError('El proyecto no tiene un fragmento de terreno.');
    const targetXZ = buildTarget(world);
    const samples = (columns ?? [targetXZ]).map(([x, z]) => {
@@ -153,7 +153,9 @@ export function region(
    const blocks = baseOnly ? [] : build.blocks;
    const palette = baseOnly ? [] : build.palette;
    const ground =
-      layer === 'model' ? undefined : groundFor(layer === 'original' ? { id, world } : build);
+      layer === 'model'
+         ? undefined
+         : groundFor(layer === 'original' ? { id, world, version: build.version } : build);
    if (positions) {
       if (zone !== undefined || from || to || offset !== undefined)
          throw new UserError('Usa positions sin zona, esquinas ni offset.');

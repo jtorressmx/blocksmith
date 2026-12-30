@@ -148,7 +148,7 @@ export async function generate(version: string, options: WorldOptions, signal?: 
       z: Math.floor(input.z / 16) * 16 - width / 2,
       target: [input.x, input.z],
    };
-   const cached = matchingTerrain(world);
+   const cached = matchingTerrain(version, world);
    if (cached) return { world, data: cached };
    if (active) throw new UserError('Hay otro terreno en generación. Espera a que termine.');
    const java = javaPath();
@@ -186,7 +186,7 @@ export async function generate(version: string, options: WorldOptions, signal?: 
             .split(/\r?\n/)
             .filter(Boolean);
          if (!states.length) throw new UserError('La zona está vacía. Elige otras coordenadas.');
-         return { world, data: packTerrain(await readFile(join(cwd, 'cells')), states) };
+         return { world, data: packTerrain(version, await readFile(join(cwd, 'cells')), states) };
       } finally {
          await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
       }
