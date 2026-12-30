@@ -1,4 +1,4 @@
-import type { Animation, Interpolation, Track } from './animation-schema.ts';
+import type { Animation, Interpolation, Marker, Track } from './animation-schema.ts';
 import { AppearanceError, inScope } from './model-family.ts';
 import type { Motion, Pose, Structure } from './model-parts.ts';
 
@@ -396,6 +396,72 @@ export function* motionSamples(program: Program, count: number) {
       }
    }
    for (const time of times) yield evaluate(program, time, false);
+}
+
+/** Enumerate chronological crossings, excluding departure and including arrival in either direction.
+ * @param clip Primary clip. Zero and duration are separate cues at a loop seam. Reflections count endpoints once.
+ * @param from Previous unwrapped time. Starting playback itself is a separate action.
+ * @param to New unwrapped time. Equal times yield no crossings.
+ * @param repeat Traverse the authored cycle, including reflected legs.
+ * @param limit Maximum number of hits emitted in traversal order.
+ * @returns Absolute instants, markers and explicit truncation for dense intervals.
+ */
+export function markerCrossings(
+   clip: Animation,
+   from: number,
+   to: number,
+   repeat: boolean,
+   limit = 2048
+) {
+   const hits: { at: number; marker: Marker }[] = [];
+   if (from === to || !clip.markers?.length) return { hits, truncated: false };
+   const d = clip.durationMs,
+      mirror = repeat && clip.mode === 'pingPong',
+      period = mirror ? 2 * d : d;
+   const direction = to > from ? 1 : -1;
+   const points = clip.markers
+      .flatMap((marker) => {
+         const t = marker.timeMs;
+         const offsets = mirror && t > 0 && t < d ? [t, period - t] : [t];
+         return offsets.map((offset) => ({
+            offset: repeat && offset === period ? 0 : offset,
+            marker,
+         }));
+      })
+      .sort((a, b) => direction * (a.offset - b.offset || b.marker.timeMs - a.marker.timeMs));
+   const last = repeat ? Math.floor(to / period) : 0;
+   for (
+      let cycle = repeat ? Math.floor(from / period) : 0;
+      direction * (last - cycle) >= 0;
+      cycle += direction
+   ) {
+      for (const { offset, marker } of points) {
+         const at = cycle * period + offset;
+         if (direction * (at - from) <= 0 || direction * (to - at) < 0) continue;
+         if (hits.length >= limit) return { hits, truncated: true };
+         hits.push({ at, marker });
+      }
+   }
+   return { hits, truncated: false };
+}
+
+/** Collect crossings, optionally dropping old cues for the live indicator after suspension.
+ * @param clip Active clip.
+ * @param from Last rendered time.
+ * @param to Current time.
+ * @param repeat Whether cycles are active.
+ * @param live Use the last 120 ms for a real-time indicator.
+ * @returns Ordered markers within the requested traversal budget.
+ */
+export function crossedMarkers(
+   clip: Animation,
+   from: number,
+   to: number,
+   repeat: boolean,
+   live = false
+) {
+   const recent = live && Math.abs(to - from) > 120 ? to - Math.sign(to - from) * 120 : from;
+   return markerCrossings(clip, recent, to, repeat, live ? 128 : 2048).hits.map((h) => h.marker);
 }
 
 /** Compare effective boundary poses by channel, recognizing equivalent revolutions.
