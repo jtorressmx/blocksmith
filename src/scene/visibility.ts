@@ -1,7 +1,39 @@
+import type { Point } from '../../shared/types.ts';
 import type { Quad, Shape } from './palette.ts';
 import type { Block, Region, Space } from './space.ts';
 
 export type Surfaces = { faces: Quad[]; owners: Block[]; shapes: Shape[] };
+
+/** Join exposed water surfaces at one shared grid corner, weighting sources more heavily.
+ * @param space Current occupancy including simulated streams.
+ * @param shapes Palette containing fluid heights.
+ * @param x Integer east coordinate of the corner.
+ * @param y Water layer.
+ * @param z Integer south coordinate of the corner.
+ * @param maxY Highest visible layer.
+ * @returns Corner height above the water cell floor.
+ */
+function cornerHeight(
+   space: Space,
+   shapes: Shape[],
+   x: number,
+   y: number,
+   z: number,
+   maxY: number
+) {
+   let sum = 0,
+      weights = 0;
+   for (let i = x - 1; i <= x; i++)
+      for (let j = z - 1; j <= z; j++) {
+         const liquid = shapes[space.at(i, y, j)]?.liquid;
+         if (liquid?.type !== 'water') continue;
+         if (y < maxY && shapes[space.at(i, y + 1, j)]?.liquid?.type === 'water') return 1;
+         const weight = liquid.height >= 0.8 ? 10 : 1;
+         sum += liquid.height * weight;
+         weights += weight;
+      }
+   return weights ? sum / weights : 0;
+}
 
 /** Test a point against the rendered water surface, including stacked and clipped columns.
  * @param space Indexed cells of the current build.
@@ -24,12 +56,24 @@ export function inWater(
    const cy = Math.floor(y);
    const cz = Math.floor(z);
    if (cy > maxY) return false;
-   const liquid = shapes[space.at(cx, cy, cz)]?.liquid;
+   const shape = shapes[space.at(cx, cy, cz)];
+   const liquid = shape?.liquid;
    if (liquid?.type !== 'water') return false;
+   const u = x - cx,
+      v = z - cz,
+      h = y - cy;
+   if (
+      shape.collision.some(
+         ([x0, y0, z0, x1, y1, z1]) => u >= x0 && u < x1 && h >= y0 && h < y1 && v >= z0 && v < z1
+      )
+   )
+      return false;
    if (cy < maxY && shapes[space.at(cx, cy + 1, cz)]?.liquid?.type === 'water') return true;
-   return liquid.surface.some(
-      (face) => face.fluid === 'water' && face.cull?.[1] === 1 && face.corners[0][1] > y - cy
-   );
+   if (shape.faces !== liquid.surface) return h < liquid.height;
+   const a = cornerHeight(space, shapes, cx, cy, cz, maxY);
+   const b = cornerHeight(space, shapes, cx + 1, cy, cz + 1, maxY);
+   const c = cornerHeight(space, shapes, cx + Number(u > v), cy, cz + Number(v > u), maxY);
+   return h < a * (1 - Math.max(u, v)) + b * Math.min(u, v) + c * Math.abs(u - v);
 }
 
 /**
@@ -63,7 +107,19 @@ export function visibleSurfaces(region: Region, space: Space, shapes: Shape[], m
                continue;
          }
          const list = face.translucent ? blend : solid;
-         list.faces.push(face);
+         if (
+            face.fluid === 'water' &&
+            !submerged &&
+            liquid?.surface === faces &&
+            step?.[1] !== -1
+         ) {
+            const corners = face.corners.map(([u, h, v]): Point => [
+               u,
+               h ? cornerHeight(space, shapes, x + u, y, z + v, maxY) : 0,
+               v,
+            ]);
+            list.faces.push({ ...face, corners });
+         } else list.faces.push(face);
          list.owners.push(cell);
       }
    }
