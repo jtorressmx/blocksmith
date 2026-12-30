@@ -178,10 +178,11 @@ export function controls(
 
    /** Advance navigation only while the menu is closed.
     * @param seconds Simulation time since the previous frame.
+    * @param physics Whether walking responds to water currents.
     * @returns Whether the camera needs another animation frame.
     */
-   function step(seconds: number) {
-      return !paused && travel.step(seconds);
+   function step(seconds: number, physics: boolean) {
+      return !paused && travel.step(seconds, physics);
    }
 
    /**

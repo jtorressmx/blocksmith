@@ -142,9 +142,10 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
    /**
     * Finish the camera approach before walking or flying above the world floor.
     * @param seconds Time elapsed since the previous frame.
+    * @param physics Whether the walking camera follows currents.
     * @returns Whether another frame is needed.
     */
-   function step(seconds: number) {
+   function step(seconds: number, physics: boolean) {
       if (entry) {
          const { from, to } = entry;
          entry.elapsed += seconds;
@@ -185,7 +186,16 @@ export function motion(camera: PerspectiveCamera, world: World, onStep: Footstep
          .applyAxisAngle(camera.up, camera.rotation.y)
          .normalize()
          .multiplyScalar(speed * seconds);
-      const moving = walk.move(direction, seconds, jump, crouch, reduced.matches, getAutoJump());
+      const moving = walk.move(
+         direction,
+         seconds,
+         jump,
+         crouch,
+         reduced.matches,
+         getAutoJump(),
+         physics,
+         keys.has('jump')
+      );
       jump = false;
       return moving || direction.lengthSq() > 0;
    }
