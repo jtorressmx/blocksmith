@@ -83,6 +83,26 @@ export function supportIssue(state: State, near: Neighbor, ground: boolean): str
    if (id === 'scaffolding' && fields.distance === '7')
       return 'Acerca una columna de apoyo al andamio.';
    const below = near(0, -1, 0);
+   if (id === 'snow') {
+      if (below?.id === 'snow' && below.fields.layers === '8') return;
+      if (
+         tagged(
+            below,
+            'support_override_snow_layer',
+            ['honey_block', 'soul_sand', 'mud'].includes(below?.id ?? '')
+         )
+      )
+         return;
+      if (
+         tagged(
+            below,
+            'cannot_support_snow_layer',
+            below?.id === 'ice' || below?.id === 'barrier'
+         ) ||
+         !sturdy(below, 'up')
+      )
+         return 'Coloca la nieve sobre una superficie completa o sobre ocho capas de nieve.';
+   }
    if (thin.test(id) && !sturdy(below, 'up') && !(id === 'redstone_wire' && below?.id === 'hopper'))
       return 'Coloca debajo un bloque con la cara superior completa.';
    if (small.test(id) && !sturdy(below, 'up', [7, 7, 9, 9]) && !below?.id.match(/_(?:wall|fence)$/))
