@@ -1,0 +1,140 @@
+.model-inspector:has(.rig-tabs button:nth-child(4)) {
+   container-type: inline-size;
+}
+.rig-tabs:has(button:nth-child(4)) {
+   display: grid;
+   grid-template-columns: 0.9fr 1.1fr 0.9fr 1.25fr;
+}
+.rig-tabs:has(button:nth-child(4)) button {
+   font-size: 13px;
+}
+@container (max-width: 311px) {
+   .rig-tabs:has(button:nth-child(4)) {
+      grid-template-columns: 1fr 1fr;
+   }
+}
+.motion-scope {
+   font-size: 13px;
+   margin-top: 8px;
+}
+.motion-player .select select,
+.motion-compare .select select {
+   width: 100%;
+}
+.motion-player > .select,
+.motion-compare .select {
+   display: block;
+   width: 100%;
+}
+.motion-player > .select select {
+   font-weight: 600;
+   font-size: 16px;
+}
+.motion-clock {
+   margin-top: 15px;
+   font-variant-numeric: tabular-nums;
+   color: var(--muted);
+   font-size: 13px;
+}
+.motion-clock output {
+   color: var(--ink);
+}
+.motion-timeline {
+   position: relative;
+}
+.motion-timeline input {
+   display: block;
+   width: 100%;
+   margin: 0;
+   padding: 0;
+   min-height: 32px;
+}
+.motion-timeline i {
+   position: absolute;
+   top: 4px;
+   bottom: 4px;
+   background: var(--warning);
+   width: 2px;
+   pointer-events: none;
+}
+.motion-transport {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 4px;
+   margin-block: 8px 16px;
+}
+.motion-transport button {
+   width: 40px;
+   height: 40px;
+   border-radius: var(--small);
+   color: var(--muted);
+}
+.motion-transport button:hover,
+.motion-marker:hover {
+   background: var(--hover);
+   color: var(--ink);
+}
+.motion-transport button[aria-pressed='true'] {
+   color: var(--green);
+   background: var(--accent-surface);
+}
+.motion-transport .motion-play,
+.motion-transport .motion-play:hover {
+   width: 48px;
+   height: 48px;
+   border-radius: 50%;
+   background: var(--green);
+   color: var(--on-green);
+   transition: opacity var(--motion);
+}
+.motion-transport .motion-play:hover {
+   opacity: 0.9;
+}
+.motion-options .select select {
+   min-height: 38px;
+   padding-block: 6px;
+}
+.motion-marker {
+   display: flex;
+   gap: 10px;
+   width: 100%;
+   text-align: left;
+   white-space: normal;
+   overflow-wrap: anywhere;
+   padding: 10px 4px;
+   border-radius: var(--small);
+}
+.motion-marker svg {
+   color: var(--warning);
+}
+.motion-marker small {
+   display: block;
+   margin-top: 4px;
+   color: var(--muted);
+   font-weight: 400;
+}
+.motion-marker > span:last-child {
+   font-size: 13px;
+   font-variant-numeric: tabular-nums;
+   color: var(--muted);
+   white-space: nowrap;
+}
+.motion-compare .select + .select,
+.event-motions {
+   margin-top: 10px;
+}
+.model-inspector .motion-mode {
+   margin-top: 12px;
+   display: flex;
+   justify-content: space-between;
+   gap: 10px;
+   font-size: 13px;
+}
+.motion-mode span {
+   color: var(--green);
+}
+.model-inspector .loop-warning {
+   color: var(--warning);
+   margin-top: 12px;
+}

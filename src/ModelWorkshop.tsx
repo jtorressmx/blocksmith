@@ -14,8 +14,9 @@ import {
 import type { Structure } from '../shared/model-parts.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
 import { editionNames } from '../shared/versions.ts';
+import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
-import { ModelStructure } from './ModelStructure.tsx';
+import { ModelStructure, ModelEvents } from './ModelStructure.tsx';
 import { type DisplayPose, modelView } from './scene/modelView.ts';
 import { workshopAudio } from './scene/workshopAudio.ts';
 import './model-workshop.css';
@@ -112,7 +113,7 @@ function ModelViewport({
    structure?: Structure;
    display: DisplayPose;
    pick: (id: string) => void;
-   view: React.RefObject<ReturnType<typeof modelView> | null>;
+   view: SceneRef;
 }) {
    const [failed, fail] = useState(false);
    const surface = useRef<HTMLDivElement>(null);
@@ -209,6 +210,7 @@ function ModelViewport({
 export function ModelWorkshop({ model }: { model: WorkshopModel }) {
    const view = useRef<ReturnType<typeof modelView> | null>(null);
    const audio = useMemo(() => workshopAudio(model, () => view.current?.direction()), [model]);
+   const [eventId, activate] = useState<string>();
    useLayoutEffect(() => {
       /** Suspend the workshop upon tab loss. No inputs.
        * @returns Nothing.
@@ -222,6 +224,7 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
          audio.dispose();
       };
    }, [audio]);
+   const [initial, watch] = useState<string>();
    const [selection, select] = useState<Appearance>({ variantId: 'base' });
    const [tab, setTab] = useState('Modelo');
    const [display, change] = useState<DisplayPose>({ pose: [], isolate: false, markers: false });
@@ -250,9 +253,17 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
       select(next);
    }
    const states = model.states.filter((s) => compatible(s, variantId));
+   const events =
+      model.events?.filter(
+         (event) =>
+            (!event.variantIds || event.variantIds.includes(variantId)) &&
+            (!event.stateIds || states.some((s) => event.stateIds?.includes(s.id)))
+      ) ?? [];
    const tabs = [
       'Modelo',
       ...(structure ? ['Estructura'] : []),
+      ...(events.length ? ['Eventos'] : []),
+      ...(model.animations?.length ? ['Animaciones'] : []),
       ...(model.sounds?.length ? ['Sonidos'] : []),
    ];
    const details =
@@ -309,12 +320,20 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                               onClick={() => {
                                  if (t === tab) return;
                                  audio.stop();
+                                 activate(undefined);
                                  if (
                                     t === 'Sonidos' &&
                                     model.sounds?.length &&
                                     !model.sounds.some((c) => inScope(c, variantId, state?.id))
                                  )
                                     select(selectionFor(model, model.sounds[0], selection));
+                                 if (
+                                    t === 'Animaciones' &&
+                                    model.animations?.length &&
+                                    !model.animations.some((c) => inScope(c, variantId, state?.id))
+                                 )
+                                    select(selectionFor(model, model.animations[0], selection));
+                                 watch(undefined);
                                  setTab(t);
                                  change({ pose: [], isolate: false, markers: false });
                               }}
@@ -327,11 +346,39 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                   {tab === 'Estructura' && structure && (
                      <ModelStructure structure={structure} display={display} change={change} />
                   )}
+                  {tab === 'Eventos' && (
+                     <ModelEvents
+                        audio={audio}
+                        model={model}
+                        events={events}
+                        variantId={variantId}
+                        stateId={state?.id}
+                        watch={(id, stateId, trigger) => {
+                           audio.stop();
+                           activate(trigger);
+                           watch(id);
+                           select({ variantId, stateId });
+                           setTab('Animaciones');
+                        }}
+                     />
+                  )}
                   {tab === 'Sonidos' && (
                      <ModelSounds
                         audio={audio}
                         model={model}
                         selection={selection}
+                        select={select}
+                     />
+                  )}
+                  {tab === 'Animaciones' && structure && (
+                     <ModelAnimations
+                        audio={audio}
+                        eventId={eventId}
+                        model={model}
+                        selection={selection}
+                        structure={structure}
+                        view={view}
+                        initial={initial}
                         select={select}
                      />
                   )}
