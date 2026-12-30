@@ -1,4 +1,4 @@
-import { ArrowRight, Box, Layers, LoaderCircle, PlugZap, SearchX } from 'lucide-react';
+import { ArrowRight, Box, LoaderCircle, PlugZap, SearchX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import type { ModelSummary, PublishedModel } from '../shared/voxels.ts';
@@ -11,7 +11,7 @@ import './model-gallery.css';
 /** Display a revision-specific cover with a recovery state for missing thumbnails.
  * @param props Gallery card inputs.
  * @param props.item Summary of a single publication.
- * @returns Accessible link to the model's 3D workshop.
+ * @returns A workshop link with the model's dimensions and visual maturity.
  */
 function ModelCard({ item }: { item: ModelSummary }) {
    const [failed, fail] = useState(false);
@@ -31,7 +31,6 @@ function ModelCard({ item }: { item: ModelSummary }) {
                   />
                )}
             </div>
-            {item.stage === 'sketch' && <span className="draft-status">Boceto</span>}
          </div>
          <div className="summary">
             <h2>{item.name}</h2>
@@ -40,10 +39,7 @@ function ModelCard({ item }: { item: ModelSummary }) {
                   <Box size={16} />
                   {item.size.join(' × ')} px
                </span>
-               <span>
-                  <Layers size={16} />
-                  {item.stepCount === 1 ? '1 paso' : item.stepCount + ' pasos'}
-               </span>
+               <span>{item.stage === 'sketch' ? 'Boceto' : 'Diseño final'}</span>
             </div>
          </div>
       </a>
@@ -74,7 +70,7 @@ export function RecentModels({ items }: { items: ModelSummary[] }) {
 }
 
 /** Load Three.js and the workshop only for an open model. No inputs.
- * @returns The replay component or a localized loading failure.
+ * @returns The family viewer or a localized loading failure.
  */
 async function loadWorkshop() {
    try {
@@ -138,7 +134,7 @@ function OpenModel({ id }: { id: string }) {
  * @param props Current library and route.
  * @param props.items Published model summaries in most-recent-first order.
  * @param props.id Model selected in the URL, omitted for the full gallery.
- * @returns Workshop navigation and the read-only gallery or one published model.
+ * @returns Workshop navigation and the read-only gallery or one published family.
  */
 export function ModelGallery({ items, id }: { items: ModelSummary[]; id?: string }) {
    const [query, search] = useState('');
@@ -161,8 +157,8 @@ export function ModelGallery({ items, id }: { items: ModelSummary[]; id?: string
                      <Box size={38} />
                      <h2>Aún no hay modelos</h2>
                      <p>
-                        Pide a tu asistente que diseñe un objeto y lo publique en el taller. Aquí
-                        podrás girarlo y ver cómo se hizo.
+                        Describe a tu asistente el elemento que quieres y para qué sirve. Pídele que
+                        lo publique aquí para explorar sus variantes y estados.
                      </p>
                      <a className="btn primary" href={settingsLink(undefined, 'ia')}>
                         <PlugZap size={18} />
@@ -173,10 +169,10 @@ export function ModelGallery({ items, id }: { items: ModelSummary[]; id?: string
                   <>
                      <div className="row library-bar">
                         <SearchBox value={query} label="Buscar modelos..." change={search} />
-                        <Select label="Estado del modelo" value={stage} change={filter}>
+                        <Select label="Fase del diseño" value={stage} change={filter}>
                            <option value="all">Todos los modelos</option>
                            <option value="sketch">Bocetos</option>
-                           <option value="final">Terminados</option>
+                           <option value="final">Diseños finales</option>
                         </Select>
                      </div>
                      {matches.length ? (
