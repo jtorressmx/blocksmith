@@ -1,0 +1,12 @@
+import type { Entity } from '../../shared/types.ts';
+
+export const skins: Record<Entity['id'], string[]> = {
+   cow: ['cow/cow_temperate', 'cow/temperate_cow', 'cow/cow'],
+   pig: ['pig/pig_temperate', 'pig/temperate_pig', 'pig/pig'],
+   chicken: ['chicken/chicken_temperate', 'chicken/temperate_chicken', 'chicken'],
+   sheep: ['sheep/sheep'],
+   cat: ['cat/cat_tabby', 'cat/tabby'],
+   villager: ['villager/villager'],
+};
+export const woolLayers = ['sheep/sheep_wool', 'sheep/sheep_fur'];
+export const villagerLayer = 'villager/type/plains';
