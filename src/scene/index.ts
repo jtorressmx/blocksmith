@@ -348,7 +348,7 @@ export async function mountScene(
       navigation.visit(at, from);
    }
 
-   /** Prepare the destination at its own height without recutting the view being left.
+   /** Prepare the destination and reframe the orbit when changing zones or terrain visibility.
     * @param next Complete incoming view.
     * @param next.build Project or selection in project coordinates.
     * @param next.zone Optional zone providing the frame for an empty selection.
@@ -362,7 +362,8 @@ export async function mountScene(
    async function update(next: Model, target: OrbitTarget | undefined, signal: AbortSignal) {
       signal.throwIfAborted();
       const previous = current.model;
-      const travel = previous.zone?.id !== next.zone?.id;
+      const travel =
+         previous.zone?.id !== next.zone?.id || !!previous.build.world !== !!next.build.world;
       if (previous !== next) {
          const before = world.space;
          const states = world.states;

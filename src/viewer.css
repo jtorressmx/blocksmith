@@ -99,6 +99,9 @@
    gap: 8px;
    padding: 9px var(--viewer-gutter);
 }
+.viewer-bar:has(> .terrain-toggle) {
+   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+}
 .viewer-bar a.projects-back {
    width: 40px;
    padding: 0;
@@ -109,7 +112,7 @@
 .viewer-bar a.projects-back:hover {
    color: var(--ink);
 }
-.viewer-bar :is(.export-trigger, .copy-project-id) {
+.viewer-bar :is(.export-trigger, .copy-project-id, .terrain-toggle) {
    justify-self: end;
    height: 36px;
    padding-inline: 14px;
@@ -627,7 +630,7 @@
    .viewer-bar .copy-project-id span {
       display: none;
    }
-   .viewer > header :is(.export-trigger, .copy-project-id) {
+   .viewer > header :is(.export-trigger, .copy-project-id, .terrain-toggle) {
       width: 36px;
       height: 36px;
       padding: 0;

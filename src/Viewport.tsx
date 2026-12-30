@@ -262,9 +262,10 @@ export function Viewport({
          : noOffset;
    const heights = useMemo(() => {
       const occupied = new Set<number>();
+      if (build.world && !zone) for (let y = -64; y <= 319; y++) occupied.add(y);
       for (const block of build.blocks) occupied.add(block[1]);
       return [...occupied].sort((a, b) => a - b);
-   }, [build.blocks]);
+   }, [build.blocks, build.world, zone]);
    const last = heights.length - 1;
    const index =
       cut === undefined || last < 0

@@ -5,6 +5,7 @@ import {
    Crosshair,
    Map as MapIcon,
    MapPin,
+   Mountain,
    RotateCcw,
    SquareArrowDown,
    X,
@@ -21,6 +22,7 @@ import {
    navigationZones,
    zoneDestination,
 } from '../shared/map.ts';
+import { buildTarget } from '../shared/overworld.ts';
 import type { Build, Point } from '../shared/types.ts';
 import { versionLabel } from '../shared/versions.ts';
 import valley from './art/startup-valley.webp';
@@ -173,6 +175,7 @@ export function Viewer({
    guidePage: boolean;
 }) {
    const [build, set] = useState<Build>();
+   const [modelOnly, setModelOnly] = useState(false);
    const current = build?.revision === project.revision && build.snapshot === project.snapshot;
    const back = projectLink(project.id);
    const [placement, setPlacement] = useState(() => readPlacement(project.id));
@@ -243,10 +246,16 @@ export function Viewer({
       [bounds, placement, guide]
    );
    const proposal = draft?.build;
-   const visible = useMemo(
+   const scene = useMemo(
       () => (proposal ? splitView(proposal, zone, saved?.surroundings) : saved),
       [proposal, zone, saved]
    );
+   const visible = useMemo(() => {
+      if (!modelOnly || zone || !scene?.build.world || !scene.build.count) return scene;
+      return { ...scene, build: { ...scene.build, world: undefined, excavated: undefined } };
+   }, [scene, modelOnly, zone]);
+   const site = project.world && buildTarget(project.world);
+   const source = project.world && (project.world.save ?? 'Semilla ' + project.world.seed);
    const plan = useMemo(
       () => (guide && build && zone ? crop(build, zone) : view),
       [guide, build, zone, view]
@@ -262,7 +271,7 @@ export function Viewer({
     * @returns Nothing.
     */
    const finishOpening = useCallback(() => setOpened(true), []);
-   const empty = mode === 'orbit' && !build?.count;
+   const empty = mode === 'orbit' && !build?.count && !build?.world;
    const welcome = empty && !!view && available;
    const opening = !hidden && !guide && available && !error && !opened && (!view || !empty);
    /** Restart the current read or recreate the renderer using the loaded snapshot. No inputs.
@@ -660,8 +669,32 @@ export function Viewer({
                         {project.name}
                      </h1>
                      <span className="muted">{versionLabel(project.version)}</span>
+                     {site && (
+                        <span
+                           className="muted ellipsis"
+                           title={source + ' · X ' + site[0] + ' · Z ' + site[1]}
+                        >
+                           {source} · X {site[0]} · Z {site[1]}
+                        </span>
+                     )}
                      {status.working && <ActivityBadge detail={status.detail} viewer />}
                   </div>
+                  {site && !zone && !!scene?.build.count && (
+                     <button
+                        type="button"
+                        className="btn terrain-toggle"
+                        title={modelOnly ? 'Mostrar el terreno' : 'Ver solo la construcción'}
+                        aria-label={modelOnly ? 'Mostrar el terreno' : 'Ver solo la construcción'}
+                        onClick={() => {
+                           slice(undefined);
+                           clearFocus();
+                           setModelOnly(!modelOnly);
+                        }}
+                     >
+                        {modelOnly ? <Mountain size={18} /> : <Box size={18} />}
+                        <span className="wide">{modelOnly ? 'Ver terreno' : 'Solo modelo'}</span>
+                     </button>
+                  )}
                   <CopyProjectId id={project.id} copy={app.copyId} />
                   <BlockNames value={titles}>
                      <Export
