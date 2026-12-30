@@ -49,7 +49,7 @@ export function registerExport(server: McpServer): void {
       'export_model',
       {
          description:
-            'On request export ONE static appearance from a published family as rest geometry and PNG in a new ZIP. Defaults to base. Java block/item geometry fits within one block and reports its scale. Bedrock entity geometry uses 16 pixels per block. No animations, registration, behavior or installable pack. Does not integrate or verify the element in-game.',
+            'On request export ONE static appearance from a published family as rest geometry and PNG in a new ZIP. Textured cuboids retain their face artwork. Defaults to base. Java block/item geometry fits within one block and reports its scale. Bedrock entity geometry uses 16 pixels per block. No animations, registration, behavior or installable pack. Does not integrate or verify the element in-game.',
          annotations: addition,
          inputSchema: z.strictObject({
             id: modelId,
