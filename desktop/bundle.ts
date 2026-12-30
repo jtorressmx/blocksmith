@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { BuildOptions } from 'esbuild';
 
 import manifest from '../package.json' with { type: 'json' };
-import { creationGuide } from '../server/core/design.ts';
+import { architectureGuide } from '../server/core/design.ts';
 
 /** Bundle the native host and stdio entry with the architecture skill inside the server.
  * @param root Absolute workspace root.
@@ -29,7 +29,7 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
       external: ['electron'],
       legalComments: 'eof',
       define: {
-         BLOCKSMITH_ARCHITECT: JSON.stringify(creationGuide),
+         BLOCKSMITH_ARCHITECT: JSON.stringify(architectureGuide),
          BLOCKSMITH_WORLD_SOURCE:
             port === undefined
                ? 'undefined'
