@@ -5,7 +5,6 @@ import type { ModelSummary, PublishedModel } from '../shared/voxels.ts';
 import { message, readModel } from './client.ts';
 import { SearchBox, Select } from './Controls.tsx';
 import { Header } from './Header.tsx';
-import { ModelWorkshop } from './ModelWorkshop.tsx';
 import { fold, settingsLink } from './workspace.ts';
 import './model-gallery.css';
 
@@ -74,28 +73,42 @@ export function RecentModels({ items }: { items: ModelSummary[] }) {
    );
 }
 
-/** Load the selected public revision and cancel obsolete requests on navigation.
+/** Load Three.js and the workshop only for an open model. No inputs.
+ * @returns The replay component or a localized loading failure.
+ */
+async function loadWorkshop() {
+   try {
+      return (await import('./ModelWorkshop.tsx')).ModelWorkshop;
+   } catch {
+      throw new Error('No se pudo cargar el visor del taller.');
+   }
+}
+
+/** Load the selected public revision and its viewer, canceling obsolete reads on navigation.
  * @param props Current model selection.
  * @param props.id Stable identifier from the gallery.
  * @returns A workshop, a loading state or a recoverable error.
  */
 function OpenModel({ id }: { id: string }) {
-   const [model, setModel] = useState<PublishedModel>();
+   const [workshop, show] = useState<{
+      model: PublishedModel;
+      View: Awaited<ReturnType<typeof loadWorkshop>>;
+   }>();
    const [error, fail] = useState('');
    const [attempt, retry] = useState(0);
    useEffect(() => {
       const controller = new AbortController();
       const { signal } = controller;
-      void readModel(id, signal)
-         .then((next) => {
-            if (!signal.aborted) setModel(next);
+      void Promise.all([readModel(id, signal), loadWorkshop()])
+         .then(([model, View]) => {
+            if (!signal.aborted) show({ model, View });
          })
          .catch((error) => {
             if (!signal.aborted) fail(message(error));
          });
       return () => controller.abort();
    }, [id, attempt]);
-   if (model) return <ModelWorkshop model={model} />;
+   if (workshop) return <workshop.View model={workshop.model} />;
    return (
       <main className="center">
          {error ? (
