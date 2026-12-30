@@ -1,4 +1,4 @@
-import type { AgentId, AgentStatus } from '../shared/agents.ts';
+import type { AgentId, AgentStatus, McpSession } from '../shared/agents.ts';
 import type { LibraryProject, Setup } from '../shared/api.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { exportName } from '../shared/filename.ts';
@@ -146,9 +146,9 @@ export async function worldArea(
 }
 
 /** Check the current user's MCP registrations on desktop. No inputs.
- * @returns One status per supported client.
+ * @returns Current registrations and separately observed running builds.
  */
-export async function agents(): Promise<AgentStatus[]> {
+export async function agents(): Promise<{ clients: AgentStatus[]; sessions: McpSession[] }> {
    return (await request('agents')).json();
 }
 

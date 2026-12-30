@@ -18,7 +18,7 @@ import windsurf from '@lobehub/icons-static-svg/icons/windsurf.svg';
 import { Check, ChevronDown, CodeXml, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import type { AgentId, AgentStatus } from '../shared/agents.ts';
+import type { AgentId, AgentStatus, McpSession } from '../shared/agents.ts';
 import vscode from './art/vscode.svg';
 import { agents, installAgent, message } from './client.ts';
 import { SearchBox } from './Controls.tsx';
@@ -54,6 +54,7 @@ const logos: Record<AgentId, string | null> = {
  */
 export function Connect({ app }: { app: Workspace }) {
    const { desktop } = app.config;
+   const [sessions, setSessions] = useState<McpSession[]>([]);
    const [clients, setClients] = useState<AgentStatus[]>([]);
    const [pending, setPending] = useState<AgentId | 'scan' | null>('scan');
    const [error, setError] = useState('');
@@ -80,9 +81,12 @@ export function Connect({ app }: { app: Workspace }) {
       setPending('scan');
       setError('');
       try {
-         setClients(await agents());
+         const result = await agents();
+         setClients(result.clients);
+         setSessions(result.sessions);
       } catch (e) {
          setClients([]);
+         setSessions([]);
          setError(message(e));
       } finally {
          setPending(null);
@@ -261,6 +265,28 @@ export function Connect({ app }: { app: Workspace }) {
                      {error}
                   </p>
                )}
+               {sessions.length > 0 && (
+                  <section
+                     className="agent-list settings-surface"
+                     aria-label="Sesiones MCP detectadas"
+                  >
+                     <h3>Sesiones MCP detectadas</h3>
+                     <ul>
+                        {sessions.map(({ name, version }, index) => (
+                           <li key={index} className="row">
+                              <span className="grow">{name}</span>
+                              <small
+                                 className={
+                                    version === app.config.mcpBuild ? 'muted' : 'agent-warning'
+                                 }
+                              >
+                                 MCP {version}
+                              </small>
+                           </li>
+                        ))}
+                     </ul>
+                  </section>
+               )}
                {clients.length > 0 && (
                   <div className="agent-groups settings-surface">
                      <section className="agent-list" aria-labelledby="agents-connected">
@@ -270,7 +296,7 @@ export function Connect({ app }: { app: Workspace }) {
                               proyectos. Reinicia el cliente para aplicar el cambio.
                            </p>
                         )}
-                        <h3 id="agents-connected">Servicios conectados</h3>
+                        <h3 id="agents-connected">Servicios configurados</h3>
                         {connected.length ? (
                            <ul aria-live="polite">{connected.map(service)}</ul>
                         ) : (

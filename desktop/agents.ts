@@ -1,16 +1,19 @@
 import { existsSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { lstat, readdir } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import { z } from 'zod';
 
 import { mcpBuild } from '../server/mcp-build.ts';
 import { json, local, payload } from '../server/http.ts';
+import { sessionFolder, sessionInterval } from '../server/mcp-session.ts';
 import type { runtime } from '../server/runtime.ts';
 import {
    agents,
    type AgentId,
    type AgentStatus,
+   type McpSession,
    mcpSettings,
    openCodeSettings,
 } from '../shared/agents.ts';
@@ -24,6 +27,7 @@ import {
 import { codexRegistration, upgradeCodexRegistration } from './codex-entry.ts';
 import { nativeAction } from './guard.ts';
 import { jsonEntry } from './json-entry.ts';
+import { isAppVersion } from '../shared/map.ts';
 import { compatibility } from './mcp-compatibility.ts';
 import { destination, pinServer } from './mcp-install.ts';
 import { AmbiguousOpenCodeProfile, profile, readProfile, updateProfile } from './profiles.ts';
@@ -235,6 +239,30 @@ export async function updateConfiguredAgents(server: typeof runtime): Promise<Ag
    return scanProfiles(server, 'upgrade');
 }
 
+/** Read recent MCP handshakes without executing any configured program. No inputs.
+ * @returns Confirmed running builds, independent of which profiles are currently configured.
+ */
+async function sessions(): Promise<McpSession[]> {
+   const active: McpSession[] = [];
+   const files = await readdir(sessionFolder).catch(() => []);
+   for (const name of files.filter((value) => /^[a-f0-9-]{36}\.json$/.test(value)).slice(0, 256)) {
+      try {
+         const file = join(sessionFolder, name);
+         const age = Date.now() - (await lstat(file)).mtimeMs;
+         if (age < 0 || age > sessionInterval * 3) continue;
+         const bytes = await readProfile(file, 1024);
+         if (!bytes) continue;
+         const info = z
+            .object({ name: z.string().min(1).max(64), version: z.string() })
+            .parse(JSON.parse(bytes.toString('utf8')));
+         if (isAppVersion(info.version)) active.push(info);
+      } catch {
+         continue;
+      }
+   }
+   return active;
+}
+
 /** Handle the desktop-only route for inspecting and installing fixed MCP transports.
  * @param request Local custom-protocol request.
  * @param focused Whether the requesting window currently has focus.
@@ -264,7 +292,7 @@ export async function agentRequest(
          if (old?.restartRequired && old.version === client.version && !client.canSwitch)
             client.restartRequired = true;
       }
-      return json(clients);
+      return json({ clients, sessions: await sessions() });
    }
    if (!nativeAction(request, focused))
       return json({ error: 'Vuelve a la ventana de Blocksmith e inténtalo de nuevo.' }, 403);
