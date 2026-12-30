@@ -143,50 +143,56 @@ function ModelViewport({
             <p role="alert">No se pudo mostrar el modelo. Vuelve a abrir el taller.</p>
          ) : (
             <>
-               <div className="segment model-camera" role="group" aria-label="Cámara">
-                  <button
-                     aria-label={orbitLabel}
-                     title={orbitLabel}
-                     aria-pressed={rotating}
-                     onClick={() => view.current?.toggleOrbit()}
-                  >
-                     {rotating ? <Pause size={18} /> : <Play size={18} />}
-                  </button>
-                  <button
-                     aria-label="Girar a la izquierda"
-                     title="Girar a la izquierda"
-                     onClick={() => view.current?.turn(Math.PI / 2)}
-                  >
-                     <RotateCcw size={18} />
-                  </button>
-                  <button
-                     aria-label="Girar a la derecha"
-                     title="Girar a la derecha"
-                     onClick={() => view.current?.turn(-Math.PI / 2)}
-                  >
-                     <RotateCw size={18} />
-                  </button>
-                  <button
-                     aria-label="Alejar"
-                     title="Alejar"
-                     onClick={() => view.current?.zoom(0.8)}
-                  >
-                     <Minus size={18} />
-                  </button>
-                  <button
-                     aria-label="Acercar"
-                     title="Acercar"
-                     onClick={() => view.current?.zoom(1.25)}
-                  >
-                     <Plus size={18} />
-                  </button>
-                  <button
-                     aria-label="Restablecer vista"
-                     title="Restablecer vista"
-                     onClick={() => view.current?.reset()}
-                  >
-                     <Focus size={18} />
-                  </button>
+               <div className="model-camera" role="group" aria-label="Cámara">
+                  <div className="segment">
+                     <button
+                        aria-label={orbitLabel}
+                        title={orbitLabel}
+                        aria-pressed={rotating}
+                        onClick={() => view.current?.toggleOrbit()}
+                     >
+                        {rotating ? <Pause size={18} /> : <Play size={18} />}
+                     </button>
+                  </div>
+                  <div className="segment" role="group" aria-label="Rotación manual">
+                     <button
+                        aria-label="Girar a la izquierda"
+                        title="Girar a la izquierda"
+                        onClick={() => view.current?.turn(Math.PI / 2)}
+                     >
+                        <RotateCcw size={18} />
+                     </button>
+                     <button
+                        aria-label="Girar a la derecha"
+                        title="Girar a la derecha"
+                        onClick={() => view.current?.turn(-Math.PI / 2)}
+                     >
+                        <RotateCw size={18} />
+                     </button>
+                  </div>
+                  <div className="segment" role="group" aria-label="Encuadre">
+                     <button
+                        aria-label="Alejar"
+                        title="Alejar"
+                        onClick={() => view.current?.zoom(0.8)}
+                     >
+                        <Minus size={18} />
+                     </button>
+                     <button
+                        aria-label="Acercar"
+                        title="Acercar"
+                        onClick={() => view.current?.zoom(1.25)}
+                     >
+                        <Plus size={18} />
+                     </button>
+                     <button
+                        aria-label="Restablecer vista"
+                        title="Restablecer vista"
+                        onClick={() => view.current?.reset()}
+                     >
+                        <Focus size={18} />
+                     </button>
+                  </div>
                </div>
                <span className="model-size row">
                   <Box size={16} />

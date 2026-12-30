@@ -65,9 +65,19 @@
    color: var(--error);
 }
 .model-camera {
+   --camera-inset: 14px;
    position: absolute;
-   top: 14px;
-   right: 14px;
+   top: var(--camera-inset);
+   right: var(--camera-inset);
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: flex-end;
+   gap: 6px;
+   max-width: calc(100% - 2 * var(--camera-inset));
+   pointer-events: none;
+}
+.model-camera .segment {
+   pointer-events: auto;
 }
 .model-camera button[aria-pressed='true'] {
    color: var(--green);
@@ -299,7 +309,7 @@
       height: var(--stage-height);
    }
    .model-camera {
-      inset: 8px 8px auto auto;
+      --camera-inset: 8px;
    }
    .model-size {
       inset: auto auto 8px 8px;
