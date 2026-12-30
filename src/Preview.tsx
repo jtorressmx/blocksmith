@@ -11,7 +11,7 @@ import { constructionStatus } from './workspace.ts';
  * @param props Preview source.
  * @param props.project Current library entry and advertised MCP activity.
  * @param props.display Lighting mode used to render and cache the thumbnail.
- * @returns A decorative thumbnail or a readable status.
+ * @returns A thumbnail, an empty project notice or the current session status.
  */
 export function Preview({ project, display }: { project: LibraryProject; display: DisplayMode }) {
    const host = useRef<HTMLDivElement>(null);
@@ -47,13 +47,14 @@ export function Preview({ project, display }: { project: LibraryProject; display
       };
    }, [project.id, project.snapshot, project.count, display, repair]);
    const status = constructionStatus(project.mcpStatus);
+   const StatusIcon = project.mcpStatus ? Boxes : Box;
    return (
       <div className="preview" data-display={display} ref={host}>
          {!project.count ? (
             <div className="construction" role="status" aria-atomic="true">
-               <Boxes size={36} aria-hidden="true" />
+               <StatusIcon size={36} aria-hidden="true" />
                <strong>{status.title}</strong>
-               <span>{status.detail}</span>
+               {status.detail && <span>{status.detail}</span>}
             </div>
          ) : image === undefined ? (
             <LoaderCircle className="spin" />
