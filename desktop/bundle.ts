@@ -30,6 +30,10 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
       legalComments: 'eof',
       define: {
          BLOCKSMITH_ARCHITECT: JSON.stringify(architectureGuide),
+         BLOCKSMITH_BEDROCK_ROOT:
+            port === undefined
+               ? 'undefined'
+               : JSON.stringify(join(root, '.data', 'bedrock-server')),
          BLOCKSMITH_WORLD_SOURCE:
             port === undefined
                ? 'undefined'

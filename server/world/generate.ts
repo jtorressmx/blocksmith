@@ -19,6 +19,7 @@ import { UserError } from '../core/limits.ts';
 import { gamePath } from '../game/path.ts';
 import { packaged } from '../runtime.ts';
 import { bedrockSaves, bedrockTerrain } from './bedrock.ts';
+import { generateBedrock } from './dedicated.ts';
 import { matchingTerrain, packTerrain, worldInput } from './storage.ts';
 
 declare const BLOCKSMITH_WORLD_SOURCE: string | undefined;
@@ -172,8 +173,10 @@ export async function generate(version: string, options: WorldOptions, signal?: 
    try {
       signal?.throwIfAborted();
       if (bedrock) {
-         if (!directory) throw new UserError('Selecciona una partida local de Bedrock.');
-         return { world, data: await bedrockTerrain(join(directory, 'db'), world, signal) };
+         const data = directory
+            ? await bedrockTerrain(join(directory, 'db'), world, signal)
+            : await generateBedrock(world, signal);
+         return { world, data };
       }
       const java = javaPath();
       const source = packaged
@@ -215,6 +218,10 @@ export async function generate(version: string, options: WorldOptions, signal?: 
    } catch (error) {
       if (signal?.aborted) throw new UserError('Generación cancelada.');
       if (error instanceof UserError) throw error;
+      if (bedrock && !save)
+         throw new UserError(
+            'No se pudo generar el terreno. Comprueba la instalación de Bedrock Dedicated Server y los permisos de la carpeta.'
+         );
       if (bedrock)
          throw new UserError(
             'No se pudo leer el terreno de Bedrock. Guarda y cierra la partida y comprueba que use bloques vanilla compatibles.'
