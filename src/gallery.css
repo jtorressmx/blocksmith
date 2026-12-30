@@ -220,6 +220,7 @@
    letter-spacing: -0.025em;
    color: var(--ink);
 }
+.world-preload,
 .draft-status {
    position: absolute;
    top: 14px;
@@ -234,6 +235,14 @@
    font-size: 12px;
    font-weight: 600;
 }
+.world-preload {
+   color: var(--ink);
+}
+.preview:has(.draft-status) + .world-preload {
+   top: auto;
+   bottom: 14px;
+}
+.world-preload svg,
 .draft-status svg {
    color: var(--green);
 }
@@ -374,9 +383,13 @@
    width: 26px;
    height: 26px;
 }
+.list .world-preload,
 .list .draft-status {
    top: 8px;
    left: 8px;
+}
+.list .preview:has(.draft-status) + .world-preload {
+   bottom: 8px;
 }
 .list .draft-status span:first-of-type,
 .cards:not(.list) .draft-status span:last-of-type {
@@ -429,6 +442,14 @@
    .list .construction svg {
       display: none;
    }
+   .list .world-preload span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+   }
+   .list .world-preload,
    .list .draft-status {
       inset: 4px auto auto 4px;
       height: 26px;

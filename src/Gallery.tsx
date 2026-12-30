@@ -6,11 +6,13 @@ import {
    FolderOpen,
    Grid2x2,
    List,
+   Map as MapIcon,
    Star,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { type LibraryProject, manualProjectCreation } from '../shared/api.ts';
+import { terrainWidth } from '../shared/overworld.ts';
 import { versionLabel } from '../shared/versions.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
@@ -53,7 +55,7 @@ function saved() {
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries with current MCP activity in recent-first order.
  * @param props.favorites Whether the current route shows only favorite projects.
- * @returns Library navigation, project search, filters, sorting controls, cards and empty states.
+ * @returns Gallery controls, empty states and cards distinguishing loaded terrain from authored blocks.
  */
 export function Gallery({
    app,
@@ -225,6 +227,10 @@ export function Gallery({
             >
                {visible.map((p) => {
                   const favorite = stars.has(p.id);
+                  const chunks = p.world
+                     ? (p.world.chunks?.length ?? (terrainWidth(p.world) / 16) ** 2)
+                     : 0;
+                  const terrain = chunks === 1 ? '1 chunk' : number(chunks) + ' chunks';
                   const available = app.config.versions.some((v) => v.id === p.version);
                   return (
                      <article
@@ -246,6 +252,15 @@ export function Gallery({
                               project={p}
                               display={app.display}
                            />
+                           {p.world && (
+                              <span
+                                 className="world-preload"
+                                 title={'Mundo precargado · ' + terrain}
+                              >
+                                 <MapIcon size={16} aria-hidden="true" />
+                                 <span>Mundo precargado</span>
+                              </span>
+                           )}
                            <button
                               className="favorite"
                               title={favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
@@ -264,10 +279,17 @@ export function Gallery({
                                  </a>
                               </h2>
                               <div className="stats">
-                                 <span>
-                                    <Boxes size={16} />
-                                    {number(p.count)} bloques
-                                 </span>
+                                 {p.world && !p.count ? (
+                                    <span>
+                                       <Grid2x2 size={16} aria-hidden="true" />
+                                       {terrain}
+                                    </span>
+                                 ) : (
+                                    <span>
+                                       <Boxes size={16} aria-hidden="true" />
+                                       {number(p.count)} {p.count === 1 ? 'bloque' : 'bloques'}
+                                    </span>
+                                 )}
                                  <span>
                                     {available ? '' : 'Falta '}
                                     {versionLabel(p.version)}
