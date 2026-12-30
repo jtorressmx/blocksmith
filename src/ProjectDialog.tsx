@@ -1,5 +1,5 @@
-import { Info } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { FolderOpen, Info, Sprout } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { manualProjectCreation } from '../shared/api.ts';
 import { mapRequirement } from '../shared/map.ts';
@@ -7,7 +7,7 @@ import { validSeed } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
 import { command, message, savedWorlds, upload } from './client.ts';
-import { Dialog, Select } from './Controls.tsx';
+import { Dialog, EditionTabs, Select } from './Controls.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
 
 const labels = {
@@ -70,12 +70,17 @@ export function ProjectDialog({
    items: Project[];
 }) {
    const versionId = useId();
+   const panelId = useId();
    const [name, setName] = useState('project' in panel ? panel.project.name : '');
-   const { versions, templates } = app.config;
+   const worldsOnly = panel.kind === 'create' && !manualProjectCreation.enabled;
+   const { templates } = app.config;
+   const versions = worldsOnly
+      ? app.config.versions.filter((v) => app.config.terrain[v.id])
+      : app.config.versions;
    const [edition, chooseEdition] = useState<Edition>(versions[0]?.edition ?? 'java');
    const [selection, select] = useState('');
    const [template, chooseTemplate] = useState('');
-   const [landscape, setLandscape] = useState('flat');
+   const [source, setSource] = useState('');
    const [saves, setSaves] = useState<string[]>();
    const [worldName, setWorldName] = useState('');
    const [seed, setSeed] = useState('');
@@ -99,32 +104,37 @@ export function ProjectDialog({
    const { kind } = panel;
    const [title, action] = labels[kind];
    const terrain = kind === 'create' ? app.config.terrain[version] : undefined;
+   const landscape =
+      source || (worldsOnly ? (terrain?.sources.includes('seed') ? 'world' : 'saved') : 'flat');
    const overworld = terrain && landscape !== 'flat';
    const saved = overworld && landscape === 'saved';
    const invalidSeed = overworld && !saved && !!seed.trim() && !validSeed(seed.trim());
    const missingWorld = saved && !saves?.includes(worldName);
-   /** Load local world choices on demand without choosing a save on the user's behalf.
-    * @param value Selected terrain source.
-    * @returns Completion after displaying choices or a local access error.
+   /** Clear the previous save when switching editions, versions or sources.
+    * @param value Selected terrain source, empty to use the edition default.
+    * @returns Nothing.
     */
-   async function selectTerrain(value: string) {
-      pending.current?.abort();
+   function selectTerrain(value: string) {
       fail('');
-      setLandscape(value);
+      setSource(value);
       setWorldName('');
       setSaves(undefined);
-      if (value !== 'saved') return;
-      const controller = new AbortController();
-      pending.current = controller;
-      try {
-         const labels = await savedWorlds(version, controller.signal);
-         if (!controller.signal.aborted) setSaves(labels);
-      } catch (error) {
-         if (controller.signal.aborted) return;
-         setSaves([]);
-         fail(message(error));
-      }
    }
+   useEffect(() => {
+      if (!saved) return;
+      const controller = new AbortController();
+      void savedWorlds(version, controller.signal).then(
+         (labels) => {
+            if (!controller.signal.aborted) setSaves(labels);
+         },
+         (error: unknown) => {
+            if (controller.signal.aborted) return;
+            setSaves([]);
+            fail(message(error));
+         }
+      );
+      return () => controller.abort();
+   }, [saved, version]);
    /** Cancel outstanding generation before closing. No inputs.
     * @returns Nothing.
     */
@@ -133,7 +143,7 @@ export function ProjectDialog({
       app.show(null);
    }
    const creating = kind === 'create' || (kind === 'import' && !!file && !target);
-   const creationDisabled = kind === 'create' && !manualProjectCreation.enabled;
+   const creationDisabled = worldsOnly && !overworld;
 
    /** Execute the available command with the selected release and refresh the library. No inputs.
     * @returns Completion after the dialog closes or validation fails.
@@ -203,15 +213,35 @@ export function ProjectDialog({
       }
    }
    return (
-      <Dialog title={title} close={close}>
+      <Dialog title={worldsOnly ? 'Nuevo mundo' : title} close={close}>
          <form
-            className="stack"
+            className={worldsOnly ? 'stack world-form' : 'stack'}
             onSubmit={(e) => {
                e.preventDefault();
                void submit();
             }}
          >
-            <div className="stack" inert={busy}>
+            {worldsOnly && (
+               <div inert={busy}>
+                  <EditionTabs
+                     panelId={panelId}
+                     edition={edition}
+                     selectEdition={(choice) => {
+                        if (choice === edition) return;
+                        chooseEdition(choice);
+                        selectTerrain('');
+                        select('');
+                     }}
+                  />
+               </div>
+            )}
+            <div
+               className="stack"
+               inert={busy}
+               id={worldsOnly ? panelId : undefined}
+               role={worldsOnly ? 'tabpanel' : undefined}
+               aria-labelledby={worldsOnly ? panelId + '-' + edition : undefined}
+            >
                {kind === 'import' && (
                   <label>
                      Archivo .litematic, .mcstructure o .bsmap
@@ -266,7 +296,7 @@ export function ProjectDialog({
                )}
                {(creating || kind === 'rename') && (
                   <label>
-                     Nombre del proyecto
+                     {worldsOnly ? 'Nombre del mundo' : 'Nombre del proyecto'}
                      <input
                         required
                         placeholder="Ej. Refugio de montaña"
@@ -276,7 +306,7 @@ export function ProjectDialog({
                      />
                   </label>
                )}
-               {creating && !fixed && (
+               {creating && !fixed && !worldsOnly && (
                   <label>
                      Edición de Minecraft
                      <Select
@@ -284,7 +314,7 @@ export function ProjectDialog({
                         value={edition}
                         change={(value) => {
                            if (value === 'java' || value === 'bedrock') chooseEdition(value);
-                           void selectTerrain('flat');
+                           selectTerrain('');
                            select('');
                            chooseTemplate('');
                            fail('');
@@ -295,48 +325,77 @@ export function ProjectDialog({
                      </Select>
                   </label>
                )}
-               {creating && (
-                  <div className="version-field">
-                     <div className="row">
-                        <label htmlFor={versionId}>
-                           Versión de Minecraft {editionNames[active]}
-                        </label>
-                        <VersionHelp />
+               {worldsOnly && choices.length === 1 ? (
+                  <p className="muted">
+                     Minecraft {editionNames[active]} {choices[0].release} · Overworld
+                  </p>
+               ) : (
+                  creating && (
+                     <div className="version-field">
+                        <div className="row">
+                           <label htmlFor={versionId}>
+                              Versión de Minecraft {editionNames[active]}
+                           </label>
+                           <VersionHelp />
+                        </div>
+                        {choices.length ? (
+                           <Select
+                              label={'Versión de Minecraft ' + editionNames[active]}
+                              id={versionId}
+                              required
+                              value={version}
+                              change={(id) => {
+                                 select(id);
+                                 selectTerrain('');
+                              }}
+                           >
+                              {choices.map((v) => (
+                                 <option key={v.id} value={v.id}>
+                                    {v.release}
+                                 </option>
+                              ))}
+                           </Select>
+                        ) : (
+                           <p className="muted" role="status">
+                              {active === 'java'
+                                 ? 'Inicia Minecraft Java desde el Launcher y actualiza la librería en Ajustes.'
+                                 : 'No hay versiones de Bedrock disponibles.'}
+                           </p>
+                        )}
                      </div>
-                     {choices.length ? (
-                        <Select
-                           label={'Versión de Minecraft ' + editionNames[active]}
-                           id={versionId}
-                           required
-                           value={version}
-                           change={(id) => {
-                              select(id);
-                              void selectTerrain('flat');
-                           }}
-                        >
-                           {choices.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                 {v.release}
-                              </option>
-                           ))}
-                        </Select>
-                     ) : (
-                        <p className="muted" role="status">
-                           {active === 'java'
-                              ? 'Inicia Minecraft Java desde el Launcher y actualiza la librería en Ajustes.'
-                              : 'No hay versiones de Bedrock disponibles.'}
-                        </p>
-                     )}
+                  )
+               )}
+               {terrain && worldsOnly && (
+                  <div className="world-sources" role="group" aria-label="Origen del terreno">
+                     <button
+                        type="button"
+                        className="btn"
+                        aria-pressed={!saved}
+                        disabled={!terrain.sources.includes('seed')}
+                        onClick={() => {
+                           if (saved) selectTerrain('world');
+                        }}
+                     >
+                        <Sprout size={18} />
+                        Por semilla
+                     </button>
+                     <button
+                        type="button"
+                        className="btn"
+                        aria-pressed={!!saved}
+                        onClick={() => {
+                           if (!saved) selectTerrain('saved');
+                        }}
+                     >
+                        <FolderOpen size={18} />
+                        Mundo guardado
+                     </button>
                   </div>
                )}
-               {terrain && (
+               {terrain && !worldsOnly && (
                   <label>
                      Terreno
-                     <Select
-                        label="Terreno"
-                        value={landscape}
-                        change={(value) => void selectTerrain(value)}
-                     >
+                     <Select label="Terreno" value={landscape} change={selectTerrain}>
                         <option value="flat">Plano</option>
                         {terrain.sources.includes('seed') && (
                            <option value="world">Overworld por semilla</option>
@@ -348,8 +407,8 @@ export function ProjectDialog({
                {terrain?.bedrockServer && !terrain.sources.includes('seed') && (
                   <p className="muted">
                      Para generar por semilla necesitas Bedrock Dedicated Server{' '}
-                     {terrain.bedrockServer} para Windows. Puedes copiar una zona de un mundo
-                     guardado.
+                     {terrain.bedrockServer}. Instálalo en Ajustes → Librería → Minecraft Bedrock o
+                     copia una zona de un mundo guardado.
                   </p>
                )}
                {terrain && overworld && (
@@ -433,11 +492,11 @@ export function ProjectDialog({
                      </div>
                      <p className="muted">
                         Zona de {terrain.width} × {terrain.width} bloques alrededor de la ubicación.
-                        Solo se exporta la construcción.
+                        Puedes exportar el mundo con el terreno o solo la construcción.
                      </p>
                   </div>
                )}
-               {kind === 'create' && !overworld && plans.length > 0 && (
+               {kind === 'create' && !worldsOnly && !overworld && plans.length > 0 && (
                   <label>
                      Plantilla
                      <Select
@@ -461,9 +520,9 @@ export function ProjectDialog({
                   </p>
                )}
             </div>
-            {(creationDisabled || error) && (
+            {error && (
                <div role="alert" className="error">
-                  {creationDisabled ? manualProjectCreation.disabledMessage : error}
+                  {error}
                </div>
             )}
             {busy && overworld && (

@@ -54,7 +54,7 @@ export async function command(data: unknown, signal?: AbortSignal) {
    const op = schema.parse(data);
    switch (op.action) {
       case 'create':
-         if (!manualProjectCreation.enabled)
+         if (!op.world && !manualProjectCreation.enabled)
             throw new UserError(manualProjectCreation.disabledMessage);
          if (op.world && op.template)
             throw new UserError('Crea el terreno sin plantilla para conservar el relieve.');

@@ -209,7 +209,7 @@ export function Gallery({
                        ? 'Marca la estrella de un proyecto para añadirlo a favoritos.'
                        : manualProjectCreation.enabled
                          ? 'Crea un proyecto o importa una construcción de Java o Bedrock.'
-                         : 'Importa una construcción o un mapa de Blocksmith.'}
+                         : 'Crea un mundo o importa una construcción o un mapa de Blocksmith.'}
                </p>
                {query && (
                   <button className="btn" onClick={() => search('')}>
