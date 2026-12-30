@@ -86,6 +86,8 @@ export const species = [
    'villager',
    'armor_stand',
    'minecart',
+   'iron_golem',
+   'snow_golem',
 ] as const;
 export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
 
