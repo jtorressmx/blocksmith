@@ -1,4 +1,16 @@
-import { ArrowLeft, Box, Check, Focus, Minus, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
+import {
+   ArrowLeft,
+   Box,
+   Check,
+   Focus,
+   Minus,
+   Pause,
+   Play,
+   Plus,
+   RotateCcw,
+   RotateCw,
+   X,
+} from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -74,7 +86,7 @@ function PurposePanel({ purpose }: { purpose: Purpose }) {
  * @param props.pick Called with the ID of a tapped part.
  * @param props.view Shared scene handle for transform-only playback.
  * @param props.label Accessible name of the current appearance.
- * @returns The orbit surface with camera and framing controls.
+ * @returns The orbit surface with manual controls and independent cinematic rotation.
  */
 function ModelViewport({
    design,
@@ -92,11 +104,13 @@ function ModelViewport({
    view: SceneRef;
 }) {
    const [failed, fail] = useState(false);
+   const [rotating, setRotating] = useState(false);
+   const orbitLabel = rotating ? 'Pausar giro cinemático' : 'Iniciar giro cinemático';
    const surface = useRef<HTMLDivElement>(null);
    useLayoutEffect(() => {
       if (!surface.current) return;
       try {
-         const scene = modelView(surface.current, () => fail(true), pick);
+         const scene = modelView(surface.current, () => fail(true), pick, setRotating);
          view.current = scene;
          return () => {
             scene.dispose();
@@ -130,6 +144,14 @@ function ModelViewport({
          ) : (
             <>
                <div className="segment model-camera" role="group" aria-label="Cámara">
+                  <button
+                     aria-label={orbitLabel}
+                     title={orbitLabel}
+                     aria-pressed={rotating}
+                     onClick={() => view.current?.toggleOrbit()}
+                  >
+                     {rotating ? <Pause size={18} /> : <Play size={18} />}
+                  </button>
                   <button
                      aria-label="Girar a la izquierda"
                      title="Girar a la izquierda"

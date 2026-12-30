@@ -67,9 +67,15 @@ function fit(bounds: Box3) {
  * @param host Focusable surface receiving drag, touch and keyboard input.
  * @param fail Called without arguments when the image cannot be drawn.
  * @param pick Called with the ID of a clicked rigid part.
+ * @param orbitChanged Called with the active state when cinematic rotation starts or stops.
  * @returns Appearance selection, camera controls and cleanup for this viewport.
  */
-export function modelView(host: HTMLElement, fail: () => void, pick: (id: string) => void) {
+export function modelView(
+   host: HTMLElement,
+   fail: () => void,
+   pick: (id: string) => void,
+   orbitChanged: (active: boolean) => void
+) {
    const scene = new Scene();
    const camera = new OrthographicCamera();
    camera.far = 200;
@@ -99,6 +105,8 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
    const ray = new Raycaster();
    const start = new Vector2();
    let pending = 0;
+   let orbitFrame = 0;
+   let lastOrbit = 0;
    let disposed = false;
    let fitMatrix = new Matrix4();
    let batch: ReturnType<typeof visualScene> | undefined, visual: VisualFrame | undefined;
@@ -360,11 +368,47 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
       redraw();
    }
 
-   /** Track the beginning of a tap without interrupting orbit controls.
+   /** Advance the azimuth at a constant speed without changing zoom, elevation or pose.
+    * @param now Browser frame time in milliseconds.
+    * @returns Nothing. Camera changes use the same redraw queue as clip playback.
+    */
+   function orbit(now: number) {
+      const elapsed = now - lastOrbit;
+      if (elapsed > 0 && (!context || elapsed >= 50)) {
+         const period = reduced.matches ? 48000 : 24000;
+         controls.rotateLeft((Math.PI * 2 * Math.min(elapsed, 100)) / period);
+         lastOrbit = now;
+      }
+      orbitFrame = requestAnimationFrame(orbit);
+   }
+
+   /** Leave the camera at its current angle and return control to the viewer. No inputs.
+    * @returns Nothing.
+    */
+   function pauseOrbit() {
+      if (!orbitFrame) return;
+      cancelAnimationFrame(orbitFrame);
+      orbitFrame = 0;
+      orbitChanged(false);
+   }
+
+   /** Start a user-requested orbit or pause it independently of model animation. No inputs.
+    * @returns Nothing.
+    */
+   function toggleOrbit() {
+      if (disposed) return;
+      if (orbitFrame) return pauseOrbit();
+      lastOrbit = performance.now();
+      orbitFrame = requestAnimationFrame(orbit);
+      orbitChanged(true);
+   }
+
+   /** Pause cinematic rotation and track the beginning of a tap or drag.
     * @param event Pointer press over the model.
     * @returns Nothing.
     */
    function begin(event: PointerEvent) {
+      pauseOrbit();
       start.set(event.clientX, event.clientY);
    }
    /** Pick the frontmost visible rigid part on a click, ignoring drags.
@@ -394,11 +438,12 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
       if (hit?.object.name) pick(hit.object.name);
    }
 
-   /** Rotate by a quarter turn from the toolbar or a smaller keyboard increment.
+   /** Pause the orbit and rotate by a toolbar or keyboard increment.
     * @param angle Signed azimuth in radians.
     * @returns Nothing.
     */
    function turn(angle: number) {
+      pauseOrbit();
       controls.rotateLeft(angle);
    }
 
@@ -413,14 +458,15 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
       redraw();
    }
 
-   /** Restore the initial angle and zoom. No inputs.
+   /** Stop the orbit and restore the initial angle and zoom. No inputs.
     * @returns Nothing.
     */
    function reset() {
+      pauseOrbit();
       controls.reset();
    }
 
-   /** Offer keyboard equivalents to orbit gestures.
+   /** Take manual control of the camera with the keyboard.
     * @param event Key pressed on the focused viewport.
     * @returns Nothing.
     */
@@ -435,10 +481,9 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
             turn(-angle);
             break;
          case 'ArrowUp':
-            controls.rotateUp(angle);
-            break;
          case 'ArrowDown':
-            controls.rotateUp(-angle);
+            pauseOrbit();
+            controls.rotateUp(event.key === 'ArrowUp' ? angle : -angle);
             break;
          case 'Home':
             reset();
@@ -459,16 +504,24 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
    }
    const observer = new ResizeObserver(redraw);
    observer.observe(host);
+   const visibility = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) pauseOrbit();
+   });
+   visibility.observe(host);
+   document.addEventListener('visibilitychange', pauseOrbit);
    host.addEventListener('pointerdown', begin);
    host.addEventListener('pointerup', choose);
    host.addEventListener('keydown', navigate);
    controls.addEventListener('change', redraw);
 
-   /** Release the canvas, events and all GPU buffers on exit. No inputs.
+   /** Cancel camera motion and release the canvas, events and GPU buffers on exit. No inputs.
     * @returns Nothing.
     */
    function dispose() {
       disposed = true;
+      cancelAnimationFrame(orbitFrame);
+      visibility.disconnect();
+      document.removeEventListener('visibilitychange', pauseOrbit);
       observer.disconnect();
       host.removeEventListener('pointerdown', begin);
       host.removeEventListener('pointerup', choose);
@@ -592,5 +645,16 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
          ? 'Faltan texturas. Se muestran píxeles de sustitución.'
          : visual.stats.warnings[0];
    }
-   return { show, effects, clearEffects, playback, turn, zoom, reset, dispose, direction };
+   return {
+      show,
+      effects,
+      clearEffects,
+      playback,
+      toggleOrbit,
+      turn,
+      zoom,
+      reset,
+      dispose,
+      direction,
+   };
 }

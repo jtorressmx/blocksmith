@@ -69,6 +69,10 @@
    top: 14px;
    right: 14px;
 }
+.model-camera button[aria-pressed='true'] {
+   color: var(--green);
+   background: var(--accent-surface);
+}
 .model-size {
    max-width: calc(100% - 28px);
    overflow-wrap: anywhere;
