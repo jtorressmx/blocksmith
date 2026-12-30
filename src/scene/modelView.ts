@@ -392,12 +392,13 @@ export function modelView(
       orbitChanged(false);
    }
 
-   /** Start a user-requested orbit or pause it independently of model animation. No inputs.
+   /** Start the orbit from the default framing, or pause at the current angle. No inputs.
     * @returns Nothing.
     */
    function toggleOrbit() {
       if (disposed) return;
       if (orbitFrame) return pauseOrbit();
+      reset();
       lastOrbit = performance.now();
       orbitFrame = requestAnimationFrame(orbit);
       orbitChanged(true);
