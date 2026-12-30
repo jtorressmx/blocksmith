@@ -11,7 +11,7 @@ const plants = new Set([
    'mushroom_stem',
    'chorus_plant',
 ]);
-const spikes = new Set(['pointed_dripstone', 'sulfur_spike']);
+const spikes = new Set(['pointed_dripstone', 'sulfur_spike', 'icicle']);
 const soils = new Set(['grass_block', 'podzol', 'mycelium']);
 const fires = new Set(['campfire', 'soul_campfire']);
 const stems = new Map([

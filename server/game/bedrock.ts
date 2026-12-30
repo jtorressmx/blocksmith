@@ -78,7 +78,38 @@ function family(name: string): [string, string] | undefined {
    if (name.endsWith('_slab')) return ['oak', name.slice(0, -5)];
    if (name.endsWith('_wall')) return ['cobblestone', name.slice(0, -5)];
    if (name === 'calcite_pillar') return ['quartz', 'calcite'];
-   if (name === 'straw_bed') return ['red_bed', 'straw_bed'];
+}
+
+/** Translate newer native permutations missing from the bundled cross-edition table.
+ * @param name Bare native identifier.
+ * @param fields Complete, typed-as-text Bedrock permutation.
+ * @returns Canonical placement fields, or undefined when the block needs another mapping.
+ */
+function extraFields(name: string, fields: Fields): Fields | undefined {
+   const facing = fields['minecraft:cardinal_direction'];
+   switch (name) {
+      case 'straw_bed':
+         return {
+            facing,
+            part: fields.head_piece_bit === 'true' ? 'head' : 'foot',
+            occupied: fields.occupied_bit,
+         };
+      case 'brittle_ice':
+         return { age: fields.age };
+      case 'shelf_mushroom':
+         return { facing, age: fields.growth };
+      case 'dried_ghast':
+         return { facing, hydration: fields.rehydration_level };
+      case 'ice_crystal':
+         return { facing: fields['minecraft:block_face'] };
+      case 'icicle':
+         return {
+            attached: fields.attached_bit,
+            thickness:
+               fields.dripstone_thickness === 'merge' ? 'tip_merge' : fields.dripstone_thickness,
+            vertical_direction: fields.hanging === 'true' ? 'down' : 'up',
+         };
+   }
 }
 
 /** Build a bidirectional index from the shipped Bedrock permutations and placement rules.
@@ -177,6 +208,51 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
       entries.push([input, output]);
       families.set(name, entries);
    }
+   const additions: Record<string, Fields> = {
+      straw_bed: { facing: 'north', part: 'foot', occupied: 'false' },
+      brittle_ice: { age: '0' },
+      shelf_mushroom: { facing: 'north', age: '0' },
+      dried_ghast: { facing: 'north', hydration: '0', waterlogged: 'false' },
+      ice_crystal: { facing: 'up', waterlogged: 'false' },
+      icicle: {
+         attached: 'false',
+         thickness: 'tip',
+         vertical_direction: 'up',
+         waterlogged: 'false',
+      },
+   };
+   for (const [name, defaults] of Object.entries(additions)) {
+      if (!native.has(name) || dictionary.has(name)) continue;
+      const properties: Metadata['properties'] = {};
+      const metadata: Metadata = {
+         properties,
+         defaults,
+         transparent: name === 'brittle_ice',
+         filter: name === 'brittle_ice' ? 1 : 0,
+      };
+      for (const [key, entry] of variants) {
+         if (entry.name !== name) continue;
+         const fields = extraFields(name, split('minecraft:' + key).fields);
+         if (!fields) continue;
+         for (const [field, value] of Object.entries(fields)) {
+            const values = (properties[field] ??= []);
+            if (!values.includes(value)) values.push(value);
+         }
+         if (defaults.waterlogged) {
+            properties.waterlogged = ['true', 'false'];
+            register(
+               formatState('minecraft:' + name, { ...fields, waterlogged: 'true' }),
+               'minecraft:' + key,
+               metadata
+            );
+         }
+         register(
+            formatState('minecraft:' + name, { ...defaults, ...fields }),
+            'minecraft:' + key,
+            metadata
+         );
+      }
+   }
    for (const [name, block] of native) {
       if (block.placement || dictionary.has(name) || name.includes('_double_slab')) continue;
       const prototype = family(name);
@@ -186,11 +262,7 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
          const metadata = source.get(reference);
          if (!metadata) continue;
          for (const [input, output] of families.get(reference) ?? [])
-            register(
-               input.replace(base, replacement),
-               output.replace(reference === 'red_bed' ? 'bed' : base, replacement),
-               metadata
-            );
+            register(input.replace(base, replacement), output.replace(base, replacement), metadata);
       } else if (
          !Object.keys(block.properties).length &&
          /^(?:allow|deny|border_block|glowingobsidian|invisible_bedrock|(?:chiseled_|polished_|packed_ice_|snow_)\w+|brittle_ice|red_shrub)$/.test(
