@@ -22,7 +22,6 @@ import {
 import type { Animation } from '../shared/animation-schema.ts';
 import {
    compileClip,
-   crossedMarkers,
    crossfade,
    type Fade,
    localTime,
@@ -38,6 +37,7 @@ import {
    type WorkshopModel,
 } from '../shared/model-family.ts';
 import type { Pose, Structure } from '../shared/model-parts.ts';
+import { programCues } from '../shared/model-time.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
 import { Select } from './Controls.tsx';
 import { SoundMix } from './ModelSounds.tsx';
@@ -122,6 +122,13 @@ export function ModelAnimations({
    const [id, choose] = useState(initial ?? programs[0].clip.id);
    const program = programs.find((p) => p.clip.id === id) ?? programs[0];
    const { clip } = program;
+   const cuesInClip = useMemo(
+      () => programCues(program, -0.000001, clip.durationMs, false, 512),
+      [program, clip]
+   );
+   const markers = cuesInClip.hits
+      .filter((h) => h.atMs !== 0 || h.localMs === 0)
+      .map((h) => ({ ...h, id: h.animationId + '.' + h.markerId + '.' + h.atMs, timeMs: h.atMs }));
    const shifted = useRef(false);
    const audition = useSyncExternalStore(audio.subscribe, audio.get).label;
    const links = availableSounds(model, selection).filter(({ link }) => {
@@ -189,7 +196,15 @@ export function ModelAnimations({
          if (output.current) output.current.textContent = seconds(at);
          if (marker.current) {
             const hits =
-               now === undefined ? [] : crossedMarkers(clip, previous, elapsed, cyclic, true);
+               now === undefined
+                  ? []
+                  : programCues(
+                       program,
+                       elapsed + Math.max(-120, Math.min(120, previous - elapsed)),
+                       elapsed,
+                       cyclic,
+                       128
+                    ).hits;
             if (now === undefined || hits.length)
                marker.current.textContent = hits.at(-1)?.name ?? '';
          }
@@ -400,7 +415,7 @@ export function ModelAnimations({
                   ref={timeline}
                   onChange={(e) => seek(e.target.valueAsNumber)}
                />
-               {clip.markers?.map((m) => (
+               {markers.map((m) => (
                   <i key={m.id} style={{ left: (m.timeMs / duration) * 100 + '%' }} />
                ))}
             </div>
@@ -520,63 +535,64 @@ export function ModelAnimations({
                </div>
             </section>
          )}
-         {!!clip.markers?.length && (
+         {!!markers.length && (
             <section>
                <h2>Marcadores</h2>
-               {clip.markers
-                  .slice()
-                  .sort((a, b) => a.timeMs - b.timeMs)
-                  .map((m) => {
-                     const cues = links.filter(
-                        ({ link }) =>
-                           'animationId' in link.trigger &&
-                           link.trigger.animationId === clip.id &&
-                           link.trigger.markerId === m.id
-                     );
-                     return (
-                        <div key={m.id} className="row cue-row">
-                           <button className="motion-marker" onClick={() => seek(m.timeMs)}>
-                              <Flag size={16} />
-                              <span className="grow">
-                                 {m.name}
-                                 {m.description && <small>{m.description}</small>}
-                                 {cues.length > 0 && (
-                                    <small className="cue-name">
-                                       {cues.map((c) => c.sound.name).join(' · ')}
-                                    </small>
-                                 )}
-                              </span>
-                              <span>{seconds(m.timeMs)}</span>
+               {cuesInClip.truncated && <p>Se muestran los primeros 512 marcadores.</p>}
+               {markers.map((m) => {
+                  const cues = links.filter(
+                     ({ link }) =>
+                        'animationId' in link.trigger &&
+                        link.trigger.animationId === m.animationId &&
+                        link.trigger.markerId === m.markerId
+                  );
+                  return (
+                     <div key={m.id} className="row cue-row">
+                        <button className="motion-marker" onClick={() => seek(m.timeMs)}>
+                           <Flag size={16} />
+                           <span className="grow">
+                              {m.name}
+                              {m.layerId && (
+                                 <small>
+                                    {program.layers.find((l) => l.clip.id === m.layerId)?.clip.name}
+                                 </small>
+                              )}
+                              {m.description && <small>{m.description}</small>}
+                              {cues.length > 0 && (
+                                 <small className="cue-name">
+                                    {cues.map((c) => c.sound.name).join(' · ')}
+                                 </small>
+                              )}
+                           </span>
+                           <span>{seconds(m.timeMs)}</span>
+                        </button>
+                        {cues.map(({ sound, link }) => (
+                           <button
+                              key={link.id}
+                              className="cue-listen"
+                              title={(audition === link.id ? 'Detener ' : 'Escuchar ') + sound.name}
+                              aria-label={
+                                 (audition === link.id ? 'Detener ' : 'Escuchar ') + sound.name
+                              }
+                              onClick={() => {
+                                 if (audition === link.id) {
+                                    audio.stop();
+                                    return;
+                                 }
+                                 seek(m.timeMs);
+                                 void audio.start({ linkId: link.id }, selection);
+                              }}
+                           >
+                              {audition === link.id ? (
+                                 <Square size={17} />
+                              ) : (
+                                 <AudioLines size={17} />
+                              )}
                            </button>
-                           {cues.map(({ sound, link }) => (
-                              <button
-                                 key={link.id}
-                                 className="cue-listen"
-                                 title={
-                                    (audition === link.id ? 'Detener ' : 'Escuchar ') + sound.name
-                                 }
-                                 aria-label={
-                                    (audition === link.id ? 'Detener ' : 'Escuchar ') + sound.name
-                                 }
-                                 onClick={() => {
-                                    if (audition === link.id) {
-                                       audio.stop();
-                                       return;
-                                    }
-                                    seek(m.timeMs);
-                                    void audio.start({ linkId: link.id }, selection);
-                                 }}
-                              >
-                                 {audition === link.id ? (
-                                    <Square size={17} />
-                                 ) : (
-                                    <AudioLines size={17} />
-                                 )}
-                              </button>
-                           ))}
-                        </div>
-                     );
-                  })}
+                        ))}
+                     </div>
+                  );
+               })}
             </section>
          )}
          {(choices.length > 1 || states.length + Number(!clip.stateIds) > 1) && (

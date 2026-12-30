@@ -1,14 +1,6 @@
 import { Vector3 } from 'three';
 
-import type { Animation } from './animation-schema.ts';
-import {
-   compileClip,
-   crossfade,
-   evaluate,
-   type Fade,
-   markerCrossings,
-   type Program,
-} from './model-animation.ts';
+import { compileClip, crossfade, evaluate, type Fade, type Program } from './model-animation.ts';
 import {
    type Appearance,
    appearance,
@@ -17,6 +9,7 @@ import {
    type StaticDesign,
 } from './model-family.ts';
 import { bindRig } from './model-pose.ts';
+import { cueSources, sourceCrossings } from './model-time.ts';
 import type { Origin, Recording, SoundDefinition, SoundLink } from './sound-schema.ts';
 import type { Point } from './types.ts';
 import type { VoxelDesign } from './voxels.ts';
@@ -86,48 +79,6 @@ export function availableSounds(family: Family, selection: Appearance) {
    });
 }
 
-/** Follow the same layer clock as the pose evaluator, including parent reflections.
- * @param clip Layer cues with the link offsets already applied.
- * @param repeat Whether the layer itself cycles.
- * @param parent Parent that folds the layer clock, absent for an independent timeline.
- * @param from Exclusive departure within a short mixing block.
- * @param to Inclusive arrival, possibly earlier.
- * @returns Cues mapped back to the unfolded parent clock, bounded per audio block.
- */
-function blockCues(
-   clip: Animation,
-   repeat: boolean,
-   parent: Animation | undefined,
-   from: number,
-   to: number
-) {
-   const limit = 128;
-   if (!parent || from === to) return markerCrossings(clip, from, to, repeat, limit);
-   const hits: ReturnType<typeof markerCrossings>['hits'] = [];
-   const d = parent.durationMs;
-   const step = Math.sign(to - from);
-   const mirror = parent.mode === 'pingPong';
-   const last = Math.floor(to / d);
-   for (let leg = Math.floor(from / d); step * (last - leg) >= 0; leg += step) {
-      const flipped = mirror && leg % 2 !== 0;
-      const base = (flipped ? leg + 1 : leg) * d;
-      const direction = flipped ? -1 : 1;
-      const start = (from - base) * direction;
-      const end = (to - base) * direction;
-      // At a turn the incoming leg has already reached the endpoint.
-      const edge = mirror ? 0 : 0.000001;
-      const a = Math.max(-edge, Math.min(d + edge, start));
-      const b = Math.max(0, Math.min(d, end));
-      const part = markerCrossings(clip, a, b, repeat, limit - hits.length);
-      for (const { at, marker } of part.hits) {
-         if (at === 0 && marker.timeMs !== 0) continue;
-         hits.push({ at: base + direction * at, marker });
-      }
-      if (part.truncated) return { hits, truncated: true };
-   }
-   return { hits, truncated: false };
-}
-
 /** Create a block-based, deterministic stereo mixer shared by Web Audio and offline review.
  * @param family Published or private family with spatial references.
  * @param selection Validated appearance.
@@ -186,11 +137,8 @@ export function soundEngine(
    function prepare(next: Action) {
       const program = next.program;
       if (!program || next.linkId || next.soundId) return [];
-      const clips = new Set([
-         program.clip,
-         ...program.layers.filter((l) => l.weight).map((l) => l.clip),
-      ]);
-      return [...clips].flatMap((clip) => {
+      return cueSources(program, next.repeat).flatMap((source) => {
+         const { clip } = source;
          const triggers = new Map<string, Hit>();
          const markers = links.flatMap(({ link, sound }) => {
             const t = link.trigger;
@@ -201,18 +149,12 @@ export function soundEngine(
             triggers.set(link.id, { link, sound, at });
             return [{ ...marker, id: link.id, timeMs: at }];
          });
-         const repeat = clip === program.clip ? next.repeat : undefined;
-         const main = program.clip;
-         const cycles = next.repeat ?? (main.mode === 'loop' || main.mode === 'pingPong');
-         const folded =
-            clip !== main && cycles && (main.mode === 'pingPong' || clip.mode !== 'loop');
          return markers.length
             ? [
                  {
+                    ...source,
                     clip: { ...clip, markers },
-                    parent: folded ? main : undefined,
                     triggers,
-                    repeat: repeat ?? (clip.mode === 'loop' || clip.mode === 'pingPong'),
                  },
               ]
             : [];
@@ -462,7 +404,7 @@ export function soundEngine(
       }
       for (const item of schedule) {
          const epsilon = dir * 0.000001;
-         const set = blockCues(item.clip, item.repeat, item.parent, start - epsilon, end - epsilon);
+         const set = sourceCrossings(item, start - epsilon, end - epsilon, 128);
          if (set.truncated) warnings.add('Demasiados marcadores por intervalo.');
          for (const hit of set.hits) {
             if (hit.at === entry && !first) continue;

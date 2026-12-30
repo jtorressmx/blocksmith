@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { localId } from '../../shared/animation-schema.ts';
 import {
    compileClip,
-   markerCrossings,
    crossfade,
    type Fade,
    localTime,
@@ -15,6 +14,7 @@ import {
 } from '../../shared/model-animation.ts';
 import { type ModelFamily, selectionFor } from '../../shared/model-family.ts';
 import { hierarchy, partition, type Pose, type Structure } from '../../shared/model-parts.ts';
+import { programCues } from '../../shared/model-time.ts';
 import { modelPose } from '../../shared/model-pose.ts';
 import { frameThumbnail } from '../../src/scene/framing.ts';
 import { rasterize } from '../../src/scene/raster.ts';
@@ -103,7 +103,7 @@ function samples(input: Review, duration: number, end: number): (number | null)[
  * @returns At most 2048 timed crossings and a truncation flag.
  */
 export function timelineCues(segments: Segment[], from: number, to: number, repeat?: boolean) {
-   const hits: { atMs: number; animationId: string; markerId: string }[] = [];
+   const hits: ReturnType<typeof programCues>['hits'] = [];
    const limit = 2048;
    const reverse = to < from;
    const order = segments.map((_, i) => i);
@@ -112,17 +112,14 @@ export function timelineCues(segments: Segment[], from: number, to: number, repe
       const a = Math.max(start, Math.min(from, to)),
          b = Math.min(segments[i + 1]?.start ?? Infinity, Math.max(from, to));
       if (b <= a) continue;
-      const clip = program.clip;
-      const cycle = repeat ?? (clip.mode === 'loop' || clip.mode === 'pingPong');
-      const result = markerCrossings(
-         clip,
+      const result = programCues(
+         program,
          (reverse ? b : a) - start,
          (reverse ? a : b) - start,
-         cycle,
+         repeat,
          limit - hits.length
       );
-      for (const { at, marker } of result.hits)
-         hits.push({ atMs: at + start, animationId: clip.id, markerId: marker.id });
+      for (const hit of result.hits) hits.push({ ...hit, atMs: hit.atMs + start });
       if (result.truncated) return { hits, limit, truncated: true };
    }
    return { hits, limit, truncated: false };

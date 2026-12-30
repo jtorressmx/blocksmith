@@ -96,7 +96,7 @@ export const animation = z.strictObject({
       .max(128)
       .optional()
       .describe(
-         'Named timing cues on the primary clip. Continuous playback reports crossings in either direction, excluding the departure instant. Seeks, pauses and outgoing clips are silent.'
+         'Time cues on active clips and positive-weight layers. Explicit part/channel masks keep global cues and cues whose part or anchor owner retains a channel. Looping layers keep phase through parent loops, reflections follow the parent. Continuous playback reports crossings in either direction, excluding the departure instant. Seeks, pauses and outgoing clips are silent.'
       ),
    transitions: z
       .array(transition)
