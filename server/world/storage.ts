@@ -30,8 +30,21 @@ const coordinate = z
    .min(-32768 + width / 2)
    .max(32768 - width / 2)
    .default(0);
+export const chunkList = z
+   .array(z.tuple([z.int(), z.int()]))
+   .min(1)
+   .max((2 * maxRadius) ** 2);
 export const worldInput = z
    .object({
+      chunks: chunkList
+         .optional()
+         .describe(
+            'Only these absolute [chunkX,chunkZ] pairs inside the selected save radius. Use floor(block coordinate / 16). Omit for the full square.'
+         ),
+      savedOnly: z
+         .boolean()
+         .optional()
+         .describe('Load only existing chunks. Never start generation. Requires save.'),
       radius: z
          .int()
          .min(1)
@@ -58,6 +71,9 @@ export const worldInput = z
       ),
    })
    .strict()
+   .refine(({ save, chunks, savedOnly }) => !!save || (!chunks && !savedOnly), {
+      message: 'La selección de chunks requiere un mundo guardado.',
+   })
    .refine(({ seed, save }) => seed === undefined || save === undefined, {
       message: 'Elige un mundo guardado o una semilla.',
    });

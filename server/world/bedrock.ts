@@ -179,7 +179,7 @@ function decode(bytes: Buffer, section: number, identify: (entry: unknown) => nu
  * @param directory Verified LevelDB folder of a closed save or isolated generation.
  * @param world Absolute northwest origin and requested site.
  * @param signal Optional client cancellation.
- * @param requested Optional indices of generated chunks in a temporary world.
+ * @param requested Optional row-major indices to read from a save or generation job.
  * @returns Native and visual palettes, biome records and missing column indices.
  */
 export async function bedrockArea(
@@ -208,7 +208,9 @@ export async function bedrockArea(
          keys.push(key(cx, cz));
          for (let y = -4; y < 20; y++) keys.push(key(cx, cz, y));
       }
-   const records = await readKeys(directory, keys, signal);
+   const records = keys.length
+      ? await readKeys(directory, keys, signal)
+      : new Map<string, Buffer>();
    const assets = resources(bedrockWorldVersion);
    const catalog = assets.bedrock;
    if (!catalog) throw new RangeError();

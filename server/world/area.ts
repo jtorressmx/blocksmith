@@ -1,7 +1,9 @@
 import {
    bedrockWorldVersion,
+   type ChunkPosition,
    type FlatSource,
    type Overworld,
+   selectedTarget,
    terrainWidth,
    voidAir,
 } from '../../shared/overworld.ts';
@@ -11,6 +13,7 @@ import { formatState } from '../game/state-key.ts';
 import { bedrockArea } from './bedrock.ts';
 import { javaArea } from './regions.ts';
 import type { Save } from './saves.ts';
+import { reuseWindow } from './window.ts';
 
 export type Area = {
    cells: Buffer;
@@ -40,20 +43,64 @@ export function bounds({ x, z, radius }: { x: number; z: number; radius: number 
    };
 }
 
+/** Resolve an explicit selection and reject repeats or coordinates outside the radius.
+ * @param world Aligned bounds of the project or preview.
+ * @param chunks Absolute chunk coordinates. Omit to include the entire window.
+ * @returns Unique row-major column indices for the edition readers.
+ */
+export function chunkIndices(world: Overworld, chunks?: ChunkPosition[]) {
+   const side = terrainWidth(world) / 16;
+   if (!chunks) return new Set(Array.from({ length: side * side }, (_, i) => i));
+   const requested = new Set<number>();
+   for (const [cx, cz] of chunks) {
+      const x = cx - world.x / 16,
+         z = cz - world.z / 16;
+      if (x < 0 || x >= side || z < 0 || z >= side || requested.has(z * side + x))
+         throw new UserError('Elige chunks distintos dentro del radio de carga.');
+      requested.add(z * side + x);
+   }
+   return requested;
+}
+
+/** Store only selected chunks and keep the build target inside a loaded chunk.
+ * @param world Mutable settings before persistence.
+ * @param indices Selected row-major offsets after filtering out unavailable chunks.
+ * @returns Nothing. Full squares preserve their existing storage format.
+ */
+export function setSelection(world: Overworld, indices: Set<number>) {
+   const side = terrainWidth(world) / 16;
+   if (!indices.size) throw new UserError('No hay chunks seleccionados en esta zona.');
+   if (indices.size === side * side) return;
+   const [tx, tz] = world.target ?? [world.x, world.z];
+   world.chunks = [...indices]
+      .sort((a, b) => a - b)
+      .map((i) => [world.x / 16 + (i % side), world.z / 16 + Math.floor(i / side)]);
+   world.target = selectedTarget(tx, tz, world.chunks);
+}
+
 /** Read native columns with missing indices, never reclassifying damaged records as empty.
  * @param source Metadata and read-only directory.
  * @param world Aligned selection.
  * @param signal Cancellation propagated to the file readers.
+ * @param indices Selected chunks, or the complete square by default.
+ * @param preview Whether this full window should be kept briefly for panning and loading.
  * @returns Captured cells and chunk availability.
  */
 export async function readArea(
    source: Save,
    world: Overworld,
-   signal?: AbortSignal
+   signal?: AbortSignal,
+   indices = chunkIndices(world),
+   preview = false
 ): Promise<Area> {
    try {
       const load = source.info.edition === 'bedrock' ? bedrockArea : javaArea;
-      return await load(source.directory, world, signal);
+      const requested = new Set(indices);
+      const merge = await reuseWindow(source, world, requested, preview);
+      signal?.throwIfAborted();
+      const data = await load(source.directory, world, signal, requested);
+      signal?.throwIfAborted();
+      return await merge(data);
    } catch (e) {
       if (e instanceof UserError) throw e;
       throw new UserError(

@@ -1,10 +1,10 @@
 dialog:has(.with-area) {
-   max-width: min(92vw, 810px);
+   max-width: min(94vw, 904px);
 }
 .dialog-body .with-area {
    display: grid;
-   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-   gap: 18px 26px;
+   grid-template-columns: minmax(0, 1fr) minmax(0, 1.13fr);
+   gap: 16px 28px;
 }
 .with-area > :not([role='tabpanel'], .area-side) {
    grid-column: 1 / -1;
@@ -17,7 +17,7 @@ dialog:has(.with-area) {
 }
 .with-area > [role='tabpanel'],
 .with-area .stack {
-   gap: 12px;
+   gap: 14px;
    align-content: start;
 }
 .world-form select {
@@ -26,102 +26,238 @@ dialog:has(.with-area) {
    text-overflow: ellipsis;
 }
 .world-form .area-files {
-   grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
    gap: 8px;
 }
 .area-files .btn {
    font-size: 13px;
-}
-.area-data {
-   overflow-wrap: anywhere;
 }
 .with-area .muted,
 .area-preview {
    font-size: 13px;
    line-height: 1.45;
 }
-.area-preview {
-   display: grid;
-   gap: 12px;
+.area-side {
    min-width: 0;
 }
+.area-preview {
+   display: grid;
+   gap: 10px;
+   min-width: 0;
+}
+.area-heading {
+   height: 22px;
+}
 .area-preview strong {
-   font-size: 14px;
+   font-size: 15px;
 }
 .area-map {
    position: relative;
+   width: 100%;
+   max-width: clamp(300px, calc(var(--workspace-height) - 445px), 405px);
+   margin: auto;
+   aspect-ratio: 1;
+   border-radius: var(--small);
+   overflow: hidden;
+   background: var(--bg);
+   cursor: grab;
+   user-select: none;
+   touch-action: none;
+   isolation: isolate;
+}
+.area-empty,
+.area-wait {
+   position: absolute;
+   inset: 0;
    display: grid;
    align-content: center;
    justify-items: center;
    gap: 12px;
    text-align: center;
-   width: 100%;
-   max-width: 356px;
-   margin: auto;
-   aspect-ratio: 1;
-   border-radius: var(--small);
-   overflow: hidden;
-   padding: 0;
-   background: var(--bg);
+   padding-inline: 20px;
 }
-.area-map p {
-   padding-inline: 18px;
+.area-wait {
+   background: var(--pause-backdrop);
+   color: white;
+   pointer-events: none;
 }
-button.area-map {
-   cursor: crosshair;
-}
-.area-map img,
-.area-grid {
-   width: 100%;
-   height: 100%;
+.area-plane {
    position: absolute;
    inset: 0;
+   transform: translate(var(--pan-x, 0), var(--pan-z, 0));
+}
+.area-plane img {
+   position: absolute;
+   max-width: none;
+   aspect-ratio: 1;
    image-rendering: pixelated;
+   pointer-events: none;
 }
-.area-grid {
-   background-image:
-      linear-gradient(to right, #121e2b4d 1px, transparent 1px),
-      linear-gradient(to bottom, #121e2b4d 1px, transparent 1px);
+.area-box {
+   display: grid;
+   position: absolute;
+   outline: 2px solid #acf481;
+   box-shadow: 0 0 0 600px #090e16a3;
 }
-button.area-map svg {
+.area-box .area-cell {
+   position: relative;
+   display: grid;
+   place-items: center;
+   padding: 0;
+   min-width: 0;
+   min-height: 0;
+   background: transparent;
+   border: 0;
+   box-shadow: inset 0 0 0 0.5px #f3fff58a;
+   color: white;
+   border-radius: 0;
+   cursor: pointer;
+}
+.area-cell[aria-pressed='false'] {
+   background: #101722bd;
+}
+.area-cell:hover,
+.area-cell:focus-visible {
+   outline: 2px solid white;
+   outline-offset: -2px;
+   z-index: 1;
+}
+.area-cell:hover {
+   background-color: #ffffff24;
+}
+.area-cell[aria-pressed='false']:hover {
+   background-color: #1017228c;
+}
+.area-pin {
    position: absolute;
    transform: translate(-50%, -50%);
    color: white;
    filter: drop-shadow(0 1px 2px #000);
+   pointer-events: none;
 }
-.area-nav {
+.area-map.dragging,
+.area-map.dragging .area-cell {
+   cursor: grabbing;
+}
+.area-map.dragging .area-cell {
+   outline: 0;
+}
+.area-north,
+.area-pan button {
+   position: absolute;
+   display: flex;
+   align-items: center;
    justify-content: center;
-   gap: 4px;
+   background: #101722c9;
+   color: white;
+   border: 0;
+   border-radius: var(--small);
+   padding: 0;
+   width: 30px;
+   height: 30px;
 }
-.area-nav .btn {
-   height: 32px;
-   padding-inline: 12px;
-   font-size: 13px;
-   margin-inline-start: auto;
+.area-pan button:hover,
+.area-pan button:focus-visible {
+   background: #101722;
 }
-.area-legend {
+.area-north {
+   top: 8px;
+   right: 8px;
+   pointer-events: none;
+   background: none;
+   text-shadow: 0 1px 2px black;
+   font-weight: 600;
+}
+.area-Norte,
+.area-Sur {
+   left: calc(50% - 15px);
+}
+.area-Oeste,
+.area-Este {
+   top: calc(50% - 15px);
+}
+.area-Oeste {
+   left: 4px;
+}
+.area-Este {
+   right: 4px;
+}
+.area-Norte {
+   top: 4px;
+}
+.area-Sur {
+   bottom: 4px;
+}
+.area-help {
+   text-align: center;
+   text-wrap: balance;
+}
+.area-filters {
    display: grid;
+   grid-template-columns: 1fr 1.55fr 1fr;
    gap: 6px;
 }
-.area-legend .row {
+.area-filters .btn {
+   height: 34px;
+   font-size: 13px;
+   padding-inline: 5px;
+}
+.area-filters .btn[aria-pressed='true'] {
+   background: var(--accent-surface);
+   border-color: var(--green);
+   color: var(--green);
+}
+.area-legend {
+   display: flex;
+   justify-content: space-between;
    flex-wrap: wrap;
-   gap: 7px;
+   gap: 6px;
+   color: var(--muted);
+   font-variant-numeric: tabular-nums;
+}
+.area-legend span {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+}
+.area-legend i {
+   width: 14px;
+   height: 14px;
+   border-radius: 3px;
+}
+.area-saved {
+   background: var(--green);
 }
 .area-hatch {
-   margin-left: 5px;
-   width: 16px;
-   height: 16px;
-   border-radius: 3px;
-   background: repeating-linear-gradient(135deg, #565961 0 3px, #363940 3px 7px);
+   background: repeating-linear-gradient(135deg, #7a7f89 0 3px, #363940 3px 7px);
 }
-@media (max-width: 810px) {
+.area-off {
+   background: #101722bd;
+   border: 1px solid var(--control-border);
+}
+@media (max-width: 860px) {
    dialog:has(.with-area) {
-      max-width: min(92vw, 495px);
+      max-width: min(94vw, 495px);
    }
    .dialog-body .with-area {
       grid-template-columns: minmax(0, 1fr);
    }
-   .area-nav .btn {
-      margin-inline-start: 6px;
+   .area-map {
+      max-width: 390px;
+   }
+   .area-help {
+      min-height: 2.9em;
+   }
+}
+@media (max-height: 805px) and (min-width: 861px) {
+   dialog:has(.with-area) .dialog-body {
+      padding-block: 15px;
+      gap: 12px;
+   }
+   .dialog-body .with-area {
+      row-gap: 12px;
+   }
+   .area-preview {
+      gap: 8px;
    }
 }

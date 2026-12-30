@@ -18,6 +18,7 @@ export const previewInput = z.strictObject({
    x: worldInput.shape.x,
    z: worldInput.shape.z,
    radius: worldInput.shape.radius,
+   margin: z.int().min(0).max(2).optional(),
 });
 
 /** Approximate surface materials for the north-up area picker.
@@ -50,8 +51,16 @@ export async function previewArea(
    signal?: AbortSignal
 ): Promise<WorldPreview> {
    const source = resolveSave(input.version, input.save);
-   const world = { save: input.save, ...bounds(input) };
-   const area = await readArea(source, world, signal);
+   const core = bounds(input);
+   const margin = input.margin ?? 0;
+   const world = {
+      save: input.save,
+      ...core,
+      x: core.x - margin * 16,
+      z: core.z - margin * 16,
+      radius: core.radius + margin,
+   };
+   const area = await readArea(source, world, signal, undefined, true);
    const width = terrainWidth(world),
       side = width / 16,
       plane = width * width;

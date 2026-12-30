@@ -6,6 +6,7 @@ import { emptyMap } from '../../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../../shared/types.ts';
 import { minecraftVersion } from '../../shared/versions.ts';
 import { installations } from '../game/installations.ts';
+import { chunkList } from '../world/storage.ts';
 import { database } from './database.ts';
 import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -14,6 +15,7 @@ import { resolveBuild } from './resolve.ts';
 import { decode, snapshotHeader } from './snapshot.ts';
 
 const origin = {
+   chunks: chunkList.optional(),
    generated: z
       .int()
       .min(0)

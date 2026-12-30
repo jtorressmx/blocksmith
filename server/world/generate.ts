@@ -20,7 +20,15 @@ import {
 import { UserError } from '../core/limits.ts';
 import { gamePath } from '../game/path.ts';
 import { packaged } from '../runtime.ts';
-import { type Area, bounds, completeArea, flatArea, readArea } from './area.ts';
+import {
+   type Area,
+   bounds,
+   chunkIndices,
+   completeArea,
+   flatArea,
+   readArea,
+   setSelection,
+} from './area.ts';
 import { bedrockStatus, serverVersion } from './bedrock-server.ts';
 import { generateBedrock } from './dedicated.ts';
 import { resolveSave } from './saves.ts';
@@ -195,6 +203,8 @@ async function generateJava(
  * @param options Source and position in the Overworld.
  * @param options.seed Optional decimal seed, random when absent.
  * @param options.save Local or temporary world identifier.
+ * @param options.chunks Optional absolute chunk pairs within a saved area.
+ * @param options.savedOnly Skip every missing chunk without launching an engine.
  * @param options.radius Half the side in chunks, default two.
  * @param options.x Absolute east coordinate.
  * @param options.z Absolute south coordinate.
@@ -223,9 +233,14 @@ export async function generate(version: string, options: WorldOptions, signal?: 
    if (active) throw new UserError('Hay otro terreno en generación. Espera a que termine.');
    active = true;
    try {
-      const original = source ? await readArea(source, world, signal) : undefined;
-      const total = (terrainWidth(world) / 16) ** 2;
-      const requested = new Set(original?.missing ?? Array.from({ length: total }, (_, i) => i));
+      const included = chunkIndices(world, input.chunks);
+      const original = source ? await readArea(source, world, signal, included) : undefined;
+      if (original && input.savedOnly) {
+         for (const i of original.missing) included.delete(i);
+         original.missing = [];
+      }
+      setSelection(world, included);
+      const requested = new Set(original?.missing ?? included);
       const seed = world.seed ?? source?.info.seed;
       let area = original;
       if (requested.size) {

@@ -8,7 +8,8 @@ import type { Project } from '../shared/types.ts';
 import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
 import { openWorld, closeWorld, command, message, savedWorlds, upload } from './client.ts';
 import { Dialog, EditionTabs, Select } from './Controls.tsx';
-import { Radius, useWorldArea, WorldArea } from './WorldArea.tsx';
+import { useWorldArea } from './useWorldArea.ts';
+import { Radius, WorldArea } from './WorldArea.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
 
 const labels = {
@@ -124,8 +125,9 @@ export function ProjectDialog({
          ? { save: worldName, version, x: Number(x), z: Number(z), radius }
          : undefined;
    const result = useWorldArea(areaTarget);
-   const preview = result?.data;
-   const missingWorld = saved && (!preview || (!!preview.missing.length && !preview.canGenerate));
+   const missingWorld =
+      saved &&
+      (!result.ready || !result.chunks.length || (result.generate > 0 && !result.map?.canGenerate));
    const locked = busy || opening;
    useEffect(() => {
       const opened = handles.current;
@@ -282,7 +284,13 @@ export function ProjectDialog({
                      template: !overworld && plans.includes(template) ? template : '',
                      world: overworld
                         ? {
-                             ...(saved ? { save: worldName } : { seed: seed.trim() || undefined }),
+                             ...(saved
+                                ? {
+                                     save: worldName,
+                                     chunks: result.chunks,
+                                     savedOnly: result.generate === 0,
+                                  }
+                                : { seed: seed.trim() || undefined }),
                              radius,
                              x: Number(x),
                              z: Number(z),
@@ -428,7 +436,7 @@ export function ProjectDialog({
                )}
                {worldsOnly && choices.length === 1 ? (
                   <p className="muted">
-                     {saved ? 'Catálogo de ' : ''}Minecraft {editionNames[active]}{' '}
+                     {saved ? 'Destino · ' : ''}Minecraft {editionNames[active]}{' '}
                      {choices[0].release} · Overworld
                   </p>
                ) : (
@@ -582,13 +590,6 @@ export function ProjectDialog({
                                  ZIP o MCWORLD
                               </button>
                            </div>
-                           {selected && (
-                              <p className="muted area-data">
-                                 {selected.flat ? 'Plano · ' : ''}Semilla{' '}
-                                 {selected.seed ?? 'desconocida'} · Aparición{' '}
-                                 {selected.spawn.join(', ')}
-                              </p>
-                           )}
                         </>
                      ) : (
                         <label>
@@ -608,11 +609,12 @@ export function ProjectDialog({
                            )}
                         </label>
                      )}
-                     <p className="muted">
-                        {saved
-                           ? 'Guarda y cierra la partida. Blocksmith abrirá una copia de la zona y conservará el mundo original.'
-                           : 'La semilla reproduce el terreno original sin los cambios de los jugadores.'}
-                     </p>
+                     {!saved && (
+                        <p className="muted">
+                           La semilla reproduce el terreno original sin los cambios de los
+                           jugadores.
+                        </p>
+                     )}
                      {(!saved || selected) && (
                         <>
                            <Radius value={radius} change={setRadius} />
@@ -670,17 +672,7 @@ export function ProjectDialog({
             </div>
             {selected && (
                <div inert={locked} className="area-side">
-                  <WorldArea
-                     info={selected}
-                     target={areaTarget}
-                     result={result}
-                     move={move}
-                     release={
-                        terrain?.bedrockServer ??
-                        choices.find((v) => v.id === version)?.release ??
-                        version
-                     }
-                  />
+                  <WorldArea info={selected} target={areaTarget} result={result} move={move} />
                </div>
             )}
             {opening && <p role="status">Analizando la partida…</p>}
@@ -692,10 +684,8 @@ export function ProjectDialog({
             {busy && overworld && (
                <p role="status">
                   {saved
-                     ? preview?.missing.length
-                        ? 'Completando ' +
-                          preview.missing.length +
-                          ' chunks. Puede tardar unos minutos.'
+                     ? result.generate
+                        ? 'Completando ' + result.generate + ' chunks. Puede tardar unos minutos.'
                         : 'Cargando zona guardada…'
                      : 'Generando ' +
                        (radius * 2) ** 2 +
@@ -723,7 +713,11 @@ export function ProjectDialog({
                   {saved
                      ? busy
                         ? 'Cargando…'
-                        : 'Cargar zona'
+                        : !result.ready || !result.chunks.length
+                          ? 'Cargar zona'
+                          : result.chunks.length === 1
+                            ? 'Cargar 1 chunk'
+                            : 'Cargar ' + result.chunks.length + ' chunks'
                      : overworld
                        ? busy
                           ? 'Generando…'

@@ -115,9 +115,15 @@ function indices(count: number, words: Buffer | undefined, blocks = false) {
  * @param directory Verified Overworld region directory.
  * @param world Chunk-aligned bounds.
  * @param signal Cancellation between reads.
+ * @param requested Optional row-major chunk indices to read from disk.
  * @returns Exact states, packed biomes and indices needing generation, in row-major order.
  */
-export async function javaArea(directory: string, world: Overworld, signal?: AbortSignal) {
+export async function javaArea(
+   directory: string,
+   world: Overworld,
+   signal?: AbortSignal,
+   requested?: Set<number>
+) {
    const width = terrainWidth(world),
       side = width / 16;
    const cells = Buffer.alloc(width * width * 384 * 2);
@@ -132,6 +138,7 @@ export async function javaArea(directory: string, world: Overworld, signal?: Abo
    const files = new Map<string, { file: FileHandle; header: Buffer; stamp: bigint } | null>();
    try {
       for (let index = 0; index < side * side; index++) {
+         if (requested && !requested.has(index)) continue;
          signal?.throwIfAborted();
          const cx = index % side,
             cz = Math.floor(index / side),

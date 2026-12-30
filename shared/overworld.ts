@@ -20,7 +20,9 @@ export const caveAir = 65535;
 export const voidAir = 65534;
 
 export type FlatSource = { layers: { block: string; height: number }[]; biome: string | number };
+export type ChunkPosition = [number, number];
 export type WorldSelection = {
+   margin?: number;
    version: string;
    save: string;
    x: number;
@@ -61,8 +63,17 @@ export type TerrainSupport = {
 };
 
 export type Buried = { world: Overworld; cells: Uint16Array; start: number };
-export type WorldOptions = { radius?: number; seed?: string; save?: string; x: number; z: number };
+export type WorldOptions = {
+   chunks?: ChunkPosition[];
+   savedOnly?: boolean;
+   radius?: number;
+   seed?: string;
+   save?: string;
+   x: number;
+   z: number;
+};
 export type Overworld = {
+   chunks?: ChunkPosition[];
    generated?: number;
    radius?: number;
    x: number;
@@ -78,6 +89,27 @@ export type TerrainData = {
    flat?: FlatSource;
    cells: Uint16Array;
 };
+
+/** Snap the marker to the nearest selected block when the center chunk is excluded.
+ * @param east Requested block X coordinate.
+ * @param south Requested block Z coordinate.
+ * @param chunks Included absolute chunk columns in row order.
+ * @returns A valid target or undefined for an empty selection.
+ */
+export function selectedTarget(east: number, south: number, chunks: ChunkPosition[]) {
+   let target: [number, number] | undefined,
+      nearest = Infinity;
+   for (const [cx, cz] of chunks) {
+      const x = Math.max(cx * 16, Math.min(cx * 16 + 15, east)),
+         z = Math.max(cz * 16, Math.min(cz * 16 + 15, south));
+      const distance = (x - east) ** 2 + (z - south) ** 2;
+      if (distance < nearest) {
+         nearest = distance;
+         target = [x, z];
+      }
+   }
+   return target;
+}
 
 /** Recover the requested build location, including older projects stored only by chunk.
  * @param world Saved fragment origin and optional exact location.
@@ -96,6 +128,25 @@ export function validSeed(seed: string) {
    return /^-?\d{1,19}$/.test(seed) && BigInt.asIntN(64, BigInt(seed)) === BigInt(seed);
 }
 
+const selections = new WeakMap<Overworld, Uint8Array>();
+
+/** Check whether a chunk belongs to the loaded site, including nonrectangular selections.
+ * @param world Immutable site settings.
+ * @param index Row-major chunk offset in the bounding square.
+ * @returns True for selected chunks and for legacy full-square projects.
+ */
+export function includesChunk(world: Overworld, index: number) {
+   if (!world.chunks) return true;
+   let mask = selections.get(world);
+   if (!mask) {
+      const side = terrainWidth(world) / 16;
+      mask = new Uint8Array(side * side);
+      for (const [x, z] of world.chunks) mask[(z - world.z / 16) * side + x - world.x / 16] = 1;
+      selections.set(world, mask);
+   }
+   return mask[index] === 1;
+}
+
 /** Locate a cell in the full-height fragment.
  * @param world Absolute coordinates of the northwestern corner and original seed.
  * @param x East coordinate.
@@ -108,6 +159,7 @@ export function cellIndex(world: Overworld, x: number, y: number, z: number) {
    x -= world.x;
    z -= world.z;
    if (x < 0 || x >= width || z < 0 || z >= width || y < -64 || y > 319) return -1;
+   if (world.chunks && !includesChunk(world, (z >> 4) * (width / 16) + (x >> 4))) return -1;
    return (y + 64) * width * width + z * width + x;
 }
 

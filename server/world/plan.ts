@@ -1,6 +1,7 @@
 import { SEA_LEVEL, terrain } from '../../shared/layers.ts';
 import {
    buildTarget,
+   includesChunk,
    caveAir,
    voidAir,
    terrainWidth,
@@ -96,8 +97,10 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
    }
    if (world) {
       for (let z = 0; z < width; z += 16)
-         for (let x = 0; x < width; x += 16)
-            column(world.x + x, world.z + z).site = ((z * width) / 16 + x) / 16;
+         for (let x = 0; x < width; x += 16) {
+            const index = (z * width + x * 16) / 256;
+            if (includesChunk(world, index)) column(world.x + x, world.z + z).site = index;
+         }
    }
    for (const cell of blocks) column(cell[0], cell[2]).blocks.push(cell);
    for (const {
