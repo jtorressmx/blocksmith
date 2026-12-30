@@ -52,18 +52,15 @@ const categories = {
    decoration: 'Decoración',
 };
 
-/** Show the published model concept and any specified compatibility target.
+/** Show the model classification and compatibility target.
  * @param props Description of the published element.
  * @param props.purpose Public description, category and optional edition or version.
  * @returns Model details without planning notes.
  */
-function PurposePanel({ purpose }: { purpose: Purpose }) {
-   const { represents, use, category, target } = purpose;
+function ModelMetadata({ purpose }: { purpose: Purpose }) {
+   const { category, target } = purpose;
    return (
       <section>
-         <h2>Propósito</h2>
-         {represents && <p>{represents}</p>}
-         {use && <p>{use}</p>}
          {(category || target) && (
             <dl>
                {category && (
@@ -494,6 +491,13 @@ export function ModelWorkshop({
                      )}
                      {tab === 'Modelo' && (
                         <>
+                           {(purpose?.represents || purpose?.use) && (
+                              <section>
+                                 <h2>Descripción</h2>
+                                 {purpose.represents && <p>{purpose.represents}</p>}
+                                 {purpose.use && <p>{purpose.use}</p>}
+                              </section>
+                           )}
                            {model.variants.length > 0 && (
                               <section aria-label="Variantes">
                                  <h2>Variantes</h2>
@@ -592,8 +596,13 @@ export function ModelWorkshop({
                                  )}
                               </section>
                            )}
-                           {concept && <PurposePanel purpose={purpose} />}
-                           <Dimensions size={design.size} scale={model.pixelsPerBlock} />
+                           <details className="model-technical">
+                              <summary>Datos técnicos</summary>
+                              {(purpose?.category || purpose?.target) && (
+                                 <ModelMetadata purpose={purpose} />
+                              )}
+                              <Dimensions size={design.size} scale={model.pixelsPerBlock} />
+                           </details>
                         </>
                      )}
                   </div>

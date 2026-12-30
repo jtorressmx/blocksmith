@@ -333,6 +333,27 @@
    color: var(--ink);
    font-weight: 550;
 }
+.inspector-body:has(> .model-technical) {
+   display: flex;
+   flex-direction: column;
+}
+.model-technical {
+   margin-top: auto;
+   padding-top: var(--gap);
+}
+.model-technical summary {
+   padding-top: 14px;
+   border-top: 1px solid var(--line);
+   cursor: pointer;
+   color: var(--muted);
+   font-weight: 550;
+}
+.model-technical summary:hover {
+   color: var(--ink);
+}
+.model-technical summary + section {
+   margin-top: var(--gap);
+}
 .model-inspector .model-dimensions dl {
    margin-top: 14px;
 }
