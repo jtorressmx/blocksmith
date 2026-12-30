@@ -22,7 +22,7 @@ export function ModelIcon({ item }: { item: ModelSummary }) {
    );
 }
 
-/** Show the model and its groups alongside a menu of gallery actions.
+/** Overlay the model name and groups on a thumbnail with gallery actions.
  * @param props Gallery data and workspace actions.
  * @param props.item Summary of a single publication.
  * @param props.libraries Available groups, including those containing this publication.
@@ -96,17 +96,23 @@ export function ModelCard({
    return (
       <article className="card model-card">
          <div className="cover">
-            <a className="preview" href={'#modelos/' + item.id} title={label} aria-label={label}>
-               <ModelIcon item={item} />
+            <a
+               className="preview"
+               href={'#modelos/' + item.id}
+               title={label}
+               aria-label={label}
+               aria-describedby={menuId + '-groups'}
+            >
+               <div className="model-art">
+                  <ModelIcon item={item} />
+               </div>
+               <div className="model-caption">
+                  <span className="ellipsis model-name">{item.name}</span>
+                  <span id={menuId + '-groups'} className="ellipsis model-groups" title={names}>
+                     {names}
+                  </span>
+               </div>
             </a>
-         </div>
-         <div className="model-caption">
-            <a className="ellipsis" href={'#modelos/' + item.id} title={label}>
-               {item.name}
-            </a>
-            <p className="ellipsis muted" title={names}>
-               {names}
-            </p>
          </div>
          <button
             ref={trigger}

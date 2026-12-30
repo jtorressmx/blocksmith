@@ -32,32 +32,42 @@
    gap: 14px;
 }
 .model-card .cover {
-   aspect-ratio: 1.16;
+   aspect-ratio: 0.88;
+   border-radius: calc(var(--radius) - 1px);
 }
 .model-card .preview {
-   padding: 5px;
+   display: grid;
+   grid-template-rows: minmax(0, 1fr) auto;
+   grid-template-columns: minmax(0, 1fr);
+   align-items: stretch;
+   justify-content: stretch;
+   gap: 0;
    border-radius: inherit;
    outline-offset: -3px;
+   text-decoration: none;
+}
+.model-art {
+   display: grid;
+   place-items: center;
+   min-height: 0;
 }
 .model-card .preview img {
    object-fit: contain;
+   scale: 1.14;
 }
 .model-caption {
    display: grid;
    gap: 3px;
-   padding: 9px 11px 10px;
+   padding: 6px 10px 10px;
+   background: linear-gradient(transparent, var(--cover-control));
    font-size: 13px;
+   line-height: 1.25;
 }
-.model-caption a {
-   color: var(--ink);
+.model-name {
    font-weight: 650;
-   text-decoration: none;
 }
-.model-caption a:hover {
-   text-decoration: underline;
-}
-.model-caption p {
-   margin: 0;
+.model-groups {
+   color: color-mix(in srgb, var(--ink) 85%, transparent);
    font-size: 12px;
 }
 .model-actions {
