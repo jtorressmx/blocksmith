@@ -60,6 +60,7 @@ try {
             { from: join(root, 'dist'), to: 'dist', filter: ['**/*'] },
          ],
          extraResources: [
+            { from: join(root, 'server/world/Overworld.java'), to: 'Overworld.java' },
             { from: join(root, 'LICENSE'), to: 'licenses/Blocksmith.txt' },
             {
                from: join(stage, 'agent'),

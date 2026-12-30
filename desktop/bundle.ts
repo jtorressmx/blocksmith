@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import type { BuildOptions } from 'esbuild';
 
 import manifest from '../package.json' with { type: 'json' };
@@ -28,6 +30,10 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
       legalComments: 'eof',
       define: {
          BLOCKSMITH_ARCHITECT: JSON.stringify(creationGuide),
+         BLOCKSMITH_WORLD_SOURCE:
+            port === undefined
+               ? 'undefined'
+               : JSON.stringify(join(root, 'server', 'world', 'Overworld.java')),
          'import.meta.env.DEV': JSON.stringify(port !== undefined),
          'import.meta.env.VITE_PREVIEW_PORT': JSON.stringify(port ?? 0),
       },
