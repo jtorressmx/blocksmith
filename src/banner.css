@@ -48,10 +48,6 @@
 .banner > .row {
    flex-wrap: wrap;
 }
-.banner a.btn.import {
-   font-weight: 550;
-   transition: background-color var(--motion);
-}
 .banner .import {
    background: #1b2025da;
    border-color: #ffffff40;

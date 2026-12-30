@@ -138,7 +138,7 @@ function OpenModel({ id }: { id: string }) {
  * @param props Current library and route.
  * @param props.items Published model summaries in most-recent-first order.
  * @param props.id Model selected in the URL, omitted for the full gallery.
- * @returns The read-only gallery or a live view of one published model.
+ * @returns Workshop navigation and the read-only gallery or one published model.
  */
 export function ModelGallery({ items, id }: { items: ModelSummary[]; id?: string }) {
    const [query, search] = useState('');
@@ -150,7 +150,7 @@ export function ModelGallery({ items, id }: { items: ModelSummary[]; id?: string
    const current = items.find((item) => item.id === id);
    return (
       <>
-         <Header />
+         <Header section="models" />
          {id ? (
             <OpenModel key={id + ':' + current?.revision} id={id} />
          ) : (

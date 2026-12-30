@@ -56,7 +56,7 @@ function saved() {
  * @param props.items Entries with current MCP activity in recent-first order.
  * @param props.models Public workshop entries, newest first.
  * @param props.favorites Whether the current route shows only favorite projects.
- * @returns Library navigation, project search, filters, sorting controls, cards and empty states.
+ * @returns Project navigation, filters, gallery cards and recent workshop models.
  */
 export function Gallery({
    app,
@@ -336,7 +336,7 @@ export function Gallery({
    );
    return (
       <>
-         <Header projects={!favorites} onHome={() => goToPage(1)} />
+         <Header section="projects" onHome={() => goToPage(1)} />
          {content}
       </>
    );

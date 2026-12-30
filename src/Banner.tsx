@@ -1,4 +1,4 @@
-import { Box, FileUp, Plus, Settings } from 'lucide-react';
+import { FileUp, Plus, Settings } from 'lucide-react';
 
 import { manualProjectCreation } from '../shared/api.ts';
 import type { Workspace } from './workspace.ts';
@@ -7,7 +7,7 @@ import './banner.css';
 /** Present the actions for the project gallery.
  * @param props Workspace details.
  * @param props.app Available integrations and panel handler.
- * @returns Project actions and a workshop shortcut independent of installed game versions.
+ * @returns Project actions or the setup shortcut when no game version is available.
  */
 export function Banner({ app }: { app: Workspace }) {
    return (
@@ -40,10 +40,6 @@ export function Banner({ app }: { app: Workspace }) {
                   Configurar Java
                </a>
             )}
-            <a className="btn import" href="#modelos">
-               <Box size={18} />
-               Taller 3D
-            </a>
          </div>
       </section>
    );

@@ -21,7 +21,7 @@
    align-items: center;
    flex: 1;
    height: 100%;
-   justify-content: space-between;
+   gap: clamp(12px, 1.6vw, 24px);
 }
 .top a {
    display: inline-flex;
@@ -37,18 +37,18 @@
    font: 700 25px var(--brand);
    letter-spacing: -0.04em;
 }
-.top .library-projects {
+.top nav a {
    height: 100%;
    padding-inline: 8px;
    font-weight: 550;
    color: var(--muted);
    white-space: nowrap;
 }
-.top .library-projects:hover,
-.top .library-projects[aria-current] {
+.top nav a:hover,
+.top nav a[aria-current] {
    color: var(--green);
 }
-.top .library-projects[aria-current] {
+.top nav a[aria-current] {
    box-shadow: inset 0 -3px var(--green);
 }
 .top .settings-trigger {
@@ -77,12 +77,12 @@
       width: 30px;
    }
 }
-@media (max-width: 420px) {
-   .top .library-projects {
+@media (max-width: 500px) {
+   .brand span {
+      display: none;
+   }
+   .top nav a {
       font-size: 13px;
       padding-inline: 2px;
-   }
-   .brand {
-      font-size: 19px;
    }
 }
