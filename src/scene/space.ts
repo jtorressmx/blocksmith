@@ -2,6 +2,7 @@ import { Box3, Vector3 } from 'three';
 
 import { type Layers, terrain } from '../../shared/layers.ts';
 import { box } from '../../shared/map.ts';
+import { type Buried, cellIndex } from '../../shared/overworld.ts';
 import type { Build, Corners } from '../../shared/types.ts';
 import { complete } from '../../shared/work.ts';
 import { lightGrid } from './lightGrid.ts';
@@ -35,10 +36,17 @@ function regionKey(x: number, y: number, z: number) {
  * @param capacity Number of states including optional viewer-only alternatives.
  * @param layers Absolute layer reference for Overworld projects, omitted for local schematics.
  * @param zone Inclusive project coordinates to frame while an isolated zone is empty.
+ * @param buried Packed invisible terrain for occupancy queries.
  * @returns Occupancy queries, terrain, regions, lighting and full or clipped bounds.
  */
-export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?: Corners) {
-   return complete(indexSteps(blocks, capacity, layers, zone));
+export function indexSpace(
+   blocks: Block[],
+   capacity = 0,
+   layers?: Layers,
+   zone?: Corners,
+   buried?: Buried
+) {
+   return complete(indexSteps(blocks, capacity, layers, zone, buried));
 }
 
 /** Group cells and populate occupancy in bounded runs, without exposing partial indices.
@@ -46,9 +54,16 @@ export function indexSpace(blocks: Block[], capacity = 0, layers?: Layers, zone?
  * @param capacity State count including viewer-only alternatives.
  * @param layers Absolute layer reference for Overworld projects.
  * @param zone Optional frame for an empty isolated selection.
+ * @param buried Packed terrain enclosed by opaque blocks.
  * @returns Steps yielding between runs with the complete spatial index as their final value.
  */
-export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, zone?: Corners) {
+export function* indexSteps(
+   blocks: Block[],
+   capacity: number,
+   layers?: Layers,
+   zone?: Corners,
+   buried?: Buried
+) {
    const bounds = new Box3();
    const sections = new Map<number, Box3>();
    const chunks = new Map<number, Region>();
@@ -136,7 +151,10 @@ export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, 
    function at(x: number, y: number, z: number) {
       if (x < min.x || x >= max.x || y < min.y || y >= max.y || z < min.z || z >= max.z) return -1;
       const index = offset(x, y, z);
-      return ids instanceof Map ? (ids.get(index) ?? -1) : ids[index] - 1;
+      const value = ids instanceof Map ? (ids.get(index) ?? -1) : ids[index] - 1;
+      if (value >= 0 || !buried) return value;
+      const state = buried.cells[cellIndex(buried.world, x, y, z)];
+      return state ? buried.start + state : -1;
    }
 
    /** Locate a render region even when the requested cell itself is air.
@@ -175,6 +193,7 @@ export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, 
       bounds,
       layers,
       visibleBounds,
+      buried,
       terrain: terrain(blocks, min.y, layers),
       regions: Array.from(chunks.values()),
       lighting,
@@ -182,6 +201,28 @@ export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, 
 }
 
 export type Space = ReturnType<typeof indexSpace>;
+
+/** Materialize interior cells only on a newly exposed horizontal plane.
+ * @param region A 16-block region or the separate figure pass.
+ * @param space Packed terrain and sparse construction.
+ * @param maxY Highest visible block.
+ * @returns Surface candidates with any exposed buried blocks appended.
+ */
+export function layerCells(region: Region, space: Space, maxY: number) {
+   const { buried } = space;
+   if (!buried || !Number.isFinite(region.bottom) || maxY < region.bottom || maxY > region.top)
+      return region.cells;
+   const [east, , south] = region.cells[0];
+   const left = Math.floor(east / chunkSize) * chunkSize;
+   const back = Math.floor(south / chunkSize) * chunkSize;
+   const cells = region.cells.slice();
+   for (let z = back; z < back + chunkSize; z++)
+      for (let x = left; x < left + chunkSize; x++) {
+         const state = buried.cells[cellIndex(buried.world, x, maxY, z)];
+         if (state) cells.push([x, maxY, z, buried.start + state]);
+      }
+   return cells;
+}
 
 /** Match regions with the same cell order, visible cut and six neighboring regions.
  * @param before Previously rendered occupancy, including local interactions.

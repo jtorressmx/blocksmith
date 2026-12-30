@@ -1,5 +1,5 @@
 import type { Shape } from './palette.ts';
-import type { Space } from './space.ts';
+import { layerCells, type Space } from './space.ts';
 
 const steps = [
    [-1, 0, 0],
@@ -93,7 +93,7 @@ export function lightField(space: Space, shapes: Shape[], maxY: number) {
 
    for (const region of space.regions) {
       if (region.bottom > maxY) continue;
-      for (const [x, y, z, id] of region.cells) {
+      for (const [x, y, z, id] of layerCells(region, space, maxY)) {
          if (y > maxY) continue;
          const index = offset(x, y, z);
          const shape = shapes[id];

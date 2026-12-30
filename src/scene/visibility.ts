@@ -1,5 +1,5 @@
 import type { Quad, Shape } from './palette.ts';
-import type { Block, Region, Space } from './space.ts';
+import { type Block, layerCells, type Region, type Space } from './space.ts';
 
 export type Surfaces = { faces: Quad[]; owners: Block[]; shapes: Shape[] };
 
@@ -43,10 +43,11 @@ export function inWater(
 export function visibleSurfaces(region: Region, space: Space, shapes: Shape[], maxY: number) {
    const solid: Surfaces = { faces: [], owners: [], shapes };
    const blend: Surfaces = { faces: [], owners: [], shapes };
-   for (const cell of region.cells) {
+   for (const cell of layerCells(region, space, maxY)) {
       const [x, y, z, id] = cell;
       if (y > maxY) continue;
       const { faces, liquid } = shapes[id];
+
       const submerged =
          liquid && y < maxY && shapes[space.at(x, y + 1, z)]?.liquid?.type === liquid.type;
       const visible = liquid ? (submerged ? liquid.submerged : liquid.surface) : faces;

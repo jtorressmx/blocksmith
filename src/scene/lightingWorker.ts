@@ -14,7 +14,7 @@ self.onmessage = (event: MessageEvent<LightRequest>) => {
    const blocks: Block[] = [];
    for (let i = 0; i < cells.length; i += 4)
       blocks.push([cells[i], cells[i + 1], cells[i + 2], cells[i + 3]]);
-   const space = indexSpace(blocks, shapes.length);
+   const space = indexSpace(blocks, shapes.length, undefined, undefined, event.data.buried);
    const ceiling = space.lighting.layer(cut);
    const sample = cornerSampler(space, shapes, ceiling);
    const result: Lighting = [];

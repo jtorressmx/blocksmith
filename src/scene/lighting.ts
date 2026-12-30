@@ -1,8 +1,10 @@
+import type { Buried } from '../../shared/overworld.ts';
 import type { Build } from '../../shared/types.ts';
 import type { Shape } from './palette.ts';
 import type { Block } from './space.ts';
 
 export type LightRequest = {
+   buried?: Buried;
    cells: Int32Array;
    shapes: Shape[];
    figures: Block[];
@@ -33,6 +35,7 @@ export function lightingWorker() {
     * @param figures Fractional figure positions and their shape indices.
     * @param cut Inclusive cutoff or Infinity for the whole project.
     * @param signal Cancels this job when the viewer requests a newer model.
+    * @param buried Packed interior terrain for occlusion and cut faces.
     * @returns Samples in region order, or undefined on cancellation or local fallback.
     */
    async function bake(
@@ -40,7 +43,8 @@ export function lightingWorker() {
       shapes: Shape[],
       figures: Block[],
       cut: number,
-      signal: AbortSignal
+      signal: AbortSignal,
+      buried?: Buried
    ): Promise<Lighting | undefined> {
       const {
          blocks,
@@ -62,7 +66,7 @@ export function lightingWorker() {
             cells[offset++] = z;
             cells[offset++] = id;
          }
-         const request: LightRequest = { cells, shapes, figures, cut };
+         const request: LightRequest = { cells, shapes, figures, cut, buried };
          const task = (worker ??= new Worker(new URL('./lightingWorker.ts', import.meta.url), {
             type: 'module',
          }));
