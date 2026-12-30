@@ -127,6 +127,12 @@ export function Export({
                   .bsmap
                </button>
             </div>
+            {!isMap && project.world && (
+               <p className="muted">
+                  La litemática incluye solo la construcción. El terreno y las excavaciones de la
+                  vista previa quedan fuera.
+               </p>
+            )}
             {!isMap && support && support.count > 0 && (
                <details className="export-checks">
                   <summary>
@@ -188,7 +194,11 @@ export function Export({
                )}
                <button className="primary" disabled={busy || disabled || !base}>
                   {busy ? <LoaderCircle className="spin" size={18} /> : <Download size={18} />}
-                  {busy ? 'Preparando…' : 'Descargar'}
+                  {busy
+                     ? 'Preparando…'
+                     : !isMap && project.world
+                       ? 'Aceptar y descargar'
+                       : 'Descargar'}
                </button>
             </form>
          </div>

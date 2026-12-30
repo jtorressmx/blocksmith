@@ -234,13 +234,14 @@ export async function downloadProjectMap(project: Project) {
 }
 
 /** Download the native structure format for a project's edition.
- * @param project Project with its name and identifier.
+ * @param project Project with its name, identifier and reviewed revision for terrain builds.
  * @param name Suggested filename, defaulting to the project title.
  * @param zone Optional saved zone ID.
  * @returns Completion after triggering the browser download.
  */
 export async function download(project: Project, name = project.name, zone?: string) {
    const query = new URLSearchParams({ id: project.id });
+   if (project.world) query.set('revision', String(project.revision));
    if (zone) query.set('zone', zone);
    const format = formats[project.edition];
    offer(await (await request(format + '?' + query)).blob(), name, '.' + format);

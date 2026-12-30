@@ -10,8 +10,8 @@ import { emptyMap, mapHeader, mapRequirement, serializeMap } from '../../shared/
 import { dataDir } from './database.ts';
 import { litematic, mcstructure, UserError } from './index.ts';
 import { appVersion, placeId } from './map-schema.ts';
-import { addition, id, reply } from './protocol.ts';
-import { stored } from './queries.ts';
+import { addition, id, reply, revision } from './protocol.ts';
+import { project, stored } from './queries.ts';
 
 /** Write a new export in the managed directory without overwriting existing files.
  * @param id Validated project UUID.
@@ -31,7 +31,7 @@ function publish(id: string, extension: '.bsmap' | '.litematic' | '.mcstructure'
 
 /**
  * Register edition-specific schematic and map exports, reporting format incompatibility.
- * @param server Host for handlers receiving a project ID and optional zone or map requirement.
+ * @param server Host for handlers receiving a project ID, zone, approved revision or map requirement.
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
@@ -39,11 +39,24 @@ export function registerExport(server: McpServer): void {
       'export_litematic',
       {
          description:
-            'Java only. Write a new .litematic for the full project or a named zone and return its local path. World projects anchor layers.seaLevel at the placement origin. Local plans keep their original offsets. Existing files and game worlds are untouched.',
+            'Java only. After user approval write a new .litematic for the model or a named zone and return its local path. Terrain and preview excavations are excluded. World projects anchor layers.seaLevel at the placement origin. Local plans keep their original offsets. Existing files and game worlds are untouched.',
          annotations: addition,
-         inputSchema: { id, zone: placeId.optional() },
+         inputSchema: {
+            id,
+            zone: placeId.optional(),
+            revision: revision
+               .optional()
+               .describe(
+                  'Required for terrain projects. Use the revision the player approved to prevent exporting subsequent edits.'
+               ),
+         },
       },
-      ({ id, zone }) => reply(() => publish(id, '.litematic', litematic(id, zone)))
+      ({ id, zone, revision }) =>
+         reply(() => {
+            if (revision === undefined && project(id).world)
+               throw new UserError('Indica la revisión del modelo que aprobó el jugador.');
+            return publish(id, '.litematic', litematic(id, zone, revision));
+         })
    );
    server.registerTool(
       'export_mcstructure',

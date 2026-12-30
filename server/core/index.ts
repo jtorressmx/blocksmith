@@ -91,10 +91,13 @@ export function importLitematic(name: string, version: string, bytes: Buffer): P
  * Export the latest stored geometry for the project's installed client.
  * @param id Project identifier.
  * @param zone Optional zone ID to export with the original project coordinates.
+ * @param revision Optional revision accepted by the viewer.
  * @returns A .litematic download.
  */
-export function litematic(id: string, zone?: string): Buffer {
+export function litematic(id: string, zone?: string, revision?: number): Buffer {
    const build = read(id);
+   if (revision !== undefined && build.revision !== revision)
+      throw new UserError('La construcción cambió. Revisa la nueva versión antes de exportar.');
    const selection = zone === undefined ? build : crop(build, findZone(build.map, zone));
    return schematic(selection, dataVersion(build.version));
 }

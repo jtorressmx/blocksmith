@@ -702,7 +702,7 @@ export function Viewer({
                         project={project}
                         zone={zone}
                         map={map}
-                        disabled={!current || !!selection}
+                        disabled={!current || !!selection || (!!project.world && !!draft)}
                         schematic={!!view?.count}
                         support={view?.support}
                      />
