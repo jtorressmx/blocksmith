@@ -2,8 +2,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { worldLayers } from '../../shared/layers.ts';
+import { width, worldVersion } from '../../shared/overworld.ts';
 import type { BlockInfo } from '../../shared/types.ts';
 import { formats, minecraftVersion } from '../../shared/versions.ts';
+import { templates } from '../design/index.ts';
 import { index } from '../game/catalog.ts';
 import { catalog, installations } from '../game/index.ts';
 import { resources } from '../game/resources.ts';
@@ -80,7 +82,7 @@ export function registerCatalog(server: McpServer): void {
       'list_versions',
       {
          description:
-            'List installed Java clients and built-in Bedrock targets. Reuse id as version. Includes edition, release, block count, structure format and Overworld layers.',
+            'List installed Java clients and built-in Bedrock targets with layers, compatible flat templates and terrain capabilities. Reuse id as version. Only entries with terrain support create_project.world.',
          annotations: query,
          inputSchema: { edition },
       },
@@ -92,6 +94,17 @@ export function registerCatalog(server: McpServer): void {
                   ...client,
                   format: formats[client.edition],
                   layers: worldLayers(client),
+                  templates: templates(client.id),
+                  terrain:
+                     client.id === worldVersion
+                        ? {
+                             dimension: 'overworld',
+                             sources: ['seed', 'random', 'save'],
+                             width,
+                             minTarget: -32768 + width / 2,
+                             maxTarget: 32768 - width / 2,
+                          }
+                        : undefined,
                }))
          )
    );
