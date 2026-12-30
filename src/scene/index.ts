@@ -540,6 +540,7 @@ export async function mountScene(
       const delta = navigation.paused ? 0 : elapsed;
       const flow = current.water(delta, conditions.physics && full);
       world.chunks.water(flow.changed);
+      if (flow.changed.length && navigation.walking()) viewChanged = true;
       const cameraChanged = viewChanged || requestedLayer !== maxY;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
@@ -552,7 +553,7 @@ export async function mountScene(
       const revealing = world.chunks.animate(reduced.matches || !flying);
       const checkSelection = viewChanged || inspect || flow.changed.length > 0;
       if (viewChanged) {
-         viewChanged = navigation.step(seconds);
+         viewChanged = navigation.step(seconds, conditions.physics && full);
          if (!navigation.paused) {
             const footing = navigation.walking()?.footing;
             actions.walk(footing, maxY);

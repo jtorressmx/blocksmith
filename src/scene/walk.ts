@@ -7,6 +7,7 @@ import { blockOffset } from './offset.ts';
 import type { Shape } from './palette.ts';
 import type { Block, Space } from './space.ts';
 import { inWater } from './visibility.ts';
+import { waterCurrent } from './water.ts';
 
 const standing = { eye: 1.62, height: 1.8 };
 const crouched = { eye: 1.27, height: 1.5 };
@@ -237,13 +238,15 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Resolve stance and floor contact, emitting footfalls only against real blocks or water.
+    * Resolve stance, current drift and floor contact, emitting footfalls on solid ground or water.
     * @param delta Horizontal displacement in blocks.
     * @param seconds Elapsed time bounded by the frame scheduler.
     * @param jump Whether a jump was requested from rest.
     * @param crouch Whether to stay low even with room to stand.
     * @param reduced Whether to suppress secondary camera movement.
     * @param autoJump Whether to jump over reachable obstacles while walking or running.
+    * @param physics Whether to apply drag and downstream drift.
+    * @param ascend Whether the swim-up key is held.
     * @returns Whether gravity or the camera needs another frame.
     */
    function move(
@@ -252,21 +255,28 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       jump: boolean,
       crouch: boolean,
       reduced: boolean,
-      autoJump: boolean
+      autoJump: boolean,
+      physics: boolean,
+      ascend: boolean
    ) {
       if (crouch) posture = crouched;
       else if (posture === crouched && !blocked(position.x, feet, position.z, standing.height))
          posture = standing;
       if (blocked(position.x, feet, position.z)) place();
       const grounded = blocked(position.x, feet - 0.005, position.z);
-      const takeoff = grounded && (jump || (autoJump && needsJump(delta, seconds)));
+      const wet = inWater(space, shapes, position.x, feet + 0.15, position.z, ceiling);
+      const takeoff = grounded && !wet && (jump || (autoJump && needsJump(delta, seconds)));
       if (takeoff) velocity = 7.05;
       const { x, z } = position;
+      const current = wet && physics ? waterCurrent(space, shapes, x, feet + 0.15, z) : undefined;
       const previous = feet;
       for (const axis of ['x', 'z'] as const) {
-         if (!delta[axis]) continue;
+         const step = current
+            ? delta[axis] * 0.5 + current[axis === 'x' ? 0 : 1] * 1.4 * seconds
+            : delta[axis];
+         if (!step) continue;
          const before = position[axis];
-         position[axis] += delta[axis];
+         position[axis] += step;
          const obstacle = contact(position.x, feet, position.z);
          if (obstacle !== undefined) {
             if (
@@ -280,7 +290,16 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
          }
       }
       const rise = feet - previous;
-      const next = Math.max(-15, velocity - 18 * seconds);
+      const swimming = inWater(space, shapes, position.x, feet + 0.15, position.z, ceiling);
+      const next = swimming
+         ? jump || ascend
+            ? 3
+            : crouch
+              ? -2
+              : inWater(space, shapes, position.x, feet + 1.15, position.z, ceiling)
+                ? 2
+                : 0
+         : Math.max(-15, velocity - 18 * seconds);
       let step = (velocity + next) * 0.5 * seconds;
       velocity = next;
       let impact = 0;
@@ -321,7 +340,12 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
          pose.height + 0.05 > posture.height &&
          blocked(position.x, feet, position.z, pose.height + 0.05);
       position.y = feet + (clipped ? posture.height - 0.05 : pose.height);
-      return !supported || velocity !== 0 || pose.active;
+      return (
+         !supported ||
+         velocity !== 0 ||
+         pose.active ||
+         (!!current && (position.x !== x || position.z !== z))
+      );
    }
 
    return { place, stand, layer, replace, move, fits, footing };

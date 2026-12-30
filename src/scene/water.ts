@@ -11,6 +11,44 @@ const directions = [
 ];
 const limit = 8192;
 
+/** Sample the horizontal current at a submerged point, including drops over ledges.
+ * @param space Authored and flowing cells.
+ * @param shapes Installed water heights and collision boxes.
+ * @param x East position of the swimmer.
+ * @param y Height sampled above the feet.
+ * @param z South position of the swimmer.
+ * @returns Unit downstream direction in X and Z or zero for still water.
+ */
+export function waterCurrent(
+   space: Space,
+   shapes: Shape[],
+   x: number,
+   y: number,
+   z: number
+): [number, number] {
+   const a = Math.floor(x),
+      b = Math.floor(y),
+      c = Math.floor(z);
+   const origin = shapes[space.at(a, b, c)]?.liquid;
+   if (origin?.type !== 'water') return [0, 0];
+   let east = 0,
+      south = 0;
+   for (const [dx, dz] of directions) {
+      const neighbor = shapes[space.at(a + dx, b, c + dz)];
+      const liquid = neighbor?.liquid;
+      let drop = 0;
+      if (liquid?.type === 'water') drop = origin.height - liquid.height;
+      else if (!neighbor) {
+         const below = shapes[space.at(a + dx, b - 1, c + dz)]?.liquid;
+         if (below?.type === 'water') drop = origin.height + 8 / 9 - below.height;
+      }
+      east += drop * dx;
+      south += drop * dz;
+   }
+   const length = Math.hypot(east, south);
+   return length > 1e-6 ? [east / length, south / length] : [0, 0];
+}
+
 /** Schedule five-tick water updates over a private overlay. Authored cells stay fixed.
  * @param space World occupancy and the preview floor.
  * @param shapes Collision and fluid properties for each installed state.
