@@ -94,15 +94,11 @@ async function localVersion(file: string): Promise<string | undefined> {
    if (version === launcher.version) return version;
 }
 
-/** Inspect the local script used by an enabled stdio registration without running it.
+/** Extract the launch parameters of an enabled local stdio registration.
  * @param configured Untrusted connection settings from the client profile.
- * @param cache Optional per-scan cache of reads shared by clients using the same entry point.
- * @returns Verified version or undefined when the launch cannot be identified.
+ * @returns The executable, script and environment when the transport is recognized.
  */
-export async function registeredMcpVersion(
-   configured: unknown,
-   cache?: McpVersionCache
-): Promise<string | undefined> {
+function stdioLaunch(configured: unknown) {
    if (
       !record(configured) ||
       (configured.enabled !== undefined && configured.enabled !== true) ||
@@ -128,6 +124,48 @@ export async function registeredMcpVersion(
       return;
    const script: unknown = args[0];
    if (typeof script !== 'string') return;
+   return { executable, script, env };
+}
+
+/** Detect a missing launcher from a Blocksmith desktop development registration.
+ * @param configured Untrusted connection settings from the client profile.
+ * @returns Whether the expected development launcher is absent from its original checkout.
+ */
+export async function missingDevMcp(configured: unknown): Promise<boolean> {
+   const launch = stdioLaunch(configured);
+   if (!launch || !record(launch.env) || launch.env.ELECTRON_RUN_AS_NODE !== '1') return false;
+   const executable = localPath(launch.executable);
+   const script = localPath(launch.script);
+   if (!executable || !script) return false;
+
+   const suffix = '\\.desktop\\dev\\agent\\mcp.mjs';
+   if (!script.toLowerCase().endsWith(suffix)) return false;
+   const root = script.slice(0, -suffix.length);
+   if (
+      executable.toLowerCase() !==
+      root.toLowerCase() + '\\node_modules\\electron\\dist\\electron.exe'
+   )
+      return false;
+
+   try {
+      return (await readProfile(script, bundleLimit)) === null;
+   } catch {
+      return false;
+   }
+}
+
+/** Inspect the local script used by an enabled stdio registration without running it.
+ * @param configured Untrusted connection settings from the client profile.
+ * @param cache Optional per-scan cache of reads shared by clients using the same entry point.
+ * @returns Verified version or undefined when the launch cannot be identified.
+ */
+export async function registeredMcpVersion(
+   configured: unknown,
+   cache?: McpVersionCache
+): Promise<string | undefined> {
+   const launch = stdioLaunch(configured);
+   if (!launch) return;
+   const { executable, script, env } = launch;
 
    const binary = basename(executable).toLowerCase();
    const absolute = localPath(executable);

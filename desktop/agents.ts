@@ -15,7 +15,12 @@ import {
    mcpSettings,
    openCodeSettings,
 } from '../shared/agents.ts';
-import { type AgentEntry, type McpVersionCache, registeredMcpVersion } from './agent-version.ts';
+import {
+   type AgentEntry,
+   type McpVersionCache,
+   missingDevMcp,
+   registeredMcpVersion,
+} from './agent-version.ts';
 import { codexRegistration, upgradeCodexRegistration } from './codex-entry.ts';
 import { nativeAction } from './guard.ts';
 import { jsonEntry } from './json-entry.ts';
@@ -48,7 +53,7 @@ const names: Record<AgentId, string> = {
  * @param id Selected agent.
  * @param source Existing decoded settings or an empty string.
  * @param server Trusted application launch information.
- * @param upgrade Whether to replace a previously verified outdated entry.
+ * @param upgrade Whether to replace an outdated entry or a missing development launcher.
  * @returns Current status and optional updated settings.
  */
 function entry(id: AgentId, source: string, server: typeof runtime, upgrade = false) {
@@ -108,11 +113,11 @@ async function versionStatus(
    };
 }
 
-/** Inspect a profile, connect a new client, or upgrade a verified older server.
+/** Inspect a profile, connect a new client, or refresh a recognized Blocksmith registration.
  * @param id Selected supported agent.
  * @param server Trusted paths supplied by Electron.
  * @param versions Version reads shared by the current scan or registration.
- * @param operation Whether to read, connect an available client, or upgrade an outdated one.
+ * @param operation Whether to read, connect an available client, or refresh an existing one.
  * @returns Client name, registration state, verified version and actionable guidance.
  */
 async function inspect(
@@ -123,7 +128,7 @@ async function inspect(
 ): Promise<AgentStatus> {
    const client = { id, name: names[id] };
    let detail = 'No se pudo leer el perfil. Revisa la ruta y los permisos.';
-   let outdated: AgentStatus | undefined;
+   let previous: AgentStatus | undefined;
    try {
       const file = profile(id);
       const before = await readProfile(file);
@@ -134,8 +139,13 @@ async function inspect(
       const { state, next, configured } = profileEntry;
       if (state !== 'available') {
          const status = await versionStatus(client, configured, versions);
-         if (operation !== 'upgrade' || status.state !== 'outdated') return status;
-         outdated = status;
+         if (operation !== 'upgrade') return status;
+         if (
+            status.state !== 'outdated' &&
+            !(status.state === 'conflict' && (await missingDevMcp(configured)))
+         )
+            return status;
+         previous = status;
          const bundled = await registeredMcpVersion(
             mcpSettings(server.node, server.mcp, true),
             versions
@@ -175,7 +185,7 @@ async function inspect(
       if (error instanceof AmbiguousOpenCodeProfile)
          detail =
             'Existen opencode.json y opencode.jsonc. Deja solo el archivo que usa OpenCode y vuelve a abrir Blocksmith.';
-      return outdated ? { ...outdated, detail } : { ...client, state: 'error', detail };
+      return previous ? { ...previous, detail } : { ...client, state: 'error', detail };
    }
 }
 
@@ -194,7 +204,7 @@ async function scanProfiles(
    return statuses;
 }
 
-/** Upgrade configured clients once at native app startup without waiting to show the window.
+/** Refresh configured clients once at native app startup without waiting to show the window.
  * @param server Trusted desktop executable and bundled MCP entry point.
  * @returns A session list updated when a client is connected.
  */
