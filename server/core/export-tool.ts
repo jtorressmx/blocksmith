@@ -13,14 +13,17 @@ import { exportWorld } from '../world/export.ts';
 import { dataDir } from './database.ts';
 import { litematic, mcstructure, UserError } from './index.ts';
 import { appVersion, placeId } from './map-schema.ts';
+import { modelArchive } from './model-export.ts';
+import { modelId, modelRevision } from './model-schema.ts';
+import { readModel } from './models.ts';
 import { addition, failure, id, reply, revision } from './protocol.ts';
 import { stored } from './queries.ts';
 
 /** Write a new export in the managed directory without overwriting existing files.
- * @param id Validated project UUID.
+ * @param id Validated project or model UUID.
  * @param extension File type selected by the tool.
  * @param bytes Encoded file contents.
- * @returns Project identifier, full path and byte count.
+ * @returns Source identifier, full path and byte count.
  */
 function publish(
    id: string,
@@ -37,11 +40,34 @@ function publish(
 }
 
 /**
- * Register edition-specific world, schematic and map exports, reporting format incompatibility.
- * @param server Host for handlers receiving a project ID, zone, approved revision or map requirement.
+ * Register edition-specific model, world, schematic and map exports.
+ * @param server Host for handlers receiving a project or model ID, edition, zone, revision or map requirement.
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
+   server.registerTool(
+      'export_model',
+      {
+         description:
+            'On request, write a published model and its PNG texture to a new local ZIP. Java static block/item geometry fits within one block and reports its scale. Bedrock static entity geometry uses 16 pixels per block. Assets only, without registration, behavior, animation or an installable pack.',
+         annotations: addition,
+         inputSchema: {
+            id: modelId,
+            revision: modelRevision,
+            edition: z.enum(['java', 'bedrock']),
+         },
+      },
+      ({ id, revision, edition }) =>
+         reply(() => {
+            const model = readModel(id);
+            if (model.revision !== revision)
+               throw new UserError(
+                  'El modelo ha cambiado. Revisa la última versión antes de exportarlo.'
+               );
+            const { bytes, ...details } = modelArchive(model, edition);
+            return { ...publish(id, '.zip', bytes), ...details, edition, revision };
+         })
+   );
    server.registerTool(
       'export_world',
       {

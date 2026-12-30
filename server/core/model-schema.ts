@@ -9,6 +9,11 @@ const length = z.int().min(1).max(128);
 const at = z.tuple([coordinate, coordinate, coordinate]).describe('Minimum corner [x,y,z].');
 export const modelSize = z.tuple([length, length, length]);
 export const modelStage = z.enum(['sketch', 'final']);
+export const modelId = z.uuid().describe('Model UUID from list_models or publish_model.');
+export const modelRevision = z
+   .int()
+   .positive()
+   .describe('Current model revision from inspect_model.');
 const box = z.strictObject({
    at,
    color: z

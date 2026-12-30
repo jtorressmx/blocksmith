@@ -4,12 +4,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { UserError } from './limits.ts';
-import { modelDesign, modelStage } from './model-schema.ts';
+import { modelDesign, modelId, modelRevision, modelStage } from './model-schema.ts';
 import { listModels, prepareModel, publishModel, readModel } from './models.ts';
 import { addition, failure, modification, name, offset, query, reply } from './protocol.ts';
-
-const id = z.uuid().describe('Model UUID from list_models or publish_model.');
-const revision = z.int().positive().describe('Current model revision from inspect_model.');
 
 /** Attach the model workshop to a single MCP host, keeping unpublished designs in memory.
  * @param server Host for model listing, inspection, private preview and explicit publication.
@@ -37,7 +34,7 @@ export function registerModels(server: McpServer): void {
          description:
             'Read the complete published model, including palette, steps and revision. Reuse its design in preview_model to refine it before replacing the same entry.',
          annotations: query,
-         inputSchema: { id },
+         inputSchema: { id: modelId },
       },
       ({ id }) => reply(() => readModel(id))
    );
@@ -89,7 +86,7 @@ export function registerModels(server: McpServer): void {
          inputSchema: {
             previewId: z.uuid().describe('Single-use ID from preview_model in this session.'),
             stage: modelStage,
-            replace: z.strictObject({ id, revision }).optional(),
+            replace: z.strictObject({ id: modelId, revision: modelRevision }).optional(),
          },
       },
       ({ previewId, stage, replace }) =>
