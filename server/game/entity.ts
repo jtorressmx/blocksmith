@@ -19,12 +19,12 @@ export function entityModel(version: string, id: Entity['id']): Model {
       sheet && sheet.length >= 24
          ? new DataView(sheet.buffer, sheet.byteOffset, sheet.byteLength)
          : undefined;
-   const width = 64;
+   const width = id === 'iron_golem' ? 128 : 64;
    const height =
       header && header.getUint32(16) && header.getUint32(20)
          ? (width * header.getUint32(20)) / header.getUint32(16)
          : width;
-   const fallback = id === 'minecart' ? 'iron_block' : 'white_wool';
+   const fallback = id === 'minecart' || id === 'iron_golem' ? 'iron_block' : 'white_wool';
 
    /** Unwrap an upright or horizontal cuboid from the standard Java skin net.
     * @param center Part center in sixteenths relative to the feet.
@@ -106,6 +106,30 @@ export function entityModel(version: string, id: Entity['id']): Model {
          part([0, 5, 6 * s], [16, 8, 2], 0, 18);
          part([8 * s, 5, 0], [2, 8, 12], 0, 0);
       }
+   } else if (id === 'iron_golem') {
+      part([0, 38, 2], [8, 10, 8], 0, 0);
+      part([0, 35, 7], [2, 4, 2], 24, 0);
+      part([0, 28, 0], [18, 12, 11], 0, 40);
+      part([0, 20, 0], [9, 5, 6], 0, 70);
+      for (const s of [-1, 1]) {
+         part([4 * s, 9, 0], [6, 18, 5], s < 0 ? 60 : 37, 0);
+         part([10 * s, 19, 0], [4, 30, 6], 60, s < 0 ? 21 : 58);
+      }
+   } else if (id === 'snow_golem') {
+      part([0, 6, 0], [12, 12, 12], 0, 36);
+      part([0, 16, 0], [10, 10, 10], 0, 16);
+      part(
+         [0, 25, 0],
+         [10, 10, 10],
+         0,
+         0,
+         false,
+         0,
+         pixels(assets, 'pumpkin_side') ? 'pumpkin_side' : 'pumpkin'
+      );
+      const front = model.faces.findLast((face) => face.vertices.every((p) => p[2] === 5 / 16));
+      if (front && pixels(assets, 'carved_pumpkin')) front.texture = 'carved_pumpkin';
+      for (const s of [-1, 1]) part([9 * s, 17, 0], [9, 1, 1], 0, 0, false, 0, 'spruce_planks');
    } else if (id === 'villager') {
       part([0, 29, 0], [8, 10, 8], 0, 0);
       part([0, 26, 5], [2, 4, 2], 24, 0);
