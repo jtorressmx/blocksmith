@@ -2,12 +2,17 @@ import { readFileSync } from 'node:fs';
 
 import { unzipSync, type UnzipFileInfo } from 'fflate';
 
+import { skins, villagerLayer, woolLayers } from './skins.ts';
+
 const block = /^assets\/minecraft\/blockstates\/([a-z0-9_]+)\.json$/;
 const tag = /^data\/minecraft\/tags\/blocks?\/[\w/-]+\.json$/;
 const art = /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/block\/[\w/-]+\.png)$/;
 const furniture = /^assets\/minecraft\/textures\/entity\/(?:chest|bed)\/[a-z0-9_]+\.png$/;
-const skin =
-   /^assets\/minecraft\/textures\/entity\/(?:cow\/(?:temperate_)?cow|pig\/(?:temperate_)?pig|chicken(?:\/temperate_chicken)?|cat\/tabby|villager\/villager|sheep\/sheep(?:_fur)?)\.png$/;
+const skin = new Set(
+   [...Object.values(skins).flat(), ...woolLayers, villagerLayer].map(
+      (name) => 'assets/minecraft/textures/entity/' + name + '.png'
+   )
+);
 const excluded = new Set(['air', 'cave_air', 'void_air', 'item_frame', 'glow_item_frame']);
 
 /**
@@ -31,7 +36,7 @@ export function unpack(file: string, full: boolean): Map<string, Uint8Array> {
             (tag.test(entry.name) ||
                art.test(entry.name) ||
                furniture.test(entry.name) ||
-               skin.test(entry.name) ||
+               skin.has(entry.name) ||
                entry.name === 'assets/minecraft/lang/en_us.json'));
       if (!include) return false;
       remaining -= entry.originalSize;

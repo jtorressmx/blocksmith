@@ -2,19 +2,11 @@ import type { Entity, Model, Point } from '../../shared/types.ts';
 import { corners } from './faces.ts';
 import { resources } from './resources.ts';
 import { sides, type Side } from './shapes.ts';
+import { skins, villagerLayer, woolLayers } from './skins.ts';
 import { pixels } from './texture.ts';
 
-const skins: Record<Entity['id'], string[]> = {
-   cow: ['cow/temperate_cow', 'cow/cow'],
-   pig: ['pig/temperate_pig', 'pig/pig'],
-   chicken: ['chicken/temperate_chicken', 'chicken'],
-   sheep: ['sheep/sheep'],
-   cat: ['cat/tabby'],
-   villager: ['villager/villager'],
-};
-
 /** Build a stationary, south-facing figure in block units using the local skin layout.
- * @param version Installed Java release.
+ * @param version Java or Bedrock project release selecting local artwork.
  * @param id Supported decorative species.
  * @returns Textured parts relative to the feet, without voxel occupancy.
  */
@@ -22,7 +14,16 @@ export function entityModel(version: string, id: Entity['id']): Model {
    const assets = resources(version);
    const model: Model = { faces: [], collision: [], opaque: false, emission: 0, filter: 0 };
    const skin = skins[id].map((name) => 'entity/' + name).find((name) => pixels(assets, name));
-   const height = id === 'villager' ? 64 : 32;
+   const sheet = skin && pixels(assets, skin);
+   const header =
+      sheet && sheet.length >= 24
+         ? new DataView(sheet.buffer, sheet.byteOffset, sheet.byteLength)
+         : undefined;
+   const width = 64;
+   const height =
+      header && header.getUint32(16) && header.getUint32(20)
+         ? (width * header.getUint32(20)) / header.getUint32(16)
+         : width;
 
    /** Unwrap an upright or horizontal cuboid from the standard Java skin net.
     * @param center Part center in sixteenths relative to the feet.
@@ -60,15 +61,15 @@ export function entityModel(version: string, id: Entity['id']): Model {
             (center[1] + (horizontal ? -z : y)) / 16,
             (center[2] + (horizontal ? y : z)) / 16,
          ]);
-         const [a, b, width, depth] = rects[side];
-         const l = (a + u) / 64,
-            r = (a + u + width) / 64,
+         const [a, b, span, depth] = rects[side];
+         const l = (a + u) / width,
+            r = (a + u + span) / width,
             t = (b + v) / height,
             bottom = (b + v + depth) / height;
          model.faces.push({
             vertices,
             texture: texture ?? 'white_wool',
-            uv: texture
+            uv: texture?.startsWith('entity/')
                ? [
                     [l, t],
                     [l, bottom],
@@ -90,10 +91,11 @@ export function entityModel(version: string, id: Entity['id']): Model {
       part([0, 29, 0], [8, 10, 8], 0, 0);
       part([0, 26, 5], [2, 4, 2], 24, 0);
       part([0, 18, 0], [8, 12, 6], 16, 20);
-      part([0, 15, 0], [8, 18, 6], 0, 38, false, 0.45);
+      const robe = 'entity/' + villagerLayer;
+      if (pixels(assets, robe)) part([0, 15, 0], [8, 18, 6], 0, 38, false, 0.45, robe);
       for (const s of [-1, 1]) {
          part([2 * s, 6, 0], [4, 12, 4], 0, 22);
-         part([6 * s, 18, 2], [4, 8, 4], 40, 46);
+         part([6 * s, 18, 2], [4, 8, 4], 44, 22);
       }
       part([0, 16, 5], [8, 4, 4], 40, 38);
    } else if (id === 'chicken') {
@@ -103,7 +105,8 @@ export function entityModel(version: string, id: Entity['id']): Model {
       part([0, 11, 6], [2, 2, 2], 14, 4);
       for (const s of [-1, 1]) {
          part([4 * s, 9, 0], [2, 4, 6], 24, 13);
-         part([1.5 * s, 2.5, 0.5], [3, 5, 3], 26, 0);
+         part([1.5 * s, 2.5, 0.5], [1, 5, 1], 30, 16);
+         part([1.5 * s, 0.5, 1.5], [3, 1, 3], 26, 19);
       }
    } else if (id === 'cat') {
       part([0, 7, 0], [4, 16, 6], 20, 0, true);
@@ -122,8 +125,8 @@ export function entityModel(version: string, id: Entity['id']): Model {
       const leg = pig ? 6 : 12;
       const body: Point = cow ? [12, 18, 10] : pig ? [10, 16, 8] : [8, 16, 6];
       const wool =
-         id === 'sheep' && pixels(assets, 'entity/sheep/sheep_fur')
-            ? 'entity/sheep/sheep_fur'
+         id === 'sheep'
+            ? woolLayers.map((name) => 'entity/' + name).find((name) => pixels(assets, name))
             : undefined;
       part([0, leg + 3, 0], body, cow ? 18 : 28, cow ? 4 : 8, true);
       if (wool) part([0, leg + 3, 0], body, 28, 8, true, 1.75, wool);
