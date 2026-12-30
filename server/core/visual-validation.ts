@@ -180,6 +180,14 @@ export function validateVisuals(family: ModelFamily, cases: Case[]) {
             );
          for (const item of current.components) {
             if (++nodes > 48) throw new AppearanceError('La composición supera 48 componentes.');
+            if (
+               current.mode === 'loop' &&
+               current.durationMs < 500 &&
+               (item.kind === 'light' || item.kind === 'material')
+            )
+               throw new AppearanceError(
+                  'Evita pulsos luminosos de más de dos ciclos por segundo.'
+               );
             if ((item.delayMs ?? 0) >= current.durationMs)
                throw new AppearanceError('Un componente visual empieza fuera de su efecto.');
             const origin = inherited ?? item.origin;
@@ -209,12 +217,13 @@ export function validateVisuals(family: ModelFamily, cases: Case[]) {
             if ('particleId' in def) {
                active++;
                const life = need(particles, def.particleId).lifeMs ?? 600;
-               const span =
+               const span = Math.min(
+                  def.durationMs ?? current.durationMs,
                   Math.min(
-                     def.durationMs ?? current.durationMs,
                      item.durationMs ?? current.durationMs,
-                     current.durationMs
-                  ) - (def.delayMs ?? 0);
+                     current.durationMs - (item.delayMs ?? 0)
+                  ) - (def.delayMs ?? 0)
+               );
                if (span <= 0) throw new AppearanceError('El emisor no llega a activarse.');
                const period = Math.min(current.durationMs, effect.durationMs);
                const bursts = def.rate ? Math.ceil((Math.min(life, span) * def.rate) / 1000) : 1;
@@ -260,7 +269,12 @@ export function validateVisuals(family: ModelFamily, cases: Case[]) {
       const matches = applicable(link).filter(
          (c) => inScope(target, c.variantId, c.stateId) && inScope(effect, c.variantId, c.stateId)
       );
-      if (!matches.length || matches.some((c) => !valid(link.origin, c.source)))
+      if (
+         !matches.length ||
+         link.variantIds?.some((v) => !matches.some((c) => c.variantId === v)) ||
+         link.stateIds?.some((s) => !matches.some((c) => c.stateId === s)) ||
+         matches.some((c) => !valid(link.origin, c.source))
+      )
          throw new AppearanceError('Asociación visual incompatible: ' + link.id + '.');
    }
    return estimates;

@@ -196,6 +196,7 @@ export function visualScene(
    mesh.frustumCulled = false;
    mesh.visible = false;
    mesh.renderOrder = 5;
+   const owners = new Uint16Array(capacity);
    const groups = pieces.map((piece) => ({
       piece,
       base: piece.geometry.getAttribute('color').array.slice(),
@@ -254,7 +255,7 @@ export function visualScene(
                faces = mask(piece, m);
                masks.set(m.id, faces);
             }
-            if (!faces.length) continue;
+            if (faces.length === 0) continue;
             const matrix = transform.get(piece) ?? identity;
             const center = new Vector3();
             let total = 0;
@@ -279,6 +280,10 @@ export function visualScene(
                   const i = faces[j],
                      side = piece.pigments[i] % 6;
                   face(piece, i, point);
+                  const wave = m.waveMs
+                     ? Math.min(1, Math.max(0, (f.age - (m.waveMs * point.y) / size[1]) / 100))
+                     : 1;
+                  if (!wave) continue;
                   point.setComponent(
                      side >> 1,
                      point.getComponent(side >> 1) + (side % 2 ? 0.04 : -0.04)
@@ -289,7 +294,7 @@ export function visualScene(
                      rotation: 0,
                      shape: 'glow',
                      scale: new Vector3().setScalar(m.glow * 2),
-                     opacity: f.opacity * 0.65,
+                     opacity: f.opacity * 0.65 * wave,
                   });
                }
             }
@@ -321,7 +326,9 @@ export function visualScene(
          up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion),
          eye = new Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
       motes.sort((a, b) => a.position.dot(eye) - b.position.dot(eye));
-      let count = 0;
+      let count = 0,
+         owner = 0,
+         particle = 0;
       /** Append one parallelogram with consistent projected winding.
        * @param m Particle attributes.
        * @param center Center position.
@@ -337,6 +344,7 @@ export function visualScene(
          const rect = atlas.frames.get(tex) ?? atlas.frames.get('');
          if (!rect) return;
          const [x, y, u, v] = rect;
+         owners[count] = owner;
          const k = count * 4;
          const gain = shade * m.intensity;
          for (let j = 0; j < 4; j++) {
@@ -361,6 +369,7 @@ export function visualScene(
       }
       for (const m of motes) {
          if (!m.opacity || !m.intensity) continue;
+         owner = m.shape === 'glow' || m.end ? 0 : ++particle;
          const pos = m.position;
          if (m.end) {
             const a = m.end.clone().sub(pos),
@@ -425,7 +434,7 @@ export function visualScene(
       geometry.dispose();
       material.dispose();
    }
-   return { sample, draw, mesh, atlas, dispose, reset, position, color, uv };
+   return { sample, draw, mesh, atlas, dispose, reset, position, color, uv, owners };
 }
 
 /** Blend sorted transparent quads against the same opaque depth buffer used for voxels.
@@ -450,6 +459,7 @@ export function rasterEffects(
    const { width, height, data, depth } = target,
       { position, color, uv, atlas } = batch;
    let visible = 0;
+   const particles = new Set<number>();
    const a = new Vector3(),
       u = new Vector3(),
       v = new Vector3();
@@ -477,7 +487,7 @@ export function rasterEffects(
          y1 = Math.min(height, Math.ceil(a.y + Math.max(0, u.y) + Math.max(0, v.y)));
       if (x0 >= x1 || y0 >= y1) continue;
       budget -= (x1 - x0) * (y1 - y0);
-      if (budget < 0) return { visible, truncated: true };
+      if (budget < 0) return { visible, visibleParticles: particles.size, truncated: true };
       let drawn = false;
       for (let y = y0; y < y1; y++)
          for (let x = x0; x < x1; x++) {
@@ -502,7 +512,10 @@ export function rasterEffects(
             data[4 * j + 3] = 255 * out;
             drawn = true;
          }
-      if (drawn) visible++;
+      if (drawn) {
+         visible++;
+         if (batch.owners[k]) particles.add(batch.owners[k]);
+      }
    }
-   return { visible, truncated: false };
+   return { visible, visibleParticles: particles.size, truncated: false };
 }

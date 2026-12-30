@@ -248,6 +248,24 @@ export function reviewAnimation(
    input: Inspection,
    bank: TextureBank = new Map()
 ): CallToolResult {
+   const isolated = input.isolate;
+   if (
+      isolated &&
+      !input.animationId &&
+      !input.eventId &&
+      !input.effectIds &&
+      !input.selection?.stateId
+   ) {
+      const effect = family.visuals?.effects?.find(
+         (e) =>
+            (!input.selection ||
+               !('variantId' in input.selection) ||
+               inScope(e, input.selection.variantId, input.selection.stateId)) &&
+            e.components.some((c) => c.kind === isolated.kind && c.id === isolated.id)
+      );
+      if (!effect) throw new UserError('Selecciona un efecto que contenga el componente.');
+      input = { ...input, effectIds: [effect.id] };
+   }
    const plan = input.animationId
       ? reviewTimeline(family, { ...input, animationId: input.animationId })
       : stationary(family, input);
@@ -337,6 +355,7 @@ export function reviewAnimation(
                   ? {
                        ...effects.stats,
                        visibleQuads: 0,
+                       visibleParticles: 0,
                        rasterTruncated: false,
                        particles: effects.motes.slice(0, 32).map((m) => ({
                           position: m.position.toArray(),
@@ -417,6 +436,7 @@ export function reviewAnimation(
                Math.floor(16000000 / frames.length)
             );
             frame.info.visual.visibleQuads = raster.visible;
+            frame.info.visual.visibleParticles = raster.visibleParticles;
             frame.info.visual.rasterTruncated = raster.truncated;
          }
          const x = (i % columns) * width,

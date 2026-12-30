@@ -314,13 +314,20 @@ export function registerModels(server: McpServer): void {
       'review_effect',
       {
          description:
-            'Render deterministic effects at timeMs or as sheet, sequence, seam or transition with animationId. Use effectIds for direct auditions, omit to follow eventId, state and marker links. isolate a component, compareEffects for identical poses off/on. Inspect origins, budgets, timing and visible quads. Use review_sound visual:true for aligned WAV and PNGs.',
+            'Render deterministic effects at timeMs or as sheet, sequence, seam or transition with animationId. Use effectIds for direct auditions, omit to follow eventId, state and marker links. isolate a component, compareEffects for identical poses off/on. Inspect origins, budgets, timing, visible particles and quads. comparePreviewId returns a previous draft first under identical sample settings. Use review_sound visual:true for aligned WAV and PNGs.',
          annotations: query,
-         inputSchema: z.strictObject({ previewId, ...effectOptions.shape }),
+         inputSchema: z.strictObject({
+            previewId,
+            comparePreviewId: previewId.optional(),
+            ...effectOptions.shape,
+         }),
       },
-      ({ previewId, ...options }) => {
+      ({ previewId, comparePreviewId, ...options }) => {
          try {
-            return reviewAnimation(find(previewId).draft, options, textures);
+            const current = reviewAnimation(find(previewId).draft, options, textures);
+            if (!comparePreviewId) return current;
+            const reference = reviewAnimation(find(comparePreviewId).draft, options, textures);
+            return { content: [...reference.content, ...current.content] };
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
          }
