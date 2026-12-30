@@ -4,6 +4,7 @@ import { type Compound, nbt } from '../core/nbt.ts';
 import { paletteEntry } from '../core/schematic.ts';
 import { bedrockMaterial, paletteTag, structureCatalog } from '../core/structure.ts';
 import { nativeState } from '../game/bedrock.ts';
+import { formatState } from '../game/state-key.ts';
 import { databaseFiles } from './journal.ts';
 import type { WorldPlan } from './plan.ts';
 
@@ -114,7 +115,8 @@ function layer(values: Buffer[]) {
  * @param plan Reviewed project, absolute spawn and original seed when available.
  * @returns Versioned level.dat with a little-endian NBT payload.
  */
-function level({ build, spawn, layers, seed, type }: WorldPlan) {
+function level({ build, spawn, layers, seed, type, site }: WorldPlan) {
+   const normal = type === 'terrain' && !site?.flat;
    const version = new Int32Array([...build.release.split('.').map(Number), 0, 0]);
    const tags = nbt(
       {
@@ -124,19 +126,18 @@ function level({ build, spawn, layers, seed, type }: WorldPlan) {
          GameType: 1,
          Difficulty: 2,
          RandomSeed: BigInt(seed ?? 0),
-         Generator: type === 'terrain' ? 1 : 2,
-         FlatWorldLayers:
-            type === 'terrain'
-               ? ''
-               : JSON.stringify({
-                    biome_id: 1,
-                    block_layers: layers.map(({ block, height }) => ({
-                       block_name: block,
-                       count: height,
-                    })),
-                    encoding_version: 6,
-                    world_version: 'version.post_1_18',
-                 }),
+         Generator: normal ? 1 : 2,
+         FlatWorldLayers: normal
+            ? ''
+            : JSON.stringify({
+                 biome_id: site?.flat?.biome ?? 1,
+                 block_layers: (site?.flat?.layers ?? layers).map(({ block, height }) => ({
+                    block_name: block,
+                    count: height,
+                 })),
+                 encoding_version: 6,
+                 world_version: 'version.post_1_18',
+              }),
          LastPlayed: BigInt(Math.floor(Date.now() / 1000)),
          Time: 1000n,
          currentTick: 0n,
@@ -254,7 +255,14 @@ export function* mcworld(plan: WorldPlan) {
     * @returns Original typed palette entry for this installation.
     */
    function native(state: string) {
-      const entry = catalog.variants.get(state.slice('minecraft:'.length));
+      const key = state.slice('minecraft:'.length);
+      const exact = catalog.variants.get(key);
+      if (exact) return exact;
+      const [name, props] = key.replace(/\]$/, '').split('[');
+      const fields = Object.fromEntries((props?.split(',') ?? []).map((pair) => pair.split('=')));
+      const entry = catalog.variants.get(
+         formatState(name, { ...catalog.native.get(name)?.defaults, ...fields })
+      );
       if (!entry)
          throw new UserError('El terreno contiene un bloque de Bedrock incompatible: ' + state);
       return entry;

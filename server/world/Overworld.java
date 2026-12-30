@@ -24,7 +24,6 @@ import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.WorldLoader;
@@ -38,11 +37,9 @@ import net.minecraft.util.Util;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainer;
-import net.minecraft.world.level.chunk.Strategy;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.RegionFileVersion;
 import net.minecraft.world.level.levelgen.WorldGenSettings;
@@ -203,56 +200,16 @@ final class Overworld {
     }
 
     /**
-     * Read only saved block states without loading entities, ticks or world data packs.
-     * @param directory Validated Overworld region directory.
-     * @param west Westernmost chunk X.
-     * @param north Northernmost chunk Z.
-     * @return No value. Populates the fragment only from complete chunks.
-     * @throws IOException When a record cannot be read.
-     */
-    private void saved(Path directory, int west, int north) throws IOException {
-        var settings = directory.resolve("../../../../data/minecraft/world_gen_settings.dat").normalize();
-        if (Files.isRegularFile(settings, LinkOption.NOFOLLOW_LINKS)) {
-            var tag = NbtIo.readCompressed(settings, NbtAccounter.create(16L * 1024 * 1024));
-            var seed = tag.getCompound("data").flatMap(data -> data.getLong("seed"));
-            if (seed.isPresent()) Files.writeString(Path.of("seed"), seed.get().toString());
-        }
-        var codec = PalettedContainer.codecRW(BlockState.CODEC,
-            Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY), Blocks.AIR.defaultBlockState());
-        for (int cz = 0; cz < width / 16; cz++) for (int cx = 0; cx < width / 16; cx++) {
-            var chunk = readChunk(directory, west + cx, north + cz);
-            int seen = 0;
-            for (var tag : chunk.getList("sections").orElseThrow()) {
-                var section = tag.asCompound().orElseThrow();
-                int s = section.getInt("Y").orElseThrow() + 4;
-                if (s < 0 || s >= 24) continue;
-                if ((seen & (1 << s)) != 0) throw new IOException("Duplicate section");
-                seen |= 1 << s;
-                var data = section.getCompound("block_states").orElseThrow();
-                copy(codec.parse(NbtOps.INSTANCE, data).getOrThrow(), cx, cz, s);
-                var biome = section.getCompound("biomes").orElseThrow();
-                var names = biome.getList("palette").orElseThrow();
-                var words = biome.getLongArray("data").orElse(new long[0]);
-                int bits = Math.max(1, 32 - Integer.numberOfLeadingZeros(names.size() - 1));
-                int per = 64 / bits;
-                var palette = names.stream().map(value -> value.asString().orElseThrow()).toList();
-                biomes(cx, cz, s, i -> palette.get(names.size() == 1 ? 0 :
-                    (int)(words[i / per] >>> (i % per * bits)) & ((1 << bits) - 1)));
-            }
-            if (seen != 0xffffff) throw new IOException("Missing section");
-        }
-    }
-
-    /**
      * Generate a bounded selection in an isolated vanilla world. Save a one-chunk rim
      * to prevent neighbors from decorating the editable columns on the first load.
      * @param seed Signed world seed.
      * @param west Westernmost chunk X.
      * @param north Northernmost chunk Z.
+     * @param requested Row-major mask of chunks absent from the selected save.
      * @return No value. Populates the fragment from generated chunks.
      * @throws Exception When the host fails to create the world.
      */
-    private void generate(long seed, int west, int north) throws Exception {
+    private void generate(long seed, int west, int north, String requested) throws Exception {
         var source = LevelStorageSource.createDefault(Path.of("storage"));
         var packs = ServerPacksSource.createVanillaTrustedRepository();
         try (var storage = source.createAccess("world");
@@ -261,6 +218,11 @@ final class Overworld {
             if (level.getSeed() != seed || level.getMinY() != -64 || level.getHeight() != 384)
                 throw new IllegalStateException("Unexpected Overworld settings");
             for (int cz = 0; cz < width / 16; cz++) for (int cx = 0; cx < width / 16; cx++) {
+                if (requested.charAt(cz * (width / 16) + cx) == '0') {
+                    int base = (cz * (width / 16) + cx) * 24;
+                    java.util.Arrays.fill(biomes, base, base + 24, "minecraft:plains|");
+                    continue;
+                }
                 var chunk = level.getChunkSource().getChunk(west + cx, north + cz, ChunkStatus.FULL, true);
                 var sections = chunk.getSections();
                 for (int s = 0; s < sections.length; s++) {
@@ -293,7 +255,7 @@ final class Overworld {
 
     /**
      * Write full-height palette indices and canonical states into the isolated job directory.
-     * @param args Seed or saved mode, west and north chunk coordinates, width in chunks and optional region path.
+     * @param args Seed, west and north chunk coordinates, width in chunks and generation mask.
      * @return No value. Only the job directory receives output.
      * @throws Exception If the selected source cannot supply the entire fragment.
      */
@@ -303,8 +265,7 @@ final class Overworld {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         try {
-            if ("saved".equals(args[0])) result.saved(Path.of(args[4]), west, north);
-            else result.generate(Long.parseLong(args[0]), west, north);
+            result.generate(Long.parseLong(args[0]), west, north, args[4]);
             Files.write(Path.of("palette"), result.palette.keySet().stream().map(BlockStateParser::serialize).toList());
             Files.write(Path.of("cells"), result.cells.array());
             Files.write(Path.of("biomes"), java.util.Arrays.asList(result.biomes));

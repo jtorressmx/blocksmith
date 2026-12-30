@@ -116,7 +116,7 @@ function states(cells: Uint32Array, tags: Compound[] | string[]): Compound {
  * @param plan Layer settings for the exported Overworld.
  * @returns Vanilla generation settings for the release's level or saved-data file.
  */
-function generation({ layers, type: mode, seed }: WorldPlan): Compound {
+function generation({ layers, type: mode, seed, site }: WorldPlan): Compound {
    const dimensions: Compound = {};
    for (const id of ['overworld', 'the_nether', 'the_end']) {
       const type = 'minecraft:' + id;
@@ -124,12 +124,12 @@ function generation({ layers, type: mode, seed }: WorldPlan): Compound {
       const source: Compound =
          id === 'the_end' ? { type } : { type: 'minecraft:multi_noise', preset: settings };
       const generator: Compound =
-         id === 'overworld' && mode !== 'terrain'
+         id === 'overworld' && (mode !== 'terrain' || site?.flat)
             ? {
                  type: 'minecraft:flat',
                  settings: {
-                    biome: 'minecraft:plains',
-                    layers,
+                    biome: site?.flat?.biome ?? 'minecraft:plains',
+                    layers: site?.flat?.layers ?? layers,
                     lakes: false,
                     features: false,
                     structure_overrides: [],
@@ -141,7 +141,7 @@ function generation({ layers, type: mode, seed }: WorldPlan): Compound {
    return {
       dimensions,
       seed: BigInt(seed ?? 0),
-      generate_structures: mode === 'terrain',
+      generate_structures: mode === 'terrain' && !site?.flat,
       bonus_chest: false,
    };
 }

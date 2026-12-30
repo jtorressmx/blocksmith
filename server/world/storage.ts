@@ -3,6 +3,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { z } from 'zod';
 
 import {
+   type FlatSource,
    caveAir,
    cellIndex,
    type Overworld,
@@ -69,6 +70,7 @@ export const worldInput = z
  * @param biomes Java section palettes or Bedrock biome payloads in chunk order.
  * @param sourceSeed Original seed of an imported save, kept separate from the generation cache.
  * @param border Compressed vanilla Anvil records surrounding a generated Java site.
+ * @param flat Original flat world layers for extending existing saves.
  * @returns Compressed immutable payload for SQLite and the local binary endpoint.
  */
 export function packTerrain(
@@ -78,7 +80,8 @@ export function packTerrain(
    placements?: string[],
    biomes?: string[],
    sourceSeed?: string,
-   border?: string[]
+   border?: string[],
+   flat?: FlatSource
 ) {
    const side = Math.sqrt(cells.length / (384 * 2));
    if (!side || side % 32 || side > maxRadius * 32)
@@ -104,7 +107,7 @@ export function packTerrain(
    const payload = Buffer.concat([
       header,
       cells,
-      Buffer.from(JSON.stringify({ palette, states, biomes, sourceSeed, border })),
+      Buffer.from(JSON.stringify({ palette, states, biomes, sourceSeed, border, flat })),
    ]);
    unpackTerrain(payload);
    return deflateRawSync(payload, { level: 3 });
@@ -216,7 +219,7 @@ export function groundFor(build: Pick<Build, 'id' | 'version' | 'world' | 'excav
 
 /** Reuse a generated fragment for any target in the same central chunk.
  * @param version Exact edition and release, isolating equal seeds across generators.
- * @param world Seed and northwestern origin of the fixed-size Overworld.
+ * @param world Seed and northwestern origin of the selected Overworld.
  * @returns Stored bytes from a matching project that includes biome capture.
  */
 export function matchingTerrain(version: string, world: Overworld) {

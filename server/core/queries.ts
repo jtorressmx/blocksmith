@@ -14,6 +14,11 @@ import { resolveBuild } from './resolve.ts';
 import { decode, snapshotHeader } from './snapshot.ts';
 
 const origin = {
+   generated: z
+      .int()
+      .min(0)
+      .max((2 * maxRadius) ** 2)
+      .optional(),
    radius: z.int().min(1).max(maxRadius).optional(),
    x: z.int(),
    z: z.int(),

@@ -19,6 +19,7 @@ export function terrainWidth(world: { radius?: number }) {
 export const caveAir = 65535;
 export const voidAir = 65534;
 
+export type FlatSource = { layers: { block: string; height: number }[]; biome: string | number };
 export type WorldInfo = {
    save: string;
    name: string;
@@ -29,6 +30,7 @@ export type WorldInfo = {
    modified: number;
    imported?: boolean;
    canGenerate: boolean;
+   flat?: boolean;
    issue?: string;
 };
 export type TerrainSupport = {
@@ -42,15 +44,20 @@ export type TerrainSupport = {
 
 export type Buried = { world: Overworld; cells: Uint16Array; start: number };
 export type WorldOptions = { radius?: number; seed?: string; save?: string; x: number; z: number };
-export type Overworld = { radius?: number; x: number; z: number; target?: [number, number] } & (
-   { seed: string; save?: never } | { save: string; seed?: never }
-);
+export type Overworld = {
+   generated?: number;
+   radius?: number;
+   x: number;
+   z: number;
+   target?: [number, number];
+} & ({ seed: string; save?: never } | { save: string; seed?: never });
 export type TerrainData = {
    palette: string[];
    states: string[];
    biomes?: string[];
    border?: string[];
    sourceSeed?: string;
+   flat?: FlatSource;
    cells: Uint16Array;
 };
 
@@ -124,6 +131,29 @@ export function unpackTerrain(bytes: Uint8Array): TerrainData {
    for (let i = 0; i < volume; i++)
       if (cells[i] < voidAir && cells[i] > keys.palette.length)
          throw new Error('El terreno está incompleto.');
+   const flat = 'flat' in keys ? keys.flat : undefined;
+   if (
+      flat !== undefined &&
+      (!flat ||
+         typeof flat !== 'object' ||
+         !('biome' in flat) ||
+         !('layers' in flat) ||
+         !(typeof flat.biome === 'string' || typeof flat.biome === 'number') ||
+         !Array.isArray(flat.layers) ||
+         flat.layers.length > 384 ||
+         !flat.layers.every(
+            (v: unknown) =>
+               !!v &&
+               typeof v === 'object' &&
+               'block' in v &&
+               typeof v.block === 'string' &&
+               'height' in v &&
+               typeof v.height === 'number' &&
+               v.height > 0 &&
+               v.height <= 384
+         ))
+   )
+      throw new Error('Capas de terreno dañadas.');
    const sourceSeed = 'sourceSeed' in keys ? keys.sourceSeed : undefined;
    const border = 'border' in keys ? keys.border : undefined;
    if (sourceSeed !== undefined && (typeof sourceSeed !== 'string' || !validSeed(sourceSeed)))
@@ -145,6 +175,7 @@ export function unpackTerrain(bytes: Uint8Array): TerrainData {
       palette: keys.palette,
       states: keys.states,
       cells,
+      flat: flat as FlatSource | undefined,
       sourceSeed,
       border: border as string[] | undefined,
       biomes: biomes as string[] | undefined,

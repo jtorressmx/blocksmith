@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import { z } from 'zod';
 
@@ -16,7 +16,6 @@ import { record } from '../game/json.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse } from '../game/state.ts';
 import { readKeys } from './leveldb.ts';
-import { packTerrain } from './storage.ts';
 
 const block = z.object({
    name: z.string().regex(/^minecraft:[a-z0-9_]+$/),
@@ -176,26 +175,36 @@ function decode(bytes: Buffer, section: number, identify: (entry: unknown) => nu
    return layers;
 }
 
-/** Convert a complete Bedrock fragment to the shared immutable terrain payload.
+/** Read complete Bedrock columns without opening a writable database.
  * @param directory Verified LevelDB folder of a closed save or isolated generation.
  * @param world Absolute northwest origin and requested site.
  * @param signal Optional client cancellation.
- * @returns Compressed project terrain with original native states separate from preview materials.
+ * @param requested Optional indices of generated chunks in a temporary world.
+ * @returns Native and visual palettes, biome records and missing column indices.
  */
-export async function bedrockTerrain(directory: string, world: Overworld, signal?: AbortSignal) {
+export async function bedrockArea(
+   directory: string,
+   world: Overworld,
+   signal?: AbortSignal,
+   requested?: Set<number>
+) {
    const width = terrainWidth(world),
       plane = width * width,
       volume = plane * 384;
    const keys: Buffer[] = [];
    const columns = [];
+   const missing: number[] = [];
+   const biomes = Array<string>(plane / 256).fill('');
    for (let z = 0; z < width; z += 16)
       for (let x = 0; x < width; x += 16) {
+         const column = (z * width + x * 16) / 256;
+         if (requested && !requested.has(column)) continue;
          const cx = (world.x + x) / 16,
             cz = (world.z + z) / 16;
          const biomeKey = key(cx, cz);
          biomeKey[8] = 43;
          keys.push(biomeKey);
-         columns.push({ x, z, cx, cz, biomeKey });
+         columns.push({ x, z, cx, cz, biomeKey, column });
          keys.push(key(cx, cz));
          for (let y = -4; y < 20; y++) keys.push(key(cx, cz, y));
       }
@@ -261,19 +270,30 @@ export async function bedrockTerrain(directory: string, world: Overworld, signal
       wet.set(pair, id);
       return id;
    }
-   for (const { x, z, cx, cz } of columns) {
+   for (const { x, z, cx, cz, biomeKey, column } of columns) {
       signal?.throwIfAborted();
-      if (
-         records.get(key(cx, cz).toString('hex'))?.readInt32LE() !== 2 ||
-         !records.has(key(cx, cz, -4).toString('hex'))
-      )
-         throw new UserError(
-            'Falta el chunk de Bedrock X ' +
-               cx +
-               ', Z ' +
-               cz +
-               '. Visita toda la zona, guarda y cierra el mundo.'
-         );
+      const status = records.get(key(cx, cz).toString('hex'))?.readInt32LE();
+      const record = records.get(biomeKey.toString('hex'));
+      if (status === undefined) {
+         for (let y = -4; y < 20; y++)
+            if (records.has(key(cx, cz, y).toString('hex')))
+               throw new UserError(
+                  'El chunk de Bedrock (' +
+                     cx +
+                     ', ' +
+                     cz +
+                     ') no está finalizado. Cierra la partida antes de cargarla.'
+               );
+         if (record) throw new RangeError();
+         missing.push(column);
+         continue;
+      }
+      if (status === 0 || status === 1) {
+         missing.push(column);
+         continue;
+      }
+      if (status !== 2 || (record && record.length > 65536)) throw new RangeError();
+      biomes[column] = record?.subarray(512).toString('base64') ?? '';
       for (let y = -4; y < 20; y++) {
          const bytes = records.get(key(cx, cz, y).toString('hex'));
          if (!bytes) continue;
@@ -288,22 +308,15 @@ export async function bedrockTerrain(directory: string, world: Overworld, signal
          }
       }
    }
-   if (world.seed !== undefined)
-      for (let i = 0; i < plane; i++) {
-         if (states[cells.readUInt16LE(2 * i) - 1]?.split('[')[0] !== 'minecraft:bedrock')
-            throw new RangeError();
-      }
-   const biomes = columns.map(({ biomeKey }) => {
-      const record = records.get(biomeKey.toString('hex'));
-      if (record && record.length > 65536) throw new RangeError();
-      return record?.subarray(512).toString('base64') ?? '';
-   });
-   return packTerrain(
-      bedrockWorldVersion,
-      cells,
-      states,
-      placements,
-      biomes,
-      world.save ? bedrockSeed(dirname(directory)) : undefined
-   );
+   if (world.seed !== undefined) {
+      if (missing.length) throw new UserError('El servidor no completó los chunks solicitados.');
+      for (const { x, z } of columns)
+         for (let row = 0; row < 16; row++)
+            for (let i = 0; i < 16; i++) {
+               const index = (z + row) * width + x + i;
+               if (states[cells.readUInt16LE(2 * index) - 1]?.split('[')[0] !== 'minecraft:bedrock')
+                  throw new RangeError();
+            }
+   }
+   return { cells, states, placements, biomes, missing };
 }

@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 
 import { type Overworld, terrainWidth } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { bedrockSeed, bedrockTerrain } from './bedrock.ts';
+import { bedrockSeed, bedrockArea } from './bedrock.ts';
 import { bedrockStatus, executable, packs, root, serverVersion } from './bedrock-server.ts';
 
 const digest = 'b291c6ad67f821e3fedef46a0b6f11a18c9168de7b4f321c7db8d69ad3680cd0';
@@ -16,15 +16,46 @@ const digest = 'b291c6ad67f821e3fedef46a0b6f11a18c9168de7b4f321c7db8d69ad3680cd0
  * @param cwd Private job directory with an empty player allowlist.
  * @param world Absolute northwest corner of the fragment.
  * @param signal Optional cancellation from the caller.
+ * @param requested Row-major indices to materialize in the disposable world.
  * @returns Completion after a clean shutdown, never before the child releases the database.
  */
-async function runServer(cwd: string, world: Overworld, signal?: AbortSignal) {
+async function runServer(
+   cwd: string,
+   world: Overworld,
+   signal: AbortSignal | undefined,
+   requested: Set<number>
+) {
    signal?.throwIfAborted();
    const width = terrainWidth(world);
-   const { x, z } = world;
-   const east = x + width - 1,
-      south = z + width - 1;
-   const base = [x, -64, z, east, -64, south].join(' ');
+   const side = width / 16;
+   const jobs: { east: number; south: number; base: string; count: number }[] = [];
+   const pending = new Set(requested);
+   for (const index of requested) {
+      if (!pending.has(index)) continue;
+      const col = index % side,
+         row = Math.floor(index / side);
+      let dx = 1,
+         dz = 1;
+      while (col + dx < side && pending.has(index + dx)) dx++;
+      while (
+         row + dz < side &&
+         Array.from({ length: dx }, (_, i) => index + dz * side + i).every((i) => pending.has(i))
+      )
+         dz++;
+      for (let z = 0; z < dz; z++)
+         for (let x = 0; x < dx; x++) pending.delete(index + z * side + x);
+      const x = world.x + col * 16,
+         z = world.z + row * 16,
+         east = x + dx * 16 - 1,
+         south = z + dz * 16 - 1;
+      jobs.push({
+         east,
+         south,
+         base: [x, -64, z, east, -64, south].join(' '),
+         count: dx * dz * 256,
+      });
+   }
+   let current = 0;
    const server = spawn(join(cwd, executable), [], {
       cwd,
       windowsHide: true,
@@ -41,6 +72,18 @@ async function runServer(cwd: string, world: Overworld, signal?: AbortSignal) {
    function terminate() {
       server.kill();
    }
+   /** Activate only the next rectangle of missing chunks. No inputs.
+    * @returns Nothing. A successful floor probe starts the bounded save sequence.
+    */
+   function requestNext() {
+      const { base, east, south } = jobs[current];
+      marked = false;
+      server.stdin.write('tickingarea add ' + base + ' site' + current + ' true\n');
+      poll = setInterval(
+         () => server.stdin.write('testforblock ' + east + ' -64 ' + south + ' bedrock\n'),
+         500
+      );
+   }
    const timeout = setTimeout(terminate, 150000);
    signal?.addEventListener('abort', terminate, { once: true });
    server.stdin.on('error', terminate);
@@ -51,23 +94,25 @@ async function runServer(cwd: string, world: Overworld, signal?: AbortSignal) {
          lines.on('line', (line) => {
             if (!ready && line.includes('Server started.')) {
                ready = true;
-               server.stdin.write(
-                  'gamerule randomtickspeed 0\ngamerule domobspawning false\ntickingarea add ' +
-                     [x, 0, z, east, 0, south].join(' ') +
-                     ' site true\n'
-               );
-               poll = setInterval(
-                  () => server.stdin.write('testforblock ' + east + ' -64 ' + south + ' bedrock\n'),
-                  750
-               );
-            } else if (ready && !marked && line.includes('Successfully found the block at')) {
-               server.stdin.write('fill ' + base + ' barrier replace bedrock\n');
-            } else if (line.endsWith(' ' + width * width + ' blocks filled')) {
+               server.stdin.write('gamerule randomtickspeed 0\ngamerule domobspawning false\n');
+               requestNext();
+            } else if (
+               ready &&
+               !marked &&
+               !restored &&
+               line.includes('Successfully found the block at')
+            ) {
+               server.stdin.write('fill ' + jobs[current].base + ' barrier replace bedrock\n');
+            } else if (!restored && line.endsWith(' ' + jobs[current].count + ' blocks filled')) {
                if (!marked) {
                   clearInterval(poll);
                   marked = true;
-                  server.stdin.write('fill ' + base + ' bedrock replace barrier\n');
-               } else if (!restored) {
+                  server.stdin.write('fill ' + jobs[current].base + ' bedrock replace barrier\n');
+               } else if (++current < jobs.length) {
+                  if (current >= 9)
+                     server.stdin.write('tickingarea remove site' + (current - 9) + '\n');
+                  requestNext();
+               } else {
                   restored = true;
                   poll = setTimeout(() => {
                      server.stdin.write('save hold\n');
@@ -96,9 +141,14 @@ async function runServer(cwd: string, world: Overworld, signal?: AbortSignal) {
 /** Generate vanilla chunks in a disposable world, validating both seed and restored bedrock floor.
  * @param world Signed decimal seed, aligned origin and exact target.
  * @param signal Optional cancellation during setup, generation or database reads.
+ * @param requested Requested missing chunks in row order.
  * @returns The same packed cells as a read-only Bedrock save import.
  */
-export async function generateBedrock(world: Overworld, signal?: AbortSignal) {
+export async function generateBedrock(
+   world: Overworld,
+   requested: Set<number>,
+   signal?: AbortSignal
+) {
    if (world.seed === undefined || !bedrockStatus().installed)
       throw new UserError(
          'Para generar semillas instala Bedrock Dedicated Server ' +
@@ -136,11 +186,11 @@ export async function generateBedrock(world: Overworld, signal?: AbortSignal) {
       ];
       await writeFile(join(cwd, 'server.properties'), config.join('\n') + '\n');
       await writeFile(join(cwd, 'allowlist.json'), '[]');
-      await runServer(cwd, world, signal);
+      await runServer(cwd, world, signal, requested);
       const path = join(cwd, 'worlds', 'site');
       if (bedrockSeed(path) !== world.seed)
          throw new UserError('Bedrock generó una semilla diferente. Se descartó la zona.');
-      return await bedrockTerrain(join(path, 'db'), world, signal);
+      return await bedrockArea(join(path, 'db'), world, signal, requested);
    } finally {
       await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
    }

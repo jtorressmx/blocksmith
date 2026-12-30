@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { bedrockWorldVersion, type WorldInfo, worldVersion } from '../../shared/overworld.ts';
+import { z } from 'zod';
+import {
+   type FlatSource,
+   bedrockWorldVersion,
+   type WorldInfo,
+   worldVersion,
+} from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
 import { readNbt } from '../core/reader.ts';
 import { record } from '../game/json.ts';
@@ -10,7 +16,24 @@ import { gamePath } from '../game/path.ts';
 import { bedrockHeader, bedrockSaves } from './bedrock.ts';
 import { bedrockStatus } from './bedrock-server.ts';
 
-export type Save = { root: string; directory: string; info: WorldInfo };
+export type Save = { root: string; directory: string; info: WorldInfo; flat?: FlatSource };
+const block = z.string().regex(/^minecraft:[a-z0-9_]+$/);
+const count = z.int().min(1).max(384);
+const bedrockPreset = z.object({
+   biome_id: z.int().min(0).max(65535),
+   world_version: z.literal('version.post_1_18'),
+   block_layers: z
+      .array(z.object({ block_name: block, count }))
+      .min(1)
+      .max(384),
+});
+const javaPreset = z.object({
+   biome: block,
+   layers: z
+      .array(z.object({ block, height: count }))
+      .min(1)
+      .max(384),
+});
 const manual = new Map<
    string,
    { root: string; temporary?: string; version: string; timer: NodeJS.Timeout }
@@ -111,6 +134,7 @@ function inspect(root: string, save: string): Save {
       modified: Math.trunc(stat.mtimeMs),
       canGenerate: false,
    };
+   let flat: FlatSource | undefined;
    let level: Record<string, unknown>;
    if (db) {
       if (!lstatSync(join(db, 'CURRENT')).isFile()) throw new RangeError();
@@ -118,6 +142,17 @@ function inspect(root: string, save: string): Save {
       level = header;
       info.seed = header.RandomSeed.toString();
       info.canGenerate = level.Generator === 1 && bedrockStatus().installed;
+      if (level.Generator === 2 && typeof level.FlatWorldLayers === 'string') {
+         const result = bedrockPreset.safeParse(JSON.parse(level.FlatWorldLayers));
+         if (result.success)
+            flat = {
+               biome: result.data.biome_id,
+               layers: result.data.block_layers.map((layer) => ({
+                  block: layer.block_name,
+                  height: layer.count,
+               })),
+            };
+      }
       const v = level.lastOpenedWithVersion;
       if (v instanceof Int32Array) info.release = v.slice(0, 3).join('.');
    } else {
@@ -136,6 +171,10 @@ function inspect(root: string, save: string): Save {
          info.seed = settings.seed.toString();
          const dim = record(settings.dimensions) && settings.dimensions['minecraft:overworld'];
          const generator = record(dim) && dim.generator;
+         if (record(generator) && generator.type === 'minecraft:flat') {
+            const preset = javaPreset.safeParse(generator.settings);
+            if (preset.success) flat = preset.data;
+         }
          info.canGenerate =
             record(generator) &&
             generator.type === 'minecraft:noise' &&
@@ -161,7 +200,11 @@ function inspect(root: string, save: string): Save {
    }
    const source = db ?? region;
    if (!source) throw new RangeError();
-   return { root, directory: source, info };
+   if (flat && flat.layers.reduce((height, layer) => height + layer.height, 0) <= 384) {
+      info.canGenerate = true;
+      info.flat = true;
+   } else flat = undefined;
+   return { root, directory: source, info, flat };
 }
 
 /** Resolve an exact opaque selection on every read, never accepting an arbitrary path.

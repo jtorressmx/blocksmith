@@ -20,12 +20,13 @@ import {
 import { UserError } from '../core/limits.ts';
 import { gamePath } from '../game/path.ts';
 import { packaged } from '../runtime.ts';
-import { bedrockTerrain } from './bedrock.ts';
+import { type Area, bounds, completeArea, flatArea, readArea } from './area.ts';
 import { bedrockStatus, serverVersion } from './bedrock-server.ts';
 import { generateBedrock } from './dedicated.ts';
 import { resolveSave } from './saves.ts';
-export { savedWorlds } from './saves.ts';
 import { matchingTerrain, packTerrain, worldInput } from './storage.ts';
+
+export { savedWorlds } from './saves.ts';
 
 declare const BLOCKSMITH_WORLD_SOURCE: string | undefined;
 const launch = promisify(execFile);
@@ -118,137 +119,159 @@ export function terrainSupport(version: string): TerrainSupport | undefined {
    };
 }
 
-/** Generate a standalone fragment or read a saved Overworld in isolated temporary storage.
- * @param version Selected installed release.
- * @param options Requested site and terrain source.
- * @param options.x Exact east coordinate within the central chunk.
- * @param options.z Exact south coordinate within the central chunk.
- * @param options.seed Optional signed seed, random when omitted.
- * @param options.save Local save name instead of a generated seed.
- * @param signal Cancellation from the creating client.
- * @returns Source, exact target, aligned origin and compressed full-height terrain.
+/** Ask the pinned vanilla runtime for the missing Java columns and its protective rim.
+ * @param seed Decimal signed seed.
+ * @param world Absolute selection.
+ * @param requested Row-major chunk indices to read from the engine.
+ * @param signal Cancellation for the JVM process.
+ * @returns Isolated native states, section biomes and encoded border records.
+ */
+async function generateJava(
+   seed: string,
+   world: Overworld,
+   requested: Set<number>,
+   signal?: AbortSignal
+): Promise<Area> {
+   const width = terrainWidth(world);
+   const java = javaPath();
+   const source = packaged
+      ? join(dirname(process.execPath), 'resources', 'Overworld.java')
+      : typeof BLOCKSMITH_WORLD_SOURCE === 'string'
+        ? BLOCKSMITH_WORLD_SOURCE
+        : join(import.meta.dirname, 'Overworld.java');
+   const cp = await classPath();
+   const cwd = await mkdtemp(join(tmpdir(), 'blocksmith-world-'));
+   try {
+      await launch(
+         java,
+         [
+            '-Xmx1600m',
+            '-XX:ActiveProcessorCount=2',
+            '-XX:TieredStopAtLevel=1',
+            '-Djava.awt.headless=true',
+            '-cp',
+            cp,
+            source,
+            seed,
+            String(world.x / 16),
+            String(world.z / 16),
+            String(width / 16),
+            Array.from({ length: (width / 16) ** 2 }, (_, i) =>
+               requested.has(i) ? '1' : '0'
+            ).join(''),
+         ],
+         { cwd, windowsHide: true, timeout: 240000, signal }
+      );
+      signal?.throwIfAborted();
+      const states = (await readFile(join(cwd, 'palette'), 'utf8'))
+         .trim()
+         .split(/\r?\n/)
+         .filter(Boolean);
+      if (!states.length) throw new UserError('La zona está vacía. Elige otras coordenadas.');
+      const biomes = (await readFile(join(cwd, 'biomes'), 'utf8')).trim().split(/\r?\n/);
+      if (
+         biomes.length !== (width / 16) ** 2 * 24 ||
+         biomes.some((section) => {
+            const [names, ids] = section.split('|');
+            return (
+               !names.split(',').every((name) => /^minecraft:[a-z0-9_]+$/.test(name)) ||
+               (names.includes(',')
+                  ? !ids || Buffer.byteLength(ids, 'base64') !== 4096
+                  : ids !== '')
+            );
+         })
+      )
+         throw new UserError('La zona contiene biomas incompatibles con Minecraft vanilla.');
+
+      const border = (await readFile(join(cwd, 'border'), 'utf8')).trim().split(/\r?\n/);
+      return { cells: await readFile(join(cwd, 'cells')), states, biomes, missing: [], border };
+   } finally {
+      await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
+   }
+}
+
+/** Load a saved snapshot and complete only missing terrain, or create a fresh seed selection.
+ * @param version Target installation.
+ * @param options Source and position in the Overworld.
+ * @param options.seed Optional decimal seed, random when absent.
+ * @param options.save Local or temporary world identifier.
+ * @param options.radius Half the side in chunks, default two.
+ * @param options.x Absolute east coordinate.
+ * @param options.z Absolute south coordinate.
+ * @param signal Optional cancellation.
+ * @returns A compressed project payload independent of the source folder.
  */
 export async function generate(version: string, options: WorldOptions, signal?: AbortSignal) {
-   if (version !== worldVersion && version !== bedrockWorldVersion)
+   if (!terrainSupport(version))
       throw new UserError('Esta versión no admite terrenos de Overworld.');
    const input = worldInput.parse(options);
-   const save = input.save;
-   const bedrock = version === bedrockWorldVersion;
-   const directory = save && resolveSave(version, save).directory;
-   const width = terrainWidth(input);
-   if ([input.x, input.z].some((value) => value < -32768 + width / 2 || value > 32768 - width / 2))
-      throw new UserError('El radio supera el límite de coordenadas.');
+   const source = input.save ? resolveSave(version, input.save) : undefined;
    const world: Overworld = {
-      radius: input.radius,
-      ...(save
-         ? { save }
+      ...bounds(input),
+      ...(source
+         ? { save: source.info.name }
          : {
-              seed: (input.seed === undefined
-                 ? randomBytes(8).readBigInt64LE()
-                 : BigInt(input.seed)
-              ).toString(),
+              seed:
+                 input.seed === undefined
+                    ? randomBytes(8).readBigInt64LE().toString()
+                    : BigInt(input.seed).toString(),
            }),
-      x: Math.floor(input.x / 16) * 16 - width / 2,
-      z: Math.floor(input.z / 16) * 16 - width / 2,
-      target: [input.x, input.z],
    };
+   signal?.throwIfAborted();
    const cached = matchingTerrain(version, world);
    if (cached) return { world, data: cached };
    if (active) throw new UserError('Hay otro terreno en generación. Espera a que termine.');
    active = true;
    try {
-      signal?.throwIfAborted();
-      if (bedrock) {
-         const data = directory
-            ? await bedrockTerrain(directory, world, signal)
-            : await generateBedrock(world, signal);
-         return { world, data };
-      }
-      const java = javaPath();
-      const source = packaged
-         ? join(dirname(process.execPath), 'resources', 'Overworld.java')
-         : typeof BLOCKSMITH_WORLD_SOURCE === 'string'
-           ? BLOCKSMITH_WORLD_SOURCE
-           : join(import.meta.dirname, 'Overworld.java');
-      const cp = await classPath();
-      const cwd = await mkdtemp(join(tmpdir(), 'blocksmith-world-'));
-      try {
-         await launch(
-            java,
-            [
-               '-Xmx1600m',
-               '-XX:ActiveProcessorCount=2',
-               '-XX:TieredStopAtLevel=1',
-               '-Djava.awt.headless=true',
-               '-cp',
-               cp,
-               source,
-               world.seed ?? 'saved',
-               String(world.x / 16),
-               String(world.z / 16),
-               String(width / 16),
-               ...(directory ? [directory] : []),
-            ],
-            { cwd, windowsHide: true, timeout: 240000, signal }
-         );
-         signal?.throwIfAborted();
-         const states = (await readFile(join(cwd, 'palette'), 'utf8'))
-            .trim()
-            .split(/\r?\n/)
-            .filter(Boolean);
-         if (!states.length) throw new UserError('La zona está vacía. Elige otras coordenadas.');
-         const biomes = (await readFile(join(cwd, 'biomes'), 'utf8')).trim().split(/\r?\n/);
-         if (
-            biomes.length !== (width / 16) ** 2 * 24 ||
-            biomes.some((section) => {
-               const [names, ids] = section.split('|');
-               return (
-                  !names.split(',').every((name) => /^minecraft:[a-z0-9_]+$/.test(name)) ||
-                  (names.includes(',')
-                     ? !ids || Buffer.byteLength(ids, 'base64') !== 4096
-                     : ids !== '')
+      const original = source ? await readArea(source, world, signal) : undefined;
+      const total = (terrainWidth(world) / 16) ** 2;
+      const requested = new Set(original?.missing ?? Array.from({ length: total }, (_, i) => i));
+      const seed = world.seed ?? source?.info.seed;
+      let area = original;
+      if (requested.size) {
+         if (source?.flat && original)
+            area = completeArea(original, flatArea(source.flat, world, original.missing), world);
+         else {
+            if (!seed || (source && !source.info.canGenerate)) {
+               if (version === bedrockWorldVersion && !bedrockStatus().installed)
+                  throw new UserError(
+                     'Faltan ' +
+                        requested.size +
+                        ' chunks. Instala el servidor opcional en Ajustes → Librería → Minecraft Bedrock o elige una zona completa.'
+                  );
+               throw new UserError(
+                  'La partida no contiene una semilla y un generador compatibles. Elige una zona ya explorada.'
                );
-            })
-         )
-            throw new UserError('La zona contiene biomas incompatibles con Minecraft vanilla.');
-         return {
-            world,
-            data: packTerrain(
-               version,
-               await readFile(join(cwd, 'cells')),
-               states,
-               undefined,
-               biomes,
-               directory && existsSync(join(cwd, 'seed'))
-                  ? await readFile(join(cwd, 'seed'), 'utf8')
-                  : undefined,
-               directory
-                  ? undefined
-                  : (await readFile(join(cwd, 'border'), 'utf8')).trim().split(/\r?\n/)
-            ),
-         };
-      } finally {
-         await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
+            }
+            const generated =
+               version === bedrockWorldVersion
+                  ? await generateBedrock({ ...bounds(input), seed }, requested, signal)
+                  : await generateJava(seed, world, requested, signal);
+            area = original ? completeArea(original, generated, world) : generated;
+         }
       }
+      signal?.throwIfAborted();
+      if (!area || !area.states.length)
+         throw new UserError('La zona está vacía. Elige otras coordenadas.');
+      if (original) world.generated = requested.size;
+      const data = packTerrain(
+         version,
+         area.cells,
+         area.states,
+         area.placements,
+         area.biomes,
+         source?.info.seed,
+         area.border,
+         source?.flat
+      );
+      return { world, data };
    } catch (error) {
       if (signal?.aborted) throw new UserError('Generación cancelada.');
       if (error instanceof UserError) throw error;
-      if (bedrock && !save)
-         throw new UserError(
-            'No se pudo generar el terreno. Comprueba la instalación de Bedrock Dedicated Server y los permisos de la carpeta.'
-         );
-      if (bedrock)
-         throw new UserError(
-            'No se pudo leer el terreno de Bedrock. Guarda y cierra la partida y comprueba que use bloques vanilla compatibles.'
-         );
-      if (save)
-         throw new UserError(
-            'No se pudo leer la zona completa. Visita los chunks de la zona en Java ' +
-               worldVersion +
-               ', guarda y cierra el mundo. También puedes generar el terreno original con su semilla.'
-         );
       throw new UserError(
-         'No se pudo generar el Overworld. Comprueba Java 25, la instalación vanilla y la memoria disponible.'
+         version === bedrockWorldVersion
+            ? 'No se pudo completar la zona con Bedrock Dedicated Server.'
+            : 'No se pudo generar el Overworld. Comprueba Java 25, la instalación vanilla y la memoria disponible.'
       );
    } finally {
       active = false;
