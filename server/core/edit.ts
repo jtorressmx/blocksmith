@@ -9,6 +9,7 @@ import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { installation } from '../game/installations.ts';
 import { finishActivity, presence, progress, showBatch } from '../live/session.ts';
+import { groundFor } from '../world/storage.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -219,6 +220,7 @@ function matchesSaved(draft: Build, revision: number): boolean {
          saved.revision === revision &&
          saved.version === draft.version &&
          isDeepStrictEqual(saved.layers, draft.layers) &&
+         isDeepStrictEqual(saved.excavated, draft.excavated) &&
          JSON.stringify(saved.map) === JSON.stringify(draft.map) &&
          JSON.stringify(saved.entities) === JSON.stringify(draft.entities) &&
          saved.blocks.length === draft.blocks.length &&
@@ -346,8 +348,18 @@ export function edit(
          'Usa dryRun para refinar la vista previa o commit_preview para guardarla.'
       );
    const base = token === undefined ? undefined : preview(id, token);
-   const { blocks, palette, inputs, layers, entities, guideRevision, map, agentPlaces, ...info } =
-      base ? { ...base.build, ...base.seed } : stored(id);
+   const {
+      blocks,
+      palette,
+      inputs,
+      layers,
+      entities,
+      guideRevision,
+      map,
+      agentPlaces,
+      excavated: previousCuts,
+      ...info
+   } = base ? { ...base.build, ...base.seed } : stored(id);
    if (revision !== info.revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    installation(info.version);
@@ -357,20 +369,29 @@ export function edit(
       origin === undefined
          ? undefined
          : (map?.zones.find((entry) => entry.id === origin)?.from ?? resolvePoint(map, origin));
-   const grid = new Grid({ blocks, palette, inputs, layers }, undefined, area);
+   const ground = groundFor({ ...info, excavated: previousCuts });
+   const grid = new Grid({ blocks, palette, inputs, layers }, undefined, area, ground);
    const writes = apply(grid, info.version, edits, anchor);
    const updated = writes
-      ? resolveBuild(info.version, grid.compact(true))
+      ? resolveBuild(info.version, grid.compact(true), false, ground)
       : { blocks, palette, inputs, guideRevision };
    const { min, size } = bounds(updated.blocks);
    const builtWithMcp = writes ? manifest.version : info.builtWithMcp;
-   const seed = { ...updated, entities, layers, map, agentPlaces, builtWithMcp };
+   const excavated = ground?.excavated.size ? [...ground.excavated] : undefined;
+   const seed = { ...updated, entities, layers, map, agentPlaces, builtWithMcp, excavated };
    const proposed = { ...info, builtWithMcp, layers, count: updated.blocks.length, size };
    const effective =
       new Set(updated.palette).size === updated.palette.length
          ? { blocks: updated.blocks, palette: updated.palette }
          : new Grid(updated).compact();
-   const build = { ...proposed, ...effective, entities, map, guideRevision: updated.guideRevision };
+   const build = {
+      ...proposed,
+      ...effective,
+      entities,
+      map,
+      excavated,
+      guideRevision: updated.guideRevision,
+   };
    const support = reviewSupport(build.version, build);
    const report = review(build, routeFor(map, base?.stops), base?.materialChecks);
    const batch = zone || origin ? { zone, origin, anchor } : undefined;
@@ -388,7 +409,14 @@ export function edit(
          reviewed: false,
          writes: (base?.writes ?? 0) + writes,
       };
-      showBatch({ blocks, palette }, build, !!base, zone, origin, activity);
+      showBatch(
+         { blocks, palette, excavated: previousCuts },
+         build,
+         !!base,
+         zone,
+         origin,
+         activity
+      );
       return {
          live: presence(id, revision),
          saved: false,

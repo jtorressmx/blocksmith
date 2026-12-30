@@ -7,6 +7,7 @@ import { formatState, parse, type State } from '../game/state.ts';
 import { surfaceIds, surfaces } from '../game/surfaces.ts';
 import { tracks } from '../game/tracks.ts';
 import { wiring } from '../game/wiring.ts';
+import type { groundFor } from '../world/storage.ts';
 import type { Blueprint } from './geometry.ts';
 import { neighbors, position } from './limits.ts';
 
@@ -72,9 +73,15 @@ function legacyInput(state: State): string {
  * @param version Exact installed client ID.
  * @param seed Isolated grid with a palette of placement instructions.
  * @param legacy Recover the original format's unmodified default connections.
+ * @param ground Optional terrain contributing adjacent blocks to placement rules.
  * @returns Compact snapshot including authored properties for future edits.
  */
-export function resolveBuild(version: string, seed: Blueprint, legacy = false): Blueprint {
+export function resolveBuild(
+   version: string,
+   seed: Blueprint,
+   legacy = false,
+   ground?: ReturnType<typeof groundFor>
+): Blueprint {
    if (!seed.blocks.length) return { palette: [], inputs: [], blocks: [] };
    const assets = resources(version);
    const source = legacy
@@ -115,7 +122,7 @@ export function resolveBuild(version: string, seed: Blueprint, legacy = false): 
       let changed = false;
       for (const [x, y, z, index] of cells) {
          const state = states[index];
-         const next = rule(state, neighbors(world, x, y, z));
+         const next = rule(state, neighbors(world, x, y, z, ground?.state));
          const result = derive(state, next, caches[index]);
          const key = position(x, y, z);
          if (world.get(key) === result) continue;

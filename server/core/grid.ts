@@ -3,6 +3,7 @@ import { box, inside } from '../../shared/map.ts';
 import type { Zone } from '../../shared/types.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse } from '../game/state.ts';
+import type { groundFor } from '../world/storage.ts';
 import type { Blueprint } from './geometry.ts';
 import { MAX_BLOCKS, position, UserError } from './limits.ts';
 
@@ -22,6 +23,7 @@ export function placement(version: string, state: string): [string, string] {
 export class Grid {
    private readonly cells = new Map<number, [number, number, number, string, string]>();
    private readonly layers?: Layers;
+   private readonly ground?: ReturnType<typeof groundFor>;
    private readonly area?: ReturnType<typeof box>;
 
    /**
@@ -29,9 +31,16 @@ export class Grid {
     * @param source Build to load, with later placements winning overlaps and legacy coordinates preserved.
     * @param version Installation to validate against, omitted only for stored snapshots.
     * @param zone Optional restriction on subsequent writes including paired blocks.
+    * @param ground Base terrain and draft excavation mask.
     * @returns A mutable copy.
     */
-   constructor(source: Blueprint, version?: string, zone?: Zone) {
+   constructor(
+      source: Blueprint,
+      version?: string,
+      zone?: Zone,
+      ground?: ReturnType<typeof groundFor>
+   ) {
+      this.ground = ground;
       this.layers = source.layers;
       const cache = new Map<number, [string, string]>();
       for (const [x, y, z, index] of source.blocks) {
@@ -67,7 +76,38 @@ export class Grid {
     * @returns The current cell including its placement input, absent for air.
     */
    at(x: number, y: number, z: number) {
-      return this.cells.get(position(x, y, z));
+      const block = this.cells.get(position(x, y, z));
+      if (block || !this.ground) return block;
+      const state = this.ground.at(x, y, z);
+      if (!state) return;
+      const base: [number, number, number, string, string] = [x, y, z, state, state];
+      return base;
+   }
+
+   /** Validate a direct or implicit write against this project's layer and zone bounds.
+    * @param x East coordinate.
+    * @param y Elevation.
+    * @param z South coordinate.
+    * @returns Nothing. Rejects writes outside an active restriction.
+    */
+   private checkCell(x: number, y: number, z: number) {
+      this.checkLayer(y);
+      if (this.area && !inside(this.area, x, y, z))
+         throw new UserError('La edición sale de la zona en [' + [x, y, z].join(', ') + '].');
+   }
+
+   /** Clear or restore the immutable terrain beneath a construction without touching the model.
+    * @param x East coordinate.
+    * @param y Elevation.
+    * @param z South coordinate.
+    * @param action Requested terrain visibility change.
+    * @param only Optional exact block IDs to affect.
+    * @returns Whether the excavation mask changed.
+    */
+   terrain(x: number, y: number, z: number, action: 'clear' | 'restore', only?: Set<string>) {
+      if (!this.ground) throw new UserError('El proyecto no tiene un fragmento de terreno.');
+      this.checkCell(x, y, z);
+      return this.ground.change(x, y, z, action, only);
    }
 
    /**
@@ -80,12 +120,13 @@ export class Grid {
     * @returns Whether this instruction changed the cell.
     */
    place(x: number, y: number, z: number, state: string, input: string): boolean {
-      this.checkLayer(y);
-      if (this.area && !inside(this.area, x, y, z))
-         throw new UserError('La edición sale de la zona en [' + [x, y, z].join(', ') + '].');
+      this.checkCell(x, y, z);
       const key = position(x, y, z);
       const current = this.cells.get(key);
-      if (!state) return this.cells.delete(key);
+      if (!state) {
+         const removed = this.ground?.remove(x, y, z);
+         return this.cells.delete(key) || !!removed;
+      }
       if (current?.[4] === input) return false;
       this.cells.set(key, [x, y, z, state, input]);
       if (this.cells.size > MAX_BLOCKS)

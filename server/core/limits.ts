@@ -15,9 +15,16 @@ export { MAX_COORD, MIN_COORD };
  * @param x East coordinate of the origin.
  * @param y Height of the origin.
  * @param z South coordinate of the origin.
+ * @param terrain Optional lookup receiving absolute east, height and south coordinates.
  * @returns A lookup accepting relative east, height and south offsets.
  */
-export function neighbors(world: Map<number, State>, x: number, y: number, z: number): Neighbor {
+export function neighbors(
+   world: Map<number, State>,
+   x: number,
+   y: number,
+   z: number,
+   terrain?: (x: number, y: number, z: number) => State | undefined
+): Neighbor {
    return (dx, dy, dz) => {
       const a = x + dx,
          b = y + dy,
@@ -31,7 +38,7 @@ export function neighbors(world: Map<number, State>, x: number, y: number, z: nu
          c > MAX_COORD
       )
          return;
-      return world.get(position(a, b, c));
+      return world.get(position(a, b, c)) ?? terrain?.(a, b, c);
    };
 }
 
