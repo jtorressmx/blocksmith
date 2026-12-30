@@ -1,0 +1,118 @@
+.model-inspector .rig-tabs:has(button:nth-child(5)) {
+   display: grid;
+   grid-template-columns: repeat(6, minmax(0, 1fr));
+   gap: 3px;
+}
+.rig-tabs:has(button:nth-child(5)) button {
+   grid-column: span 2;
+   min-height: 34px;
+}
+.rig-tabs:has(button:nth-child(5)) button:nth-child(n + 4) {
+   grid-column: span 3;
+}
+.sound-info dt {
+   white-space: nowrap;
+}
+.sound-info dd {
+   overflow-wrap: anywhere;
+}
+.sound-shape {
+   margin: 14px 0 0;
+   position: relative;
+   color: var(--muted);
+}
+.sound-shape svg {
+   display: block;
+   width: 100%;
+   height: 48px;
+}
+.sound-shape i {
+   position: absolute;
+   top: 0;
+   height: 48px;
+   width: 2px;
+   background: var(--green);
+}
+.sound-shape figcaption {
+   font-size: 12px;
+   text-align: end;
+   font-variant-numeric: tabular-nums;
+}
+.sound-library > .select,
+.sound-library select {
+   width: 100%;
+   font-weight: 600;
+   font-size: 16px;
+}
+.model-inspector .sound-library > p,
+.sound-library > .model-options {
+   margin-top: 14px;
+}
+.sound-transport {
+   margin-block: 22px 12px;
+   gap: 12px;
+}
+.sound-transport button {
+   flex: 1;
+   min-height: 42px;
+   gap: 6px;
+}
+.sound-transport .listen {
+   background: var(--green);
+   color: var(--on-green);
+   border-radius: var(--small);
+   font-weight: 600;
+   transition: opacity var(--motion);
+}
+.sound-transport .listen:hover {
+   opacity: 0.9;
+}
+.workshop-mix {
+   margin-top: 12px;
+   gap: 10px;
+   font-size: 13px;
+   color: var(--muted);
+   font-variant-numeric: tabular-nums;
+}
+.event-audio .workshop-mix {
+   margin-top: 0;
+}
+.workshop-mix input {
+   width: 0;
+   flex: 1;
+   min-height: 32px;
+}
+.motion-player .workshop-mix + .select {
+   margin-top: 8px;
+}
+.motion-player .workshop-mix + .select select {
+   font-size: 14px;
+   font-weight: 500;
+   min-height: 36px;
+}
+.workshop-mix button,
+.cue-listen {
+   min-width: 36px;
+   min-height: 36px;
+   border-radius: var(--small);
+   color: var(--muted);
+}
+.workshop-mix button:hover,
+.cue-listen:hover {
+   background: var(--hover);
+}
+.workshop-mix button[aria-pressed='true'],
+.cue-listen {
+   color: var(--green);
+   background: var(--accent-surface);
+}
+.cue-row .motion-marker {
+   min-width: 0;
+   flex: 1;
+}
+.cue-row + .cue-row {
+   margin-top: 6px;
+}
+.cue-row .motion-marker small.cue-name {
+   color: var(--green);
+}
