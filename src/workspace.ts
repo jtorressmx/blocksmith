@@ -1,6 +1,13 @@
 import type { McpStatus, Setup } from '../shared/api.ts';
+import type { WorldType } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import type { DisplayMode } from './scene/display.ts';
+
+export const worldLabels: Record<WorldType, string> = {
+   terrain: 'Mundo con terreno',
+   flat: 'Mundo plano',
+   void: 'Mundo vacío',
+};
 
 export type Panel = { kind: 'create' | 'import' } | { kind: 'rename' | 'remove'; project: Project };
 

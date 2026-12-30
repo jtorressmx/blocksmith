@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { z } from 'zod';
 
@@ -181,7 +181,10 @@ export async function bedrockTerrain(directory: string, world: Overworld, signal
       for (let x = 0; x < width; x += 16) {
          const cx = (world.x + x) / 16,
             cz = (world.z + z) / 16;
-         columns.push({ x, z, cx, cz });
+         const biomeKey = key(cx, cz);
+         biomeKey[8] = 43;
+         keys.push(biomeKey);
+         columns.push({ x, z, cx, cz, biomeKey });
          keys.push(key(cx, cz));
          for (let y = -4; y < 20; y++) keys.push(key(cx, cz, y));
       }
@@ -279,5 +282,17 @@ export async function bedrockTerrain(directory: string, world: Overworld, signal
          if (states[cells.readUInt16LE(2 * i) - 1]?.split('[')[0] !== 'minecraft:bedrock')
             throw new RangeError();
       }
-   return packTerrain(bedrockWorldVersion, cells, states, placements);
+   const biomes = columns.map(({ biomeKey }) => {
+      const record = records.get(biomeKey.toString('hex'));
+      if (record && record.length > 65536) throw new RangeError();
+      return record?.subarray(512).toString('base64') ?? '';
+   });
+   return packTerrain(
+      bedrockWorldVersion,
+      cells,
+      states,
+      placements,
+      biomes,
+      world.save ? bedrockSeed(dirname(directory)) : undefined
+   );
 }

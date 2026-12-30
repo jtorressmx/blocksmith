@@ -1,8 +1,9 @@
+import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 import { Box3, Color, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { z } from 'zod';
 
-import type { Model, Point } from '../../shared/types.ts';
+import type { Build, Model, Point } from '../../shared/types.ts';
 import { layout, normalizeTiles } from '../../src/scene/atlas.ts';
 import { dayMinutes } from '../../src/scene/climate.ts';
 import { defaultBrightness } from '../../src/scene/display.ts';
@@ -341,6 +342,34 @@ function frame(
          precipitation(png, depth, camera, space, weather, intensity);
    }
    return png;
+}
+
+/** Render the saved model with the gallery camera and daylight for the native world picker.
+ * @param build Full project geometry including its entities.
+ * @returns Bedrock landscape JPEG or supersampled Java PNG.
+ */
+export function worldIcon(build: Build) {
+   const bedrock = build.edition === 'bedrock';
+   const image = frame(
+      prepare(build, build.version),
+      bedrock ? 800 : 256,
+      bedrock ? 450 : 256,
+      'southeast',
+      climate.parse({})
+   );
+   if (bedrock) return jpeg.encode(image, 92).data;
+   const icon = new PNG({ width: 64, height: 64 });
+   for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 64; x++) {
+         for (let channel = 0; channel < 4; channel++) {
+            let sum = 0;
+            for (let dy = 0; dy < 4; dy++)
+               for (let dx = 0; dx < 4; dx++)
+                  sum += image.data[((y * 4 + dy) * image.width + x * 4 + dx) * 4 + channel];
+            icon.data[(y * 64 + x) * 4 + channel] = Math.round(sum / 16);
+         }
+      }
+   return PNG.sync.write(icon);
 }
 
 /**

@@ -56,13 +56,19 @@ export const worldInput = z
  * @param cells Little-endian full-height block indices.
  * @param states Canonical Minecraft state strings in index order.
  * @param placements Shared placements for native palettes that use a different vocabulary.
+ * @param biomes Java section palettes or Bedrock biome payloads in chunk order.
+ * @param sourceSeed Original seed of an imported save, kept separate from the generation cache.
+ * @param border Compressed vanilla Anvil records surrounding a generated Java site.
  * @returns Compressed immutable payload for SQLite and the local binary endpoint.
  */
 export function packTerrain(
    version: string,
    cells: Buffer,
    states: string[],
-   placements?: string[]
+   placements?: string[],
+   biomes?: string[],
+   sourceSeed?: string,
+   border?: string[]
 ) {
    if (cells.length !== volume * 2)
       throw new UserError('El generador devolvió un terreno incompleto.');
@@ -79,7 +85,10 @@ export function packTerrain(
       }
       return parse(assets, formatState(info.id, fields)).canonical;
    });
-   const payload = Buffer.concat([cells, Buffer.from(JSON.stringify({ palette, states }))]);
+   const payload = Buffer.concat([
+      cells,
+      Buffer.from(JSON.stringify({ palette, states, biomes, sourceSeed, border })),
+   ]);
    unpackTerrain(payload);
    return deflateRawSync(payload, { level: 3 });
 }
@@ -191,7 +200,7 @@ export function groundFor(build: Pick<Build, 'id' | 'version' | 'world' | 'excav
 /** Reuse a generated fragment for any target in the same central chunk.
  * @param version Exact edition and release, isolating equal seeds across generators.
  * @param world Seed and northwestern origin of the fixed-size Overworld.
- * @returns Stored bytes when a matching project still exists.
+ * @returns Stored bytes from a matching project that includes biome capture.
  */
 export function matchingTerrain(version: string, world: Overworld) {
    if (world.seed === undefined) return;
@@ -199,8 +208,12 @@ export function matchingTerrain(version: string, world: Overworld) {
       .prepare(
          `SELECT data FROM overworlds JOIN projects USING(id) WHERE version=?
             AND json_extract(settings,'$.seed')=? AND json_extract(settings,'$.x')=?
-            AND json_extract(settings,'$.z')=? LIMIT 1`
+            AND json_extract(settings,'$.z')=? ORDER BY overworlds.rowid DESC LIMIT 1`
       )
       .get(version, world.seed, world.x, world.z)?.data;
-   return result instanceof Uint8Array ? result : undefined;
+   if (!(result instanceof Uint8Array)) return;
+   const source = unpackTerrain(
+      inflateRawSync(result, { maxOutputLength: volume * 2 + 8 * 1024 * 1024 })
+   );
+   if (source.biomes) return result;
 }

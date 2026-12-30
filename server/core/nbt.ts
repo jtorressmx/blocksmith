@@ -1,11 +1,13 @@
 export interface Compound {
    [key: string]:
       | string
+      | string[]
       | number
       | boolean
       | Int8Array
       | bigint
       | Int32Array
+      | Uint32Array
       | Int32Array[]
       | BigUint64Array
       | Float32Array
@@ -78,7 +80,7 @@ function integers(values: Int32Array, little: boolean): Buffer {
 /**
  * Append one compound to the output stream.
  * @param parts Destination chunks, shared across nested compounds.
- * @param fields Named tags, including numeric lists and unnamed compound lists.
+ * @param fields Named tags. Unsigned words preserve the bits of Java int arrays, signed ones encode lists.
  * @param little Use Bedrock encoding, with booleans as bytes and nested index lists.
  * @returns Nothing.
  */
@@ -97,6 +99,11 @@ function encode(parts: Buffer[], fields: Compound, little: boolean): void {
          parts.push(Buffer.from([3]), name, int(value, little));
       } else if (value instanceof Int32Array) {
          parts.push(Buffer.from([9]), name, integers(value, little));
+      } else if (value instanceof Uint32Array) {
+         const bytes = Buffer.allocUnsafe(value.byteLength);
+         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+         for (const [index, word] of value.entries()) view.setUint32(index * 4, word, little);
+         parts.push(Buffer.from([11]), name, int(value.length, little), bytes);
       } else if (typeof value === 'bigint') {
          const bytes = Buffer.allocUnsafe(8);
          if (little) bytes.writeBigInt64LE(value);
@@ -124,10 +131,11 @@ function encode(parts: Buffer[], fields: Compound, little: boolean): void {
             bytes
          );
       } else if (Array.isArray(value)) {
-         const child = value[0] instanceof Int32Array ? 9 : 10;
+         const child = typeof value[0] === 'string' ? 8 : value[0] instanceof Int32Array ? 9 : 10;
          parts.push(Buffer.from([9]), name, Buffer.from([child]), int(value.length, little));
          for (const entry of value)
-            if (entry instanceof Int32Array) parts.push(integers(entry, little));
+            if (typeof entry === 'string') parts.push(utf(entry, little));
+            else if (entry instanceof Int32Array) parts.push(integers(entry, little));
             else encode(parts, entry, little);
       } else {
          parts.push(Buffer.from([10]), name);

@@ -20,7 +20,8 @@ import { UserError } from '../core/limits.ts';
 import { gamePath } from '../game/path.ts';
 import { packaged } from '../runtime.ts';
 import { bedrockSaves, bedrockTerrain } from './bedrock.ts';
-import { generateBedrock, hasBedrockServer, serverVersion } from './dedicated.ts';
+import { bedrockStatus, serverVersion } from './bedrock-server.ts';
+import { generateBedrock } from './dedicated.ts';
 import { matchingTerrain, packTerrain, worldInput } from './storage.ts';
 
 declare const BLOCKSMITH_WORLD_SOURCE: string | undefined;
@@ -119,7 +120,7 @@ export function terrainSupport(version: string): TerrainSupport | undefined {
    if (!bedrock && version !== worldVersion) return;
    return {
       dimension: 'overworld',
-      sources: bedrock && !hasBedrockServer() ? ['save'] : ['seed', 'random', 'save'],
+      sources: bedrock && !bedrockStatus().installed ? ['save'] : ['seed', 'random', 'save'],
       width,
       minTarget: -32768 + width / 2,
       maxTarget: 32768 - width / 2,
@@ -229,7 +230,36 @@ export async function generate(version: string, options: WorldOptions, signal?: 
             .split(/\r?\n/)
             .filter(Boolean);
          if (!states.length) throw new UserError('La zona está vacía. Elige otras coordenadas.');
-         return { world, data: packTerrain(version, await readFile(join(cwd, 'cells')), states) };
+         const biomes = (await readFile(join(cwd, 'biomes'), 'utf8')).trim().split(/\r?\n/);
+         if (
+            biomes.length !== (width / 16) ** 2 * 24 ||
+            biomes.some((section) => {
+               const [names, ids] = section.split('|');
+               return (
+                  !names.split(',').every((name) => /^minecraft:[a-z0-9_]+$/.test(name)) ||
+                  (names.includes(',')
+                     ? !ids || Buffer.byteLength(ids, 'base64') !== 4096
+                     : ids !== '')
+               );
+            })
+         )
+            throw new UserError('La zona contiene biomas incompatibles con Minecraft vanilla.');
+         return {
+            world,
+            data: packTerrain(
+               version,
+               await readFile(join(cwd, 'cells')),
+               states,
+               undefined,
+               biomes,
+               directory && existsSync(join(cwd, 'seed'))
+                  ? await readFile(join(cwd, 'seed'), 'utf8')
+                  : undefined,
+               directory
+                  ? undefined
+                  : (await readFile(join(cwd, 'border'), 'utf8')).trim().split(/\r?\n/)
+            ),
+         };
       } finally {
          await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
       }

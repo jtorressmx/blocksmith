@@ -32,6 +32,7 @@ export type BedrockCatalog = {
    installation: Extract<Installation, { edition: 'bedrock' }>;
    dictionary: Map<string, Metadata>;
    native: Map<string, NativeBlock>;
+   variants: Map<string, Permutation>;
    forward: Map<string, Permutation>;
    reverse: Map<string, string>;
 };
@@ -303,6 +304,7 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
       },
       dictionary,
       native,
+      variants,
       forward,
       reverse,
    };

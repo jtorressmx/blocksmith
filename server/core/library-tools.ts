@@ -1,9 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import { bedrockLinks } from '../../shared/api.ts';
 import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
 import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
+import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
 import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
 import { worldInput } from '../world/storage.ts';
 import { creationGuide } from './design.ts';
@@ -30,6 +32,32 @@ import {
  * @returns Nothing.
  */
 export function registerLibrary(server: McpServer): void {
+   server.registerTool(
+      'manage_bedrock_server',
+      {
+         description:
+            'Check status, install or remove the optional official Windows x64 Bedrock Dedicated Server for seed generation. Saves and export work without it. Before install show the license and privacy links from status and require explicit user consent to both and the download. Remove only after explicit user confirmation. Never manages external installations.',
+         annotations: { ...modification, openWorldHint: true },
+         inputSchema: {
+            action: z.enum(['status', 'install', 'remove']),
+            acceptedTerms: z.literal(true).optional(),
+            confirmRemoval: z.literal(true).optional(),
+         },
+      },
+      async (input, { signal }) => {
+         try {
+            const request = dependencyRequest.safeParse(input);
+            if (!request.success)
+               throw new UserError(
+                  'Para instalar confirma acceptedTerms. Para eliminar confirma confirmRemoval. Usa status sin opciones para consultar los requisitos.'
+               );
+            const status = await manageBedrock(request.data, signal);
+            return reply(() => ({ ...status, ...bedrockLinks }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
    server.registerTool(
       'list_saved_worlds',
       {

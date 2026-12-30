@@ -22,7 +22,14 @@ export type WorldOptions = { seed?: string; save?: string; x: number; z: number 
 export type Overworld = { x: number; z: number; target?: [number, number] } & (
    { seed: string; save?: never } | { save: string; seed?: never }
 );
-export type TerrainData = { palette: string[]; states: string[]; cells: Uint16Array };
+export type TerrainData = {
+   palette: string[];
+   states: string[];
+   biomes?: string[];
+   border?: string[];
+   sourceSeed?: string;
+   cells: Uint16Array;
+};
 
 /** Recover the requested build location, including older projects stored only by chunk.
  * @param world Saved fragment origin and optional exact location.
@@ -87,7 +94,31 @@ export function unpackTerrain(bytes: Uint8Array): TerrainData {
    for (let i = 0; i < volume; i++)
       if (cells[i] < voidAir && cells[i] > keys.palette.length)
          throw new Error('El terreno está incompleto.');
-   return { palette: keys.palette, states: keys.states, cells };
+   const sourceSeed = 'sourceSeed' in keys ? keys.sourceSeed : undefined;
+   const border = 'border' in keys ? keys.border : undefined;
+   if (sourceSeed !== undefined && (typeof sourceSeed !== 'string' || !validSeed(sourceSeed)))
+      throw new Error('La semilla de origen no es válida.');
+   if (
+      border !== undefined &&
+      (!Array.isArray(border) ||
+         border.length !== 4 * (width / 16 + 1) ||
+         !border.every((v: unknown) => typeof v === 'string' && v.length > 0 && v.length < 1400000))
+   )
+      throw new Error('El borde del terreno está dañado.');
+   const biomes = 'biomes' in keys ? keys.biomes : undefined;
+   if (
+      biomes !== undefined &&
+      (!Array.isArray(biomes) || !biomes.every((v: unknown) => typeof v === 'string'))
+   )
+      throw new Error('Los biomas del terreno están dañados.');
+   return {
+      palette: keys.palette,
+      states: keys.states,
+      cells,
+      sourceSeed,
+      border: border as string[] | undefined,
+      biomes: biomes as string[] | undefined,
+   };
 }
 
 /** Overlay construction and explicit excavation without modifying the shared base.
@@ -147,4 +178,16 @@ export function composeTerrain(
       buried,
       modelCount: build.blocks.length,
    };
+}
+
+export const worldTypes = ['terrain', 'flat', 'void'] as const;
+export type WorldType = (typeof worldTypes)[number];
+
+/** Select the compatible save layout for an installed project release.
+ * @param version Qualified installation key from the project library.
+ * @returns Native world extension, or undefined for unsupported Java formats.
+ */
+export function worldFormat(version: string): 'mcworld' | 'zip' | undefined {
+   if (version.startsWith('bedrock:')) return 'mcworld';
+   if (version === worldVersion || /^1\.(?:18|19|20|21)(?:\.[1-8])?$/.test(version)) return 'zip';
 }

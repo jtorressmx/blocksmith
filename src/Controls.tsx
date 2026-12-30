@@ -10,7 +10,55 @@ import {
    useState,
 } from 'react';
 
+import { type Edition, editionNames } from '../shared/versions.ts';
 import { fold } from './workspace.ts';
+
+/** Switch between the two Minecraft editions using the mouse or arrow keys.
+ * @param props Edition selector properties.
+ * @param props.edition Currently active Minecraft edition.
+ * @param props.selectEdition Receives the chosen edition.
+ * @param props.panelId ID of the panel labelled by the active tab.
+ * @returns A keyboard-accessible pair of edition tabs.
+ */
+export function EditionTabs({
+   edition,
+   selectEdition,
+   panelId,
+}: {
+   edition: Edition;
+   selectEdition: (value: Edition) => void;
+   panelId: string;
+}) {
+   return (
+      <div
+         className="device-tabs library-tabs"
+         role="tablist"
+         aria-label="Edición de Minecraft"
+         onKeyDown={(event) => {
+            if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault();
+            const first = event.key === 'Home' || (event.key !== 'End' && edition !== 'java');
+            selectEdition(first ? 'java' : 'bedrock');
+            event.currentTarget.querySelectorAll('button')[first ? 0 : 1]?.focus();
+         }}
+      >
+         {(['java', 'bedrock'] as const).map((choice) => (
+            <button
+               key={choice}
+               type="button"
+               role="tab"
+               id={panelId + '-' + choice}
+               aria-selected={edition === choice}
+               aria-controls={panelId}
+               tabIndex={edition === choice ? 0 : -1}
+               onClick={() => selectEdition(choice)}
+            >
+               Minecraft {editionNames[choice]}
+            </button>
+         ))}
+      </div>
+   );
+}
 
 /** Open one viewer tool at a time and release its controls on dismissal.
  * @param props Sidebar content and trigger.

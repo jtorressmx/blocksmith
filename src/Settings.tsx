@@ -13,13 +13,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
+import { bedrockLinks } from '../shared/api.ts';
+import { worldVersion } from '../shared/overworld.ts';
+import { type Edition, versionLabel } from '../shared/versions.ts';
 import { About } from './About.tsx';
 import { BlockLanguage } from './BlockLanguage.tsx';
-import { command, message, selectFolder } from './client.ts';
+import { changeBedrockServer, command, message, selectFolder } from './client.ts';
 import { Connect } from './Connect.tsx';
 import { ControlSettings } from './ControlSettings.tsx';
-import { Percentage } from './Controls.tsx';
+import { EditionTabs, Percentage } from './Controls.tsx';
 import { DisplayOptions } from './DisplayOptions.tsx';
 import { SoundControls } from './SoundControls.tsx';
 import { saveTheme, type Theme } from './theme.ts';
@@ -103,6 +105,134 @@ function DisplaySettings({ app }: { app: Workspace }) {
    );
 }
 
+/** Manage the optional Bedrock seed generator independently of the game and local saves.
+ * @param props Settings panel properties.
+ * @param props.app Installation state and library refresh.
+ * @returns Current ownership, consent and installation controls.
+ */
+function BedrockServer({ app }: { app: Workspace }) {
+   const { version, installed, managed, supported, external } = app.config.bedrockServer;
+   const [accepted, accept] = useState(false);
+   const [confirming, confirmRemoval] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState('');
+
+   /** Apply the user's selected operation and reload terrain capabilities. No inputs.
+    * @returns Completion after refreshing the library or presenting a recoverable error.
+    */
+   async function change() {
+      if (busy || !(managed ? confirming : accepted)) return;
+      setBusy(true);
+      setError('');
+      try {
+         await changeBedrockServer(managed ? 'remove' : 'install');
+         await app.refresh(true);
+         accept(false);
+         confirmRemoval(false);
+         app.notify(managed ? 'Servidor eliminado.' : 'Generación por semilla disponible.');
+      } catch (e) {
+         setError(message(e));
+      } finally {
+         setBusy(false);
+      }
+   }
+
+   return (
+      <section className="stack seed-settings" aria-labelledby="seed-heading" aria-busy={busy}>
+         <div className="row settings-card-heading">
+            <h3 id="seed-heading">Generación por semilla</h3>
+            <span className="muted" role="status">
+               {busy
+                  ? managed
+                     ? 'Eliminando…'
+                     : 'Descargando y verificando…'
+                  : installed
+                    ? 'Disponible'
+                    : 'Sin instalar'}
+            </span>
+         </div>
+         <p className="muted">
+            Para generar terreno por semilla, Blocksmith usa Bedrock Dedicated Server {version}, un
+            componente opcional de Mojang y Microsoft. Se ejecuta solo durante la generación. Puedes
+            leer partidas guardadas y exportar proyectos sin instalarlo.
+         </p>
+         {!supported ? (
+            <p className="muted">La instalación está disponible en Windows x64.</p>
+         ) : external ? (
+            <p className="muted">La instalación externa se administra fuera de Blocksmith.</p>
+         ) : managed ? (
+            <>
+               <p className="muted">
+                  {confirming
+                     ? '¿Eliminar el servidor? Se conservarán tus mundos y proyectos.'
+                     : installed
+                       ? 'Puedes eliminarlo en cualquier momento y volver a instalarlo después.'
+                       : 'Instalación incompleta. Elimínala para volver a instalarla.'}
+               </p>
+               <div className="row">
+                  {confirming && (
+                     <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => confirmRemoval(false)}
+                     >
+                        Cancelar
+                     </button>
+                  )}
+                  <button
+                     type="button"
+                     className="btn"
+                     disabled={busy}
+                     onClick={() => (confirming ? void change() : confirmRemoval(true))}
+                  >
+                     {confirming ? 'Confirmar eliminación' : 'Eliminar servidor'}
+                  </button>
+               </div>
+            </>
+         ) : (
+            <>
+               <p className="muted">
+                  La instalación ocupa unos 314 MB. Puedes eliminarla en cualquier momento.
+               </p>
+               <label>
+                  <input
+                     type="checkbox"
+                     checked={accepted}
+                     disabled={busy}
+                     onChange={(event) => accept(event.currentTarget.checked)}
+                  />
+                  <span>
+                     Acepto la{' '}
+                     <a href={bedrockLinks.license} target="_blank" rel="noreferrer">
+                        licencia de Minecraft
+                     </a>{' '}
+                     y la{' '}
+                     <a href={bedrockLinks.privacy} target="_blank" rel="noreferrer">
+                        política de privacidad de Microsoft
+                     </a>
+                     .
+                  </span>
+               </label>
+               <button
+                  type="button"
+                  className="btn primary"
+                  disabled={!accepted || busy}
+                  onClick={() => void change()}
+               >
+                  Instalar servidor · 93 MB
+               </button>
+            </>
+         )}
+         {error && (
+            <p className="error" role="alert">
+               {error}
+            </p>
+         )}
+      </section>
+   );
+}
+
 /** Manage Java installations and browse built-in Bedrock releases.
  * @param props Installation context.
  * @param props.app Installation settings, language preference and refresh methods.
@@ -168,38 +298,16 @@ function Installations({ app }: { app: Workspace }) {
                : 'Blocksmith incluye estos catálogos de Bedrock. Puedes usarlos sin instalar Minecraft Java.'}
          </p>
          <div className="settings-surface">
-            <div
-               className="device-tabs library-tabs"
-               role="tablist"
-               aria-label="Edición de Minecraft"
-               onKeyDown={(event) => {
-                  if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-                  event.preventDefault();
-                  const first = event.key === 'Home' || (event.key !== 'End' && !java);
-                  selectEdition(first ? 'java' : 'bedrock');
-                  event.currentTarget.querySelectorAll('button')[first ? 0 : 1]?.focus();
-               }}
-            >
-               {(['java', 'bedrock'] as const).map((choice) => (
-                  <button
-                     key={choice}
-                     type="button"
-                     role="tab"
-                     id={choice + '-tab'}
-                     aria-selected={edition === choice}
-                     aria-controls="edition-library"
-                     tabIndex={edition === choice ? 0 : -1}
-                     onClick={() => selectEdition(choice)}
-                  >
-                     Minecraft {editionNames[choice]}
-                  </button>
-               ))}
-            </div>
+            <EditionTabs
+               edition={edition}
+               selectEdition={selectEdition}
+               panelId="edition-library"
+            />
             <div
                className="library-settings stack"
                role="tabpanel"
                id="edition-library"
-               aria-labelledby={edition + '-tab'}
+               aria-labelledby={'edition-library-' + edition}
             >
                <form
                   className={java ? 'stack' : undefined}
@@ -255,11 +363,13 @@ function Installations({ app }: { app: Workspace }) {
                      </button>
                   )}
                </form>
-               {!java && (
+               {java ? (
                   <p className="muted">
-                     Exporta las construcciones en formato .mcstructure. La vista previa aprovecha
-                     los recursos de Java disponibles y aproxima los materiales que faltan.
+                     Para generar terreno por semilla o leer una partida se usa Minecraft Java{' '}
+                     {worldVersion} y Java 25 del Launcher. Blocksmith los detecta automáticamente.
                   </p>
+               ) : (
+                  <BedrockServer app={app} />
                )}
                {(java || app.config.languages[versions[0]?.id]?.length > 1) && (
                   <BlockLanguage app={app} />

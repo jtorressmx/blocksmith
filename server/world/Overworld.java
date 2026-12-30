@@ -1,5 +1,7 @@
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -9,8 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.util.zip.DeflaterOutputStream;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.Commands;
@@ -102,6 +106,7 @@ final class Overworld {
 
     private final int width;
     private final ByteBuffer cells;
+    private final String[] biomes;
     private final LinkedHashMap<BlockState, Integer> palette = new LinkedHashMap<>();
 
     /**
@@ -111,6 +116,7 @@ final class Overworld {
      */
     private Overworld(int side) {
         width = side * 16;
+        biomes = new String[side * side * 24];
         cells = ByteBuffer.allocate(width * width * 384 * 2).order(ByteOrder.LITTLE_ENDIAN);
     }
 
@@ -177,6 +183,26 @@ final class Overworld {
     }
 
     /**
+     * Store the full 16³ biome field used by Java 26.4 in YZX order.
+     * @param cx Local chunk X.
+     * @param cz Local chunk Z.
+     * @param section Section index from minimum world height.
+     * @param source Biome identifier at a linear section offset.
+     * @return No value. The project retains a compact palette per section.
+     */
+    private void biomes(int cx, int cz, int section, java.util.function.IntFunction<String> source) {
+        var palette = new LinkedHashMap<String, Integer>();
+        byte[] ids = new byte[4096];
+        for (int i = 0; i < ids.length; i++) {
+            int id = palette.computeIfAbsent(source.apply(i), key -> palette.size());
+            if (id > 255) throw new IllegalArgumentException("Unsupported biome count");
+            ids[i] = (byte)id;
+        }
+        biomes[(cz * (width / 16) + cx) * 24 + section] =
+            String.join(",", palette.keySet()) + "|" + (palette.size() == 1 ? "" : Base64.getEncoder().encodeToString(ids));
+    }
+
+    /**
      * Read only saved block states without loading entities, ticks or world data packs.
      * @param directory Validated Overworld region directory.
      * @param west Westernmost chunk X.
@@ -185,6 +211,12 @@ final class Overworld {
      * @throws IOException When a record cannot be read.
      */
     private void saved(Path directory, int west, int north) throws IOException {
+        var settings = directory.resolve("../../../../data/minecraft/world_gen_settings.dat").normalize();
+        if (Files.isRegularFile(settings, LinkOption.NOFOLLOW_LINKS)) {
+            var tag = NbtIo.readCompressed(settings, NbtAccounter.create(16L * 1024 * 1024));
+            var seed = tag.getCompound("data").flatMap(data -> data.getLong("seed"));
+            if (seed.isPresent()) Files.writeString(Path.of("seed"), seed.get().toString());
+        }
         var codec = PalettedContainer.codecRW(BlockState.CODEC,
             Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY), Blocks.AIR.defaultBlockState());
         for (int cz = 0; cz < width / 16; cz++) for (int cx = 0; cx < width / 16; cx++) {
@@ -198,13 +230,22 @@ final class Overworld {
                 seen |= 1 << s;
                 var data = section.getCompound("block_states").orElseThrow();
                 copy(codec.parse(NbtOps.INSTANCE, data).getOrThrow(), cx, cz, s);
+                var biome = section.getCompound("biomes").orElseThrow();
+                var names = biome.getList("palette").orElseThrow();
+                var words = biome.getLongArray("data").orElse(new long[0]);
+                int bits = Math.max(1, 32 - Integer.numberOfLeadingZeros(names.size() - 1));
+                int per = 64 / bits;
+                var palette = names.stream().map(value -> value.asString().orElseThrow()).toList();
+                biomes(cx, cz, s, i -> palette.get(names.size() == 1 ? 0 :
+                    (int)(words[i / per] >>> (i % per * bits)) & ((1 << bits) - 1)));
             }
             if (seen != 0xffffff) throw new IOException("Missing section");
         }
     }
 
     /**
-     * Generate a bounded selection in an isolated vanilla world.
+     * Generate a bounded selection in an isolated vanilla world. Save a one-chunk rim
+     * to prevent neighbors from decorating the editable columns on the first load.
      * @param seed Signed world seed.
      * @param west Westernmost chunk X.
      * @param north Northernmost chunk Z.
@@ -222,7 +263,30 @@ final class Overworld {
             for (int cz = 0; cz < width / 16; cz++) for (int cx = 0; cx < width / 16; cx++) {
                 var chunk = level.getChunkSource().getChunk(west + cx, north + cz, ChunkStatus.FULL, true);
                 var sections = chunk.getSections();
-                for (int s = 0; s < sections.length; s++) copy(sections[s].getStates(), cx, cz, s);
+                for (int s = 0; s < sections.length; s++) {
+                    copy(sections[s].getStates(), cx, cz, s);
+                    var samples = sections[s].getBiomes();
+                    biomes(cx, cz, s, i -> samples.get(i & 15, i >> 8, (i >> 4) & 15)
+                        .unwrapKey().orElseThrow().identifier().toString());
+                }
+            }
+            int side = width / 16;
+            for (int z = -1; z <= side; z++) for (int x = -1; x <= side; x++)
+                if (x == -1 || z == -1 || x == side || z == side)
+                    level.getChunkSource().getChunk(west + x, north + z, ChunkStatus.FULL, true);
+        }
+        var region = Path.of("storage/world/dimensions/minecraft/overworld/region");
+        int side = width / 16;
+        try (var writer = Files.newBufferedWriter(Path.of("border"))) {
+            for (int z = -1; z <= side; z++) for (int x = -1; x <= side; x++) {
+                if (x >= 0 && z >= 0 && x < side && z < side) continue;
+                var tag = readChunk(region, west + x, north + z);
+                var bytes = new ByteArrayOutputStream();
+                try (var data = new DataOutputStream(new DeflaterOutputStream(bytes))) {
+                    NbtIo.write(tag, data);
+                }
+                writer.write(Base64.getEncoder().encodeToString(bytes.toByteArray()));
+                writer.newLine();
             }
         }
     }
@@ -243,6 +307,7 @@ final class Overworld {
             else result.generate(Long.parseLong(args[0]), west, north);
             Files.write(Path.of("palette"), result.palette.keySet().stream().map(BlockStateParser::serialize).toList());
             Files.write(Path.of("cells"), result.cells.array());
+            Files.write(Path.of("biomes"), java.util.Arrays.asList(result.biomes));
         } finally {
             Util.shutdownExecutors();
         }

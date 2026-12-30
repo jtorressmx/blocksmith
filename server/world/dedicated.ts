@@ -1,44 +1,16 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
-import { createReadStream, lstatSync } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { type Overworld, width } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { packaged } from '../runtime.ts';
-import { dataDir } from '../storage.ts';
 import { bedrockSeed, bedrockTerrain } from './bedrock.ts';
+import { bedrockStatus, executable, packs, root, serverVersion } from './bedrock-server.ts';
 
-declare const BLOCKSMITH_BEDROCK_ROOT: string | undefined;
-export const serverVersion = '1.26.71.1';
 const digest = 'b291c6ad67f821e3fedef46a0b6f11a18c9168de7b4f321c7db8d69ad3680cd0';
-const executable = 'bedrock_server.exe';
-const packs = ['behavior_packs', 'resource_packs', 'data', 'definitions'];
-const root = resolve(
-   process.env.BLOCKSMITH_BEDROCK_SERVER ||
-      (typeof BLOCKSMITH_BEDROCK_ROOT === 'string'
-         ? BLOCKSMITH_BEDROCK_ROOT
-         : packaged
-           ? join(dataDir, 'bedrock-server')
-           : join(import.meta.dirname, '../../.data/bedrock-server'))
-);
-
-/** Locate the externally installed Bedrock runtime without executing it. No inputs.
- * @returns Whether this host has all required resources for seeded generation.
- */
-export function hasBedrockServer() {
-   if (process.platform !== 'win32') return false;
-   try {
-      return (
-         lstatSync(join(root, executable)).isFile() &&
-         packs.every((name) => lstatSync(join(root, name)).isDirectory())
-      );
-   } catch {
-      return false;
-   }
-}
 
 /** Run an isolated server until the requested area has generated and been marked for saving.
  * @param cwd Private job directory with an empty player allowlist.
@@ -126,11 +98,11 @@ async function runServer(cwd: string, world: Overworld, signal?: AbortSignal) {
  * @returns The same packed cells as a read-only Bedrock save import.
  */
 export async function generateBedrock(world: Overworld, signal?: AbortSignal) {
-   if (world.seed === undefined || !hasBedrockServer())
+   if (world.seed === undefined || !bedrockStatus().installed)
       throw new UserError(
          'Para generar semillas instala Bedrock Dedicated Server ' +
             serverVersion +
-            ' para Windows en la carpeta bedrock-server de Blocksmith.'
+            ' desde Ajustes > Librería > Minecraft Bedrock.'
       );
    const cwd = await mkdtemp(join(dirname(root), 'blocksmith-bedrock-'));
    try {

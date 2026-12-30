@@ -1,8 +1,9 @@
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { LibraryProject, Setup } from '../shared/api.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
+import { exportName } from '../shared/filename.ts';
 import { serializeMap } from '../shared/map.ts';
-import type { WorldOptions } from '../shared/overworld.ts';
+import { worldFormat, type WorldOptions, type WorldType } from '../shared/overworld.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
 
@@ -57,6 +58,20 @@ async function request(
  */
 export async function setup(): Promise<Setup> {
    return (await request('setup')).json();
+}
+
+/** Install or remove the optional server after an explicit user decision.
+ * @param action Action confirmed in the Bedrock settings.
+ * @returns Completion after the installation state changes.
+ */
+export async function changeBedrockServer(action: 'install' | 'remove') {
+   await request('bedrock-server', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+         action === 'install' ? { action, acceptedTerms: true } : { action, confirmRemoval: true }
+      ),
+   });
 }
 
 /** Request local world names only when the user chooses saved terrain.
@@ -193,18 +208,6 @@ export async function upload(name: string, version: string, file: File): Promise
    ).json();
 }
 
-/** Suggest a single local filename without a supported extension.
- * @param name Project title or user-entered file name.
- * @returns A basename safe for Windows, or an empty string when no name remains.
- */
-export function exportName(name: string) {
-   const base = name
-      .trim()
-      .replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]+/gu, '_')
-      .replace(/(?:\.(?:litematic|mcstructure|bsmap)|[. ])+$/i, '');
-   return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(base) ? '_' + base : base;
-}
-
 /** Offer a local download without exposing a writable folder.
  * @param file Binary or JSON contents.
  * @param name Suggested base filename.
@@ -249,6 +252,21 @@ export async function download(project: Project, name = project.name, zone?: str
    if (zone) query.set('zone', zone);
    const format = formats[project.edition];
    offer(await (await request(format + '?' + query)).blob(), name, '.' + format);
+}
+
+/** Offer the whole saved revision in its edition's standalone world container.
+ * @param project Selected library revision, independent of the active viewer zone.
+ * @param name Suggested archive basename, defaulting to the project title.
+ * @param type Terrain selection for this download.
+ * @returns Completion after starting the browser download.
+ */
+export async function downloadWorld(project: Project, type: WorldType, name = project.name) {
+   const format = worldFormat(project.version);
+   if (!format) throw new Error('Esta versión de Minecraft no admite la exportación de mundos.');
+   const query = new URLSearchParams({ id: project.id, revision: String(project.revision) });
+   query.set('type', type);
+   const response = await request('world?' + query);
+   offer(await response.blob(), name, '.' + format);
 }
 
 /** Format a workflow failure for display.

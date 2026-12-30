@@ -237,6 +237,25 @@
    color: var(--green);
    border-color: currentColor;
 }
+.world-form .library-tabs {
+   margin-bottom: 0;
+}
+.world-form .library-tabs button {
+   flex: 1;
+}
+.world-sources {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+   gap: 10px;
+}
+.world-sources .btn {
+   padding-inline: 8px;
+}
+.world-sources .btn[aria-pressed='true'] {
+   background: var(--accent-surface);
+   border-color: var(--green);
+   color: var(--green);
+}
 .settings-title,
 .settings-sidebar {
    animation: fade-in var(--motion);
@@ -396,4 +415,32 @@
    :root:has(.settings-page) {
       --settings-title-height: 82px;
    }
+}
+
+.seed-settings {
+   gap: 12px;
+}
+.seed-settings .row {
+   flex-wrap: wrap;
+}
+.seed-settings label {
+   display: flex;
+   gap: 10px;
+   align-items: flex-start;
+   line-height: 1.5;
+}
+.seed-settings input[type='checkbox'] {
+   flex: none;
+   width: 18px;
+   height: 18px;
+   min-height: 0;
+   margin: 2px 0 0;
+   padding: 0;
+   accent-color: var(--green);
+   cursor: pointer;
+}
+.seed-settings a {
+   color: inherit;
+   text-decoration: underline;
+   text-underline-offset: 3px;
 }

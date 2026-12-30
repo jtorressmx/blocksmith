@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, protocol, session, shell } from 'electron';
 
 import { runtime } from '../server/runtime.ts';
+import { bedrockLinks } from '../shared/api.ts';
 import { projectLinks } from '../shared/github.ts';
 import { agentRequest, updateConfiguredAgents } from './agents.ts';
 import { appId, productName } from './brand.ts';
@@ -155,11 +156,14 @@ async function launch() {
     * @returns A denial to keep all new windows outside Electron.
     */
    function openProjectLink({ url }: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse {
-      if (contents.getURL().startsWith(home) && Object.values(projectLinks).includes(url)) {
+      if (
+         contents.getURL().startsWith(home) &&
+         [...Object.values(projectLinks), ...Object.values(bedrockLinks)].includes(url)
+      ) {
          void shell.openExternal(url).catch(() => {
             dialog.showErrorBox(
                productName,
-               'No se pudo abrir el navegador. Enlace de GitHub\n' + url
+               'No se pudo abrir el navegador. Enlace externo\n' + url
             );
          });
       }

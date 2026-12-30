@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { emptyMap } from '../shared/map.ts';
+import { worldTypes } from '../shared/overworld.ts';
 import { species } from '../shared/types.ts';
 import { schedule } from '../shared/work.ts';
 import { command, locale } from './commands.ts';
@@ -17,8 +18,10 @@ import { json, payload } from './http.ts';
 import { observe } from './live/observers.ts';
 import { projectActivity } from './live/registry.ts';
 import { starters } from './starters.ts';
+import { dependencyRequest, manageBedrock } from './world/bedrock-server.ts';
 import { savedWorlds } from './world/generate.ts';
 import { terrainBytes } from './world/storage.ts';
+import { exportWorld } from './world/export.ts';
 
 const version = z.string().min(1).max(80);
 const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) });
@@ -56,6 +59,28 @@ export async function api(req: Request, url: URL): Promise<Response> {
                'Cache-Control': 'private, max-age=3600',
             },
          });
+      case 'GET /api/world': {
+         if (q.has('zone'))
+            throw new UserError(
+               'El mundo incluye el proyecto completo. Quita la selección de zona.'
+            );
+         const { bytes, format } = await exportWorld(
+            z.uuid().parse(q.get('id')),
+            z.coerce.number().int().positive().parse(q.get('revision')),
+            req.signal,
+            z
+               .enum(worldTypes)
+               .optional()
+               .parse(q.get('type') ?? undefined)
+         );
+         return new Response(new Uint8Array(bytes), {
+            headers: {
+               'Content-Type': format === 'zip' ? 'application/zip' : 'application/octet-stream',
+               'Content-Disposition': 'attachment; filename="world.' + format + '"',
+               'Cache-Control': 'no-store',
+            },
+         });
+      }
       case 'GET /api/build': {
          const build = read(z.uuid().parse(q.get('id')));
          if (q.get('support') === '1') {
@@ -69,6 +94,8 @@ export async function api(req: Request, url: URL): Promise<Response> {
          }
          return json(build);
       }
+      case 'POST /api/bedrock-server':
+         return json(await manageBedrock(dependencyRequest.parse(await payload(req)), req.signal));
       case 'POST /api/command':
          return json(await command(await payload(req), req.signal));
       case 'POST /api/live':

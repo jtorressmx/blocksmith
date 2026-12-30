@@ -4,13 +4,16 @@ import { join } from 'node:path';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { compareVersions } from 'compare-versions';
+import { z } from 'zod';
 
 import manifest from '../../package.json' with { type: 'json' };
 import { emptyMap, mapHeader, mapRequirement, serializeMap } from '../../shared/map.ts';
+import { worldTypes } from '../../shared/overworld.ts';
+import { exportWorld } from '../world/export.ts';
 import { dataDir } from './database.ts';
 import { litematic, mcstructure, UserError } from './index.ts';
 import { appVersion, placeId } from './map-schema.ts';
-import { addition, id, reply, revision } from './protocol.ts';
+import { addition, failure, id, reply, revision } from './protocol.ts';
 import { stored } from './queries.ts';
 
 /** Write a new export in the managed directory without overwriting existing files.
@@ -19,7 +22,11 @@ import { stored } from './queries.ts';
  * @param bytes Encoded file contents.
  * @returns Project identifier, full path and byte count.
  */
-function publish(id: string, extension: '.bsmap' | '.litematic' | '.mcstructure', bytes: Buffer) {
+function publish(
+   id: string,
+   extension: '.bsmap' | '.litematic' | '.mcstructure' | '.zip' | '.mcworld',
+   bytes: Buffer
+) {
    if (dataDir === ':memory:')
       throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
    const directory = join(dataDir, 'exports');
@@ -30,7 +37,7 @@ function publish(id: string, extension: '.bsmap' | '.litematic' | '.mcstructure'
 }
 
 /**
- * Register edition-specific schematic and map exports, reporting format incompatibility.
+ * Register edition-specific world, schematic and map exports, reporting format incompatibility.
  * @param server Host for handlers receiving a project ID, zone, approved revision or map requirement.
  * @returns Nothing.
  */
@@ -44,6 +51,32 @@ export function registerExport(server: McpServer): void {
             'Required for terrain projects. Use the revision the player approved to prevent exporting subsequent edits.'
          ),
    };
+   server.registerTool(
+      'export_world',
+      {
+         description:
+            'Export the complete reviewed project as a new Creative world in its own edition. Java returns a ZIP with one folder for saves. Bedrock returns an importable .mcworld. Includes saved blocks and figures. Defaults to the saved 64x64 terrain with edits when present, otherwise flat. Other chunks generate on play. Does not copy player data, notes, live physics or the rest of a source save. Returns the path, spawn and vertical offset for the project.',
+         annotations: addition,
+         inputSchema: {
+            id,
+            revision,
+            type: z
+               .enum(worldTypes)
+               .optional()
+               .describe(
+                  'Use terrain for the saved fragment including cuts, flat for grass with four base layers plus underground depth, or void for no ground.'
+               ),
+         },
+      },
+      async ({ id, revision, type }, { signal }) => {
+         try {
+            const { bytes, format, ...details } = await exportWorld(id, revision, signal, type);
+            return reply(() => ({ ...publish(id, `.${format}`, bytes), ...details, revision }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
    server.registerTool(
       'export_litematic',
       {

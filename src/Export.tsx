@@ -1,13 +1,16 @@
-import { Download, LoaderCircle, X } from 'lucide-react';
+import { ChevronDown, Download, LoaderCircle, X } from 'lucide-react';
 import { useContext, useId, useRef, useState } from 'react';
 
+import { exportName } from '../shared/filename.ts';
+import { worldFormat, worldTypes, type WorldType } from '../shared/overworld.ts';
 import type { Project, ProjectMap, SupportReview, Zone } from '../shared/types.ts';
+import { versionLabel } from '../shared/versions.ts';
 import { blockLabel, BlockNames } from './blockNames.ts';
-import { download, downloadMap, exportName, message } from './client.ts';
-import { number } from './workspace.ts';
+import { download, downloadMap, downloadWorld, message } from './client.ts';
+import { number, worldLabels } from './workspace.ts';
 import './export.css';
 
-/** Choose the native structure or map and a filename before export.
+/** Choose a native world, structure or map and a filename before export.
  * @param props Export context.
  * @param props.project Library entry to download without renaming the project.
  * @param props.disabled Whether the viewer is missing a usable snapshot.
@@ -36,11 +39,16 @@ export function Export({
    const titles = useContext(BlockNames);
    const panel = useRef<HTMLDivElement>(null);
    const field = useRef<HTMLInputElement>(null);
-   const [format, select] = useState('structure');
-   const isMap = !schematic || format === 'bsmap';
+   const [format, select] = useState<'structure' | 'world' | 'bsmap'>('structure');
+   const [type, choose] = useState<WorldType>(project.world ? 'terrain' : 'flat');
+   const compatible = worldFormat(project.version);
+   const hasWorld = Boolean(compatible && (project.count || project.world));
+   const isWorld = hasWorld && (format === 'world' || (!schematic && format === 'structure'));
+   const isStructure = schematic && format === 'structure';
+   const isMap = !isStructure && !isWorld;
    const [custom, rename] = useState<string>();
    const name =
-      custom ?? (exportName(isMap ? project.name : (zone?.name ?? project.name)) || 'Blocksmith');
+      custom ?? (exportName(isStructure && zone ? zone.name : project.name) || 'Blocksmith');
    const [busy, setBusy] = useState(false);
    const [error, fail] = useState('');
    const base = exportName(name);
@@ -54,6 +62,7 @@ export function Export({
       fail('');
       try {
          if (isMap) downloadMap(map, base);
+         else if (isWorld) await downloadWorld(project, type, base);
          else await download(project, base, zone?.id);
          panel.current?.hidePopover();
       } catch (e) {
@@ -92,7 +101,7 @@ export function Export({
             }}
          >
             <div className="row">
-               <h2 id={id + '-title'}>{!isMap && zone ? 'Exportar zona' : 'Exportar'}</h2>
+               <h2 id={id + '-title'}>{isStructure && zone ? 'Exportar zona' : 'Exportar'}</h2>
                <button
                   type="button"
                   className="icon"
@@ -107,13 +116,29 @@ export function Export({
                <button
                   type="button"
                   disabled={!schematic || busy}
-                  aria-pressed={!isMap}
+                  aria-pressed={isStructure}
                   onClick={() => {
                      select('structure');
                      fail('');
                   }}
                >
                   {project.edition === 'bedrock' ? '.mcstructure' : 'Litematica'}
+               </button>
+               <button
+                  type="button"
+                  disabled={busy || !hasWorld}
+                  title={
+                     compatible
+                        ? undefined
+                        : 'Esta versión de Minecraft no admite la exportación de mundos.'
+                  }
+                  aria-pressed={isWorld}
+                  onClick={() => {
+                     select('world');
+                     fail('');
+                  }}
+               >
+                  Mundo
                </button>
                <button
                   type="button"
@@ -127,11 +152,58 @@ export function Export({
                   .bsmap
                </button>
             </div>
-            {!isMap && project.world && (
+            {isStructure && project.world && (
                <p className="muted">
                   El archivo incluye solo la construcción. El terreno y las excavaciones de la vista
                   previa quedan fuera.
                </p>
+            )}
+            {isWorld && (
+               <div className="world-instructions">
+                  <strong>Minecraft {versionLabel(project.version)} · Creativo</strong>
+                  <label>
+                     Tipo de mundo
+                     <span className="select">
+                        <select
+                           disabled={busy}
+                           value={type}
+                           onChange={(e) => {
+                              choose(
+                                 e.target.value === 'terrain'
+                                    ? 'terrain'
+                                    : e.target.value === 'void'
+                                      ? 'void'
+                                      : 'flat'
+                              );
+                              fail('');
+                           }}
+                        >
+                           {worldTypes
+                              .filter((option) =>
+                                 option === 'terrain' ? project.world : project.count > 0
+                              )
+                              .map((option) => (
+                                 <option key={option} value={option}>
+                                    {worldLabels[option]}
+                                 </option>
+                              ))}
+                        </select>
+                        <ChevronDown size={16} aria-hidden="true" />
+                     </span>
+                  </label>
+                  <p className="muted">
+                     {type === 'terrain'
+                        ? 'Incluye la zona de 64 × 64, las excavaciones y la construcción. No copia datos de jugadores ni inventarios.'
+                        : type === 'void'
+                          ? 'Solo la construcción y sus entidades, sin suelo. Aparecerás sobre la construcción.'
+                          : 'El suelo tiene cuatro capas y gana profundidad si hay niveles subterráneos.'}
+                  </p>
+                  <p>
+                     {project.edition === 'bedrock'
+                        ? 'Abre el archivo .mcworld con Minecraft para importarlo.'
+                        : 'Extrae la carpeta del .zip en .minecraft/saves.'}
+                  </p>
+               </div>
             )}
             {!isMap && support && support.count > 0 && (
                <details className="export-checks">
@@ -196,9 +268,11 @@ export function Export({
                   {busy ? <LoaderCircle className="spin" size={18} /> : <Download size={18} />}
                   {busy
                      ? 'Preparando…'
-                     : !isMap && project.world
+                     : isStructure && project.world
                        ? 'Aceptar y descargar'
-                       : 'Descargar'}
+                       : isWorld
+                         ? 'Descargar mundo'
+                         : 'Descargar'}
                </button>
             </form>
          </div>

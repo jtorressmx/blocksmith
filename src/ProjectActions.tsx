@@ -1,10 +1,11 @@
-import { Copy, CopyPlus, Download, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { Copy, CopyPlus, Download, Earth, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { worldFormat, worldTypes } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import { formats } from '../shared/versions.ts';
-import { command, download, downloadProjectMap, message } from './client.ts';
-import type { Workspace } from './workspace.ts';
+import { command, download, downloadProjectMap, downloadWorld, message } from './client.ts';
+import { worldLabels, type Workspace } from './workspace.ts';
 
 /** Share a stable ID with an agent without triggering a project edit.
  * @param props Button context.
@@ -35,7 +36,7 @@ export function CopyProjectId({
    );
 }
 
-/** Show project actions including the selected edition's native export.
+/** Show project actions including world, structure and map downloads.
  * @param props Action context.
  * @param props.app Workspace callbacks.
  * @param props.project Entry targeted by all commands.
@@ -45,6 +46,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
    const [open, toggle] = useState(false);
    const [below, placeBelow] = useState(false);
    const menu = useRef<HTMLDivElement>(null);
+   const world = worldFormat(project.version);
    useEffect(() => {
       if (!open) return;
       /** Close on clicks outside this menu.
@@ -85,7 +87,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
             aria-expanded={open}
             onClick={(event) => {
                placeBelow(
-                  event.currentTarget.getBoundingClientRect().top < Math.min(264, innerHeight * 0.5)
+                  event.currentTarget.getBoundingClientRect().top < Math.min(300, innerHeight * 0.5)
                );
                toggle(!open);
             }}
@@ -103,6 +105,21 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
                   <CopyPlus size={16} />
                   Duplicar
                </button>
+               {world &&
+                  (project.count > 0 || project.world) &&
+                  worldTypes
+                     .filter((type) => (type === 'terrain' ? project.world : project.count > 0))
+                     .map((type) => (
+                        <button
+                           key={type}
+                           onClick={() =>
+                              void downloadWorld(project, type).catch((e) => app.notify(message(e)))
+                           }
+                        >
+                           <Earth size={16} />
+                           {worldLabels[type]} .{world}
+                        </button>
+                     ))}
                <button
                   disabled={!project.count}
                   onClick={() => void download(project).catch((e) => app.notify(message(e)))}

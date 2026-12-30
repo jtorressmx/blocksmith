@@ -4,6 +4,7 @@ import { blockLanguage } from './core/database.ts';
 import { templates } from './design/index.ts';
 import { gamePath, installations, languages } from './game/index.ts';
 import { runtime } from './runtime.ts';
+import { bedrockStatus } from './world/bedrock-server.ts';
 import { terrainSupport } from './world/generate.ts';
 
 /** Resolve local integrations and compatible templates. No inputs.
@@ -18,6 +19,7 @@ export function configuration(): Setup {
       locale: blockLanguage(),
       languages: languages(),
       templates: available,
+      bedrockServer: bedrockStatus(),
       terrain: Object.fromEntries(versions.map(({ id }) => [id, terrainSupport(id)])),
       path: gamePath(),
       desktop: runtime.desktop,

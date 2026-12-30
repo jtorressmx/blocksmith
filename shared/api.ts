@@ -9,11 +9,23 @@ export const manualProjectCreation = {
    disabledMessage: 'La creación manual de proyectos está desactivada temporalmente.',
 };
 
+export const bedrockLinks = {
+   license: 'https://www.minecraft.net/en-us/eula',
+   privacy: 'https://go.microsoft.com/fwlink/?LinkId=521839',
+};
+
 export type Setup = {
    locale: string | null;
    versions: Installation[];
    languages: Record<string, { code: string; label: string }[]>;
    templates: Record<string, string[]>;
+   bedrockServer: {
+      version: string;
+      installed: boolean;
+      supported: boolean;
+      managed: boolean;
+      external: boolean;
+   };
    terrain: Record<string, TerrainSupport | undefined>;
    path: string;
    desktop: boolean;
