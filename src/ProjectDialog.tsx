@@ -3,9 +3,10 @@ import { useId, useRef, useState } from 'react';
 
 import { manualProjectCreation } from '../shared/api.ts';
 import { mapRequirement } from '../shared/map.ts';
+import { validSeed, width, worldVersion } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
-import { command, message, upload } from './client.ts';
+import { command, message, savedWorlds, upload } from './client.ts';
 import { Dialog, Select } from './Controls.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
 
@@ -74,6 +75,13 @@ export function ProjectDialog({
    const [edition, chooseEdition] = useState<Edition>(versions[0]?.edition ?? 'java');
    const [selection, select] = useState('');
    const [template, chooseTemplate] = useState('');
+   const [landscape, setLandscape] = useState('flat');
+   const [saves, setSaves] = useState<string[]>();
+   const [worldName, setWorldName] = useState('');
+   const [seed, setSeed] = useState('');
+   const [x, setX] = useState('0');
+   const [z, setZ] = useState('0');
+   const pending = useRef<AbortController | undefined>(undefined);
    const [file, setFile] = useState<File>();
    const [target, selectTarget] = useState<Project>();
    const isMap = file?.name.toLowerCase().endsWith('.bsmap');
@@ -90,6 +98,35 @@ export function ProjectDialog({
    const [busy, save] = useState(false);
    const { kind } = panel;
    const [title, action] = labels[kind];
+   const compatible = kind === 'create' && version === worldVersion;
+   const overworld = compatible && landscape !== 'flat';
+   const saved = overworld && landscape === 'saved';
+   const invalidSeed = overworld && !saved && !!seed.trim() && !validSeed(seed.trim());
+   const missingWorld = saved && !saves?.includes(worldName);
+   /** Load local world choices on demand without choosing a save on the user's behalf.
+    * @param value Selected terrain source.
+    * @returns Completion after displaying choices or a local access error.
+    */
+   async function selectTerrain(value: string) {
+      fail('');
+      setLandscape(value);
+      if (value !== 'saved') return;
+      setWorldName('');
+      setSaves(undefined);
+      try {
+         setSaves(await savedWorlds());
+      } catch (error) {
+         setSaves([]);
+         fail(message(error));
+      }
+   }
+   /** Cancel outstanding generation before closing. No inputs.
+    * @returns Nothing.
+    */
+   function close() {
+      pending.current?.abort();
+      app.show(null);
+   }
    const creating = kind === 'create' || (kind === 'import' && !!file && !target);
    const creationDisabled = kind === 'create' && !manualProjectCreation.enabled;
 
@@ -97,7 +134,7 @@ export function ProjectDialog({
     * @returns Completion after the dialog closes or validation fails.
     */
    async function submit() {
-      if (creationDisabled) return;
+      if (creationDisabled || busy || invalidSeed || missingWorld) return;
       fail('');
       save(true);
       try {
@@ -121,12 +158,24 @@ export function ProjectDialog({
                }
                break;
             case 'create':
-               created = await command({
-                  action: 'create',
-                  name: name.trim(),
-                  version,
-                  template: plans.includes(template) ? template : '',
-               });
+               pending.current = new AbortController();
+               created = await command(
+                  {
+                     action: 'create',
+                     name: name.trim(),
+                     version,
+                     template: !overworld && plans.includes(template) ? template : '',
+                     world: overworld
+                        ? {
+                             ...(saved ? { save: worldName } : { seed: seed.trim() || undefined }),
+                             x: Number(x),
+                             z: Number(z),
+                          }
+                        : undefined,
+                  },
+                  pending.current.signal
+               );
+               if (pending.current.signal.aborted) return;
                break;
             case 'rename':
                await command({ action: 'rename', id: panel.project.id, name: name.trim() });
@@ -149,7 +198,7 @@ export function ProjectDialog({
       }
    }
    return (
-      <Dialog title={title} close={() => app.show(null)}>
+      <Dialog title={title} close={close}>
          <form
             className="stack"
             onSubmit={(e) => {
@@ -157,148 +206,258 @@ export function ProjectDialog({
                void submit();
             }}
          >
-            {kind === 'import' && (
-               <label>
-                  Archivo .litematic, .mcstructure o .bsmap
-                  <input
-                     type="file"
-                     accept=".litematic,.mcstructure,.bsmap"
-                     disabled={busy}
-                     required
-                     onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        setFile(f);
-                        selectTarget(undefined);
-                        fail('');
-                        if (f)
-                           setName(
-                              f.name.replace(/\.(?:litematic|mcstructure|bsmap)$/i, '').slice(0, 80)
-                           );
-                     }}
-                  />
-               </label>
-            )}
-            {isMap && (
-               <div className="stack import-destination">
+            <div className="stack" inert={busy}>
+               {kind === 'import' && (
                   <label>
-                     Proyecto de destino
+                     Archivo .litematic, .mcstructure o .bsmap
+                     <input
+                        type="file"
+                        accept=".litematic,.mcstructure,.bsmap"
+                        disabled={busy}
+                        required
+                        onChange={(e) => {
+                           const f = e.target.files?.[0];
+                           setFile(f);
+                           selectTarget(undefined);
+                           fail('');
+                           if (f)
+                              setName(
+                                 f.name
+                                    .replace(/\.(?:litematic|mcstructure|bsmap)$/i, '')
+                                    .slice(0, 80)
+                              );
+                        }}
+                     />
+                  </label>
+               )}
+               {isMap && (
+                  <div className="stack import-destination">
+                     <label>
+                        Proyecto de destino
+                        <Select
+                           label="Proyecto de destino"
+                           value={target?.id ?? ''}
+                           change={(id) => {
+                              selectTarget(items.find((item) => item.id === id));
+                              fail('');
+                           }}
+                        >
+                           <option value="">Nuevo proyecto</option>
+                           {items.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                 {item.name} · {versionLabel(item.version)} · {item.id.slice(0, 8)}
+                              </option>
+                           ))}
+                        </Select>
+                     </label>
+                     <p className="muted" role="status">
+                        {target
+                           ? 'Se reemplazarán las zonas y los puntos de «' +
+                             target.name +
+                             '». Los bloques se conservarán.'
+                           : 'El mapa contiene zonas y puntos. El proyecto se creará sin bloques.'}
+                     </p>
+                  </div>
+               )}
+               {(creating || kind === 'rename') && (
+                  <label>
+                     Nombre del proyecto
+                     <input
+                        required
+                        placeholder="Ej. Refugio de montaña"
+                        maxLength={80}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                     />
+                  </label>
+               )}
+               {creating && !fixed && (
+                  <label>
+                     Edición de Minecraft
                      <Select
-                        label="Proyecto de destino"
-                        value={target?.id ?? ''}
-                        change={(id) => {
-                           selectTarget(items.find((item) => item.id === id));
+                        label="Edición de Minecraft"
+                        value={edition}
+                        change={(value) => {
+                           if (value === 'java' || value === 'bedrock') chooseEdition(value);
+                           select('');
+                           chooseTemplate('');
                            fail('');
                         }}
                      >
-                        <option value="">Nuevo proyecto</option>
-                        {items.map((item) => (
-                           <option key={item.id} value={item.id}>
-                              {item.name} · {versionLabel(item.version)} · {item.id.slice(0, 8)}
+                        <option value="java">Java</option>
+                        <option value="bedrock">Bedrock</option>
+                     </Select>
+                  </label>
+               )}
+               {creating && (
+                  <div className="version-field">
+                     <div className="row">
+                        <label htmlFor={versionId}>
+                           Versión de Minecraft {editionNames[active]}
+                        </label>
+                        <VersionHelp />
+                     </div>
+                     {choices.length ? (
+                        <Select
+                           label={'Versión de Minecraft ' + editionNames[active]}
+                           id={versionId}
+                           required
+                           value={version}
+                           change={(id) => {
+                              select(id);
+                              fail('');
+                           }}
+                        >
+                           {choices.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                 {v.release}
+                              </option>
+                           ))}
+                        </Select>
+                     ) : (
+                        <p className="muted" role="status">
+                           {active === 'java'
+                              ? 'Inicia Minecraft Java desde el Launcher y actualiza la librería en Ajustes.'
+                              : 'No hay versiones de Bedrock disponibles.'}
+                        </p>
+                     )}
+                  </div>
+               )}
+               {compatible && (
+                  <label>
+                     Terreno
+                     <Select
+                        label="Terreno"
+                        value={landscape}
+                        change={(value) => void selectTerrain(value)}
+                     >
+                        <option value="flat">Plano</option>
+                        <option value="world">Overworld por semilla</option>
+                        <option value="saved">Overworld de un mundo guardado</option>
+                     </Select>
+                  </label>
+               )}
+               {overworld && (
+                  <div className="stack">
+                     {saved ? (
+                        saves?.length ? (
+                           <label>
+                              Mundo guardado
+                              <Select
+                                 label="Mundo guardado"
+                                 value={worldName}
+                                 required
+                                 change={(value) => {
+                                    setWorldName(value);
+                                    fail('');
+                                 }}
+                              >
+                                 <option value="">Elige un mundo</option>
+                                 {saves.map((save) => (
+                                    <option key={save} value={save}>
+                                       {save}
+                                    </option>
+                                 ))}
+                              </Select>
+                           </label>
+                        ) : (
+                           <p className="muted" role="status">
+                              {saves
+                                 ? 'No hay mundos compatibles en la carpeta saves de Minecraft Java.'
+                                 : 'Buscando mundos guardados…'}
+                           </p>
+                        )
+                     ) : (
+                        <label>
+                           Semilla
+                           <input
+                              value={seed}
+                              onChange={(event) => setSeed(event.target.value)}
+                              placeholder="Aleatoria si se deja en blanco"
+                              aria-invalid={invalidSeed}
+                              maxLength={21}
+                              autoComplete="off"
+                           />
+                           {invalidSeed && (
+                              <span className="error" role="alert">
+                                 Usa un entero entre −9223372036854775808 y 9223372036854775807.
+                              </span>
+                           )}
+                        </label>
+                     )}
+                     <p className="muted">
+                        {saved
+                           ? 'Guarda y cierra el mundo antes de copiar la zona. Se conservarán los bloques existentes sin modificar tu partida.'
+                           : 'La semilla reproduce el terreno original sin los cambios de los jugadores.'}
+                     </p>
+                     <div className="row">
+                        <label className="grow">
+                           Coordenada X
+                           <input
+                              type="number"
+                              required
+                              min={-32768 + width / 2}
+                              max={32768 - width / 2}
+                              value={x}
+                              onChange={(event) => setX(event.target.value)}
+                           />
+                        </label>
+                        <label className="grow">
+                           Coordenada Z
+                           <input
+                              type="number"
+                              required
+                              min={-32768 + width / 2}
+                              max={32768 - width / 2}
+                              value={z}
+                              onChange={(event) => setZ(event.target.value)}
+                           />
+                        </label>
+                     </div>
+                     <p className="muted">
+                        Zona de {width} × {width} bloques alrededor de la ubicación. Solo se exporta
+                        la construcción.
+                     </p>
+                  </div>
+               )}
+               {kind === 'create' && !overworld && plans.length > 0 && (
+                  <label>
+                     Plantilla
+                     <Select
+                        label="Plantilla"
+                        value={plans.includes(template) ? template : ''}
+                        change={chooseTemplate}
+                     >
+                        <option value="">Proyecto vacío</option>
+                        {plans.map((plan) => (
+                           <option key={plan} value={plan}>
+                              {plan}
                            </option>
                         ))}
                      </Select>
                   </label>
-                  <p className="muted" role="status">
-                     {target
-                        ? 'Se reemplazarán las zonas y los puntos de «' +
-                          target.name +
-                          '». Los bloques se conservarán.'
-                        : 'El mapa contiene zonas y puntos. El proyecto se creará sin bloques.'}
+               )}
+               {panel.kind === 'remove' && (
+                  <p>
+                     Se eliminarán <strong>{panel.project.name}</strong> y su historial. Esta acción
+                     es permanente.
                   </p>
-               </div>
-            )}
-            {(creating || kind === 'rename') && (
-               <label>
-                  Nombre del proyecto
-                  <input
-                     required
-                     placeholder="Ej. Refugio de montaña"
-                     maxLength={80}
-                     value={name}
-                     onChange={(e) => setName(e.target.value)}
-                  />
-               </label>
-            )}
-            {creating && !fixed && (
-               <label>
-                  Edición de Minecraft
-                  <Select
-                     label="Edición de Minecraft"
-                     value={edition}
-                     change={(value) => {
-                        if (value === 'java' || value === 'bedrock') chooseEdition(value);
-                        select('');
-                        chooseTemplate('');
-                        fail('');
-                     }}
-                  >
-                     <option value="java">Java</option>
-                     <option value="bedrock">Bedrock</option>
-                  </Select>
-               </label>
-            )}
-            {creating && (
-               <div className="version-field">
-                  <div className="row">
-                     <label htmlFor={versionId}>Versión de Minecraft {editionNames[active]}</label>
-                     <VersionHelp />
-                  </div>
-                  {choices.length ? (
-                     <Select
-                        label={'Versión de Minecraft ' + editionNames[active]}
-                        id={versionId}
-                        required
-                        value={version}
-                        change={(id) => {
-                           select(id);
-                           fail('');
-                        }}
-                     >
-                        {choices.map((v) => (
-                           <option key={v.id} value={v.id}>
-                              {v.release}
-                           </option>
-                        ))}
-                     </Select>
-                  ) : (
-                     <p className="muted" role="status">
-                        {active === 'java'
-                           ? 'Inicia Minecraft Java desde el Launcher y actualiza la librería en Ajustes.'
-                           : 'No hay versiones de Bedrock disponibles.'}
-                     </p>
-                  )}
-               </div>
-            )}
-            {kind === 'create' && plans.length > 0 && (
-               <label>
-                  Plantilla
-                  <Select
-                     label="Plantilla"
-                     value={plans.includes(template) ? template : ''}
-                     change={chooseTemplate}
-                  >
-                     <option value="">Proyecto vacío</option>
-                     {plans.map((plan) => (
-                        <option key={plan} value={plan}>
-                           {plan}
-                        </option>
-                     ))}
-                  </Select>
-               </label>
-            )}
-            {panel.kind === 'remove' && (
-               <p>
-                  Se eliminarán <strong>{panel.project.name}</strong> y su historial. Esta acción es
-                  permanente.
-               </p>
-            )}
+               )}
+            </div>
             {(creationDisabled || error) && (
                <div role="alert" className="error">
                   {creationDisabled ? manualProjectCreation.disabledMessage : error}
                </div>
             )}
+            {busy && overworld && (
+               <p role="status">
+                  {saved
+                     ? 'Leyendo 16 chunks del mundo guardado…'
+                     : 'Generando 16 chunks en Minecraft Java. Puede tardar unos minutos.'}
+               </p>
+            )}
             <div className="actions">
-               <button type="button" className="btn" onClick={() => app.show(null)}>
+               <button type="button" className="btn" onClick={close}>
                   Cancelar
                </button>
                <button
@@ -306,11 +465,23 @@ export function ProjectDialog({
                   disabled={
                      busy ||
                      creationDisabled ||
+                     invalidSeed ||
+                     missingWorld ||
                      (kind === 'import' && !file) ||
                      (creating && !version)
                   }
                >
-                  {target ? 'Reemplazar mapa' : action}
+                  {saved
+                     ? busy
+                        ? 'Copiando…'
+                        : 'Copiar zona'
+                     : overworld
+                       ? busy
+                          ? 'Generando…'
+                          : 'Generar terreno'
+                       : target
+                         ? 'Reemplazar mapa'
+                         : action}
                </button>
             </div>
          </form>
