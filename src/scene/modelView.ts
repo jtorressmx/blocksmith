@@ -17,7 +17,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { StaticDesign } from '../../shared/model-family.ts';
 import { partition, type Pose, type Structure } from '../../shared/model-parts.ts';
 import { bindRig, modelPose } from '../../shared/model-pose.ts';
+import type { VisualFrame, VisualOptions, VisualSegment } from '../../shared/visual-engine.ts';
+import type { Sprite, Visuals } from '../../shared/visual-schema.ts';
 import { rasterize } from './raster.ts';
+import { rasterEffects, visualScene } from './visual-scene.ts';
 import { faceTints, voxelMeshes, whitePixel } from './voxelMesh.ts';
 import { createRenderer } from './world.ts';
 
@@ -96,6 +99,15 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
    const ray = new Raycaster();
    const start = new Vector2();
    let pending = 0;
+   let fitMatrix = new Matrix4();
+   let batch: ReturnType<typeof visualScene> | undefined, visual: VisualFrame | undefined;
+   let library: Visuals | undefined;
+   let appearanceKey = '';
+   let generation = 0;
+   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+   const textures = new Map<string, Sprite>();
+   let loading: AbortController | undefined;
+   let missing = false;
    const material = new MeshBasicMaterial({ vertexColors: true });
 
    /** Switch to the shared rasterizer if WebGL is unavailable or lost. No inputs.
@@ -136,6 +148,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
          point.element.style.left = (1 + p.x) * 50 + '%';
          point.element.style.top = (1 - p.y) * 50 + '%';
       }
+      const count = batch && visual ? batch.draw(visual, camera, fitMatrix) : 0;
       if (renderer) {
          const canvas = renderer.domElement;
          if (canvas.width !== width || canvas.height !== height)
@@ -155,6 +168,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
             whitePixel,
             buffer
          );
+         if (batch && count) rasterEffects(batch, count, camera, buffer);
          context.putImageData(buffer, 0, 0);
       }
    }
@@ -210,6 +224,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
       function present(pose: Pose, now?: number) {
          if (now !== undefined && context && now - last < 50) return;
          last = now ?? -Infinity;
+         fitMatrix = view;
          const frames = sample(pose, false);
          for (const piece of pieces) {
             const frame = frames.get(piece.id);
@@ -226,6 +241,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
     * @returns Nothing.
     */
    function clear() {
+      clearEffects();
       scene.clear();
       for (const piece of pieces) piece.geometry.dispose();
       pieces = [];
@@ -242,6 +258,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
     * @returns Nothing.
     */
    function show(next: StaticDesign, rig: Structure | undefined, display: DisplayPose) {
+      clearEffects();
       const { pose, selected, isolate } = display;
       const sameOwners =
          structure === rig ||
@@ -282,6 +299,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
          if (matrix) bounds.union(box.clone().applyMatrix4(matrix));
       }
       const view = fit(bounds);
+      fitMatrix = view;
       for (const piece of pieces) {
          const matrix = frames.get(piece.id)?.matrix;
          piece.mesh.visible = !solo || piece === solo;
@@ -448,8 +466,9 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
       host.removeEventListener('keydown', navigate);
       controls.removeEventListener('change', redraw);
       controls.dispose();
-      cancelAnimationFrame(pending);
       clear();
+      cancelAnimationFrame(pending);
+      textures.clear();
       material.dispose();
       renderer?.domElement.removeEventListener('webglcontextlost', switchToSoftware);
       renderer?.dispose();
@@ -461,5 +480,107 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
    function direction() {
       return camera.position.clone().normalize().toArray();
    }
-   return { show, playback, turn, zoom, reset, dispose, direction };
+   /** Drop ephemeral overlays before changing the rest mesh. No inputs.
+    * @returns Nothing.
+    */
+   function clearEffects() {
+      generation++;
+      loading?.abort();
+      loading = undefined;
+      batch?.dispose();
+      batch = undefined;
+      visual = undefined;
+      library = undefined;
+      redraw();
+   }
+   /** Draw a sample, resolving managed textures only when a visual view is requested.
+    * @param lib Active visual resources.
+    * @param variantId Selected variant.
+    * @param stateId Optional condition.
+    * @param elapsed Time in milliseconds.
+    * @param segments Recent motion timeline.
+    * @param options Observation overrides.
+    * @returns A user-facing fallback warning if required.
+    */
+   function effects(
+      lib: Visuals,
+      variantId: string,
+      stateId: string | undefined,
+      elapsed: number,
+      segments: VisualSegment[],
+      options: VisualOptions = {}
+   ) {
+      if (!design) return;
+      const key = variantId + '/' + stateId;
+      if (options.disabled) {
+         batch?.reset();
+         visual = undefined;
+         redraw();
+         return;
+      }
+      if (library !== lib || key !== appearanceKey) {
+         clearEffects();
+         library = lib;
+         appearanceKey = key;
+         missing = false;
+         const serial = generation;
+         loading = new AbortController();
+         const signal = loading.signal;
+         const pending = (lib.textures ?? []).filter((t) => t.assetId && !textures.has(t.id));
+         if (pending.length)
+            void Promise.allSettled(
+               pending.map(async (t) => {
+                  const res = await fetch('/api/workshop-texture?id=' + t.assetId, { signal });
+                  if (!res.ok) throw new Error('Textura no disponible.');
+                  const image = await createImageBitmap(await res.blob());
+                  try {
+                     if (signal.aborted) return;
+                     const { width, height } = image;
+                     const canvas = document.createElement('canvas');
+                     canvas.width = width;
+                     canvas.height = height;
+                     const ctx = canvas.getContext('2d');
+                     if (!ctx) throw new Error('Se necesita un lienzo 2D.');
+                     ctx.drawImage(image, 0, 0);
+                     textures.set(t.id, {
+                        width,
+                        height,
+                        rgba: new Uint8Array(ctx.getImageData(0, 0, width, height).data),
+                     });
+                  } finally {
+                     image.close();
+                  }
+               })
+            ).then((results) => {
+               if (serial !== generation || !design) return;
+               missing = results.some((r) => r.status === 'rejected');
+               batch?.dispose();
+               batch = visualScene(
+                  lib,
+                  design.size,
+                  structure,
+                  variantId,
+                  stateId,
+                  pieces,
+                  textures
+               );
+               scene.add(batch.mesh);
+               redraw();
+            });
+      }
+      if (!batch) {
+         batch = visualScene(lib, design.size, structure, variantId, stateId, pieces, textures);
+         scene.add(batch.mesh);
+      }
+      visual = batch.sample(elapsed, segments, {
+         ...options,
+         reduced: reduced.matches,
+         limit: renderer ? 1024 : 384,
+      });
+      redraw();
+      return missing
+         ? 'Faltan texturas. Se muestran píxeles de sustitución.'
+         : visual.stats.warnings[0];
+   }
+   return { show, effects, clearEffects, playback, turn, zoom, reset, dispose, direction };
 }
