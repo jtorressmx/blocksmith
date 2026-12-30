@@ -37,6 +37,9 @@ dialog:has(.with-area) {
    font-size: 13px;
    line-height: 1.45;
 }
+.with-area .prepare-area {
+   margin-inline-end: auto;
+}
 .area-side {
    min-width: 0;
 }
@@ -244,6 +247,9 @@ dialog:has(.with-area) {
    }
    .area-map {
       max-width: 390px;
+   }
+   .with-area .prepare-area {
+      flex-basis: 100%;
    }
    .area-help {
       min-height: 2.9em;

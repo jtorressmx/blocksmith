@@ -5,6 +5,7 @@ import { exportName } from '../shared/filename.ts';
 import { serializeMap } from '../shared/map.ts';
 import {
    worldFormat,
+   type ChunkPosition,
    type WorldInfo,
    type WorldPreview,
    type WorldSelection,
@@ -126,17 +127,19 @@ export async function closeWorld(save: string) {
 /** Inspect terrain and missing coverage before creating a project.
  * @param target Selected source, coordinates and radius.
  * @param signal Cancels obsolete map requests.
+ * @param chunks Explicit selection to prepare, omitted for read-only inspection.
  * @returns A PNG preview and chunk counts.
  */
 export async function worldArea(
    target: WorldSelection,
-   signal: AbortSignal
+   signal: AbortSignal,
+   chunks?: ChunkPosition[]
 ): Promise<WorldPreview> {
    return (
-      await request('world-area', {
+      await request(chunks ? 'world-prepare' : 'world-area', {
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify(target),
+         body: JSON.stringify({ ...target, chunks }),
          signal,
       })
    ).json();

@@ -6,7 +6,7 @@ import { message, worldArea } from './client.ts';
 type Mode = 'all' | 'saved' | 'none';
 type Filter = { save: string; mode: Mode; changed: Set<string> };
 type Frame = { save: string; key: string; map?: WorldPreview; error?: string };
-export type Tile = { x: number; z: number; saved: boolean; included: boolean };
+export type Tile = { x: number; z: number; saved: boolean; prepared: boolean; included: boolean };
 
 /** Request the surrounding window only after the target moves to a different chunk.
  * @param target Valid selected position, or undefined while editing the form.
@@ -43,7 +43,22 @@ function useWindow(target?: WorldSelection) {
          controller.abort();
       };
    }, [key, save, version, x, z, radius]);
+   /** Warm the in-memory generator cache and show the returned terrain.
+    * @param chunks Currently selected chunk pairs.
+    * @param signal Cancels generation if the dialog closes.
+    * @returns Completion after the map has been updated.
+    */
+   async function prepare(chunks: ChunkPosition[], signal: AbortSignal) {
+      if (!target) return;
+      const map = await worldArea(
+         { ...target, margin: frame?.map?.width === target.radius * 32 ? 0 : 2 },
+         signal,
+         chunks
+      );
+      if (!signal.aborted) setFrame({ save: target.save, key, map });
+   }
    return {
+      prepare,
       map: frame?.save === save ? frame?.map : undefined,
       error: frame?.key === key ? frame.error : undefined,
       pending: !!target && frame?.key !== key,
@@ -67,6 +82,7 @@ export function useWorldArea(target?: WorldSelection) {
    const tiles: Tile[] = [];
    const chunks: ChunkPosition[] = [];
    const missing = new Set(map?.missing.map(([x, z]) => x + ',' + z));
+   const warmed = new Set(map?.prepared.map(([x, z]) => x + ',' + z));
    const ready =
       !!map &&
       !!target &&
@@ -74,18 +90,21 @@ export function useWorldArea(target?: WorldSelection) {
       map.z <= north * 16 &&
       map.x + map.width >= (west + side) * 16 &&
       map.z + map.width >= (north + side) * 16;
-   let generate = 0;
+   let generate = 0,
+      prepared = 0;
    if (ready) {
       for (let z = north; z < north + side; z++) {
          for (let x = west; x < west + side; x++) {
             const key = x + ',' + z,
-               saved = !missing.has(key);
+               cached = warmed.has(key),
+               saved = !missing.has(key) && !cached;
             const included =
                (mode === 'all' || (mode === 'saved' && saved)) !== !!filter?.changed.has(key);
-            tiles.push({ x, z, saved, included });
+            tiles.push({ x, z, saved, prepared: cached, included });
             if (included) {
                chunks.push([x, z]);
-               if (!saved) generate++;
+               if (cached) prepared++;
+               else if (!saved) generate++;
             }
          }
       }
@@ -115,6 +134,7 @@ export function useWorldArea(target?: WorldSelection) {
       tiles,
       chunks,
       generate,
+      prepared,
       ready,
       mode: filter?.changed.size ? undefined : mode,
       preset,

@@ -18,7 +18,7 @@ import { json, payload } from './http.ts';
 import { observe } from './live/observers.ts';
 import { projectActivity } from './live/registry.ts';
 import { starters } from './starters.ts';
-import { previewArea, previewInput } from './world/preview.ts';
+import { prepareArea, prepareInput, previewArea, previewInput } from './world/preview.ts';
 import { importWorld } from './world/archive.ts';
 import { descriptions, releaseWorld } from './world/saves.ts';
 import { dependencyRequest, manageBedrock } from './world/bedrock-server.ts';
@@ -55,6 +55,8 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
       case 'GET /api/worlds':
          return json(descriptions(version.parse(q.get('version'))));
+      case 'POST /api/world-prepare':
+         return json(await prepareArea(prepareInput.parse(await payload(req)), req.signal));
       case 'POST /api/world-area':
          return json(await previewArea(previewInput.parse(await payload(req)), req.signal));
       case 'POST /api/world-import':

@@ -71,44 +71,7 @@ export async function reuseWindow(
    }
    return async (data: Area) => {
       if (cached && overlap.size) {
-         const old = cached.area;
-         const oldWidth = terrainWidth(cached.world);
-         const ids = new Map(data.states.map((state, i) => [state, i + 1]));
-         const palette = new Uint16Array(old.states.length + 1);
-         const missing = new Set(old.missing);
-         const samples = data.placements ? 1 : 24;
-         for (const [i, j] of overlap) {
-            if (missing.has(j)) {
-               data.missing.push(i);
-               continue;
-            }
-            const start = 16 * ((i % side) + Math.floor(i / side) * width);
-            const from = 16 * ((j % (oldWidth / 16)) + Math.floor(j / (oldWidth / 16)) * oldWidth);
-            for (let y = 0; y < 384; y++) {
-               for (let z = 0; z < 16; z++) {
-                  const row = from + (y * oldWidth + z) * oldWidth;
-                  const dst = start + (y * width + z) * width;
-                  for (let x = 0; x < 16; x++) {
-                     const id = old.cells.readUInt16LE((row + x) * 2);
-                     if (!id) continue;
-                     if (id < voidAir && !palette[id]) {
-                        const state = old.states[id - 1];
-                        let target = ids.get(state);
-                        if (!target) {
-                           target = data.states.push(state);
-                           if (target >= voidAir) throw new RangeError();
-                           data.placements?.push(old.placements?.[id - 1] ?? state);
-                           ids.set(state, target);
-                        }
-                        palette[id] = target;
-                     }
-                     data.cells.writeUInt16LE(id >= voidAir ? id : palette[id], (dst + x) * 2);
-                  }
-               }
-            }
-            for (let k = 0; k < samples; k++)
-               data.biomes[i * samples + k] = old.biomes[j * samples + k];
-         }
+         copyColumns(data, world, cached.area, cached.world, overlap);
          data.missing.sort((a, b) => a - b);
       }
       if (
@@ -128,4 +91,116 @@ export async function reuseWindow(
       }
       return data;
    };
+}
+
+/** Remap only the requested columns, keeping exact air states, native palettes and biomes.
+ * @param data Destination containing any fresh disk reads.
+ * @param world Destination layout.
+ * @param old Source with a separate palette.
+ * @param origin Layout of the source.
+ * @param overlap Map of destination indices to source indices.
+ * @returns Nothing. Mutates the destination only.
+ */
+function copyColumns(
+   data: Area,
+   world: Overworld,
+   old: Area,
+   origin: Overworld,
+   overlap: Map<number, number>
+) {
+   const width = terrainWidth(world),
+      side = width / 16;
+   const oldWidth = terrainWidth(origin);
+   const ids = new Map(data.states.map((state, i) => [state, i + 1]));
+   const palette = new Uint16Array(old.states.length + 1);
+   const missing = new Set(old.missing);
+   const samples = data.placements ? 1 : 24;
+   for (const [i, j] of overlap) {
+      if (missing.has(j)) {
+         data.missing.push(i);
+         continue;
+      }
+      const start = 16 * ((i % side) + Math.floor(i / side) * width);
+      const from = 16 * ((j % (oldWidth / 16)) + Math.floor(j / (oldWidth / 16)) * oldWidth);
+      for (let y = 0; y < 384; y++) {
+         for (let z = 0; z < 16; z++) {
+            const row = from + (y * oldWidth + z) * oldWidth;
+            const dst = start + (y * width + z) * width;
+            for (let x = 0; x < 16; x++) {
+               const id = old.cells.readUInt16LE((row + x) * 2);
+               if (!id) continue;
+               if (id < voidAir && !palette[id]) {
+                  const state = old.states[id - 1];
+                  let target = ids.get(state);
+                  if (!target) {
+                     target = data.states.push(state);
+                     if (target >= voidAir) throw new RangeError();
+                     data.placements?.push(old.placements?.[id - 1] ?? state);
+                     ids.set(state, target);
+                  }
+                  palette[id] = target;
+               }
+               data.cells.writeUInt16LE(id >= voidAir ? id : palette[id], (dst + x) * 2);
+            }
+         }
+      }
+      for (let k = 0; k < samples; k++) data.biomes[i * samples + k] = old.biomes[j * samples + k];
+   }
+}
+
+let prepared: { key: string; world: Overworld; area: Area; indices: Set<number> } | undefined;
+
+/** Identify the vanilla or flat generator without using the player's world name.
+ * @param source Current versioned Overworld metadata.
+ * @returns Identity for the fixed generator in this process.
+ */
+function generatorKey(source: Save) {
+   return JSON.stringify([source.info.edition, source.info.seed, source.flat]);
+}
+
+/** Keep one bounded generated area in memory, exposing only engine-written columns.
+ * @param source Save whose generator produced the terrain.
+ * @param world Origin and side of this completed selection.
+ * @param area Read-only merged snapshot.
+ * @param indices Generated chunks only. Never contains saved player columns.
+ * @returns Nothing.
+ */
+export function retainGenerated(source: Save, world: Overworld, area: Area, indices: Set<number>) {
+   prepared = { key: generatorKey(source), world, area, indices };
+}
+
+/** Fill only gaps that overlap the last generation, always preferring saved data.
+ * @param source Current generator identity.
+ * @param world Destination layout.
+ * @param disk Native reads and missing indices for the destination.
+ * @returns A completed or partial area and the reused indices, without changing the disk cache.
+ */
+export function reuseGenerated(source: Save, world: Overworld, disk: Area) {
+   const entry = prepared;
+   const used = new Map<number, number>();
+   if (!entry || entry.key !== generatorKey(source) || !source.info.canGenerate)
+      return { area: disk, used };
+   const side = terrainWidth(world) / 16,
+      oldSide = terrainWidth(entry.world) / 16;
+   for (const index of disk.missing) {
+      const x = (world.x - entry.world.x) / 16 + (index % side);
+      const z = (world.z - entry.world.z) / 16 + Math.floor(index / side);
+      const old = z * oldSide + x;
+      if (x >= 0 && x < oldSide && z >= 0 && z < oldSide && entry.indices.has(old))
+         used.set(index, old);
+   }
+   if (!used.size) return { area: disk, used };
+   const area: Area = {
+      cells: Buffer.from(disk.cells),
+      states: disk.states.slice(),
+      placements: disk.placements?.slice(),
+      biomes: disk.biomes.slice(),
+      missing: disk.missing.filter((i) => !used.has(i)),
+      border:
+         side === oldSide && world.x === entry.world.x && world.z === entry.world.z
+            ? entry.area.border
+            : undefined,
+   };
+   copyColumns(area, world, entry.area, entry.world, used);
+   return { area, used };
 }

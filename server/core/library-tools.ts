@@ -5,7 +5,7 @@ import { bedrockLinks } from '../../shared/api.ts';
 import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
 import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
-import { previewArea, previewInput } from '../world/preview.ts';
+import { prepareArea, prepareInput, previewArea, previewInput } from '../world/preview.ts';
 import { openWorld } from '../world/archive.ts';
 import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
@@ -28,6 +28,24 @@ import {
    targetVersion,
    version,
 } from './protocol.ts';
+
+/** Share the map response between read-only inspection and explicit generation.
+ * @param operation Preview or preparation promise with image and coverage data.
+ * @returns MCP text and PNG, or a controlled tool failure.
+ */
+async function areaReply(operation: ReturnType<typeof previewArea>) {
+   try {
+      const { image, ...info } = await operation;
+      return {
+         content: [
+            { type: 'text' as const, text: JSON.stringify(info) },
+            { type: 'image' as const, mimeType: 'image/png', data: image },
+         ],
+      };
+   } catch (error) {
+      return failure(error);
+   }
+}
 
 /**
  * Register library tools, preserving MCP place ownership and reporting presence on creation.
@@ -89,19 +107,17 @@ export function registerLibrary(server: McpServer): void {
          inputSchema: previewInput.shape,
          annotations: query,
       },
-      async (input, { signal }) => {
-         try {
-            const { image, ...info } = await previewArea(input, signal);
-            return {
-               content: [
-                  { type: 'text', text: JSON.stringify(info) },
-                  { type: 'image', mimeType: 'image/png', data: image },
-               ],
-            };
-         } catch (error) {
-            return failure(error);
-         }
-      }
+      (input, { signal }) => areaReply(previewArea(input, signal))
+   );
+   server.registerTool(
+      'prepare_world_area',
+      {
+         description:
+            'Generate missing chunks for a preview before creating a project. Only use when requested. Uses the selected save and optional absolute chunk pairs. May start a local Minecraft engine. Returns a PNG and prepared chunk coordinates. The last generated area is reusable in this session. Does not edit the save or create a project.',
+         inputSchema: prepareInput.shape,
+         annotations: addition,
+      },
+      (input, { signal }) => areaReply(prepareArea(input, signal))
    );
    server.registerTool(
       'close_world',

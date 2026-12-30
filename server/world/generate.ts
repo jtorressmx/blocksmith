@@ -34,6 +34,8 @@ import { generateBedrock } from './dedicated.ts';
 import { resolveSave } from './saves.ts';
 import { matchingTerrain, packTerrain, worldInput } from './storage.ts';
 
+import { retainGenerated, reuseGenerated } from './window.ts';
+
 export { savedWorlds } from './saves.ts';
 
 declare const BLOCKSMITH_WORLD_SOURCE: string | undefined;
@@ -234,7 +236,10 @@ export async function generate(version: string, options: WorldOptions, signal?: 
    active = true;
    try {
       const included = chunkIndices(world, input.chunks);
-      const original = source ? await readArea(source, world, signal, included) : undefined;
+      const disk = source ? await readArea(source, world, signal, included) : undefined;
+      const generatedIndices = new Set(disk?.missing);
+      const original =
+         source && disk && !input.savedOnly ? reuseGenerated(source, world, disk).area : disk;
       if (original && input.savedOnly) {
          for (const i of original.missing) included.delete(i);
          original.missing = [];
@@ -268,7 +273,7 @@ export async function generate(version: string, options: WorldOptions, signal?: 
       signal?.throwIfAborted();
       if (!area || !area.states.length)
          throw new UserError('La zona está vacía. Elige otras coordenadas.');
-      if (original) world.generated = requested.size;
+      if (original) world.generated = input.savedOnly ? 0 : generatedIndices.size;
       const data = packTerrain(
          version,
          area.cells,
@@ -279,6 +284,7 @@ export async function generate(version: string, options: WorldOptions, signal?: 
          area.border,
          source?.flat
       );
+      if (source && requested.size) retainGenerated(source, world, area, generatedIndices);
       return { world, data };
    } catch (error) {
       if (signal?.aborted) throw new UserError('Generación cancelada.');

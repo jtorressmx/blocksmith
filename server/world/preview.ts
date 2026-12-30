@@ -9,8 +9,10 @@ import {
    type WorldPreview,
 } from '../../shared/overworld.ts';
 import { bounds, readArea } from './area.ts';
+import { generate } from './generate.ts';
 import { resolveSave } from './saves.ts';
-import { worldInput } from './storage.ts';
+import { chunkList, worldInput } from './storage.ts';
+import { reuseGenerated } from './window.ts';
 
 export const previewInput = z.strictObject({
    version: z.enum([worldVersion, bedrockWorldVersion]),
@@ -20,6 +22,19 @@ export const previewInput = z.strictObject({
    radius: worldInput.shape.radius,
    margin: z.int().min(0).max(2).optional(),
 });
+
+export const prepareInput = previewInput.extend({ chunks: chunkList.optional() });
+
+/** Generate the chosen missing chunks only after the user asks for an advance preview.
+ * @param input Area, optional explicit selection and surrounding preview margin.
+ * @param signal Cancellation when closing the picker.
+ * @returns Updated coverage and map, without creating a project.
+ */
+export async function prepareArea(input: z.output<typeof prepareInput>, signal?: AbortSignal) {
+   const { version, margin, chunks, ...options } = input;
+   await generate(version, { ...options, chunks }, signal);
+   return previewArea({ ...options, version, margin }, signal);
+}
 
 /** Approximate surface materials for the north-up area picker.
  * @param state Namespaced block identifier and optional properties.
@@ -60,7 +75,8 @@ export async function previewArea(
       z: core.z - margin * 16,
       radius: core.radius + margin,
    };
-   const area = await readArea(source, world, signal, undefined, true);
+   const disk = await readArea(source, world, signal, undefined, true);
+   const { area, used } = reuseGenerated(source, world, disk);
    const width = terrainWidth(world),
       side = width / 16,
       plane = width * width;
@@ -99,7 +115,11 @@ export async function previewArea(
       x: world.x,
       z: world.z,
       width,
-      saved: side * side - missing.size,
+      saved: side * side - disk.missing.length,
+      prepared: [...used.keys()].map((i) => [
+         world.x / 16 + (i % side),
+         world.z / 16 + Math.floor(i / side),
+      ]),
       missing: area.missing.map((i) => [
          world.x / 16 + (i % side),
          world.z / 16 + Math.floor(i / side),

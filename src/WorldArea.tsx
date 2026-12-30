@@ -78,7 +78,13 @@ function describe(tile: Tile) {
       ', ' +
       tile.z +
       ' · ' +
-      (!tile.included ? 'Excluido' : tile.saved ? 'Guardado' : 'Por generar')
+      (!tile.included
+         ? 'Excluido'
+         : tile.saved
+           ? 'Guardado'
+           : tile.prepared
+             ? 'Ya generado'
+             : 'Por generar')
    );
 }
 
@@ -310,7 +316,13 @@ export function WorldArea({
             <span>
                <i className="area-saved" />
                {ready ? chunks.length - generate : '…'}{' '}
-               {ready && chunks.length - generate === 1 ? 'guardado' : 'guardados'}
+               {result.prepared
+                  ? chunks.length - generate === 1
+                     ? 'listo'
+                     : 'listos'
+                  : ready && chunks.length - generate === 1
+                    ? 'guardado'
+                    : 'guardados'}
             </span>
             <span>
                <i className="area-hatch" />

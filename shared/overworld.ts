@@ -34,6 +34,7 @@ export type WorldPreview = {
    z: number;
    width: number;
    saved: number;
+   prepared: ChunkPosition[];
    missing: [number, number][];
    canGenerate: boolean;
    height?: number;

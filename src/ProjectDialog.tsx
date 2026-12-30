@@ -1,4 +1,4 @@
-import { FileUp, FolderOpen, Info, Sprout } from 'lucide-react';
+import { FileUp, FolderOpen, Info, ScanEye, Sprout } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { manualProjectCreation } from '../shared/api.ts';
@@ -128,7 +128,25 @@ export function ProjectDialog({
    const missingWorld =
       saved &&
       (!result.ready || !result.chunks.length || (result.generate > 0 && !result.map?.canGenerate));
-   const locked = busy || opening;
+   const [preparing, setPreparing] = useState(false);
+   const locked = busy || opening || preparing;
+   /** Generate only the selected missing columns before entering the editor. No inputs.
+    * @returns Completion after the updated preview or a recoverable error.
+    */
+   async function prepare() {
+      if (locked || missingWorld || !result.generate || result.pending) return;
+      const controller = new AbortController();
+      pending.current = controller;
+      fail('');
+      setPreparing(true);
+      try {
+         await result.prepare(result.chunks, controller.signal);
+      } catch (error) {
+         if (!controller.signal.aborted) fail(message(error));
+      } finally {
+         setPreparing(false);
+      }
+   }
    useEffect(() => {
       const opened = handles.current;
       return () => {
@@ -288,7 +306,7 @@ export function ProjectDialog({
                                 ? {
                                      save: worldName,
                                      chunks: result.chunks,
-                                     savedOnly: result.generate === 0,
+                                     savedOnly: result.generate === 0 && result.prepared === 0,
                                   }
                                 : { seed: seed.trim() || undefined }),
                              radius,
@@ -685,8 +703,11 @@ export function ProjectDialog({
                <p role="status">
                   {saved
                      ? result.generate
-                        ? 'Completando ' + result.generate + ' chunks. Puede tardar unos minutos.'
-                        : 'Cargando zona guardada…'
+                        ? 'Completando ' +
+                          result.generate +
+                          (result.generate === 1 ? ' chunk.' : ' chunks.') +
+                          ' Puede tardar unos minutos.'
+                        : 'Cargando terreno…'
                      : 'Generando ' +
                        (radius * 2) ** 2 +
                        ' chunks en Minecraft ' +
@@ -695,6 +716,18 @@ export function ProjectDialog({
                </p>
             )}
             <div className="actions">
+               {selected && result.generate > 0 && result.map?.canGenerate && (
+                  <button
+                     className="btn prepare-area"
+                     type="button"
+                     disabled={locked || result.pending}
+                     onClick={() => void prepare()}
+                  >
+                     <ScanEye size={17} />
+                     {preparing ? 'Generando vista previa…' : 'Generar vista previa'}
+                  </button>
+               )}
+
                <button type="button" className="btn" onClick={close}>
                   Cancelar
                </button>
