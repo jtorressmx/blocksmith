@@ -8,6 +8,7 @@ import { animations } from '../../shared/animation-schema.ts';
 import { type Appearance, AppearanceError } from '../../shared/model-family.ts';
 import type { Pose } from '../../shared/model-parts.ts';
 import { soundLinks, sounds } from '../../shared/sound-schema.ts';
+import { visualEdit, visuals } from '../../shared/visual-schema.ts';
 import { animationEdit } from './animation-edit.ts';
 import { reviewAnimation, reviewOptions } from './animation-review.ts';
 import { UserError } from './limits.ts';
@@ -34,6 +35,14 @@ import { listModels, prepareModel, publishModel, readModel } from './models.ts';
 import { addition, failure, modification, name, offset, query, reply } from './protocol.ts';
 import { assetWave, referencedAssets, type SoundBank } from './sound-assets.ts';
 import { registerSounds } from './sound-tools.ts';
+import {
+   importTexture,
+   sprites,
+   textureCatalogue,
+   textureImport,
+   type TextureBank,
+} from './visual-assets.ts';
+import { editVisuals } from './visual-validation.ts';
 
 type Candidate = ReturnType<typeof prepareModel>;
 const previewId = z.uuid().describe('Private preview_model ID from this session.');
@@ -67,6 +76,8 @@ function review(
       integration: 'unverified',
       bytes: Buffer.byteLength(candidate.document),
       warnings: candidate.warnings,
+      visualCost: candidate.cost,
+      visuals: draft.visuals,
       sounds: draft.sounds,
       soundLinks: draft.soundLinks,
       animations: draft.animations?.map(
@@ -117,6 +128,7 @@ function review(
  */
 export function registerModels(server: McpServer): void {
    const previews = new Map<string, Candidate>();
+   const textures: TextureBank = new Map();
    const bank: SoundBank = new Map();
 
    /** Locate an unconsumed preview in this session only.
@@ -138,6 +150,7 @@ export function registerModels(server: McpServer): void {
     */
    function retain(candidate: Candidate) {
       referencedAssets(candidate.draft, bank);
+      sprites(candidate.draft, textures);
       const id = randomUUID();
       const result = review(id, candidate);
       const oldest = previews.keys().next();
@@ -146,6 +159,52 @@ export function registerModels(server: McpServer): void {
       return result;
    }
 
+   server.registerTool(
+      'list_effect_assets',
+      {
+         description:
+            'List installed Java releases, exact local particle references for version, private and published textures. Pass previewId to inspect a private visual library and estimates.',
+         annotations: query,
+         inputSchema: {
+            previewId: previewId.optional(),
+            version: z.string().max(80).optional(),
+            offset,
+         },
+      },
+      ({ previewId, version, offset }) =>
+         reply(() => ({
+            ...textureCatalogue(textures, version, offset),
+            visuals: previewId ? find(previewId).draft.visuals : undefined,
+            cost: previewId ? find(previewId).cost : undefined,
+         }))
+   );
+   server.registerTool(
+      'import_effect_asset',
+      {
+         description:
+            'Stage one user PNG or installed Java texture in this session. Reuse assetId and local (if present) in textures. No paths. Only referenced imports are published.',
+         annotations: addition,
+         inputSchema: { source: textureImport },
+      },
+      ({ source }) => reply(() => importTexture(textures, source))
+   );
+   server.registerTool(
+      'edit_effect',
+      {
+         description:
+            'Patch private visuals by ID. Upsert only changed fields. Nested values and arrays replace those fields. Remove then upsert to reset. Validate all dependencies together. Use the returned previewId for the next operation. Model pixels, milliseconds, RGB hex. Limit 512 KiB visual definitions, 32 textures, 64 effects. Review before explicit publication.',
+         annotations: addition,
+         inputSchema: { previewId, edit: visualEdit },
+      },
+      ({ previewId, edit }) => {
+         try {
+            const { draft } = find(previewId);
+            return retain(prepareModel({ visuals: editVisuals(draft.visuals, edit) }, draft));
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
    registerSounds(server, bank, find, retain, (id) =>
       [...previews.values()].some(({ draft }) =>
          draft.sounds?.some((s) =>
@@ -171,7 +230,7 @@ export function registerModels(server: McpServer): void {
       'inspect_model',
       {
          description:
-            'Read a published family, its editable base design, purpose, physical scale, variants, shared conditions, hierarchy, anchors, events, animations with keys, sounds, soundLinks and revision. Missing purpose or target means undecided. Use its ID and revision as replace in preview_model.',
+            'Read a published family, its editable base design, purpose, physical scale, variants, shared conditions, hierarchy, anchors, events, animations with keys, sounds, soundLinks, visuals and revision. Missing purpose or target means undecided. Use its ID and revision as replace in preview_model.',
          annotations: query,
          inputSchema: { id: modelId },
       },
@@ -199,6 +258,11 @@ export function registerModels(server: McpServer): void {
             structure: structure.nullable().optional(),
             editParts: editParts.optional(),
             events: events.optional(),
+            visuals: visuals
+               .optional()
+               .describe(
+                  'Replace the whole visual library. Use edit_effect for incremental changes.'
+               ),
             sounds: sounds
                .optional()
                .describe('Full replacement definitions. Use edit_sound for incremental changes.'),
@@ -298,7 +362,7 @@ export function registerModels(server: McpServer): void {
       'publish_model',
       {
          description:
-            'Explicitly publish the entire reviewed family with its referenced audio assets in one atomic write. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
+            'Explicitly publish the entire reviewed family with its referenced audio and visual assets in one atomic write. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
          annotations: modification,
          inputSchema: z.strictObject({
             previewId,
@@ -321,7 +385,9 @@ export function registerModels(server: McpServer): void {
             const ids = referencedAssets(candidate.draft, bank);
             for (const id of ids) await assetWave(id, bank);
             if (find(previewId) !== candidate) throw new UserError('La vista previa ha cambiado.');
-            const published = publishModel(candidate, stage, bank);
+            const published = publishModel(candidate, stage, bank, textures);
+            for (const t of candidate.draft.visuals?.textures ?? [])
+               if (t.assetId) textures.delete(t.assetId);
             for (const id of ids) bank.delete(id);
             previews.delete(previewId);
             return reply(() => published);
