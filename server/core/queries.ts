@@ -12,7 +12,13 @@ import { UserError } from './limits.ts';
 import { resolveBuild } from './resolve.ts';
 import { decode, snapshotHeader } from './snapshot.ts';
 
+const origin = { x: z.int(), z: z.int(), target: z.tuple([z.int(), z.int()]).optional() };
+const fragment = z.union([
+   z.strictObject({ seed: z.string(), ...origin }),
+   z.strictObject({ save: z.string(), ...origin }),
+]);
 const row = z.object({
+   settings: z.string().nullable(),
    id: z.string(),
    name: z.string(),
    version: z.string(),
@@ -31,7 +37,7 @@ const latest = `FROM projects p
    JOIN snapshots s ON p.id=s.id AND s.sequence=(
       SELECT MAX(sequence) FROM snapshots WHERE id=p.id
    )`;
-const columns = `p.*, s.count, s.x, s.y, s.z, s.sequence AS snapshot,
+const columns = `p.*, (SELECT settings FROM overworlds WHERE id=p.id) AS settings, s.count, s.x, s.y, s.z, s.sequence AS snapshot,
    EXISTS (SELECT 1 FROM snapshots WHERE id=p.id AND sequence<s.sequence) AS canUndo`;
 
 /**
@@ -41,8 +47,9 @@ const columns = `p.*, s.count, s.x, s.y, s.z, s.sequence AS snapshot,
  */
 function summary(record: unknown): Project {
    if (!record) throw new UserError('El proyecto no existe.');
-   const { x, y, z, ...project } = row.parse(record);
-   return { ...project, ...minecraftVersion(project.version), size: [x, y, z] };
+   const { x, y, z: depth, settings, ...project } = row.parse(record);
+   const world = settings ? fragment.parse(JSON.parse(settings)) : undefined;
+   return { ...project, world, ...minecraftVersion(project.version), size: [x, y, depth] };
 }
 
 /**

@@ -1,0 +1,199 @@
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+
+import { z } from 'zod';
+
+import {
+   caveAir,
+   cellIndex,
+   type Overworld,
+   type TerrainData,
+   unpackTerrain,
+   validSeed,
+   voidAir,
+   volume,
+   width,
+   worldVersion,
+} from '../../shared/overworld.ts';
+import type { Build } from '../../shared/types.ts';
+import { database } from '../core/database.ts';
+import { UserError } from '../core/limits.ts';
+import { index } from '../game/catalog.ts';
+import { resources } from '../game/resources.ts';
+import { formatState, parse, type State } from '../game/state.ts';
+
+const coordinate = z
+   .int()
+   .min(-32768 + width / 2)
+   .max(32768 - width / 2)
+   .default(0);
+export const worldInput = z
+   .object({
+      seed: z
+         .string()
+         .trim()
+         .refine(validSeed)
+         .optional()
+         .describe('Signed 64-bit decimal seed. Omit for a random seed.'),
+      save: z
+         .string()
+         .min(1)
+         .max(255)
+         .optional()
+         .describe('Exact local folder from list_saved_worlds chosen by the player. Omit seed.'),
+      x: coordinate.describe(
+         'Exact east coordinate of the build site. Only the fragment origin is chunk-aligned.'
+      ),
+      z: coordinate.describe(
+         'Exact south coordinate of the build site. Only the fragment origin is chunk-aligned.'
+      ),
+   })
+   .strict()
+   .refine(({ seed, save }) => seed === undefined || save === undefined, {
+      message: 'Elige un mundo guardado o una semilla.',
+   });
+
+/** Store every original state separately from its supported visual properties.
+ * @param cells Little-endian full-height block indices.
+ * @param states Canonical Minecraft state strings in index order.
+ * @returns Compressed immutable payload for SQLite and the local binary endpoint.
+ */
+export function packTerrain(cells: Buffer, states: string[]) {
+   if (cells.length !== volume * 2)
+      throw new UserError('El generador devolvió un terreno incompleto.');
+   const assets = resources(worldVersion);
+   const entries = index(assets);
+   const palette = states.map((state) => {
+      const [name, properties] = state.replace(/\]$/, '').split('[');
+      const info = entries.get(name.replace(/^minecraft:/, ''))?.info;
+      if (!info) throw new UserError('Falta el bloque ' + name + ' en el catálogo local.');
+      const fields: Record<string, string> = {};
+      for (const part of properties?.split(',') ?? []) {
+         const [key, value] = part.split('=');
+         if (info.properties[key]?.includes(value)) fields[key] = value;
+      }
+      return parse(assets, formatState(info.id, fields)).canonical;
+   });
+   const payload = Buffer.concat([cells, Buffer.from(JSON.stringify({ palette, states }))]);
+   unpackTerrain(payload);
+   return deflateRawSync(payload, { level: 3 });
+}
+
+/** Read the immutable base for duplication and rendering.
+ * @param id Project UUID.
+ * @returns Compressed terrain bytes.
+ */
+export function terrainBytes(id: string) {
+   const data = database.prepare('SELECT data FROM overworlds WHERE id=?').get(id)?.data;
+   if (!(data instanceof Uint8Array))
+      throw new UserError('No se encontró el terreno del proyecto.');
+   return data;
+}
+
+let cached: { id: string; terrain: TerrainData } | undefined;
+
+/** Share the latest decoded region for consecutive probes and editing operations.
+ * @param id Project UUID.
+ * @returns Base cells without user modifications.
+ */
+export function terrainData(id: string) {
+   if (cached?.id === id) return cached.terrain;
+   const terrain = unpackTerrain(
+      inflateRawSync(terrainBytes(id), { maxOutputLength: volume * 2 + 8 * 1024 * 1024 })
+   );
+   cached = { id, terrain };
+   return terrain;
+}
+
+/** Bind terrain lookup to one saved revision or draft.
+ * @param build Project identity, origin and explicit removals.
+ * @returns A base lookup with mutable excavation mask, absent for flat projects.
+ */
+export function groundFor(build: Pick<Build, 'id' | 'world' | 'excavated'>) {
+   if (!build.world) return;
+   const world = build.world;
+   const data = terrainData(build.id);
+   const excavated = new Set(build.excavated);
+   /** Find one visible terrain state below authored changes.
+    * @param x East block.
+    * @param y Elevation.
+    * @param z South block.
+    * @param exact Return original properties, including nonstandard air for individual probes.
+    * @returns Canonical block or undefined for empty space.
+    */
+   function at(x: number, y: number, z: number, exact: 'probe' | 'region' | 'model' = 'model') {
+      const offset = cellIndex(world, x, y, z);
+      if (offset < 0 || excavated.has(offset)) return;
+      const state = data.cells[offset];
+      if (state >= voidAir) {
+         if (exact !== 'probe') return;
+         return state === caveAir ? 'minecraft:cave_air' : 'minecraft:void_air';
+      }
+      return (exact === 'model' ? data.palette : data.states)[state - 1];
+   }
+   /** Mark a terrain cell as explicitly removed.
+    * @param x East coordinate.
+    * @param y Elevation.
+    * @param z South coordinate.
+    * @returns True for a newly excavated block.
+    */
+   function remove(x: number, y: number, z: number) {
+      if (!at(x, y, z)) return false;
+      excavated.add(cellIndex(world, x, y, z));
+      return true;
+   }
+   /** Change only the preview's terrain mask, including cells hidden under the model.
+    * @param x East coordinate within the loaded fragment.
+    * @param y Elevation within the loaded fragment.
+    * @param z South coordinate within the loaded fragment.
+    * @param action Hide or recover the original state without changing authored blocks.
+    * @param only Optional fully qualified block IDs, ignoring their properties.
+    * @returns True when an original terrain cell changed visibility.
+    */
+   function change(
+      x: number,
+      y: number,
+      z: number,
+      action: 'clear' | 'restore',
+      only?: Set<string>
+   ) {
+      const offset = cellIndex(world, x, y, z);
+      if (offset < 0) throw new UserError('La selección sale del fragmento de terreno.');
+      const state = data.cells[offset];
+      if (!state || state >= voidAir) return false;
+      if (only && !only.has(data.states[state - 1].split('[')[0])) return false;
+      return action === 'restore' ? excavated.delete(offset) : remove(x, y, z);
+   }
+   const cache = new Map<string, State>();
+   /** Resolve physical properties only for queried terrain neighbors.
+    * @param x East coordinate.
+    * @param y Elevation.
+    * @param z South coordinate.
+    * @returns Physical state or undefined for air.
+    */
+   function state(x: number, y: number, z: number) {
+      const key = at(x, y, z);
+      if (!key) return;
+      const known = cache.get(key);
+      if (known) return known;
+      const current = parse(resources(worldVersion), key);
+      cache.set(key, current);
+      return current;
+   }
+   return { at, remove, change, excavated, state };
+}
+
+/** Reuse a generated fragment for any target in the same central chunk.
+ * @param world Seed and northwestern origin of the fixed-size Overworld.
+ * @returns Stored bytes when a matching project still exists.
+ */
+export function matchingTerrain(world: Overworld) {
+   if (world.seed === undefined) return;
+   const result = database
+      .prepare(
+         `SELECT data FROM overworlds JOIN projects USING(id) WHERE version=?
+            AND json_extract(settings,'$.seed')=? AND json_extract(settings,'$.x')=?
+            AND json_extract(settings,'$.z')=? LIMIT 1`
+      )
+      .get(worldVersion, world.seed, world.x, world.z)?.data;
+   return result instanceof Uint8Array ? result : undefined;
+}

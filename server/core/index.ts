@@ -1,5 +1,6 @@
 import { type Layers, worldLayers } from '../../shared/layers.ts';
 import { crop } from '../../shared/map.ts';
+import type { Overworld } from '../../shared/overworld.ts';
 import type { Project } from '../../shared/types.ts';
 import { installation } from '../game/installations.ts';
 import { insert } from './create.ts';
@@ -39,25 +40,32 @@ function dataVersion(version: string): number {
  * @param version Selected edition and release key.
  * @param seed Optional initial palette, sparse coordinates, entities and map.
  * @param author Trusted creator of places in the initial map.
+ * @param terrain Optional generated terrain and compressed cells.
  * @returns The new project summary with inclusive world layers and any incompatible map heights.
  */
 export function create(
    name: string,
    version: string,
    seed: Omit<Blueprint, 'map' | 'agentPlaces'> & { map?: unknown } = { palette: [], blocks: [] },
-   author: 'app' | 'mcp' = 'app'
+   author: 'app' | 'mcp' = 'app',
+   terrain?: { world: Overworld; data: Uint8Array }
 ): Project & { layers: Layers; heightWarnings?: ReturnType<typeof mapHeightWarnings> } {
    const layers = worldLayers(installation(version));
    const { map: file, ...structure } = seed;
    const map = file === undefined ? undefined : parseMap(file);
    const build = resolveBuild(version, initial(version, { ...structure, layers }));
-   const project = insert(name, version, {
-      ...build,
-      layers,
-      entities: seed.entities,
-      map,
-      agentPlaces: map && agentPlaceIds(map, author),
-   });
+   const project = insert(
+      name,
+      version,
+      {
+         ...build,
+         layers,
+         entities: seed.entities,
+         map,
+         agentPlaces: map && agentPlaceIds(map, author),
+      },
+      terrain
+   );
    return { ...project, layers, heightWarnings: map && mapHeightWarnings(map, layers) };
 }
 

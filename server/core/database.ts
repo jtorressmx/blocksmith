@@ -31,6 +31,11 @@ function connect(): DatabaseSync {
          updated INTEGER NOT NULL,
          revision INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS overworlds (
+         id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+         settings TEXT NOT NULL,
+         data BLOB NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS snapshots (
          id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
          sequence INTEGER NOT NULL,

@@ -5,6 +5,8 @@ import { MAX_BLOCKS, UserError, volume } from './limits.ts';
 
 export type Blueprint = Pick<
    Build,
+   | 'world'
+   | 'excavated'
    | 'palette'
    | 'blocks'
    | 'layers'

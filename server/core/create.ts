@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { Overworld } from '../../shared/overworld.ts';
 import type { Project } from '../../shared/types.ts';
 import { database, transaction } from './database.ts';
 import { checkEntityHeights } from './entity-schema.ts';
@@ -36,9 +37,15 @@ export function snapshot(seed: Blueprint): [number, number, number, number, Buff
  * @param name Display name.
  * @param version Installed Minecraft identifier.
  * @param seed Validated and normalized initial build.
+ * @param terrain Optional immutable Overworld payload and origin.
  * @returns The new project summary.
  */
-export function insert(name: string, version: string, seed: Blueprint): Project {
+export function insert(
+   name: string,
+   version: string,
+   seed: Blueprint,
+   terrain?: { world: Overworld; data: Uint8Array }
+): Project {
    const id = randomUUID();
    const label = projectName(name);
    checkEntityHeights(seed.entities, seed.layers);
@@ -49,6 +56,10 @@ export function insert(name: string, version: string, seed: Blueprint): Project 
          .prepare('INSERT INTO projects VALUES(?,?,?,?,?,1)')
          .run(id, label, version, now, now);
       database.prepare('INSERT INTO snapshots VALUES(?,1,?,?,?,?,?)').run(id, ...data);
+      if (terrain)
+         database
+            .prepare('INSERT INTO overworlds VALUES(?,?,?)')
+            .run(id, JSON.stringify(terrain.world), terrain.data);
       return project(id);
    });
 }

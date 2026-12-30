@@ -1,4 +1,5 @@
 import type { Project } from '../../shared/types.ts';
+import { terrainBytes } from '../world/storage.ts';
 import { insert, projectName } from './create.ts';
 import { database, transaction } from './database.ts';
 import { UserError } from './limits.ts';
@@ -33,7 +34,12 @@ export function duplicate(id: string): Project {
          .slice(0, 71)
          .replace(/[\uD800-\uDBFF]$/, '')
          .trimEnd();
-   return insert(name, original.version, original);
+   return insert(
+      name,
+      original.version,
+      original,
+      original.world ? { world: original.world, data: terrainBytes(id) } : undefined
+   );
 }
 
 /**
