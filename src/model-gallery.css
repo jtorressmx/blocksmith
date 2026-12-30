@@ -28,11 +28,11 @@
    text-overflow: ellipsis;
 }
 .cards.model-grid {
-   grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
-   gap: 14px;
+   grid-template-columns: repeat(auto-fill, minmax(min(100%, 198px), 1fr));
+   gap: 18px;
 }
 .model-card .cover {
-   aspect-ratio: 0.88;
+   aspect-ratio: 0.96;
    border-radius: calc(var(--radius) - 1px);
 }
 .model-card .preview {
@@ -53,14 +53,14 @@
 }
 .model-card .preview img {
    object-fit: contain;
-   scale: 1.14;
+   scale: 1.08;
 }
 .model-caption {
    display: grid;
    gap: 3px;
-   padding: 6px 10px 10px;
+   padding: 6px clamp(10px, 1.2vw, 15px) 13px;
    background: linear-gradient(transparent, var(--cover-control));
-   font-size: 13px;
+   font-size: 14px;
    line-height: 1.25;
 }
 .model-name {
@@ -77,12 +77,16 @@
    width: 32px;
    height: 32px;
    border-radius: 6px;
-   background: var(--bg);
+   background: transparent;
    color: var(--ink);
+   transition:
+      background-color var(--motion),
+      color var(--motion);
 }
 .model-actions:hover,
 .model-actions:focus-visible,
 .model-card:has(.model-action-menu:popover-open) .model-actions {
+   background: var(--cover-control);
    color: var(--green);
 }
 .model-action-menu.menu {
@@ -169,8 +173,15 @@
 }
 @media (max-width: 670px) {
    .cards.model-grid {
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 142px), 1fr));
       gap: 10px;
+   }
+   .model-card .cover {
+      aspect-ratio: 0.85;
+   }
+   .model-caption {
+      font-size: 13px;
+      padding-bottom: 10px;
    }
    .model-gallery .library-options > .select {
       flex: 1 1 130px;

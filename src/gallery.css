@@ -141,10 +141,13 @@
    flex-direction: column;
    justify-content: space-between;
 }
-.cover {
+.cover,
+.model-actions {
    --ink: #f5f6f7;
    --green: #98e66c;
    --cover-control: #101317cc;
+}
+.cover {
    --sky: #46605b;
    --shade: #21302f;
    overflow: hidden;
