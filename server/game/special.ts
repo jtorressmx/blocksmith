@@ -121,6 +121,35 @@ export function special(state: State, source: Shape): Shape {
    if (['water', 'bubble_column', 'lava'].includes(id)) elements.push(fluid(state));
    if (id === 'snow')
       elements.push(box([0, 0, 0], [16, 2 * Number(state.fields.layers), 16], 'block/snow'));
+   if (id.endsWith('copper_golem_statue')) {
+      const pose = state.fields.copper_golem_pose;
+      const seated = pose === 'sitting';
+      const star = pose === 'star';
+      const y = seated ? 2 : 4;
+      const copper = 'block/' + id.replace(/^waxed_/, '').replace('copper_golem_statue', 'copper');
+      const metal = copper === 'block/copper' ? 'block/copper_block' : copper;
+      const parts = [
+         box([5, y, 6], [11, y + 4, 10], metal),
+         box([4, y + 4, 5], [12, y + 9, 11], metal),
+         box([7, y + 5, 3], [9, y + 7, 5], metal),
+         box([7.5, y + 9, 7.5], [8.5, y + 11, 8.5], metal),
+         box([7, y + 11, 7], [9, y + 12, 9], metal),
+      ];
+      for (const side of [-1, 1]) {
+         const x = 8 + side * (star ? 3 : 1.5);
+         const stride = pose === 'running' ? 1.5 * side : 0;
+         parts.push(box([x - 1, 0, seated ? 3 : 7 + stride], [x + 1, y, 9 + stride], metal));
+         const arm = 8 + side * (star ? 5 : 4);
+         parts.push(
+            star
+               ? box([arm - 2, y + 2, 7], [arm + 2, y + 4, 9], metal)
+               : box([arm - 1, y - 1, 7 - stride], [arm + 1, y + 4, 9 - stride], metal)
+         );
+         const eye = 8 + side * 2;
+         parts.push(box([eye - 0.5, y + 6, 4.9], [eye + 0.5, y + 7, 5], 'block/black_concrete'));
+      }
+      elements.push(...orient(state, parts));
+   }
    if (id.endsWith('_sign') || id.endsWith('_banner')) elements.push(...display(state));
    if (id.endsWith('_bed') || id.endsWith('chest') || id.endsWith('shulker_box'))
       elements.push(...furniture(state));
