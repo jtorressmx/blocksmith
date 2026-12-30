@@ -103,6 +103,7 @@ export function editMap(
       layers,
       entities,
       guideRevision,
+      excavated,
       map: current = emptyMap,
       agentPlaces,
       ...info
@@ -138,6 +139,7 @@ export function editMap(
            layers,
            entities,
            map,
+           excavated,
            agentPlaces: creators,
            builtWithMcp: info.builtWithMcp,
            guideRevision: guideRevision ?? info.snapshot,
