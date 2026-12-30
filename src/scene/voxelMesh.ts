@@ -1,5 +1,6 @@
 import { Color, LinearSRGBColorSpace } from 'three';
 
+import { surfacePaint } from '../../shared/cuboids.ts';
 import { corners, normals, sides } from '../../shared/faces.ts';
 import type { Grid, partition } from '../../shared/model-parts.ts';
 import { meshSurfaces } from './geometry.ts';
@@ -47,7 +48,7 @@ export function faceTints(palette: Grid['palette']) {
    return tints;
 }
 
-/** Batch visible faces by rigid owner, keeping both sides of each joint.
+/** Batch visible faces by rigid owner, sampling textures separately on both sides of a joint.
  * @param frame Cell lookup, dimensions and resolved colors for a static appearance.
  * @param ownership Optional partition of the final volume into movable parts.
  * @returns Shared buffers for Three.js, thumbnail framing and the software renderer.
@@ -59,6 +60,7 @@ export function voxelMeshes(frame: Grid, ownership?: ReturnType<typeof partition
       size: [width, height, depth],
    } = frame;
    const groups = new Map<string, Surfaces>();
+   const sample = frame.cuboids && surfacePaint(frame.cuboids, frame.size);
    const shapes: Shape[] = [];
    for (const [key, hex] of Object.entries(palette)) shapes[key.charCodeAt(0)] = pigment(hex);
    for (let y = 0; y < height; y++)
@@ -74,7 +76,7 @@ export function voxelMeshes(frame: Grid, ownership?: ReturnType<typeof partition
                groups.set(part, surfaces);
             }
             let owner: Block | undefined;
-            for (const face of shapes[id].faces) {
+            for (const [index, face] of shapes[id].faces.entries()) {
                const n = face.cull;
                if (
                   n &&
@@ -83,8 +85,9 @@ export function voxelMeshes(frame: Grid, ownership?: ReturnType<typeof partition
                )
                   continue;
                owner ??= [x, y, z, id];
-               surfaces.owners.push(owner);
-               surfaces.faces.push(face);
+               const color = sample?.(sides[index], x, y, z) || id;
+               surfaces.owners.push(color === id ? owner : [x, y, z, color]);
+               surfaces.faces.push(shapes[color].faces[index]);
             }
          }
    return [...groups].map(([id, surfaces]) => ({

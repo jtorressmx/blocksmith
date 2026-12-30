@@ -44,7 +44,7 @@ function fittedMesh(design: StaticDesign, structure?: Structure) {
       return symbol === '.' ? '' : symbol;
    }
 
-   const grid = { at, size, palette };
+   const grid = { at, size, palette, cuboids: design.cuboids };
    const meshes = voxelMeshes(grid, structure ? partition(grid, structure) : undefined);
    return meshes;
 }
@@ -273,7 +273,12 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
             ));
       const recolor = design?.palette !== next.palette;
       if (recolor) tints = faceTints(next.palette);
-      if (next.cells !== design?.cells || next.size !== design.size || !sameOwners) {
+      if (
+         next.cells !== design?.cells ||
+         next.cuboids !== design.cuboids ||
+         next.size !== design.size ||
+         !sameOwners
+      ) {
          const meshes = fittedMesh(next, rig);
          clear();
          pieces = meshes.map((piece) => {

@@ -1,34 +1,41 @@
+import type { Cuboid } from './cuboids.ts';
 import type { Point } from './types.ts';
 
-type Brush =
+export type Brush =
    | { at: Point; color: string; size?: Point }
    | { at: Point; rows: string[]; plane?: 'xy' | 'xz' | 'zy'; depth?: number };
 
 export type VoxelDesign = {
    size: Point;
    palette: Record<string, string>;
-   steps: { label: string; paint: Brush[] }[];
-};
+} & ({ steps: { label: string; paint: Brush[] }[] } | { cuboids: Cuboid[] });
+
+export const modelStyles = { minecraft: 'Minecraft', free: 'Libre' };
 
 export type ModelSummary = {
    id: string;
    name: string;
+   style: keyof typeof modelStyles;
    stage: 'sketch' | 'final';
    revision: number;
    updated: number;
    size: Point;
    count: number;
-   integration: 'unverified';
+   animationCount?: number;
+   soundCount?: number;
+   effectCount?: number;
 };
 
 export class VoxelError extends Error {}
 
-/** Apply the internal editing operations to obtain one final model.
+/** Resolve disjoint textured boxes or ordered paint operations into one grid.
  * @param design Structurally validated canvas, symbols and ordered paint groups.
- * @returns Final occupancy, exposed face count, symbol lookup and palette.
+ * @returns Occupancy, exposed face count, symbol lookup, palette and optional surface textures.
  */
 export function voxelFrame(design: VoxelDesign) {
-   const { size, palette, steps } = design;
+   const { size, palette } = design;
+   const cuboids = 'cuboids' in design ? design.cuboids : undefined;
+   const steps = 'steps' in design ? design.steps : [{ paint: design.cuboids }];
    const [width, height, depth] = size;
    if (width * height * depth > 262144)
       throw new VoxelError('El lienzo admite hasta 262 144 posiciones.');
@@ -62,6 +69,8 @@ export function voxelFrame(design: VoxelDesign) {
       if (symbol !== '-' && !Object.hasOwn(palette, symbol))
          throw new VoxelError('Falta el color «' + symbol + '» en la paleta.');
       const offset = index(x, y, z);
+      if (cuboids && cells[offset])
+         throw new VoxelError('Los prismas se superponen en ' + [x, y, z].join(', ') + '.');
       const value = symbol === '-' ? 0 : symbol.charCodeAt(0);
       const change = Number(!!value) - Number(!!cells[offset]);
       cells[offset] = value;
@@ -115,5 +124,5 @@ export function voxelFrame(design: VoxelDesign) {
       const code = cells[index(x, y, z)];
       return code ? String.fromCharCode(code) : '';
    }
-   return { at, count, faces, size, palette };
+   return { at, count, faces, size, palette, cuboids };
 }

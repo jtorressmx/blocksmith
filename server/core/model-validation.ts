@@ -19,15 +19,17 @@ import { validateVisuals } from './visual-validation.ts';
  * @param format Version being read or written. Only old v2 rows may use the former payload-only limit.
  * @returns Canonical validated JSON for a single SQLite field.
  */
-function encodeFamily(family: ModelFamily, format: 2 | 3 | 4 | 5 | 6) {
+function encodeFamily(family: ModelFamily, format: 2 | 3 | 4 | 5 | 6 | 7) {
    const { visuals, ...prior } = family;
    const { animations, sounds, soundLinks, ...base } = prior;
    const core = JSON.stringify({ format, ...base });
    const motion = animations ? JSON.stringify({ format, ...base, animations }) : core;
    const audio = sounds || soundLinks ? JSON.stringify({ format, ...prior }) : motion;
    const document = visuals ? JSON.stringify({ format, ...family }) : audio;
-   if (visuals && (format !== 6 || Buffer.byteLength(document) - Buffer.byteLength(audio) > 524288))
-      throw new UserError('Los efectos requieren el formato 6 y admiten hasta 512 KiB.');
+   if (visuals && (format < 6 || Buffer.byteLength(document) - Buffer.byteLength(audio) > 524288))
+      throw new UserError(
+         'Los efectos requieren el formato 6 o posterior y admiten hasta 512 KiB.'
+      );
    if (Buffer.byteLength(audio) - Buffer.byteLength(motion) > 262144)
       throw new UserError('Las definiciones de sonido superan 256 KiB.');
    if (Buffer.byteLength(motion) - Buffer.byteLength(core) > 1024 * 1024)
@@ -403,6 +405,46 @@ function validateClip(
    return [...warnings];
 }
 
+/** Check the common Minecraft profile across all geometry sources and clip overrides.
+ * @param family Complete family including any inherited media.
+ * @returns Nothing. Invalid combinations must be corrected before reviewing or saving.
+ */
+function checkMinecraft(family: ModelFamily): void {
+   const { purpose, design, variants, animations = [], sounds, soundLinks, visuals } = family;
+   if (!purpose?.category)
+      throw new UserError('Indica la categoría de Minecraft en purpose.category.');
+   if (family.pixelsPerBlock !== 16)
+      throw new UserError('Usa 16 píxeles por bloque para el estilo Minecraft.');
+   const block = purpose.category === 'block';
+   for (const source of [design, ...variants.flatMap((v) => ('design' in v ? [v.design] : []))]) {
+      if (!('cuboids' in source))
+         throw new UserError(
+            'Usa design.cuboids con texturas por cara para Minecraft o el estilo libre para pintar vóxeles.'
+         );
+      if (block && source.size.some((value) => value !== 16))
+         throw new UserError('Usa un lienzo de 16 × 16 × 16 para un bloque de Minecraft.');
+   }
+   for (const clip of animations) {
+      const tracks = [...clip.tracks, ...(clip.overrides ?? []).flatMap((o) => o.tracks)];
+      if (tracks.some((t) => t.kind === 'scale'))
+         throw new UserError('Mueve piezas rígidas sin animar la escala en «' + clip.name + '».');
+   }
+   if (!block) return;
+   if (animations.some((a) => !a.eventIds?.length || a.mode === 'loop' || a.mode === 'pingPong'))
+      throw new UserError(
+         'Un bloque común permanece quieto. Vincula cada movimiento puntual a una acción.'
+      );
+   if (sounds?.some((s) => s.loop) || soundLinks?.some((l) => 'stateId' in l.trigger))
+      throw new UserError(
+         'Vincula los sonidos del bloque a acciones puntuales, como pisar o romper.'
+      );
+   if (
+      visuals?.effects?.some((e) => e.mode === 'loop') ||
+      visuals?.links?.some((l) => 'stateId' in l.trigger)
+   )
+      throw new UserError('Vincula los efectos del bloque a acciones puntuales.');
+}
+
 /** Validate the entire merged document against the same schema used on reopening.
  * @param input Complete stored or prospective document, including the format tag.
  * @param reading Open an existing row, including pre-v4 families that may need event repair.
@@ -417,6 +459,7 @@ export function validateFamily(input: unknown, reading = false) {
             '.'
       );
    const { format, ...family } = result.data;
+   if (family.style === 'minecraft') checkMinecraft(family);
    const document = encodeFamily(family, format);
    try {
       const { cost, warnings } = relations(family, reading && format < 4, reading);
@@ -446,7 +489,20 @@ export function checkGeometry(family: ModelFamily) {
          const grid = variant && !('colors' in variant) ? checkDesign(design) : base;
          if (!structure) continue;
          modelPose(structure);
-         partition(grid, structure);
+         const { owner } = partition(grid, structure);
+         for (const {
+            at: [x, y, z],
+            size: [w, h, d],
+         } of grid.cuboids ?? []) {
+            const piece = owner(x, y, z);
+            for (let j = y; j < y + h; j++)
+               for (let k = z; k < z + d; k++)
+                  for (let i = x; i < x + w; i++)
+                     if (owner(i, j, k) !== piece)
+                        throw new AppearanceError(
+                           'Cada prisma debe moverse como una sola pieza. Revisa sus regiones.'
+                        );
+         }
       }
    } catch (error) {
       if (error instanceof AppearanceError) throw new UserError(error.message);

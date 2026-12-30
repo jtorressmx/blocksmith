@@ -14,20 +14,25 @@ import { type AnimationEdit, editAnimation } from './animation-edit.ts';
 import { database, transaction } from './database.ts';
 import { UserError } from './limits.ts';
 import { modelPreview } from './model-preview.ts';
-import { checkDesign, modelSize, modelStage, selectModel } from './model-schema.ts';
+import { checkDesign, modelSize, modelStage, modelStyle, selectModel } from './model-schema.ts';
 import { checkGeometry, validateFamily } from './model-validation.ts';
 import { type SoundBank, storeAssets } from './sound-assets.ts';
 import { sprites, type TextureBank } from './visual-assets.ts';
 
-const columns = 'id,revision,updated,name,stage,count,size';
+const columns =
+   "id,revision,updated,name,stage,count,size,coalesce(json_extract(design, '$.style'), 'free') AS style";
 const metadata = z.object({
    id: z.uuid(),
    revision: z.int().positive(),
    updated: z.int(),
    name: z.string(),
    stage: modelStage,
+   style: modelStyle,
    count: z.int().positive(),
    size: z.string(),
+   animationCount: z.int().nonnegative().optional(),
+   soundCount: z.int().nonnegative().optional(),
+   effectCount: z.int().nonnegative().optional(),
 });
 
 type Target = Pick<ModelSummary, 'id' | 'revision'>;
@@ -40,21 +45,27 @@ type Changes = Partial<Omit<Draft, 'purpose' | 'replace' | 'structure' | 'pixels
    pixelsPerBlock?: number | null;
 };
 
-/** Decode a public row without loading the design or thumbnail.
+/** Decode the summary columns returned by a gallery read or publication.
  * @param row SQLite result with the model metadata columns.
- * @returns Gallery entry with visual status and no claim of game integration.
+ * @returns Model identity, design stage, dimensions and any requested media counts.
  */
 function summary(row: unknown): ModelSummary {
    const model = metadata.parse(row);
-   return { ...model, size: modelSize.parse(JSON.parse(model.size)), integration: 'unverified' };
+   return { ...model, size: modelSize.parse(JSON.parse(model.size)) };
 }
 
 /** List only families explicitly published by the agent. No inputs.
- * @returns Gallery summaries ordered by most recent publication.
+ * @returns Gallery summaries with media counts, including zero for legacy designs.
  */
 export function listModels(): ModelSummary[] {
    return database
-      .prepare(`SELECT ${columns} FROM voxel_models ORDER BY updated DESC,rowid DESC`)
+      .prepare(
+         `SELECT ${columns},
+            coalesce(json_array_length(design, '$.animations'), 0) AS animationCount,
+            coalesce(json_array_length(design, '$.sounds'), 0) AS soundCount,
+            coalesce(json_array_length(design, '$.visuals.effects'), 0) AS effectCount
+          FROM voxel_models ORDER BY updated DESC,rowid DESC`
+      )
       .all()
       .map(summary);
 }
@@ -80,12 +91,12 @@ export function readModel(id: string, revision?: number): PublishedModel {
    return { ...info, ...family };
 }
 
-/** Flatten a design for read-only HTTP use without exposing editing groups or erased pixels.
+/** Flatten occupancy for HTTP, retaining independent face colors on textured cuboids.
  * @param design Validated base or alternative geometry.
  * @returns One symbol per final cell in X, Z, Y order, with dots for air.
  */
 function staticDesign(design: VoxelDesign): StaticDesign {
-   const { at, size, palette } = checkDesign(design);
+   const { at, size, palette, cuboids } = checkDesign(design);
    const [w, h, d] = size;
    const cells = Buffer.alloc(w * h * d, '.');
    let index = 0;
@@ -96,7 +107,7 @@ function staticDesign(design: VoxelDesign): StaticDesign {
             if (key) cells[index] = key.charCodeAt(0);
             index++;
          }
-   return { size, palette, cells: cells.toString('ascii') };
+   return { size, palette, cells: cells.toString('ascii'), cuboids };
 }
 
 /** Present a single published family with each independent grid encoded once.
@@ -139,6 +150,7 @@ export function modelCover(id: string, revision: number) {
 /** Resolve a complete, revision-bound publication candidate outside the database.
  * @param changes New model fields or replacements for the corresponding fields of a source.
  * @param changes.name New or updated family name.
+ * @param changes.style Explicit modeling style. Existing models keep their style by default.
  * @param changes.design Base geometry, required for a new family.
  * @param changes.purpose Complete intent, null to remove it.
  * @param changes.variants Full replacement list, including retained IDs.
@@ -180,8 +192,17 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
       : changes.structure === null
         ? undefined
         : (changes.structure ?? previous?.structure);
+   const style = changes.style ?? previous?.style ?? ('cuboids' in design ? 'minecraft' : 'free');
    const { family, document, warnings, cost } = validateFamily({
-      format: 6,
+      format:
+         style === 'minecraft' ||
+         'cuboids' in design ||
+         (changes.variants ?? previous?.variants)?.some(
+            (v) => 'design' in v && 'cuboids' in v.design
+         )
+            ? 7
+            : 6,
+      style: style === 'minecraft' ? style : undefined,
       visuals: changes.visuals ?? previous?.visuals,
       sounds: changes.sounds ?? previous?.sounds,
       soundLinks: changes.soundLinks ?? previous?.soundLinks,
@@ -192,7 +213,9 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
       pixelsPerBlock:
          changes.pixelsPerBlock === null
             ? undefined
-            : (changes.pixelsPerBlock ?? previous?.pixelsPerBlock),
+            : (changes.pixelsPerBlock ??
+              (style === previous?.style ? previous.pixelsPerBlock : undefined) ??
+              (style === 'minecraft' ? 16 : undefined)),
       events: changes.events ?? previous?.events,
       design,
       purpose: changes.purpose === null ? undefined : (changes.purpose ?? previous?.purpose),
@@ -210,7 +233,7 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
          throw new UserError('Un identificador no puede cambiar entre variante y estado.');
    }
    const frame = checkGeometry(family);
-   const draft: Draft = { ...family, name, replace };
+   const draft: Draft = { ...family, style, name, replace };
    return {
       draft,
       document,
@@ -244,7 +267,7 @@ export function publishModel(
          name,
          stage,
          count,
-         family.design.steps.length,
+         'steps' in family.design ? family.design.steps.length : family.design.cuboids.length,
          JSON.stringify(family.design.size),
          document,
          cover.image,

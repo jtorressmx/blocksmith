@@ -18,7 +18,7 @@ export type ModelPart = {
    anchors?: { id: string; name: string; position: Point }[];
 };
 export type Structure = { parts: ModelPart[] };
-export type Grid = Pick<ReturnType<typeof voxelFrame>, 'at' | 'size' | 'palette'>;
+export type Grid = Pick<ReturnType<typeof voxelFrame>, 'at' | 'size' | 'palette' | 'cuboids'>;
 
 /** Reject duplicate keys instead of letting a later definition silently win.
  * @param values Identifiers in the same namespace.

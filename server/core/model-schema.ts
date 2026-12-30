@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { animations } from '../../shared/animation-schema.ts';
+import { surface } from '../../shared/cuboids.ts';
+import { sides } from '../../shared/faces.ts';
 import {
    type Appearance,
    appearance,
@@ -18,11 +20,14 @@ const coordinate = z.int().min(0).max(127);
 const length = z.int().min(1).max(128);
 const at = z.tuple([coordinate, coordinate, coordinate]).describe('Minimum corner [x,y,z].');
 export const modelSize = z.tuple([length, length, length]);
+export const modelStyle = z
+   .enum(['minecraft', 'free'])
+   .describe(
+      'Minecraft uses textured cuboids, 16 pixels per block and rigid motion. Use free for unconstrained voxel art. Omit to keep the previous style.'
+   );
 export const modelStage = z
    .enum(['sketch', 'final'])
-   .describe(
-      'Visual maturity only. Neither stage indicates game integration or in-game verification.'
-   );
+   .describe('Use sketch for a work in progress or final for a completed gallery model.');
 export const modelId = z
    .uuid()
    .describe('Family UUID from list_models or publish_model. The base model retains this UUID.');
@@ -55,25 +60,58 @@ const stamp = z.strictObject({
       ),
    depth: length.optional().describe('Extrude along the remaining positive axis. Default 1.'),
 });
-export const modelDesign = z.strictObject({
-   size: modelSize.describe('Canvas [width,height,depth], at most 262144 cells. +Y up, +Z front.'),
-   palette: palette.describe('One letter or digit per opaque sRGB color, e.g. {"A":"#FFAA32"}.'),
-   steps: z
-      .array(
-         z.strictObject({
-            label: name.describe('Internal geometry group name.'),
-            paint: z
-               .array(z.union([box, stamp]))
-               .min(1)
-               .max(2048),
-         })
-      )
-      .min(1)
-      .max(128)
+const faceRows = z
+   .array(z.string().regex(/^[a-zA-Z0-9]{1,128}$/))
+   .min(1)
+   .max(128);
+const cuboid = z.strictObject({
+   at,
+   size: modelSize,
+   color: z
+      .string()
+      .regex(/^[a-zA-Z0-9]$/)
+      .describe('Solid fill and region key. Face pixels do not change ownership.'),
+   faces: z
+      .partialRecord(z.enum([...sides, 'sides']), faceRows)
+      .optional()
       .describe(
-         'Ordered editing operations. Each group must leave geometry. Only the final shape is displayed.'
+         'Rows seen from outside. South is front. Up starts at north. Use sides for the four vertical faces of a square footprint. Each named face overrides its default. Exactly one palette key per pixel.'
       ),
 });
+const canvas = {
+   size: modelSize.describe('Canvas [width,height,depth], at most 262144 cells. +Y up, +Z front.'),
+   palette: palette.describe('One letter or digit per opaque sRGB color, e.g. {"A":"#FFAA32"}.'),
+};
+export const modelDesign = z.union([
+   z.strictObject({
+      ...canvas,
+      cuboids: z
+         .array(cuboid)
+         .min(1)
+         .max(128)
+         .describe(
+            'Minecraft geometry. Use non-overlapping boxes. A common block is one [16,16,16] box, with up, sides and down artwork.'
+         ),
+   }),
+   z.strictObject({
+      ...canvas,
+      steps: z
+         .array(
+            z.strictObject({
+               label: name.describe('Internal geometry group name.'),
+               paint: z
+                  .array(z.union([box, stamp]))
+                  .min(1)
+                  .max(2048),
+            })
+         )
+         .min(1)
+         .max(128)
+         .describe(
+            'Ordered editing operations. Each group must leave geometry. Only the final shape is displayed.'
+         ),
+   }),
+]);
 
 const detail = z.string().trim().min(1).max(500);
 const notes = z.array(detail).min(1).max(24);
@@ -279,7 +317,15 @@ export const selection = z
       'Select a variant, a state or both. State alone uses its first allowed variant or base.'
    );
 export const storedFamily = z.strictObject({
-   format: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
+   format: z.union([
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+      z.literal(6),
+      z.literal(7),
+   ]),
+   style: modelStyle.optional(),
    visuals: visuals.optional(),
    sounds: sounds.optional(),
    soundLinks: soundLinks.optional(),
@@ -307,13 +353,39 @@ export function selectModel(family: ModelFamily, selection?: Appearance) {
    }
 }
 
-/** Check internal editing operations and resource limits before rendering or persistence.
+/** Check face dimensions, palette references and editing limits before rendering or persistence.
  * @param design Parsed voxel design with bounded integers and palette symbols.
  * @returns The final frame or a public model validation error.
  */
 export function checkDesign(design: VoxelDesign) {
    if (Buffer.byteLength(JSON.stringify(design)) > 512 * 1024)
       throw new UserError('La definición del modelo supera los 512 KiB.');
+   if ('cuboids' in design) {
+      for (const [index, box] of design.cuboids.entries()) {
+         if (box.faces?.sides && box.size[0] !== box.size[2])
+            throw new UserError('Usa caras individuales si el ancho y el fondo son distintos.');
+         for (const side of sides) {
+            const { rows, width, height } = surface(box, side);
+            if (!rows) continue;
+            if (rows.length !== height || rows.some((row) => row.length !== width))
+               throw new UserError(
+                  'El prisma ' +
+                     (index + 1) +
+                     ' requiere ' +
+                     width +
+                     ' × ' +
+                     height +
+                     ' píxeles en ' +
+                     side +
+                     '.'
+               );
+            for (const row of rows)
+               for (const key of row)
+                  if (!Object.hasOwn(design.palette, key))
+                     throw new UserError('Falta el color «' + key + '» en la cara ' + side + '.');
+         }
+      }
+   }
    try {
       return voxelFrame(design);
    } catch (error) {

@@ -1,9 +1,10 @@
 import type { Animation } from './animation-schema.ts';
+import type { Cuboid } from './cuboids.ts';
 import type { ModelPart, Structure } from './model-parts.ts';
 import type { SoundDefinition, SoundLink } from './sound-schema.ts';
 import type { Edition } from './versions.ts';
 import type { Visuals } from './visual-schema.ts';
-import type { ModelSummary, VoxelDesign } from './voxels.ts';
+import type { Brush, ModelSummary, VoxelDesign } from './voxels.ts';
 
 export const categories = ['block', 'item', 'creature', 'decoration'] as const;
 export type Purpose = {
@@ -19,7 +20,7 @@ type Colors = VoxelDesign['palette'];
 type Member = { id: string; name: string; description?: string };
 
 export type Variant<D> = Member &
-   ({ design: D } | { colors: Colors } | { patch: VoxelDesign['steps'][number]['paint'] }) & {
+   ({ design: D } | { colors: Colors } | { patch: Brush[] }) & {
       structure?: Structure | null;
       partOverrides?: ModelPart[];
    };
@@ -54,6 +55,7 @@ export function inScope(scope: Scope, variantId: string, stateId?: string): bool
    );
 }
 export type ModelFamily<D = VoxelDesign> = {
+   style?: ModelSummary['style'];
    design: D;
    purpose?: Purpose;
    variants: Variant<D>[];
@@ -67,7 +69,10 @@ export type ModelFamily<D = VoxelDesign> = {
    soundLinks?: SoundLink[];
 };
 export type PublishedModel = ModelSummary & ModelFamily;
-export type StaticDesign = Pick<VoxelDesign, 'size' | 'palette'> & { cells: string };
+export type StaticDesign = Pick<VoxelDesign, 'size' | 'palette'> & {
+   cells: string;
+   cuboids?: Cuboid[];
+};
 export type WorkshopModel = ModelSummary & ModelFamily<StaticDesign>;
 
 export class AppearanceError extends Error {}
@@ -170,6 +175,8 @@ export function appearance<D extends VoxelDesign | StaticDesign>(
       colors || adjustments
          ? { ...original, palette: { ...original.palette, ...colors, ...adjustments } }
          : original;
+   if (source && 'patch' in source && 'cuboids' in design && design.cuboids)
+      throw new AppearanceError('Usa colores o un diseño de prismas para esta variante.');
    if (source && 'patch' in source && 'steps' in design) {
       design = { ...design, steps: [...design.steps, { label: source.name, paint: source.patch }] };
    }
