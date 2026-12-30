@@ -4,6 +4,7 @@ import { exportName } from '../shared/filename.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
 import type { WorkshopModel } from '../shared/model-family.ts';
+import type { LibraryChange, ModelLibrary } from '../shared/model-libraries.ts';
 import { worldFormat, type WorldType } from '../shared/overworld.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
@@ -104,10 +105,27 @@ export async function projects(open?: string): Promise<LibraryProject[]> {
 }
 
 /** Read the local workshop gallery without transferring full designs. No inputs.
- * @returns Published models in most-recent-first order.
+ * @returns Recent publications and their gallery groups.
  */
-export async function models(): Promise<ModelSummary[]> {
-   return (await request('voxel-models')).json();
+export async function modelGallery(): Promise<{
+   models: ModelSummary[];
+   libraries: ModelLibrary[];
+}> {
+   return (await request('model-gallery')).json();
+}
+
+/** Update a gallery group without changing its models.
+ * @param change New group or revision-bound edit or removal.
+ * @returns ID to select after refreshing, or null for the full gallery.
+ */
+export async function saveLibrary(change: LibraryChange): Promise<{ id: string | null }> {
+   return (
+      await request('model-libraries', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(change),
+      })
+   ).json();
 }
 
 /** Load the published family on entry or on receiving a new revision.

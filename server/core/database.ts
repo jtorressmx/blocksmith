@@ -35,6 +35,16 @@ function connect(): DatabaseSync {
          design TEXT NOT NULL,
          cover BLOB NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS model_libraries (
+         id TEXT PRIMARY KEY,
+         name TEXT NOT NULL,
+         revision INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS model_memberships (
+         library TEXT NOT NULL REFERENCES model_libraries(id) ON DELETE CASCADE,
+         model TEXT NOT NULL REFERENCES voxel_models(id) ON DELETE CASCADE,
+         PRIMARY KEY (library, model)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS visual_assets (
          id TEXT PRIMARY KEY,
          local TEXT,

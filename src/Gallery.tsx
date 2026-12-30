@@ -331,7 +331,9 @@ export function Gallery({
                </div>
             </nav>
          )}
-         {!favorites && !term && models.length > 0 && <RecentModels items={models} />}
+         {!favorites && !term && models.length > 0 && (
+            <RecentModels items={models} copy={app.copyId} />
+         )}
       </main>
    );
    return (

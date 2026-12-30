@@ -9,6 +9,7 @@ import { schedule } from '../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
+import { changeModelLibrary, modelLibraries } from './core/model-libraries.ts';
 import { listModels, modelCover, workshopModel } from './core/models.ts';
 import { stored } from './core/queries.ts';
 import { assetWave } from './core/sound-assets.ts';
@@ -57,6 +58,10 @@ export async function api(req: Request, url: URL): Promise<Response> {
       }
       case 'GET /api/bsmap':
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
+      case 'GET /api/model-gallery':
+         return json({ models: listModels(), libraries: modelLibraries() });
+      case 'POST /api/model-libraries':
+         return json({ id: changeModelLibrary(await payload(req)) });
       case 'GET /api/voxel-models':
          return json(q.has('id') ? workshopModel(z.uuid().parse(q.get('id'))) : listModels());
       case 'GET /api/voxel-cover': {

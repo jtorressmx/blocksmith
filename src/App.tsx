@@ -2,10 +2,11 @@ import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { LibraryProject, Setup } from '../shared/api.ts';
+import type { ModelLibrary } from '../shared/model-libraries.ts';
 import type { ModelSummary } from '../shared/voxels.ts';
 import './theme.css';
 import './controls.css';
-import { command, message, models, projects, setup } from './client.ts';
+import { command, message, modelGallery, projects, setup } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import { Gallery } from './Gallery.tsx';
 import { ModelGallery } from './ModelGallery.tsx';
@@ -74,6 +75,7 @@ export function App() {
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<LibraryProject[]>([]);
    const [objects, setObjects] = useState<ModelSummary[]>([]);
+   const [libraries, setLibraries] = useState<ModelLibrary[]>([]);
    const [display, setMode] = useState(savedDisplay);
    const [dynamicLight, setEmission] = useState(savedDynamicLight);
    const [brightness, setLevel] = useState(savedBrightness);
@@ -122,7 +124,7 @@ export function App() {
          const [next, published] = await Promise.all([
             projects(open),
             !location.hash || location.hash.startsWith('#modelos')
-               ? models().catch(message)
+               ? modelGallery().catch(message)
                : undefined,
          ]);
          if (info && !info.locale) {
@@ -131,16 +133,27 @@ export function App() {
          }
          if (info) configure(info);
          if (sequence !== current.current) return;
-         if (Array.isArray(published))
+         if (published && typeof published !== 'string') {
+            const { models, libraries } = published;
+            setLibraries((previous) =>
+               previous.length === libraries.length &&
+               libraries.every(
+                  (group, i) =>
+                     group.id === previous[i].id && group.revision === previous[i].revision
+               )
+                  ? previous
+                  : libraries
+            );
             setObjects((previous) =>
-               previous.length === published.length &&
-               published.every(
+               previous.length === models.length &&
+               models.every(
                   (model, i) =>
                      model.id === previous[i].id && model.revision === previous[i].revision
                )
                   ? previous
-                  : published
+                  : models
             );
+         }
          set((prev) =>
             prev.length === next.length &&
             next.every(
@@ -254,8 +267,8 @@ export function App() {
       configure((previous) => previous && { ...previous, locale: code });
       saveLanguage(code);
    }
-   /** Copy a stable project identifier independently of its name or revision.
-    * @param id Exact UUID of the selected project.
+   /** Copy a stable identifier independently of its name or revision.
+    * @param id Exact project, model or library ID.
     * @returns Completion after notifying the player or offering manual selection.
     */
    async function copyId(id: string) {
@@ -299,7 +312,7 @@ export function App() {
          {settings ? (
             <Settings app={app} projectId={project?.id} category={(id ? category : target) ?? ''} />
          ) : section === 'modelos' ? (
-            <ModelGallery items={objects} id={target} />
+            <ModelGallery items={objects} libraries={libraries} app={app} id={target} />
          ) : id ? (
             !project && (
                <div className="center">
@@ -314,7 +327,7 @@ export function App() {
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {manualId && (
-            <Dialog title="Copiar ID del proyecto" close={() => setManualId(undefined)}>
+            <Dialog title="Copiar ID" close={() => setManualId(undefined)}>
                <label>
                   No se pudo copiar el ID. Selecciónalo y cópialo manualmente.
                   <input
