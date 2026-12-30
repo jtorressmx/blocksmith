@@ -10,7 +10,7 @@ import type { Pose } from '../../shared/model-parts.ts';
 import { soundLinks, sounds } from '../../shared/sound-schema.ts';
 import { visualEdit, visuals } from '../../shared/visual-schema.ts';
 import { animationEdit } from './animation-edit.ts';
-import { reviewAnimation, reviewOptions } from './animation-review.ts';
+import { effectOptions, reviewAnimation, reviewOptions } from './animation-review.ts';
 import { UserError } from './limits.ts';
 import { modelPreview } from './model-preview.ts';
 import {
@@ -205,7 +205,7 @@ export function registerModels(server: McpServer): void {
          }
       }
    );
-   registerSounds(server, bank, find, retain, (id) =>
+   registerSounds(server, bank, textures, find, retain, (id) =>
       [...previews.values()].some(({ draft }) =>
          draft.sounds?.some((s) =>
             [...s.samples, ...(s.layers ?? [])].some((v) => v.assetId === id)
@@ -311,10 +311,26 @@ export function registerModels(server: McpServer): void {
       }
    );
    server.registerTool(
+      'review_effect',
+      {
+         description:
+            'Render deterministic effects at timeMs or as sheet, sequence, seam or transition with animationId. Use effectIds for direct auditions, omit to follow eventId, state and marker links. isolate a component, compareEffects for identical poses off/on. Inspect origins, budgets, timing and visible quads. Use review_sound visual:true for aligned WAV and PNGs.',
+         annotations: query,
+         inputSchema: z.strictObject({ previewId, ...effectOptions.shape }),
+      },
+      ({ previewId, ...options }) => {
+         try {
+            return reviewAnimation(find(previewId).draft, options, textures);
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
       'review_animation',
       {
          description:
-            'Inspect a private clip, sample poses directly at elapsed milliseconds, compare rest, check a loop seam or interrupt declared transitions. Stable framing across 2–12 frames, max 560×400 for one. Returns ordered images or a sheet plus local offsets, model-space column-major matrices, pivots, anchors and up to 2048 chronological marker crossings per interval (crossingsTruncated indicates overflow). Use review_sound with visual:true for synchronized WAV. Does not save playback. Include the clip definition with inspect:true.',
+            'Inspect a private clip, sample poses directly at elapsed milliseconds, compare rest, check a loop seam or interrupt declared transitions. Stable framing across 2–12 frames, max 560×400 for one. Returns ordered images or a sheet plus local offsets, model-space column-major matrices, pivots, anchors and up to 2048 chronological primary and active layer marker crossings per interval (crossingsTruncated indicates overflow). Use review_sound with visual:true for synchronized WAV. Does not save playback. Include the clip definition with inspect:true.',
          annotations: query,
          inputSchema: z.strictObject({
             previewId,
@@ -325,7 +341,7 @@ export function registerModels(server: McpServer): void {
       ({ previewId, inspect, ...options }) => {
          try {
             const { draft } = find(previewId);
-            const result = reviewAnimation(draft, options);
+            const result = reviewAnimation(draft, options, textures);
             if (inspect)
                result.content.push({
                   type: 'text',

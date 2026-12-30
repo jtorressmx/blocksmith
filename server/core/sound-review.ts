@@ -21,6 +21,7 @@ import {
 import { UserError } from './limits.ts';
 import { assetWave, type SoundBank } from './sound-assets.ts';
 import { readWav, wav } from './sound-codec.ts';
+import type { TextureBank } from './visual-assets.ts';
 
 export const soundOptions = reviewOptions.partial().extend({
    assetId: assetId.optional(),
@@ -90,13 +91,15 @@ function result(
 /** Render a repeatable audition via the same frame clock, attenuation and envelopes as the player.
  * @param family Optional private family. A single raw asset needs no family.
  * @param bank Session-specific assets.
+ * @param textures Session sprites for the image stream.
  * @param input Validated options for one asset, sound, link, event, state or animation interval.
  * @returns PCM, measurements, timing diagnostics and optional aligned images.
  */
 export async function reviewSound(
    family: ModelFamily | undefined,
    bank: SoundBank,
-   input: Options
+   input: Options,
+   textures: TextureBank = new Map()
 ): Promise<CallToolResult> {
    const { assetId, soundId, eventId, animationId, linkId, sample, seed = 1, solo } = input;
    if (assetId)
@@ -118,7 +121,7 @@ export async function reviewSound(
       Number(!!sound) + Number(!!link) + Number(!!(event || clip)) > 1 ||
       (!sound && !link && !event && !clip && !input.selection?.stateId) ||
       (sample !== undefined && (!sound || !sound.samples[sample])) ||
-      (input.visual && !clip)
+      (input.visual && (sound || link || input.compareEffects))
    )
       throw new UserError(
          'Elige sonido, asociación, estado, evento o animación y una variación compatible.'
@@ -286,6 +289,12 @@ export async function reviewSound(
       { rate: mixRate, channels: [left.subarray(preRoll), right.subarray(preRoll)] },
       details,
       input.textAudio,
-      input.visual && options ? reviewAnimation(family, options) : undefined
+      input.visual
+         ? reviewAnimation(
+              family,
+              options ?? { ...input, selection, view, timeMs: from, endMs: to },
+              textures
+           )
+         : undefined
    );
 }

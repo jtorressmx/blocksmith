@@ -13,6 +13,7 @@ import { prepareModel } from './models.ts';
 import { addition, failure, offset, query, reply, targetVersion } from './protocol.ts';
 import { catalogue, type SoundBank, soundImport, stageAsset } from './sound-assets.ts';
 import { reviewSound, soundOptions } from './sound-review.ts';
+import type { TextureBank } from './visual-assets.ts';
 
 type Candidate = ReturnType<typeof prepareModel>;
 const patch = soundDefinition.partial().required({ id: true });
@@ -86,6 +87,7 @@ function update(previous: ModelFamily, changes: z.infer<typeof edit>) {
 /** Attach session-scoped sound discovery, import, editing and review.
  * @param server MCP host.
  * @param bank Private assets of this session.
+ * @param textures Session sprites for synchronized images.
  * @param find Resolve a retained preview by its ID.
  * @param retain Validate and retain an immutable candidate.
  * @param used Whether an asset ID is needed by a retained preview.
@@ -94,6 +96,7 @@ function update(previous: ModelFamily, changes: z.infer<typeof edit>) {
 export function registerSounds(
    server: McpServer,
    bank: SoundBank,
+   textures: TextureBank,
    find: (id: string) => Candidate,
    retain: (draft: Candidate) => CallToolResult,
    used: (id: string) => boolean
@@ -179,7 +182,12 @@ export function registerSounds(
       },
       async ({ previewId, ...input }) => {
          try {
-            return await reviewSound(previewId ? find(previewId).draft : undefined, bank, input);
+            return await reviewSound(
+               previewId ? find(previewId).draft : undefined,
+               bank,
+               input,
+               textures
+            );
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
          }
