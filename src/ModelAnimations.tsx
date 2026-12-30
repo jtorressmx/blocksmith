@@ -39,6 +39,7 @@ import {
 import type { Pose, Structure } from '../shared/model-parts.ts';
 import { programCues } from '../shared/model-time.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
+import type { VisualSegment } from '../shared/visual-engine.ts';
 import { Select } from './Controls.tsx';
 import { SoundMix } from './ModelSounds.tsx';
 import type { modelView } from './scene/modelView.ts';
@@ -140,6 +141,18 @@ export function ModelAnimations({
             : t.animationId === clip.id || program.layers.some((l) => l.clip.id === t.animationId))
       );
    });
+   const [visible, setVisible] = useState(true);
+   const history = useRef<VisualSegment[]>([]);
+   const base = useRef(0);
+   const notice = useRef<HTMLParagraphElement>(null);
+   const visualLinks =
+      model.visuals?.links?.filter(
+         (l) =>
+            inScope(l, variantId, stateId) &&
+            model.visuals?.effects?.some(
+               (e) => e.id === l.effectId && inScope(e, variantId, stateId)
+            )
+      ) ?? [];
    const [playing, play] = useState(false);
    const [solo, isolate] = useState('');
    const effects = [...new Set(links.map((l) => l.sound))];
@@ -186,6 +199,22 @@ export function ModelAnimations({
             : crossfade(structure, program, elapsed, exact ? false : cyclic, fade.current);
          try {
             renderer.current?.present(pose, now);
+            if (model.visuals?.effects?.length) {
+               const at = base.current + elapsed;
+               const message = view.current?.effects(
+                  model.visuals,
+                  variantId,
+                  stateId,
+                  at,
+                  [...history.current, { program, start: base.current, fade: fade.current }],
+                  {
+                     repeat: exact ? false : cyclic,
+                     eventId: initial === clip.id ? eventId : undefined,
+                     disabled: !visible || resting.current,
+                  }
+               );
+               if (notice.current) notice.current.textContent = message ?? '';
+            }
             current.current = pose;
          } catch {
             play(false);
@@ -209,9 +238,23 @@ export function ModelAnimations({
                marker.current.textContent = hits.at(-1)?.name ?? '';
          }
       },
-      [clip, duration, repeat, program, structure]
+      [
+         clip,
+         duration,
+         repeat,
+         program,
+         structure,
+         model,
+         view,
+         variantId,
+         stateId,
+         initial,
+         eventId,
+         visible,
+      ]
    );
    useLayoutEffect(() => {
+      const host = view.current;
       try {
          renderer.current = view.current?.playback(framing(programs));
          fail('');
@@ -220,6 +263,7 @@ export function ModelAnimations({
       }
       return () => {
          renderer.current = undefined;
+         host?.clearEffects();
       };
    }, [programs, view]);
    useLayoutEffect(() => {
@@ -283,6 +327,8 @@ export function ModelAnimations({
    function seek(value: number, rest = false) {
       audio.stop();
       shifted.current = value !== 0;
+      history.current = [];
+      base.current = 0;
       play(false);
       resting.current = rest;
       fade.current = undefined;
@@ -298,6 +344,16 @@ export function ModelAnimations({
       if (!target) return;
       if (!inScope(target, variantId, stateId)) select(selectionFor(model, target, selection));
       const rule = transition ? transitions.find((t) => t.to === next) : undefined;
+      if (rule) {
+         history.current = [
+            ...history.current,
+            { program, start: base.current, fade: fade.current },
+         ].slice(-12);
+         base.current += cursor.current;
+      } else {
+         history.current = [];
+         base.current = 0;
+      }
       shifted.current = false;
       isolate('');
       fade.current = rule ? { ...rule, from: current.current } : undefined;
@@ -377,6 +433,8 @@ export function ModelAnimations({
       shifted.current = true;
       play(false);
       fade.current = undefined;
+      history.current = [];
+      base.current = 0;
       select(next);
    }
    return (
@@ -512,6 +570,14 @@ export function ModelAnimations({
                   ))}
                </Select>
             )}
+            {visualLinks.length > 0 && (
+               <div className="model-options">
+                  <button aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
+                     Efectos visuales
+                  </button>
+               </div>
+            )}
+            <p className="visual-warning" role="status" ref={notice} />
             {error && <p role="alert">{error}</p>}
             {discontinuity && (
                <p className="loop-warning">El inicio y el final del bucle no coinciden.</p>
@@ -540,6 +606,20 @@ export function ModelAnimations({
                <h2>Marcadores</h2>
                {cuesInClip.truncated && <p>Se muestran los primeros 512 marcadores.</p>}
                {markers.map((m) => {
+                  const visualNames = visualLinks.flatMap((l) => {
+                     const t = l.trigger;
+                     if (
+                        !('markerId' in t) ||
+                        t.animationId !== m.animationId ||
+                        t.markerId !== m.markerId
+                     )
+                        return [];
+                     return (
+                        model.visuals?.effects
+                           ?.filter((e) => e.id === l.effectId)
+                           .map((e) => e.name) ?? []
+                     );
+                  });
                   const cues = links.filter(
                      ({ link }) =>
                         'animationId' in link.trigger &&
@@ -558,9 +638,14 @@ export function ModelAnimations({
                                  </small>
                               )}
                               {m.description && <small>{m.description}</small>}
+                              {visualNames.length > 0 && (
+                                 <small className="cue-name">
+                                    Luz y partículas · {visualNames.join(' · ')}
+                                 </small>
+                              )}
                               {cues.length > 0 && (
                                  <small className="cue-name">
-                                    {cues.map((c) => c.sound.name).join(' · ')}
+                                    Sonido · {cues.map((c) => c.sound.name).join(' · ')}
                                  </small>
                               )}
                            </span>

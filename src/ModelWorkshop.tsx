@@ -15,6 +15,7 @@ import type { Structure } from '../shared/model-parts.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
 import { editionNames } from '../shared/versions.ts';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
+import { ModelEffects } from './ModelEffects.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
 import { ModelStructure, ModelEvents } from './ModelStructure.tsx';
 import { type DisplayPose, modelView } from './scene/modelView.ts';
@@ -265,6 +266,7 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
       ...(events.length ? ['Eventos'] : []),
       ...(model.animations?.length ? ['Animaciones'] : []),
       ...(model.sounds?.length ? ['Sonidos'] : []),
+      ...(model.visuals?.effects?.length ? ['Efectos'] : []),
    ];
    const details =
       model.purpose ||
@@ -333,6 +335,16 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                                     !model.animations.some((c) => inScope(c, variantId, state?.id))
                                  )
                                     select(selectionFor(model, model.animations[0], selection));
+                                 if (
+                                    t === 'Efectos' &&
+                                    model.visuals?.effects?.length &&
+                                    !model.visuals.effects.some((e) =>
+                                       inScope(e, variantId, state?.id)
+                                    )
+                                 )
+                                    select(
+                                       selectionFor(model, model.visuals.effects[0], selection)
+                                    );
                                  watch(undefined);
                                  setTab(t);
                                  change({ pose: [], isolate: false, markers: false });
@@ -351,6 +363,12 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                         audio={audio}
                         model={model}
                         events={events}
+                        inspect={(effect, choice) => {
+                           audio.stop();
+                           watch(effect);
+                           select(choice);
+                           setTab('Efectos');
+                        }}
                         variantId={variantId}
                         stateId={state?.id}
                         watch={(id, stateId, trigger) => {
@@ -360,6 +378,15 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                            select({ variantId, stateId });
                            setTab('Animaciones');
                         }}
+                     />
+                  )}
+                  {tab === 'Efectos' && model.visuals?.effects?.length && (
+                     <ModelEffects
+                        model={model}
+                        view={view}
+                        selection={selection}
+                        select={select}
+                        initial={initial}
                      />
                   )}
                   {tab === 'Sonidos' && (
@@ -439,6 +466,29 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                               {state && source !== variant && (
                                  <p>Forma visible · {source?.name ?? 'Modelo base'}</p>
                               )}
+                              {state &&
+                                 model.visuals?.links?.some(
+                                    (l) =>
+                                       'stateId' in l.trigger &&
+                                       l.trigger.stateId === state.id &&
+                                       inScope(l, variantId, state.id) &&
+                                       model.visuals?.effects?.some(
+                                          (e) =>
+                                             e.id === l.effectId && inScope(e, variantId, state.id)
+                                       )
+                                 ) && (
+                                    <div className="model-options">
+                                       <button
+                                          onClick={() => {
+                                             audio.stop();
+                                             watch('');
+                                             setTab('Efectos');
+                                          }}
+                                       >
+                                          Ver efectos del estado
+                                       </button>
+                                    </div>
+                                 )}
                               {stateSounds.length > 0 && (
                                  <>
                                     <div className="model-options event-motions">

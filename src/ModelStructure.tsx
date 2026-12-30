@@ -199,6 +199,7 @@ export function ModelStructure({
  * @param props.variantId Selected family-local variant.
  * @param props.stateId Current condition, preferred for event previews when available.
  * @param props.audio Family audio player.
+ * @param props.inspect Open an isolated effect by ID and compatible appearance.
  * @param props.watch Open a paused animation by ID, compatible state and event.
  * @returns Descriptions and references resolved by their public names.
  */
@@ -209,12 +210,14 @@ export function ModelEvents({
    variantId,
    stateId,
    watch,
+   inspect,
 }: {
    events: ModelEvent[];
    model: WorkshopModel;
    variantId: string;
    stateId?: string;
    audio: WorkshopAudio;
+   inspect: (effect: string, selection: { variantId: string; stateId?: string }) => void;
    watch: (id: string, stateId: string | undefined, event: string) => void;
 }) {
    const sounds = availableSounds(model, { variantId, stateId }).filter(
@@ -256,6 +259,15 @@ export function ModelEvents({
             const audible = sounds.filter(
                ({ link }) => 'eventId' in link.trigger && link.trigger.eventId === event.id
             );
+            const visuals = model.visuals?.links?.flatMap((l) => {
+               if (!('eventId' in l.trigger) || l.trigger.eventId !== event.id) return [];
+               const e = model.visuals?.effects?.find((e) => e.id === l.effectId);
+               if (!e) return [];
+               const matches = options.filter((s) =>
+                  [l, e, event].every((scope) => inScope(scope, variantId, s))
+               );
+               return matches.length ? [{ id: l.id, e, state: matches[0] }] : [];
+            });
             const clips = model.animations?.flatMap((c) => {
                if (!c.eventIds?.includes(event.id)) return [];
                const matches = options.filter(
@@ -326,6 +338,18 @@ export function ModelEvents({
                            />
                         </div>
                      </>
+                  )}
+                  {!!visuals?.length && (
+                     <div className="model-options event-motions">
+                        {visuals.map(({ id, e, state }) => (
+                           <button
+                              key={id}
+                              onClick={() => inspect(e.id, { variantId, stateId: state })}
+                           >
+                              Ver · {e.name}
+                           </button>
+                        ))}
+                     </div>
                   )}
                   {!!clips?.length && (
                      <div className="model-options event-motions">

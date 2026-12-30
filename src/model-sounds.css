@@ -7,7 +7,7 @@
    grid-column: span 2;
    min-height: 34px;
 }
-.rig-tabs:has(button:nth-child(5)) button:nth-child(n + 4) {
+.rig-tabs:has(button:nth-child(5)):not(:has(button:nth-child(6))) button:nth-child(n + 4) {
    grid-column: span 3;
 }
 .sound-info dt {
