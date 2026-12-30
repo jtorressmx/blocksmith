@@ -11,6 +11,7 @@ import {
    type Vector3,
 } from 'three';
 
+import { cellKey } from '../../shared/map.ts';
 import { complete } from '../../shared/work.ts';
 import type { Atlas } from './atlas.ts';
 import type { DisplayMode } from './display.ts';
@@ -192,6 +193,7 @@ export function* chunkSteps(
    const blend = blockMaterial(atlas.texture, table.texture, true, unlit, glow);
    const chunks = new Map<Region, ChunkMesh[]>();
    const population: Region = { cells: figures, bottom: -Infinity, top: Infinity };
+   const streams: Region = { cells: [], bottom: -Infinity, top: Infinity };
    let figureCut = -Infinity;
    let previous = -Infinity;
    let illuminated = false;
@@ -307,6 +309,33 @@ export function* chunkSteps(
       for (const region of affected) rebuild(region, previous);
       illuminated = false;
       relight(local ? affected : undefined);
+   }
+
+   /** Remesh flowing water and adjacent authored liquid boundaries without editing the build.
+    * @param changes Cells added, strengthened or removed by the water solver.
+    * @returns Nothing. Existing terrain lighting is reused for the transient pass.
+    */
+   function water(changes: Block[]) {
+      if (!changes.length) return;
+      streams.cells = [...space.flow.values()];
+      const affected = new Set([streams]);
+      for (const [x, y, z] of changes) {
+         for (let dx = -1; dx <= 1; dx++)
+            for (let dz = -1; dz <= 1; dz++)
+               for (let dy = -1; dy <= 1; dy++) {
+                  const region = space.regionAt(x + dx, y + dy, z + dz);
+                  if (
+                     !region ||
+                     affected.has(region) ||
+                     space.flow.has(cellKey(x + dx, y + dy, z + dz))
+                  )
+                     continue;
+                  if (palette[space.at(x + dx, y + dy, z + dz)]?.liquid) affected.add(region);
+               }
+      }
+      for (const region of affected) rebuild(region, previous);
+      illuminated = false;
+      relight(affected);
    }
 
    /** Lend unchanged draw passes without transferring ownership of local interactions.
@@ -471,12 +500,15 @@ export function* chunkSteps(
        */
       get pristine() {
          return (
-            !edited && !root.children.some((mesh) => mesh instanceof ChunkMesh && mesh.deformed)
+            !edited &&
+            !space.flow.size &&
+            !root.children.some((mesh) => mesh instanceof ChunkMesh && mesh.deformed)
          );
       },
       positions,
       illuminate,
       change,
+      water,
       share,
       reveal,
       animate,
