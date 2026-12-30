@@ -1,6 +1,6 @@
 import { box, cellKey, crop, inside } from '../../shared/map.ts';
 import { quantity } from '../../shared/materials.ts';
-import { buildTarget, cellIndex, width } from '../../shared/overworld.ts';
+import { buildTarget, cellIndex, terrainWidth } from '../../shared/overworld.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
 import { groundFor } from '../world/storage.ts';
@@ -20,6 +20,7 @@ function profile(build: Build) {
    const ground = groundFor(build);
    if (!ground || !build.world) return;
    const { x, z } = build.world;
+   const width = terrainWidth(build.world);
    const step = 8;
    const rows: (number | null)[][] = [];
    for (let south = 0; south < width; south += step) {
@@ -199,6 +200,7 @@ export function region(
    const modelCount = world ? page.length : undefined;
    const keys = palette.slice();
    if (world && ground) {
+      const width = terrainWidth(world);
       const occupied = new Set(blocks.map(([x, y, z]) => cellKey(x, y, z)));
       const ids = new Map<string, number>();
       for (let y = Math.max(-64, area.y0); y <= Math.min(319, area.y1); y++)

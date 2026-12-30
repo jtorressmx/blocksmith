@@ -10,7 +10,11 @@ import {
    unpackTerrain,
    validSeed,
    voidAir,
-   volume,
+   maxVolume,
+   maxRadius,
+   defaultRadius,
+   terrainMarker,
+   terrainWidth,
    width,
 } from '../../shared/overworld.ts';
 import type { Build } from '../../shared/types.ts';
@@ -27,6 +31,12 @@ const coordinate = z
    .default(0);
 export const worldInput = z
    .object({
+      radius: z
+         .int()
+         .min(1)
+         .max(maxRadius)
+         .default(defaultRadius)
+         .describe('Half of the square side in chunks. Radius 2 loads 64 by 64 blocks.'),
       seed: z
          .string()
          .trim()
@@ -70,7 +80,8 @@ export function packTerrain(
    sourceSeed?: string,
    border?: string[]
 ) {
-   if (cells.length !== volume * 2)
+   const side = Math.sqrt(cells.length / (384 * 2));
+   if (!side || side % 32 || side > maxRadius * 32)
       throw new UserError('El generador devolvió un terreno incompleto.');
    const assets = resources(version);
    const entries = index(assets);
@@ -85,7 +96,13 @@ export function packTerrain(
       }
       return parse(assets, formatState(info.id, fields)).canonical;
    });
+   const header = Buffer.alloc(side === width ? 0 : 8);
+   if (header.length) {
+      header.writeUInt32LE(terrainMarker);
+      header.writeUInt32LE(side, 4);
+   }
    const payload = Buffer.concat([
+      header,
       cells,
       Buffer.from(JSON.stringify({ palette, states, biomes, sourceSeed, border })),
    ]);
@@ -113,7 +130,7 @@ let cached: { id: string; terrain: TerrainData } | undefined;
 export function terrainData(id: string) {
    if (cached?.id === id) return cached.terrain;
    const terrain = unpackTerrain(
-      inflateRawSync(terrainBytes(id), { maxOutputLength: volume * 2 + 8 * 1024 * 1024 })
+      inflateRawSync(terrainBytes(id), { maxOutputLength: maxVolume * 2 + 24 * 1024 * 1024 })
    );
    cached = { id, terrain };
    return terrain;
@@ -208,12 +225,12 @@ export function matchingTerrain(version: string, world: Overworld) {
       .prepare(
          `SELECT data FROM overworlds JOIN projects USING(id) WHERE version=?
             AND json_extract(settings,'$.seed')=? AND json_extract(settings,'$.x')=?
-            AND json_extract(settings,'$.z')=? ORDER BY overworlds.rowid DESC LIMIT 1`
+            AND json_extract(settings,'$.z')=? AND COALESCE(json_extract(settings,'$.radius'),2)=? ORDER BY overworlds.rowid DESC LIMIT 1`
       )
-      .get(version, world.seed, world.x, world.z)?.data;
+      .get(version, world.seed, world.x, world.z, terrainWidth(world) / 32)?.data;
    if (!(result instanceof Uint8Array)) return;
    const source = unpackTerrain(
-      inflateRawSync(result, { maxOutputLength: volume * 2 + 8 * 1024 * 1024 })
+      inflateRawSync(result, { maxOutputLength: maxVolume * 2 + 24 * 1024 * 1024 })
    );
    if (source.biomes) return result;
 }

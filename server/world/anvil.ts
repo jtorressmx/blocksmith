@@ -1,7 +1,7 @@
 import { randomFillSync } from 'node:crypto';
 import { deflateSync, gzipSync } from 'node:zlib';
 
-import { width, worldVersion } from '../../shared/overworld.ts';
+import { terrainWidth, worldVersion } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
 import { type Compound, nbt } from '../core/nbt.ts';
 import { paletteEntry } from '../core/schematic.ts';
@@ -333,7 +333,7 @@ export function* anvil(plan: WorldPlan, version: number) {
    const border = plan.site?.border;
    const world = plan.build.world;
    if (world && border) {
-      const side = width / 16;
+      const side = terrainWidth(world) / 16;
       let index = 0;
       for (let dz = -1; dz <= side; dz++)
          for (let dx = -1; dx <= side; dx++) {

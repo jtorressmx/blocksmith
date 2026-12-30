@@ -2,9 +2,20 @@ import type { Build } from './types.ts';
 
 export const worldVersion = '26.4.1';
 export const bedrockWorldVersion = 'bedrock:1.26.70';
-export const width = 64;
-export const plane = width * width;
-export const volume = plane * 384;
+export const defaultRadius = 2;
+export const maxRadius = 4;
+export const width = defaultRadius * 32;
+export const maxVolume = (maxRadius * 32) ** 2 * 384;
+export const terrainMarker = 0x42535732;
+
+/** Resolve the side in blocks, preserving old four-by-four chunk snapshots.
+ * @param world Source settings with optional radius in chunks.
+ * @param world.radius Number of chunks on each side of the aligned center.
+ * @returns Even number of full chunks expressed in blocks.
+ */
+export function terrainWidth(world: { radius?: number }) {
+   return (world.radius ?? defaultRadius) * 32;
+}
 export const caveAir = 65535;
 export const voidAir = 65534;
 
@@ -18,8 +29,8 @@ export type TerrainSupport = {
 };
 
 export type Buried = { world: Overworld; cells: Uint16Array; start: number };
-export type WorldOptions = { seed?: string; save?: string; x: number; z: number };
-export type Overworld = { x: number; z: number; target?: [number, number] } & (
+export type WorldOptions = { radius?: number; seed?: string; save?: string; x: number; z: number };
+export type Overworld = { radius?: number; x: number; z: number; target?: [number, number] } & (
    { seed: string; save?: never } | { save: string; seed?: never }
 );
 export type TerrainData = {
@@ -36,6 +47,7 @@ export type TerrainData = {
  * @returns East and south coordinates for the proposed build.
  */
 export function buildTarget(world: Overworld): [number, number] {
+   const width = terrainWidth(world);
    return world.target ?? [world.x + width / 2, world.z + width / 2];
 }
 
@@ -55,10 +67,11 @@ export function validSeed(seed: string) {
  * @returns X-fastest index, or -1 outside the generated region.
  */
 export function cellIndex(world: Overworld, x: number, y: number, z: number) {
+   const width = terrainWidth(world);
    x -= world.x;
    z -= world.z;
    if (x < 0 || x >= width || z < 0 || z >= width || y < -64 || y > 319) return -1;
-   return (y + 64) * plane + z * width + x;
+   return (y + 64) * width * width + z * width + x;
 }
 
 /** Read the bounded palette and little-endian indices shared by storage and the viewer.
@@ -66,7 +79,12 @@ export function cellIndex(world: Overworld, x: number, y: number, z: number) {
  * @returns Validated palette and zero-copy occupancy on little-endian hosts.
  */
 export function unpackTerrain(bytes: Uint8Array): TerrainData {
-   const end = volume * 2;
+   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+   const start = header.getUint32(0, true) === terrainMarker ? 8 : 0;
+   const size = start ? header.getUint32(4, true) : width;
+   if (!size || size % 32 || size > maxRadius * 32) throw new Error('Radio de terreno no válido.');
+   const volume = size * size * 384;
+   const end = start + volume * 2;
    const keys: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(end)));
    /** Validate namespaced state arrays from the binary payload.
     * @param value Decoded property.
@@ -90,7 +108,7 @@ export function unpackTerrain(bytes: Uint8Array): TerrainData {
       keys.palette.length !== keys.states.length
    )
       throw new Error('La paleta del terreno está dañada.');
-   const cells = new Uint16Array(bytes.buffer, bytes.byteOffset, volume);
+   const cells = new Uint16Array(bytes.buffer, bytes.byteOffset + start, volume);
    for (let i = 0; i < volume; i++)
       if (cells[i] < voidAir && cells[i] > keys.palette.length)
          throw new Error('El terreno está incompleto.');
@@ -101,7 +119,7 @@ export function unpackTerrain(bytes: Uint8Array): TerrainData {
    if (
       border !== undefined &&
       (!Array.isArray(border) ||
-         border.length !== 4 * (width / 16 + 1) ||
+         border.length !== 4 * (size / 16 + 1) ||
          !border.every((v: unknown) => typeof v === 'string' && v.length > 0 && v.length < 1400000))
    )
       throw new Error('El borde del terreno está dañado.');
@@ -134,6 +152,9 @@ export function composeTerrain(
 ): Build & { buried?: Buried; modelCount?: number } {
    const world = build.world;
    if (!world) return build;
+   const width = terrainWidth(world);
+   const plane = width * width;
+   if (data.cells.length !== plane * 384) throw new Error('El terreno no coincide con su radio.');
    const palette = build.palette.concat(data.palette);
    const blocks = build.blocks.slice();
    const cells = data.cells.slice();
@@ -143,7 +164,7 @@ export function composeTerrain(
       if (index >= 0) cells[index] = 0;
    }
    const start = build.palette.length - 1;
-   const buried = opaque ? { world, start, cells: new Uint16Array(volume) } : undefined;
+   const buried = opaque ? { world, start, cells: new Uint16Array(cells.length) } : undefined;
    for (let i = 0; i < cells.length; i++) {
       const state = cells[i];
       if (!state || state >= voidAir) continue;

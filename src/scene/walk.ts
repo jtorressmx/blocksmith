@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three';
 
-import { buildTarget, width } from '../../shared/overworld.ts';
+import { buildTarget, terrainWidth } from '../../shared/overworld.ts';
 import type { Point } from '../../shared/types.ts';
 import type { Footstep } from './footsteps.ts';
 import { gait } from './gait.ts';
@@ -161,6 +161,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       }
       if (space.buried) {
          const { world } = space.buried;
+         const width = terrainWidth(world);
          const [cx, cz] = buildTarget(world);
          const highest = Math.min(max.y - 1, ceiling);
          position.set(cx + 0.5, highest + 8 + standing.eye, cz + 0.5);

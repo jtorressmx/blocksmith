@@ -193,7 +193,7 @@ export function Export({
                   </label>
                   <p className="muted">
                      {type === 'terrain'
-                        ? 'Incluye la zona de 64 × 64, las excavaciones y la construcción. No copia datos de jugadores ni inventarios.'
+                        ? 'Incluye la zona seleccionada, las excavaciones y la construcción. No copia datos de jugadores ni inventarios.'
                         : type === 'void'
                           ? 'Solo la construcción y sus entidades, sin suelo. Aparecerás sobre la construcción.'
                           : 'El suelo tiene cuatro capas y gana profundidad si hay niveles subterráneos.'}

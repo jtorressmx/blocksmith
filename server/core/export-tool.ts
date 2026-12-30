@@ -55,7 +55,7 @@ export function registerExport(server: McpServer): void {
       'export_world',
       {
          description:
-            'Export the complete reviewed project as a new Creative world in its own edition. Java returns a ZIP with one folder for saves. Bedrock returns an importable .mcworld. Includes saved blocks and figures. Defaults to the saved 64x64 terrain with edits when present, otherwise flat. Other chunks generate on play. Does not copy player data, notes, live physics or the rest of a source save. Returns the path, spawn and vertical offset for the project.',
+            'Export the complete reviewed project as a new Creative world in its own edition. Java returns a ZIP with one folder for saves. Bedrock returns an importable .mcworld. Includes saved blocks and figures. Defaults to the saved terrain with edits when present, otherwise flat. Other chunks generate on play. Does not copy player data, notes, live physics or the rest of a source save. Returns the path, spawn and vertical offset for the project.',
          annotations: addition,
          inputSchema: {
             id,

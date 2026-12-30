@@ -13,6 +13,7 @@ import {
    type Overworld,
    type TerrainSupport,
    width,
+   terrainWidth,
    type WorldOptions,
    worldVersion,
 } from '../../shared/overworld.ts';
@@ -172,7 +173,11 @@ export async function generate(version: string, options: WorldOptions, signal?: 
            : undefined);
    if (save && !directory)
       throw new UserError('El mundo guardado ya no está disponible en esta edición.');
+   const width = terrainWidth(input);
+   if ([input.x, input.z].some((value) => value < -32768 + width / 2 || value > 32768 - width / 2))
+      throw new UserError('El radio supera el límite de coordenadas.');
    const world: Overworld = {
+      radius: input.radius,
       ...(save
          ? { save }
          : {
@@ -276,7 +281,7 @@ export async function generate(version: string, options: WorldOptions, signal?: 
          );
       if (save)
          throw new UserError(
-            'No se pudo leer la zona completa. Visita los 16 chunks en Java ' +
+            'No se pudo leer la zona completa. Visita los chunks de la zona en Java ' +
                worldVersion +
                ', guarda y cierra el mundo. También puedes generar el terreno original con su semilla.'
          );

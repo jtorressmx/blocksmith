@@ -3,8 +3,7 @@ import {
    buildTarget,
    caveAir,
    voidAir,
-   width,
-   plane,
+   terrainWidth,
    type WorldType,
 } from '../../shared/overworld.ts';
 import type { Build, Entity, Point } from '../../shared/types.ts';
@@ -37,6 +36,8 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
    const world = type === 'terrain' ? build.world : undefined;
    if (type === 'terrain' && !world)
       throw new UserError('Este proyecto no tiene una zona de terreno.');
+   const width = terrainWidth(world ?? {});
+   const plane = width * width;
    const site = world && terrainData(build.id);
    if (!blocks.length && !world) throw new UserError('Añade bloques antes de exportar el mundo.');
    const { min, size } = bounds(blocks);
@@ -111,7 +112,7 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
 
    if (world && [...columns.values()].some((chunk) => chunk.site === undefined))
       throw new UserError(
-         'La construcción o sus entidades salen del terreno de 64 × 64. Ajusta el proyecto o elige un mundo plano.'
+         'La construcción o sus entidades salen de la zona elegida. Ajusta el proyecto o elige un mundo plano.'
       );
 
    /** Compose the selected ground and model in YZX order.

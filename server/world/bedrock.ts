@@ -6,10 +6,8 @@ import { z } from 'zod';
 import {
    bedrockWorldVersion,
    type Overworld,
-   plane,
+   terrainWidth,
    voidAir,
-   volume,
-   width,
 } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
 import { readBedrockPalette, readStructure } from '../core/reader.ts';
@@ -175,6 +173,9 @@ function decode(bytes: Buffer, section: number, identify: (entry: unknown) => nu
  * @returns Compressed project terrain with original native states separate from preview materials.
  */
 export async function bedrockTerrain(directory: string, world: Overworld, signal?: AbortSignal) {
+   const width = terrainWidth(world),
+      plane = width * width,
+      volume = plane * 384;
    const keys: Buffer[] = [];
    const columns = [];
    for (let z = 0; z < width; z += 16)

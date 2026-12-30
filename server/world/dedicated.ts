@@ -5,7 +5,7 @@ import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-import { type Overworld, width } from '../../shared/overworld.ts';
+import { type Overworld, terrainWidth } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
 import { bedrockSeed, bedrockTerrain } from './bedrock.ts';
 import { bedrockStatus, executable, packs, root, serverVersion } from './bedrock-server.ts';
@@ -20,6 +20,7 @@ const digest = 'b291c6ad67f821e3fedef46a0b6f11a18c9168de7b4f321c7db8d69ad3680cd0
  */
 async function runServer(cwd: string, world: Overworld, signal?: AbortSignal) {
    signal?.throwIfAborted();
+   const width = terrainWidth(world);
    const { x, z } = world;
    const east = x + width - 1,
       south = z + width - 1;
@@ -82,7 +83,7 @@ async function runServer(cwd: string, world: Overworld, signal?: AbortSignal) {
       signal?.throwIfAborted();
       if (status !== 0 || !restored)
          throw new UserError(
-            'Bedrock no terminó los 16 chunks. Comprueba la memoria y vuelve a intentarlo.'
+            'Bedrock no terminó la zona solicitada. Comprueba la memoria y vuelve a intentarlo.'
          );
    } finally {
       clearTimeout(timeout);

@@ -121,7 +121,7 @@ export function registerLibrary(server: McpServer): void {
             world: worldInput
                .optional()
                .describe(
-                  'Use a 64x64 full-height Overworld as context. Check list_versions.terrain.sources for the exact edition. Pass {} for random, seed as signed decimal text for vanilla terrain or save from list_saved_worlds for a closed local world. Bedrock seeds use the local official server. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
+                  'Use a variable-radius full-height Overworld as context. Check list_versions.terrain.sources for the exact edition. Pass {} for random, seed as signed decimal text for vanilla terrain or save from list_saved_worlds for a closed local world. Bedrock seeds use the local official server. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
                ),
             guide: z
                .boolean()

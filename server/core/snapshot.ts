@@ -3,7 +3,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { z } from 'zod';
 
 import { SEA_LEVEL } from '../../shared/layers.ts';
-import { volume } from '../../shared/overworld.ts';
+import { maxVolume } from '../../shared/overworld.ts';
 import { entities } from './entity-schema.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { MAX_BLOCKS, MAX_COORD, MIN_COORD, UserError } from './limits.ts';
@@ -16,7 +16,7 @@ const palettes = z.union([
    states,
    z
       .object({
-         excavated: z.array(z.int().min(0).lt(volume)).max(volume).optional(),
+         excavated: z.array(z.int().min(0).lt(maxVolume)).max(maxVolume).optional(),
          palette: states,
          inputs: states,
          layers: z

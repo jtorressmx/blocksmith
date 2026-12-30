@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { worldLayers } from '../../shared/layers.ts';
+import { maxRadius } from '../../shared/overworld.ts';
 import { emptyMap } from '../../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../../shared/types.ts';
 import { minecraftVersion } from '../../shared/versions.ts';
@@ -12,7 +13,12 @@ import { UserError } from './limits.ts';
 import { resolveBuild } from './resolve.ts';
 import { decode, snapshotHeader } from './snapshot.ts';
 
-const origin = { x: z.int(), z: z.int(), target: z.tuple([z.int(), z.int()]).optional() };
+const origin = {
+   radius: z.int().min(1).max(maxRadius).optional(),
+   x: z.int(),
+   z: z.int(),
+   target: z.tuple([z.int(), z.int()]).optional(),
+};
 const fragment = z.union([
    z.strictObject({ seed: z.string(), ...origin }),
    z.strictObject({ save: z.string(), ...origin }),
