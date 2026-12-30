@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 
+import { buildTarget, width } from '../../shared/overworld.ts';
 import type { Point } from '../../shared/types.ts';
 import type { Footstep } from './footsteps.ts';
 import { gait } from './gait.ts';
@@ -134,7 +135,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Start at a requested column, a walkable entrance or an overlook outside the empty site.
+    * Start at a requested column, the nearest entrance to the build site or an empty-site overlook.
     * @param grounded Whether to search for a walkable entrance.
     * @param at Optional target voxel in absolute coordinates.
     * @returns Nothing.
@@ -154,6 +155,38 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
             obstruction = contact(x + 0.5, top, z + 0.5, standing.height);
          }
          position.set(x + 0.5, top + standing.eye, z + 0.5);
+         stand();
+         return;
+      }
+      if (space.buried) {
+         const { world } = space.buried;
+         const [cx, cz] = buildTarget(world);
+         const highest = Math.min(max.y - 1, ceiling);
+         position.set(cx + 0.5, highest + 8 + standing.eye, cz + 0.5);
+         if (grounded) {
+            let best = Infinity;
+            for (let z = world.z; z < world.z + width; z++)
+               for (let x = world.x; x < world.x + width; x++) {
+                  const distance = (x - cx) ** 2 + (z - cz) ** 2;
+                  if (distance >= best) continue;
+                  for (let y = highest; y >= min.y; y--) {
+                     const shape = shapes[space.at(x, y, z)];
+                     if (!shape || (!shape.collision.length && !shape.liquid)) continue;
+                     const water = shape.liquid?.type === 'water';
+                     const score = distance + (water ? width * width : 0);
+                     if (
+                        score < best &&
+                        (water || (shape.opaque && shape.collision.length)) &&
+                        !blocked(x + 0.5, y + 1, z + 0.5) &&
+                        !blocked(x + 0.5, y + 1, z - 0.5)
+                     ) {
+                        best = score;
+                        position.set(x + 0.5, y + 1 + standing.eye, z + 0.5);
+                     }
+                     break;
+                  }
+               }
+         }
          stand();
          return;
       }
@@ -280,7 +313,17 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
          }
       }
       const rise = feet - previous;
-      const next = Math.max(-15, velocity - 18 * seconds);
+      const swimming =
+         space.buried && inWater(space, shapes, position.x, feet + 0.15, position.z, ceiling);
+      const next = swimming
+         ? jump
+            ? 3
+            : crouch
+              ? -2
+              : inWater(space, shapes, position.x, feet + 1.15, position.z, ceiling)
+                ? 2
+                : 0
+         : Math.max(-15, velocity - 18 * seconds);
       let step = (velocity + next) * 0.5 * seconds;
       velocity = next;
       let impact = 0;
