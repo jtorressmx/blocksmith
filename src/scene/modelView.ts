@@ -8,6 +8,7 @@ import {
    OrthographicCamera,
    Raycaster,
    Scene,
+   Spherical,
    Vector2,
    Vector3,
    type WebGLRenderer,
@@ -23,6 +24,8 @@ import { rasterize } from './raster.ts';
 import { rasterEffects, visualScene } from './visual-scene.ts';
 import { faceTints, voxelMeshes, whitePixel } from './voxelMesh.ts';
 import { createRenderer } from './world.ts';
+
+type CameraPose = { theta: number; phi: number; zoom: number };
 
 /** Rebuild occupancy from a final cell grid when geometry or part ownership changes.
  * @param design Static geometry and colors resolved for this appearance.
@@ -85,7 +88,7 @@ export function modelView(
    controls.minZoom = 0.5;
    controls.maxZoom = 6;
    controls.update();
-   controls.saveState();
+   const distance = controls.getDistance();
    let renderer: WebGLRenderer | undefined;
    let context: CanvasRenderingContext2D | null = null;
    let buffer: (ImageData & { depth: Float32Array }) | undefined;
@@ -106,7 +109,12 @@ export function modelView(
    const start = new Vector2();
    let pending = 0;
    let orbitFrame = 0;
+   let orbiting = false;
    let lastOrbit = 0;
+   let transitionFrame = 0;
+   let destination: CameraPose | undefined;
+   let heading: number | undefined;
+   const home = cameraPose();
    let disposed = false;
    let fitMatrix = new Matrix4();
    let batch: ReturnType<typeof visualScene> | undefined, visual: VisualFrame | undefined;
@@ -368,6 +376,95 @@ export function modelView(
       redraw();
    }
 
+   /** Read the current orbit angles and magnification. No inputs.
+    * @returns A snapshot independent of subsequent camera movement.
+    */
+   function cameraPose(): CameraPose {
+      const offset = new Vector3().subVectors(camera.position, controls.target);
+      const { theta, phi } = new Spherical().setFromVector3(offset);
+      return { theta: heading ?? theta, phi, zoom: camera.zoom };
+   }
+
+   /** Set one frame of the orbit and keep the controls synced with it.
+    * @param pose Orbit angles and magnification.
+    * @returns Nothing.
+    */
+   function applyCamera({ theta, phi, zoom }: CameraPose) {
+      camera.position.setFromSphericalCoords(distance, phi, theta).add(controls.target);
+      camera.zoom = zoom;
+      camera.updateProjectionMatrix();
+      controls.update();
+      redraw();
+   }
+
+   /** Leave an in-progress transition at the displayed frame. No inputs.
+    * @returns Nothing.
+    */
+   function stopTransition() {
+      cancelAnimationFrame(transitionFrame);
+      transitionFrame = 0;
+      destination = undefined;
+      heading = undefined;
+   }
+
+   /** Ease between views around the orbit center, preserving its distance.
+    * @param to Destination angles and magnification.
+    * @param duration Duration in milliseconds.
+    * @param complete Optional callback taking no arguments after arrival.
+    * @returns Nothing. Reduced motion applies the destination immediately.
+    */
+   function approach(to: CameraPose, duration: number, complete?: () => void) {
+      const from = cameraPose();
+      stopTransition();
+      if (
+         reduced.matches ||
+         (Math.abs(from.theta - to.theta) < 1e-6 &&
+            Math.abs(from.phi - to.phi) < 1e-6 &&
+            from.zoom === to.zoom)
+      ) {
+         applyCamera(to);
+         complete?.();
+         return;
+      }
+      const started = performance.now();
+      destination = to;
+      heading = from.theta;
+
+      /** Render the next interpolated frame and finish at the requested pose.
+       * @param now Browser frame time in milliseconds.
+       * @returns Nothing.
+       */
+      function step(now: number) {
+         const t = reduced.matches ? 1 : MathUtils.smoothstep(now - started, 0, duration);
+         heading = MathUtils.lerp(from.theta, to.theta, t);
+         applyCamera({
+            theta: heading,
+            phi: MathUtils.lerp(from.phi, to.phi, t),
+            zoom: MathUtils.lerp(from.zoom, to.zoom, t),
+         });
+         if (t < 1) {
+            transitionFrame = requestAnimationFrame(step);
+         } else {
+            stopTransition();
+            complete?.();
+         }
+      }
+
+      transitionFrame = requestAnimationFrame(step);
+   }
+
+   /** Return the default view using the shortest azimuth from the camera.
+    * @returns Default elevation and zoom with an equivalent heading near the live angle.
+    */
+   function homeView(): CameraPose {
+      const { theta } = cameraPose();
+      return {
+         ...home,
+         theta:
+            theta + MathUtils.euclideanModulo(home.theta - theta + Math.PI, 2 * Math.PI) - Math.PI,
+      };
+   }
+
    /** Advance the azimuth at a constant speed without changing zoom, elevation or pose.
     * @param now Browser frame time in milliseconds.
     * @returns Nothing. Camera changes use the same redraw queue as clip playback.
@@ -386,22 +483,34 @@ export function modelView(
     * @returns Nothing.
     */
    function pauseOrbit() {
-      if (!orbitFrame) return;
+      if (!orbiting) return;
+      orbiting = false;
       cancelAnimationFrame(orbitFrame);
       orbitFrame = 0;
+      stopTransition();
       orbitChanged(false);
    }
 
-   /** Start the orbit from the default framing, or pause at the current angle. No inputs.
+   /** Cancel any scripted camera motion before direct interaction or loss of visibility. No inputs.
+    * @returns Nothing.
+    */
+   function interruptCamera() {
+      pauseOrbit();
+      stopTransition();
+   }
+
+   /** Ease into the default view and begin orbiting, or pause at the current frame. No inputs.
     * @returns Nothing.
     */
    function toggleOrbit() {
       if (disposed) return;
-      if (orbitFrame) return pauseOrbit();
-      reset();
-      lastOrbit = performance.now();
-      orbitFrame = requestAnimationFrame(orbit);
+      if (orbiting) return pauseOrbit();
+      orbiting = true;
       orbitChanged(true);
+      approach(homeView(), 380, () => {
+         lastOrbit = performance.now();
+         orbitFrame = requestAnimationFrame(orbit);
+      });
    }
 
    /** Pause cinematic rotation and track the beginning of a tap or drag.
@@ -409,7 +518,7 @@ export function modelView(
     * @returns Nothing.
     */
    function begin(event: PointerEvent) {
-      pauseOrbit();
+      interruptCamera();
       start.set(event.clientX, event.clientY);
    }
    /** Pick the frontmost visible rigid part on a click, ignoring drags.
@@ -439,13 +548,20 @@ export function modelView(
       if (hit?.object.name) pick(hit.object.name);
    }
 
-   /** Pause the orbit and rotate by a toolbar or keyboard increment.
-    * @param angle Signed azimuth in radians.
+   /** Ease through a toolbar or keyboard rotation. Repeated presses accumulate.
+    * @param angle Signed angle in radians.
+    * @param vertical Whether to change elevation instead of azimuth.
     * @returns Nothing.
     */
-   function turn(angle: number) {
+   function turn(angle: number, vertical = false) {
       pauseOrbit();
-      controls.rotateLeft(angle);
+      const to = destination ?? cameraPose();
+      approach(
+         vertical
+            ? { ...to, phi: MathUtils.clamp(to.phi - angle, 1e-6, Math.PI - 1e-6) }
+            : { ...to, theta: to.theta - angle },
+         240
+      );
    }
 
    /** Change magnification using the same limits as wheel and pinch gestures.
@@ -453,18 +569,32 @@ export function modelView(
     * @returns Nothing.
     */
    function zoom(factor: number) {
-      camera.zoom = MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom);
-      camera.updateProjectionMatrix();
-      controls.update();
-      redraw();
+      pauseOrbit();
+      const to = destination ?? cameraPose();
+      approach(
+         { ...to, zoom: MathUtils.clamp(to.zoom * factor, controls.minZoom, controls.maxZoom) },
+         180
+      );
    }
 
-   /** Stop the orbit and restore the initial angle and zoom. No inputs.
+   /** Smooth wheel and trackpad magnification through the same camera bounds.
+    * @param event Wheel movement over the viewport.
+    * @returns Nothing.
+    */
+   function wheel(event: WheelEvent) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+      const delta = event.deltaY * unit * (event.ctrlKey ? 10 : 1);
+      if (delta) zoom(Math.pow(0.95, delta / 100));
+   }
+
+   /** Stop the orbit and ease back to the initial angle and zoom. No inputs.
     * @returns Nothing.
     */
    function reset() {
       pauseOrbit();
-      controls.reset();
+      approach(homeView(), 380);
    }
 
    /** Take manual control of the camera with the keyboard.
@@ -483,8 +613,7 @@ export function modelView(
             break;
          case 'ArrowUp':
          case 'ArrowDown':
-            pauseOrbit();
-            controls.rotateUp(event.key === 'ArrowUp' ? angle : -angle);
+            turn(event.key === 'ArrowUp' ? angle : -angle, true);
             break;
          case 'Home':
             reset();
@@ -506,13 +635,14 @@ export function modelView(
    const observer = new ResizeObserver(redraw);
    observer.observe(host);
    const visibility = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) pauseOrbit();
+      if (!entry.isIntersecting) interruptCamera();
    });
    visibility.observe(host);
-   document.addEventListener('visibilitychange', pauseOrbit);
+   document.addEventListener('visibilitychange', interruptCamera);
    host.addEventListener('pointerdown', begin);
    host.addEventListener('pointerup', choose);
    host.addEventListener('keydown', navigate);
+   host.addEventListener('wheel', wheel, { capture: true, passive: false });
    controls.addEventListener('change', redraw);
 
    /** Cancel camera motion and release the canvas, events and GPU buffers on exit. No inputs.
@@ -521,12 +651,14 @@ export function modelView(
    function dispose() {
       disposed = true;
       cancelAnimationFrame(orbitFrame);
+      stopTransition();
       visibility.disconnect();
-      document.removeEventListener('visibilitychange', pauseOrbit);
+      document.removeEventListener('visibilitychange', interruptCamera);
       observer.disconnect();
       host.removeEventListener('pointerdown', begin);
       host.removeEventListener('pointerup', choose);
       host.removeEventListener('keydown', navigate);
+      host.removeEventListener('wheel', wheel, true);
       controls.removeEventListener('change', redraw);
       controls.dispose();
       clear();
