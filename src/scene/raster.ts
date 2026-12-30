@@ -1,4 +1,11 @@
-import { Color, MathUtils, type OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
+import {
+   Color,
+   MathUtils,
+   type Matrix4,
+   type OrthographicCamera,
+   PerspectiveCamera,
+   Vector3,
+} from 'three';
 
 import type { Atlas } from './atlas.ts';
 import { ChunkMesh } from './chunks.ts';
@@ -6,7 +13,7 @@ import type { World } from './world.ts';
 
 type Pixels = { width: number; height: number; data: Uint8ClampedArray; depth?: Float32Array };
 type Sheet = Pick<Atlas, 'side' | 'rgba'>;
-type MeshData = Pick<ChunkMesh, 'positions' | 'geometry' | 'lighting'>;
+type MeshData = Pick<ChunkMesh, 'positions' | 'geometry' | 'lighting'> & { transform?: Matrix4 };
 
 /** Sample the same four neighboring light texels as the linear GPU filter.
  * @param pixels Display-space RGBA light table with sixteen columns.
@@ -267,6 +274,7 @@ export function rasterize(
     */
    function project(mesh: MeshData, index: number, point: Vector3) {
       point.fromArray(mesh.positions, index * 3);
+      if (mesh.transform) point.applyMatrix4(mesh.transform);
       if (perspective) {
          point.applyMatrix4(camera.matrixWorldInverse);
          const depth = -point.z;

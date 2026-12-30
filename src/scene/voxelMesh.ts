@@ -1,6 +1,7 @@
 import { Color, LinearSRGBColorSpace } from 'three';
 
 import { corners, normals, sides } from '../../shared/faces.ts';
+import type { Grid, partition } from '../../shared/model-parts.ts';
 import type { voxelFrame } from '../../shared/voxels.ts';
 import { meshSurfaces } from './geometry.ts';
 import type { Shape } from './palette.ts';
@@ -34,6 +35,67 @@ function pigment(hex: string): Shape {
       });
    }
    return { faces, opaque: true, collision: [], emission: 0, filter: 15 };
+}
+
+/** Compute one set of six shaded tints per palette entry for in-place color changes.
+ * @param palette Effective appearance, after resolving overrides.
+ * @returns Packed RGB indexed by six times the character code plus the face direction.
+ */
+export function faceTints(palette: Grid['palette']) {
+   const tints = new Uint32Array(128 * 6);
+   for (const [key, hex] of Object.entries(palette))
+      for (const face of pigment(hex).faces) tints[key.charCodeAt(0) * 6 + face.side] = face.tint;
+   return tints;
+}
+
+/** Batch visible faces by rigid owner, keeping both sides of each joint.
+ * @param frame Cell lookup, dimensions and resolved colors for a static appearance.
+ * @param ownership Optional partition of the final volume into movable parts.
+ * @returns Shared buffers for Three.js, thumbnail framing and the software renderer.
+ */
+export function voxelMeshes(frame: Grid, ownership?: ReturnType<typeof partition>) {
+   const {
+      at,
+      palette,
+      size: [width, height, depth],
+   } = frame;
+   const groups = new Map<string, Surfaces>();
+   const shapes: Shape[] = [];
+   for (const [key, hex] of Object.entries(palette)) shapes[key.charCodeAt(0)] = pigment(hex);
+   for (let y = 0; y < height; y++)
+      for (let z = 0; z < depth; z++)
+         for (let x = 0; x < width; x++) {
+            const key = at(x, y, z);
+            if (!key) continue;
+            const id = key.charCodeAt(0);
+            const part = ownership?.owner(x, y, z) ?? '';
+            let surfaces = groups.get(part);
+            if (!surfaces) {
+               surfaces = { shapes, owners: [], faces: [] };
+               groups.set(part, surfaces);
+            }
+            let owner: Block | undefined;
+            for (const face of shapes[id].faces) {
+               const n = face.cull;
+               if (
+                  n &&
+                  at(x + n[0], y + n[1], z + n[2]) &&
+                  (!ownership || ownership.owner(x + n[0], y + n[1], z + n[2]) === part)
+               )
+                  continue;
+               owner ??= [x, y, z, id];
+               surfaces.owners.push(owner);
+               surfaces.faces.push(face);
+            }
+         }
+   return [...groups].map(([id, surfaces]) => ({
+      id,
+      pigments: Uint16Array.from(
+         surfaces.faces,
+         (face, index) => surfaces.owners[index][3] * 6 + face.side
+      ),
+      ...meshSurfaces(surfaces),
+   }));
 }
 
 /** Batch visible colored faces into one indexed mesh without seams between voxels.
