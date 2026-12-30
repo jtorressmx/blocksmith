@@ -54,7 +54,7 @@ class Reader {
    integers(count: number) {
       const start = this.take(count * 4);
       const data = new Int32Array(count);
-      for (let i = 0; i < count; i++) data[i] = this.view.getInt32(start + i * 4, true);
+      for (let i = 0; i < count; i++) data[i] = this.view.getInt32(start + i * 4, this.little);
       return data;
    }
 
@@ -105,7 +105,7 @@ class Reader {
          case 12: {
             const width = tag === 7 ? 1 : tag === 11 ? 4 : 8;
             const count = this.view.getInt32(this.take(4), this.little);
-            if (this.little && tag === 11) return this.integers(count);
+            if (tag === 11 && (this.little || count === 3)) return this.integers(count);
             const start = this.take(width * count);
             return tag === 12 || (tag === 7 && this.little)
                ? this.bytes.subarray(start, this.offset)
@@ -127,6 +127,15 @@ class Reader {
       if (!more && this.offset !== this.bytes.length) throw new RangeError();
       return root;
    }
+}
+
+/** Decode a decompressed Anvil record without permitting oversized or trailing data.
+ * @param bytes A single Java NBT chunk payload.
+ * @returns Untrusted tags for the Overworld reader.
+ */
+export function readRegionNbt(bytes: Buffer): unknown {
+   if (bytes.length > 16 * 1024 * 1024) throw new RangeError();
+   return new Reader(bytes).root();
 }
 
 /** Decode a consecutive Bedrock palette without copying the subchunk.

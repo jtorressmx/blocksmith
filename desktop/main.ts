@@ -204,6 +204,24 @@ async function launch() {
             runtime,
             agentUpdates
          );
+      if (request.url === home + 'api/select-world' && request.method === 'POST') {
+         if (!nativeAction(request, window.isFocused() && contents.getURL().startsWith(home)))
+            return new Response(null, { status: 403 });
+         const choice = await dialog.showOpenDialog(window, {
+            title: 'Selecciona la carpeta con level.dat',
+            properties: ['openDirectory'],
+         });
+         if (choice.canceled) return Response.json(null);
+         const { openWorld } = await import('../server/world/archive.ts');
+         try {
+            return Response.json(await openWorld(choice.filePaths[0], request.signal));
+         } catch {
+            return Response.json(
+               { error: 'Selecciona una partida con level.dat y la carpeta region o db.' },
+               { status: 400 }
+            );
+         }
+      }
       if (request.url === home + 'api/select-folder' && request.method === 'POST') {
          if (!nativeAction(request, window.isFocused() && contents.getURL().startsWith(home)))
             return new Response(null, { status: 403 });

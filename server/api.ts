@@ -18,6 +18,8 @@ import { json, payload } from './http.ts';
 import { observe } from './live/observers.ts';
 import { projectActivity } from './live/registry.ts';
 import { starters } from './starters.ts';
+import { importWorld } from './world/archive.ts';
+import { descriptions, releaseWorld } from './world/saves.ts';
 import { dependencyRequest, manageBedrock } from './world/bedrock-server.ts';
 import { savedWorlds } from './world/generate.ts';
 import { terrainBytes } from './world/storage.ts';
@@ -50,6 +52,14 @@ export async function api(req: Request, url: URL): Promise<Response> {
       }
       case 'GET /api/bsmap':
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
+      case 'GET /api/worlds':
+         return json(descriptions(version.parse(q.get('version'))));
+      case 'POST /api/world-import':
+         if (!req.body) throw new UserError('Selecciona una partida.');
+         return json(await importWorld(req.body, req.signal));
+      case 'POST /api/world-release':
+         releaseWorld(z.object({ save: z.string().max(255) }).parse(await payload(req)).save);
+         return json(null);
       case 'GET /api/saves':
          return json(savedWorlds(version.optional().parse(q.get('version') ?? undefined)));
       case 'GET /api/overworld':

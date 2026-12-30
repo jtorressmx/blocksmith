@@ -19,6 +19,18 @@ export function terrainWidth(world: { radius?: number }) {
 export const caveAir = 65535;
 export const voidAir = 65534;
 
+export type WorldInfo = {
+   save: string;
+   name: string;
+   edition: 'java' | 'bedrock';
+   release?: string;
+   seed?: string;
+   spawn: [number, number];
+   modified: number;
+   imported?: boolean;
+   canGenerate: boolean;
+   issue?: string;
+};
 export type TerrainSupport = {
    dimension: 'overworld';
    sources: ('seed' | 'random' | 'save')[];

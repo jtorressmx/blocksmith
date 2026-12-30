@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { hash, randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -20,9 +20,11 @@ import {
 import { UserError } from '../core/limits.ts';
 import { gamePath } from '../game/path.ts';
 import { packaged } from '../runtime.ts';
-import { bedrockSaves, bedrockTerrain } from './bedrock.ts';
+import { bedrockTerrain } from './bedrock.ts';
 import { bedrockStatus, serverVersion } from './bedrock-server.ts';
 import { generateBedrock } from './dedicated.ts';
+import { resolveSave } from './saves.ts';
+export { savedWorlds } from './saves.ts';
 import { matchingTerrain, packTerrain, worldInput } from './storage.ts';
 
 declare const BLOCKSMITH_WORLD_SOURCE: string | undefined;
@@ -99,19 +101,6 @@ async function classPath() {
    return files.join(delimiter);
 }
 
-/** Find a local save by its exact directory entry, ignoring links and other dimensions.
- * @param name Folder returned by the saves directory listing.
- * @returns An existing Overworld region directory, or undefined for unavailable saves.
- */
-function regionDirectory(name: string) {
-   let path = join(gamePath(), 'saves');
-   for (const part of [name, 'dimensions', 'minecraft', 'overworld', 'region']) {
-      path = join(path, part);
-      if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) return;
-   }
-   return path;
-}
-
 /** Describe the available Overworld sources for both the editor and MCP.
  * @param version Qualified project version.
  * @returns Source options and bounds, or undefined for unsupported releases.
@@ -127,25 +116,6 @@ export function terrainSupport(version: string): TerrainSupport | undefined {
       maxTarget: 32768 - width / 2,
       bedrockServer: bedrock ? serverVersion : undefined,
    };
-}
-
-/** List locally available saves for the selected release.
- * @param version Project installation key, defaulting to the supported Java release.
- * @returns Local labels without directory paths or player data.
- */
-export function savedWorlds(version = worldVersion) {
-   if (version === bedrockWorldVersion) return [...bedrockSaves().keys()];
-   if (version !== worldVersion) return [];
-   try {
-      const root = join(gamePath(), 'saves');
-      if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return [];
-      return readdirSync(root, { withFileTypes: true })
-         .filter((entry) => entry.isDirectory() && regionDirectory(entry.name))
-         .map((entry) => entry.name)
-         .sort((a, b) => a.localeCompare(b));
-   } catch {
-      throw new UserError('No se pudo leer la carpeta saves de Minecraft Java.');
-   }
 }
 
 /** Generate a standalone fragment or read a saved Overworld in isolated temporary storage.
@@ -164,15 +134,7 @@ export async function generate(version: string, options: WorldOptions, signal?: 
    const input = worldInput.parse(options);
    const save = input.save;
    const bedrock = version === bedrockWorldVersion;
-   const directory =
-      save &&
-      (bedrock
-         ? bedrockSaves().get(save)
-         : savedWorlds().includes(save)
-           ? regionDirectory(save)
-           : undefined);
-   if (save && !directory)
-      throw new UserError('El mundo guardado ya no está disponible en esta edición.');
+   const directory = save && resolveSave(version, save).directory;
    const width = terrainWidth(input);
    if ([input.x, input.z].some((value) => value < -32768 + width / 2 || value > 32768 - width / 2))
       throw new UserError('El radio supera el límite de coordenadas.');
@@ -198,7 +160,7 @@ export async function generate(version: string, options: WorldOptions, signal?: 
       signal?.throwIfAborted();
       if (bedrock) {
          const data = directory
-            ? await bedrockTerrain(join(directory, 'db'), world, signal)
+            ? await bedrockTerrain(directory, world, signal)
             : await generateBedrock(world, signal);
          return { world, data };
       }

@@ -5,6 +5,8 @@ import { bedrockLinks } from '../../shared/api.ts';
 import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
 import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
+import { openWorld } from '../world/archive.ts';
+import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
 import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
 import { worldInput } from '../world/storage.ts';
@@ -59,6 +61,40 @@ export function registerLibrary(server: McpServer): void {
       }
    );
    server.registerTool(
+      'open_world',
+      {
+         description:
+            'Open a local Minecraft folder, .zip or .mcworld explicitly selected by the user. Returns temporary save label, edition, original version, seed and spawn. Use save with inspect_world_area and create_project in this session. Never modifies the source. Close with close_world when finished.',
+         inputSchema: { path: z.string().min(1).max(4096) },
+         annotations: addition,
+      },
+      async ({ path }, { signal }) => {
+         try {
+            const info = await openWorld(path, signal);
+            return reply(() => ({
+               ...info,
+               version: info.edition === 'bedrock' ? bedrockWorldVersion : worldVersion,
+            }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'close_world',
+      {
+         description:
+            'Release a temporary open_world selection and its private extraction. Does not remove any project or original world.',
+         inputSchema: { save: z.string().max(255) },
+         annotations: modification,
+      },
+      ({ save }) =>
+         reply(() => {
+            releaseWorld(save);
+            return { closed: true };
+         })
+   );
+   server.registerTool(
       'list_saved_worlds',
       {
          description:
@@ -80,6 +116,7 @@ export function registerLibrary(server: McpServer): void {
                version: selected,
                width,
                total: saves.length,
+               worlds: descriptions(selected, saves.slice(offset, offset + 100)),
                saves: saves.slice(offset, offset + 100),
                nextOffset: offset + 100 < saves.length ? offset + 100 : undefined,
             };

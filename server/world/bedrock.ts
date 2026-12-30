@@ -93,9 +93,9 @@ export function bedrockSaves() {
 
 /** Read the selected save's level header without loading packs or entities.
  * @param path World root, already selected from the local inventory.
- * @returns Signed 64-bit seed recorded by Bedrock.
+ * @returns Header with the original signed seed and optional spawn information.
  */
-export function bedrockSeed(path: string) {
+export function bedrockHeader(path: string) {
    const file = join(path, 'level.dat');
    const stat = lstatSync(file);
    if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw new RangeError();
@@ -103,7 +103,17 @@ export function bedrockSeed(path: string) {
    if (bytes.readUInt32LE(4) !== bytes.length - 8) throw new RangeError();
    const root = readStructure(bytes.subarray(8));
    if (!record(root) || typeof root.RandomSeed !== 'bigint') throw new RangeError();
-   return root.RandomSeed.toString();
+   return { ...root, RandomSeed: root.RandomSeed } as Record<string, unknown> & {
+      RandomSeed: bigint;
+   };
+}
+
+/** Extract the generation seed from a verified Bedrock header.
+ * @param path Selected world directory.
+ * @returns Exact signed decimal seed.
+ */
+export function bedrockSeed(path: string) {
+   return bedrockHeader(path).RandomSeed.toString();
 }
 
 /** Address the completed chunk flag or an Overworld subchunk, without dimension bytes.
