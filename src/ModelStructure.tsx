@@ -118,19 +118,7 @@ export function ModelStructure({
          </section>
          {part && (
             <section>
-               <div className="row part-title">
-                  <h2 className="grow">{part.name}</h2>
-                  {part.regions && (
-                     <button
-                        className="rig-toggle"
-                        aria-pressed={isolate}
-                        onClick={() => change({ ...display, isolate: !isolate })}
-                     >
-                        <Focus size={16} />
-                        {isolate ? 'Ver conjunto' : 'Aislar'}
-                     </button>
-                  )}
-               </div>
+               <h2>{part.name}</h2>
                {part.role && <p>{part.role}</p>}
                {part.description && <p>{part.description}</p>}
                {part.parentId && (
@@ -148,6 +136,16 @@ export function ModelStructure({
                         <dd>{part.anchors.map((a) => a.name).join(', ')}</dd>
                      </div>
                   </dl>
+               )}
+               {part.regions && (
+                  <button
+                     className="rig-toggle rest-button"
+                     aria-pressed={isolate}
+                     onClick={() => change({ ...display, isolate: !isolate })}
+                  >
+                     <Focus size={16} />
+                     {isolate ? 'Ver conjunto' : 'Aislar'}
+                  </button>
                )}
                {part.motion?.map((m) => {
                   const { axis, kind, min, max } = m;
