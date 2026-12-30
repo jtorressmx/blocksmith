@@ -129,8 +129,8 @@ export function Export({
             </div>
             {!isMap && project.world && (
                <p className="muted">
-                  La litemática incluye solo la construcción. El terreno y las excavaciones de la
-                  vista previa quedan fuera.
+                  El archivo incluye solo la construcción. El terreno y las excavaciones de la vista
+                  previa quedan fuera.
                </p>
             )}
             {!isMap && support && support.count > 0 && (

@@ -11,7 +11,7 @@ import { dataDir } from './database.ts';
 import { litematic, mcstructure, UserError } from './index.ts';
 import { appVersion, placeId } from './map-schema.ts';
 import { addition, id, reply, revision } from './protocol.ts';
-import { project, stored } from './queries.ts';
+import { stored } from './queries.ts';
 
 /** Write a new export in the managed directory without overwriting existing files.
  * @param id Validated project UUID.
@@ -35,38 +35,36 @@ function publish(id: string, extension: '.bsmap' | '.litematic' | '.mcstructure'
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
+   const model = {
+      id,
+      zone: placeId.optional(),
+      revision: revision
+         .optional()
+         .describe(
+            'Required for terrain projects. Use the revision the player approved to prevent exporting subsequent edits.'
+         ),
+   };
    server.registerTool(
       'export_litematic',
       {
          description:
             'Java only. After user approval write a new .litematic for the model or a named zone and return its local path. Terrain and preview excavations are excluded. World projects anchor layers.seaLevel at the placement origin. Local plans keep their original offsets. Existing files and game worlds are untouched.',
          annotations: addition,
-         inputSchema: {
-            id,
-            zone: placeId.optional(),
-            revision: revision
-               .optional()
-               .describe(
-                  'Required for terrain projects. Use the revision the player approved to prevent exporting subsequent edits.'
-               ),
-         },
+         inputSchema: model,
       },
       ({ id, zone, revision }) =>
-         reply(() => {
-            if (revision === undefined && project(id).world)
-               throw new UserError('Indica la revisión del modelo que aprobó el jugador.');
-            return publish(id, '.litematic', litematic(id, zone, revision));
-         })
+         reply(() => publish(id, '.litematic', litematic(id, zone, revision)))
    );
    server.registerTool(
       'export_mcstructure',
       {
          description:
-            'Bedrock only. Export saved geometry and supported figures for the full project or one zone as a new local .mcstructure file. The minimum occupied corner is the structure origin. Returns its absolute path. Existing files and game worlds are untouched.',
+            'Bedrock only. After user approval export saved geometry and supported figures for the full model or one zone as a new local .mcstructure file. Terrain and preview excavations are excluded. The minimum occupied corner is the structure origin. Returns its absolute path. Existing files and game worlds are untouched.',
          annotations: addition,
-         inputSchema: { id, zone: placeId.optional() },
+         inputSchema: model,
       },
-      ({ id, zone }) => reply(() => publish(id, '.mcstructure', mcstructure(id, zone)))
+      ({ id, zone, revision }) =>
+         reply(() => publish(id, '.mcstructure', mcstructure(id, zone, revision)))
    );
    server.registerTool(
       'export_map',

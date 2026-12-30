@@ -28,7 +28,7 @@ export async function exchange(req: Request, query: URLSearchParams, bedrock = f
       .positive()
       .optional()
       .parse(query.get('revision') ?? undefined);
-   const data = bedrock ? mcstructure(id, zone) : litematic(id, zone, revision);
+   const data = (bedrock ? mcstructure : litematic)(id, zone, revision);
    return new Response(new Uint8Array(data), {
       headers: {
          'Content-Type': 'application/octet-stream',

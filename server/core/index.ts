@@ -87,17 +87,29 @@ export function importLitematic(name: string, version: string, bytes: Buffer): P
    });
 }
 
+/** Read only the reviewed model snapshot, without composing the terrain layer.
+ * @param id Project identifier.
+ * @param revision Accepted revision, mandatory for terrain projects.
+ * @returns Saved build if the review still matches.
+ */
+function reviewed(id: string, revision?: number) {
+   const build = read(id);
+   if (revision === undefined && build.world)
+      throw new UserError('Indica la revisión del modelo que aprobó el jugador.');
+   if (revision !== undefined && build.revision !== revision)
+      throw new UserError('La construcción cambió. Revisa la nueva versión antes de exportar.');
+   return build;
+}
+
 /**
  * Export the latest stored geometry for the project's installed client.
  * @param id Project identifier.
  * @param zone Optional zone ID to export with the original project coordinates.
- * @param revision Optional revision accepted by the viewer.
+ * @param revision Accepted revision, required for terrain projects.
  * @returns A .litematic download.
  */
 export function litematic(id: string, zone?: string, revision?: number): Buffer {
-   const build = read(id);
-   if (revision !== undefined && build.revision !== revision)
-      throw new UserError('La construcción cambió. Revisa la nueva versión antes de exportar.');
+   const build = reviewed(id, revision);
    const selection = zone === undefined ? build : crop(build, findZone(build.map, zone));
    return schematic(selection, dataVersion(build.version));
 }
@@ -121,9 +133,10 @@ export function importStructure(name: string, version: string, bytes: Buffer): P
 /** Export the current Bedrock geometry with an optional zone boundary.
  * @param id Project UUID.
  * @param zone Saved zone ID or undefined for the complete project.
+ * @param revision Accepted revision, required for terrain projects.
  * @returns Bedrock .mcstructure bytes.
  */
-export function mcstructure(id: string, zone?: string): Buffer {
-   const build = read(id);
+export function mcstructure(id: string, zone?: string, revision?: number): Buffer {
+   const build = reviewed(id, revision);
    return structure(zone === undefined ? build : crop(build, findZone(build.map, zone)));
 }
