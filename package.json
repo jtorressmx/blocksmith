@@ -13,6 +13,7 @@
       "@fontsource/chakra-petch": "^6.0.1",
       "@lobehub/icons-static-svg": "^1.107.0",
       "@modelcontextprotocol/sdk": "^1.32.3",
+      "@wasm-audio-decoders/ogg-vorbis": "^0.1.20",
       "compare-versions": "^6.1.1",
       "fflate": "^0.8.4",
       "jpeg-js": "^0.4.4",
