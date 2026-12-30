@@ -91,6 +91,7 @@ export function collision(state: State): CollisionBox[] {
    const { id, fields } = state;
    if (/(?:_wall|_fence|_bars|_pane)$/.test(id)) return posts(state);
    if (id.endsWith('copper_golem_statue')) return [[3 / 16, 0, 3 / 16, 13 / 16, 14 / 16, 13 / 16]];
+   if (id.endsWith('campfire')) return [[0, 0, 0, 1, 7 / 16, 1]];
    if (id.endsWith('_fence_gate')) {
       if (fields.open === 'true') return [];
       return fields.facing === 'east' || fields.facing === 'west'

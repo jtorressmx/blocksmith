@@ -9,7 +9,7 @@ import { Grid, placement } from './grid.ts';
 import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 
 /**
- * Compose installed item variants, combine stacks or retain source water on placement.
+ * Compose installed item variants, combine stacks or extinguish waterlogged flames on placement.
  * @param current Existing state with authored properties.
  * @param target Requested state with defaults applied.
  * @param stack Whether to add matching items instead of setting a count.
@@ -61,7 +61,11 @@ function combine(
          current.entry.info.id,
          current.fields.waterlogged === 'true'
             ? current.explicit
-            : { ...current.explicit, waterlogged: 'true' }
+            : {
+                 ...current.explicit,
+                 waterlogged: 'true',
+                 ...(current.fields.lit && { lit: 'false' }),
+              }
       );
    if (
       fields.waterlogged === 'false' &&
@@ -70,7 +74,11 @@ function combine(
       ((current.id === 'water' && current.fields.level === '0') ||
          current.fields.waterlogged === 'true')
    )
-      return formatState(entry.info.id, { ...explicit, waterlogged: 'true' });
+      return formatState(entry.info.id, {
+         ...explicit,
+         waterlogged: 'true',
+         ...(fields.lit && { lit: 'false' }),
+      });
 }
 
 /**
