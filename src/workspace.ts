@@ -1,7 +1,7 @@
 import type { McpStatus, Setup } from '../shared/api.ts';
 import type { WorldType } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
-import type { DisplayMode } from './scene/display.ts';
+import type { DisplayMode, DisplayStyle } from './scene/display.ts';
 
 export const worldLabels: Record<WorldType, string> = {
    terrain: 'Mundo con terreno',
@@ -16,12 +16,14 @@ export type Panel =
 
 export type Workspace = {
    config: Setup;
-   display: DisplayMode;
+   display: DisplayStyle;
+   renderMode: DisplayMode;
+   setDynamicLight: (enabled: boolean) => void;
    brightness: number;
    setBrightness: (value: number) => void;
    locale: string;
    setLocale: (code: string) => void;
-   setDisplay: (next: DisplayMode) => void;
+   setDisplay: (next: DisplayStyle) => void;
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;
@@ -32,7 +34,7 @@ export const workingTitle = 'Construyendo con MCP';
 
 /** Describe public work consistently in the library, viewer and paused flight.
  * @param status Activity of the current MCP session, absent before an agent connects.
- * @returns Whether live controls apply, the heading and public session state in Spanish.
+ * @returns Live control visibility, heading and a detail string that is empty without a session.
  */
 export function constructionStatus(status?: McpStatus) {
    if (status === 'planning' || status === 'drafting') {
@@ -44,8 +46,8 @@ export function constructionStatus(status?: McpStatus) {
    }
    return {
       working: false,
-      title: 'Construcción con MCP',
-      detail: status === 'connected' ? 'Agente conectado' : 'Esperando al agente',
+      title: status === 'connected' ? 'Construcción con MCP' : 'Proyecto vacío',
+      detail: status === 'connected' ? 'Agente conectado' : '',
    };
 }
 

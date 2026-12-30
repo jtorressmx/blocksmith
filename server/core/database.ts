@@ -46,6 +46,13 @@ function connect(): DatabaseSync {
          data BLOB NOT NULL,
          PRIMARY KEY (id, sequence)
       ) STRICT;
+      -- Older clients sharing this profile sweep zero-block projects without checking for terrain.
+      CREATE TRIGGER IF NOT EXISTS protect_preloaded_worlds BEFORE DELETE ON projects
+      WHEN EXISTS (SELECT 1 FROM overworlds WHERE id=OLD.id)
+         AND (SELECT count FROM snapshots WHERE id=OLD.id ORDER BY sequence DESC LIMIT 1)=0
+      BEGIN
+         SELECT RAISE(IGNORE);
+      END;
    `);
    return connection;
 }

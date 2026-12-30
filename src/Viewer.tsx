@@ -794,7 +794,7 @@ export function Viewer({
                   walk={pin?.walkRevision === view.revision}
                   leavePlace={place || overhead ? () => visit() : undefined}
                   pick={selection && pick}
-                  display={app.display}
+                  display={app.renderMode}
                   brightness={app.brightness}
                   hidden={hidden || guide || empty}
                   retry={startRetry}

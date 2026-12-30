@@ -7,10 +7,11 @@ const vertexShader = `
    varying float highlight;
    uniform sampler2D lightTable;
    uniform bool unlit;
+   uniform bool blockLight;
    varying vec2 tile;
    varying vec3 multiplier;
 
-   /** Combine biome tint, face shading and both light levels per vertex. No inputs.
+   /** Combine biome tint, face shading and the selected light channels per vertex. No inputs.
     * @returns Nothing. Writes the clip position and interpolated surface attributes.
     */
    void main() {
@@ -18,7 +19,8 @@ const vertexShader = `
       highlight = placed * glow;
       multiplier = color;
       if (!unlit) {
-         vec2 samplePoint = (lighting.xy + 8.0) / 256.0;
+         vec2 levels = vec2(blockLight ? lighting.x : 0.0, lighting.y);
+         vec2 samplePoint = (levels + 8.0) / 256.0;
          multiplier *= texture2D(lightTable, samplePoint).rgb * (lighting.z / 255.0);
       }
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -49,6 +51,8 @@ const fragmentShader = `
  * @param blend Whether the pass retains partial transparency instead of testing alpha.
  * @param unlit Shared switch for the original texture view.
  * @param unlit.value Whether to bypass the light table and face shading.
+ * @param blockLight Shared switch for emitted light.
+ * @param blockLight.value Whether to sample the baked block level alongside skylight.
  * @param glow Shared highlight for one accepted live batch.
  * @param glow.value Remaining highlight intensity from zero to one.
  * @returns A material that borrows both textures.
@@ -58,6 +62,7 @@ export function blockMaterial(
    table: Texture,
    blend: boolean,
    unlit: { value: boolean },
+   blockLight: { value: boolean },
    glow: { value: number }
 ) {
    return new ShaderMaterial({
@@ -71,6 +76,7 @@ export function blockMaterial(
          lightTable: { value: table },
          cutoff: { value: blend ? 0.001 : 0.45 },
          unlit,
+         blockLight,
          glow,
       },
    });

@@ -1,4 +1,4 @@
-import { ChevronRight, Hourglass, Navigation, PlugZap, Radio } from 'lucide-react';
+import { Box, ChevronRight, Navigation, PlugZap, Radio } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 
 import type { LibraryProject } from '../shared/api.ts';
@@ -58,7 +58,7 @@ export function ProjectIntro({
  * @param props.project.mcpStatus Optional state of the agent session.
  * @param props.fly Enters free flight without arguments.
  * @param props.copyId Receives the UUID and handles clipboard feedback.
- * @returns An illustrated MCP start screen without model details.
+ * @returns An empty project notice with connection details only while an agent is present.
  */
 export function EmptyProject({
    project,
@@ -70,7 +70,7 @@ export function EmptyProject({
    copyId: Workspace['copyId'];
 }) {
    const status = constructionStatus(project.mcpStatus);
-   const StatusIcon = project.mcpStatus ? Radio : Hourglass;
+   const StatusIcon = project.mcpStatus ? Radio : Box;
 
    return (
       <ProjectIntro
@@ -78,7 +78,8 @@ export function EmptyProject({
          status={
             <>
                <StatusIcon size={18} aria-hidden="true" />
-               {status.detail} · {versionLabel(project.version)}
+               {status.detail && status.detail + ' · '}
+               {versionLabel(project.version)}
             </>
          }
          description={

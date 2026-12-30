@@ -14,7 +14,7 @@ export function assetSource(build: Build) {
 /** Check actual exterior cells and figure identities, including implicit neighbor edits.
  * @param previous Exterior associated with the last displayed view.
  * @param next Exterior requested by a new model.
- * @returns Whether the previous unlit pass still represents the entire exterior.
+ * @returns Whether the previous geometry and light samples still represent the entire exterior.
  */
 export function sameExterior(previous: Build, next: Build) {
    if (previous === next) return true;

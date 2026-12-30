@@ -187,10 +187,11 @@ export function* chunkSteps(
    const root = new Group();
    const table = lightmap();
    const unlit = { value: display === 'unlit' };
+   const blockLight = { value: display === 'lit' };
    const glow = { value: 0 };
    let firstFrame: number | undefined;
-   const solid = blockMaterial(atlas.texture, table.texture, false, unlit, glow);
-   const blend = blockMaterial(atlas.texture, table.texture, true, unlit, glow);
+   const solid = blockMaterial(atlas.texture, table.texture, false, unlit, blockLight, glow);
+   const blend = blockMaterial(atlas.texture, table.texture, true, unlit, blockLight, glow);
    const chunks = new Map<Region, ChunkMesh[]>();
    const population: Region = { cells: figures, bottom: -Infinity, top: Infinity };
    const streams: Region = { cells: [], bottom: -Infinity, top: Infinity };
@@ -262,6 +263,7 @@ export function* chunkSteps(
       if (display === mode) return;
       display = mode;
       unlit.value = mode === 'unlit';
+      blockLight.value = mode === 'lit';
       relight();
    }
 
@@ -516,6 +518,7 @@ export function* chunkSteps(
       appearance,
       table,
       unlit,
+      blockLight,
       dispose,
    };
 }

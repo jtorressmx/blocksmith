@@ -248,9 +248,9 @@ export function Gallery({
                      >
                         <div className="cover">
                            <Preview
-                              key={p.snapshot + ':' + app.display}
+                              key={p.snapshot + ':' + app.renderMode}
                               project={p}
-                              display={app.display}
+                              display={app.renderMode}
                            />
                            {p.world && (
                               <span

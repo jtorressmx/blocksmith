@@ -7,6 +7,7 @@ import { commitPreview, edit } from './edit.ts';
 import { setEntities } from './entities.ts';
 import { entities } from './entity-schema.ts';
 import { undo } from './history.ts';
+import { discardEmpty } from './library.ts';
 import { UserError } from './limits.ts';
 import { placeId } from './map-schema.ts';
 import { operations } from './operations.ts';
@@ -42,18 +43,32 @@ export function registerEdits(server: McpServer): void {
       'finish_activity',
       {
          description:
-            'End this session’s public activity on a project when stopping without a block save. Restores the saved view for spectators. Does not save or delete the private draft, change history or stop another agent. A successful commit_preview already ends activity.',
-         annotations: addition,
-         inputSchema: z.strictObject({ id, revision }),
+            'End this session’s public activity when stopping without a block save. Set discardEmpty when abandoning a new workspace to permanently delete it and its history if its current revision has neither blocks nor terrain. A successful commit_preview already ends activity.',
+         annotations: modification,
+         inputSchema: z.strictObject({
+            id,
+            revision,
+            discardEmpty: z
+               .boolean()
+               .optional()
+               .describe(
+                  'Delete the abandoned workspace only if it has neither blocks nor terrain. Defaults to false.'
+               ),
+         }),
       },
-      ({ id, revision }) =>
+      ({ id, revision, discardEmpty: discard }) =>
          reply(() => {
             if (project(id).revision !== revision)
                throw new UserError(
                   'El proyecto cambió. Consulta inspect_project para actualizar la revisión.'
                );
             finishActivity(id);
-            return { id, revision, saved: false };
+            return {
+               id,
+               revision,
+               saved: false,
+               removed: Boolean(discard && discardEmpty(id, revision)),
+            };
          })
    );
    server.registerTool(

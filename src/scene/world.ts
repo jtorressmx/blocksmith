@@ -240,7 +240,7 @@ export async function loadWorld(
       );
    const combined = terrain ? composeTerrain(build, terrain, mask) : undefined;
    const lighting =
-      signal && display === 'lit'
+      signal && display !== 'unlit'
          ? worker?.bake(combined ?? build, shapes, figures, cut, signal, combined?.buried)
          : undefined;
    const indexing = indexSteps(

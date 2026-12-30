@@ -8,7 +8,11 @@ import { query } from './protocol.ts';
 export const liveGuidance =
    'When asked to update a project by ID, inspect_project with that exact ID and call report_activity with its revision before designing, even without viewers. Keep the same project. Stream dry runs in one session with activity.phase and activity.message on each batch. Saving blocks ends activity. Use finish_activity when stopping without a block save. Use the player’s language. Never broadcast reasoning, prompts, chat, commands, notes or secrets. Never poll for viewers.';
 
+const workspaceGuidance =
+   'Keep the ID from create_project. Workspaces without terrain appear in the library after their first block save. If abandoning a new workspace, call finish_activity with discardEmpty:true.';
+
 export const instructions = [
+   workspaceGuidance,
    'Active Blocksmith MCP ' +
       manifest.version +
       '. Mention this and the selected Minecraft edition and release in the first build update and final chat message.',
@@ -52,7 +56,13 @@ export function registerPrompt(server: McpServer): void {
       },
       ({ brief }) => ({
          messages: [
-            { role: 'user', content: { type: 'text', text: creationGuide + '\n\n' + brief } },
+            {
+               role: 'user',
+               content: {
+                  type: 'text',
+                  text: creationGuide + '\n\n' + workspaceGuidance + '\n\n' + brief,
+               },
+            },
          ],
       })
    );

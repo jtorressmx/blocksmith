@@ -29,8 +29,9 @@ type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; 
 type Background = { world: World; reference: WebGLRenderTarget; users: number };
 type Source = { world: World; model: Model; background?: Background };
 
-/** Retain the unlit exterior while only the isolated interior changes.
+/** Retain the exterior and its light samples while only the isolated interior changes.
  * @param build Geometry outside the current selection.
+ * @param display Initial lighting mode for a new exterior.
  * @param source Active view whose exterior may be shared.
  * @param signal Cancels loading when a newer batch arrives.
  * @param cut Initial layer cutoff for a newly allocated exterior.
@@ -38,6 +39,7 @@ type Source = { world: World; model: Model; background?: Background };
  */
 async function backgroundFor(
    build: Build,
+   display: DisplayMode,
    source: Source | undefined,
    signal: AbortSignal,
    cut: number
@@ -50,11 +52,13 @@ async function backgroundFor(
       source.background.users++;
       return source.background;
    }
-   const world = await loadWorld(build, 'unlit', {
+   const worker = lightingWorker();
+   const world = await loadWorld(build, display, {
       signal,
+      worker,
       cut,
       source: source?.background?.world ?? source?.world,
-   });
+   }).finally(worker.dispose);
    return { world, reference: new WebGLRenderTarget(1, 1), users: 1 };
 }
 
@@ -101,7 +105,7 @@ async function prepare(
          cut,
          source: source?.world,
       }),
-      model.surroundings && backgroundFor(model.surroundings, source, signal, cut),
+      model.surroundings && backgroundFor(model.surroundings, display, source, signal, cut),
    ]);
    if (main.status === 'rejected' || context.status === 'rejected' || signal.aborted) {
       if (main.status === 'fulfilled') main.value.dispose();
@@ -428,6 +432,7 @@ export async function mountScene(
          backdrop.plane.visible = gridVisible;
          canvas.setAttribute('aria-label', 'Vista 3D de ' + next.build.name);
          world.appearance(display);
+         exterior?.appearance(display);
          requestedLayer = incomingLayer;
          maxY = requestedLayer;
          world.layer(maxY);
@@ -582,10 +587,11 @@ export async function mountScene(
          pendingRatio = 0;
       }
       const minute = climate.advance(elapsed);
+      const sun = daylight(minute, conditions.weather, conditions.intensity);
       world.chunks.table.update(
-         daylight(minute, conditions.weather, conditions.intensity),
+         sun,
          brightness,
-         conditions.playing && emitters && !reduced.matches && !world.chunks.unlit.value
+         conditions.playing && emitters && !reduced.matches && world.chunks.blockLight.value
             ? elapsed
             : 0
       );
@@ -600,7 +606,11 @@ export async function mountScene(
       audio.update(conditions, particles.sheltered(camera.position, maxY), camera, maxY);
       const feedback = picker.animate(seconds);
       if (cameraChanged) updateFocus();
-      if (reference && exterior && cameraChanged) {
+      const exteriorChanged =
+         exterior &&
+         display !== 'unlit' &&
+         exterior.chunks.table.update(Math.round(sun * 255) / 255, brightness);
+      if (reference && exterior && (cameraChanged || exteriorChanged)) {
          renderer.setRenderTarget(reference);
          renderer.render(exterior.scene, camera);
          renderer.setRenderTarget(null);
@@ -678,6 +688,7 @@ export async function mountScene(
       brightness = gamma;
       display = mode;
       world.appearance(mode);
+      exterior?.appearance(mode);
       refresh();
    }
 

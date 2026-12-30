@@ -178,11 +178,12 @@ export async function selectFolder(): Promise<string | null> {
    return typeof result === 'string' ? result : null;
 }
 
-/** List project metadata and current MCP activity. No inputs.
+/** List project metadata and current MCP activity.
+ * @param open Optional project being viewed, including a provisional workspace.
  * @returns Library entries ordered by most recent project update.
  */
-export async function projects(): Promise<LibraryProject[]> {
-   return (await request('projects')).json();
+export async function projects(open?: string): Promise<LibraryProject[]> {
+   return (await request(open ? 'projects?open=' + encodeURIComponent(open) : 'projects')).json();
 }
 
 /** Read a revision.

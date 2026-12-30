@@ -8,20 +8,32 @@ import { command, message, projects, setup } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import { Gallery } from './Gallery.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
-import { defaultBrightness, type DisplayMode } from './scene/display.ts';
+import { defaultBrightness, type DisplayStyle, displayStyles } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
 import { pruneThumbnails } from './thumbnails.ts';
 import { Viewer } from './Viewer.tsx';
 import type { Panel, Workspace } from './workspace.ts';
 
-/** Restore the lighting preference, including the former Minecraft Vanilla selection. No inputs.
- * @returns Minecraft lighting unless the user explicitly selected constant brightness.
+/** Restore the lighting preference on this device. No inputs.
+ * @returns The selected mode or Vanilla for legacy, missing or unreadable settings.
  */
-function savedDisplay(): DisplayMode {
+function savedDisplay(): DisplayStyle {
    try {
-      return localStorage.getItem('display') === 'unlit' ? 'unlit' : 'lit';
+      const saved = localStorage.getItem('display');
+      return displayStyles.find((mode) => mode === saved) ?? 'lit';
    } catch {
       return 'lit';
+   }
+}
+
+/** Restore block emission independently of the selected display style. No inputs.
+ * @returns True unless the user explicitly disabled dynamic lighting.
+ */
+function savedDynamicLight() {
+   try {
+      return localStorage.getItem('dynamic-light') !== 'false';
+   } catch {
+      return true;
    }
 }
 
@@ -60,6 +72,7 @@ export function App() {
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<LibraryProject[]>([]);
    const [display, setMode] = useState(savedDisplay);
+   const [dynamicLight, setEmission] = useState(savedDynamicLight);
    const [brightness, setLevel] = useState(savedBrightness);
    const languageWrites = useRef(Promise.resolve());
    const [panel, show] = useState<Panel | null>(null);
@@ -102,7 +115,8 @@ export function App() {
          const sequence = ++current.current;
          if (settings) await languageWrites.current;
          const info = settings ? await setup() : undefined;
-         const next = await projects();
+         const open = /^#proyecto\/([0-9a-f-]{36})(?:\/|$)/i.exec(location.hash)?.[1];
+         const next = await projects(open);
          if (info && !info.locale) {
             info.locale = legacyLocale();
             if (info.locale) saveLanguage(info.locale);
@@ -182,12 +196,24 @@ export function App() {
     * @param next Mode chosen for project previews and the viewer.
     * @returns Nothing. A failed write leaves the new mode active for this session.
     */
-   function setDisplay(next: DisplayMode) {
+   function setDisplay(next: DisplayStyle) {
       setMode(next);
       try {
          localStorage.setItem('display', next);
       } catch {
          notify('La visualización elegida solo se aplicará durante esta sesión.');
+      }
+   }
+   /** Remember block emission across launches and switches to raw textures.
+    * @param enabled Whether luminous blocks light their surroundings in Vanilla.
+    * @returns Nothing. A failed write leaves the switch active for this session.
+    */
+   function setDynamicLight(enabled: boolean) {
+      setEmission(enabled);
+      try {
+         localStorage.setItem('dynamic-light', String(enabled));
+      } catch {
+         notify('El ajuste de luz dinámica solo se aplicará durante esta sesión.');
       }
    }
    /** Apply shadow brightness to all models and remember it across launches.
@@ -228,6 +254,8 @@ export function App() {
       setLocale,
       display,
       setDisplay,
+      renderMode: display === 'lit' && !dynamicLight ? 'sky' : display,
+      setDynamicLight,
       brightness,
       setBrightness,
       show,

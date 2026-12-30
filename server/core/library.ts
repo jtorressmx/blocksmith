@@ -43,12 +43,32 @@ export function duplicate(id: string): Project {
 }
 
 /**
- * Delete a project and cascade to its snapshots.
+ * Explicitly release any protected terrain and delete its project and snapshots atomically.
  * @param id Identifier explicitly selected by the user.
  * @returns Nothing.
  */
 export function remove(id: string): void {
-   if (!database.prepare('DELETE FROM projects WHERE id=?').run(id).changes) {
-      throw new UserError('El proyecto no existe.');
-   }
+   transaction(() => {
+      database.prepare('DELETE FROM overworlds WHERE id=?').run(id);
+      if (!database.prepare('DELETE FROM projects WHERE id=?').run(id).changes) {
+         throw new UserError('El proyecto no existe.');
+      }
+   });
+}
+
+/** Discard a stopped workspace only if its observed revision has neither blocks nor terrain.
+ * @param id Project selected by the caller.
+ * @param revision Revision at which the caller stopped work.
+ * @returns Whether the project and its history were removed.
+ */
+export function discardEmpty(id: string, revision: number): boolean {
+   return Boolean(
+      database
+         .prepare(
+            `DELETE FROM projects WHERE id=? AND revision=?
+               AND NOT EXISTS (SELECT 1 FROM overworlds WHERE id=projects.id)
+               AND (SELECT count FROM snapshots WHERE id=projects.id ORDER BY sequence DESC LIMIT 1)=0`
+         )
+         .run(id, revision).changes
+   );
 }

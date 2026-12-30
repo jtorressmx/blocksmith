@@ -14,6 +14,8 @@
   Última versión publicada: v2.2.0 para Minecraft Java.
 </p>
 
+Blocksmith es una herramienta no oficial para Minecraft. Mojang y Microsoft no la aprueban ni están asociados con ella.
+
 ## Qué puedes hacer
 
 - **Diseña con IA.** Describe lo que quieres construir y revisa el resultado.

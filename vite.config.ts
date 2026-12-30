@@ -1,3 +1,5 @@
+import { execSync } from 'child_process';
+
 import react from '@vitejs/plugin-react';
 import { defineConfig, normalizePath } from 'vite';
 
@@ -5,9 +7,19 @@ import manifest from './package.json' with { type: 'json' };
 
 const projectRoot = normalizePath(import.meta.dirname).replace(/[()[\]{}*?!+@]/g, '\\$&');
 
+let gitBranch = '';
+try {
+   gitBranch = execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf8' }).trim();
+} catch {
+   // fuera de repositorio o git no disponible
+}
+
 export default defineConfig({
    plugins: [react()],
-   define: { 'import.meta.env.VITE_BLOCKSMITH_VERSION': JSON.stringify(manifest.version) },
+   define: {
+      'import.meta.env.VITE_BLOCKSMITH_VERSION': JSON.stringify(manifest.version),
+      'import.meta.env.VITE_GIT_BRANCH': JSON.stringify(gitBranch),
+   },
    build: {
       rolldownOptions: {
          output: {
