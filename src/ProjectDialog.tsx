@@ -127,7 +127,10 @@ export function ProjectDialog({
    const result = useWorldArea(areaTarget);
    const missingWorld =
       saved &&
-      (!result.ready || !result.chunks.length || (result.generate > 0 && !result.map?.canGenerate));
+      (result.pending ||
+         !result.ready ||
+         !result.chunks.length ||
+         (result.generate > 0 && !result.map?.canGenerate));
    const [preparing, setPreparing] = useState(false);
    const locked = busy || opening || preparing;
    /** Generate only the selected missing columns before entering the editor. No inputs.

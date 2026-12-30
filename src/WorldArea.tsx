@@ -7,6 +7,7 @@ import {
    LocateFixed,
    Map as MapIcon,
    Plus,
+   RefreshCw,
 } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
 
@@ -78,13 +79,14 @@ function describe(tile: Tile) {
       ', ' +
       tile.z +
       ' · ' +
-      (!tile.included
-         ? 'Excluido'
-         : tile.saved
-           ? 'Guardado'
-           : tile.prepared
-             ? 'Ya generado'
-             : 'Por generar')
+      (tile.saved
+         ? 'Guardado'
+         : tile.prepared
+           ? 'Ya generado'
+           : tile.included
+             ? 'Por generar'
+             : 'Sin guardar') +
+      (tile.included ? '' : ' · Excluido')
    );
 }
 
@@ -169,6 +171,16 @@ export function WorldArea({
       <section className="area-preview" aria-label="Selección de chunks">
          <div className="row area-heading">
             <strong className="grow">Selecciona el terreno</strong>
+            <button
+               type="button"
+               className="icon"
+               aria-label="Volver a leer los chunks guardados"
+               title="Volver a leer los chunks guardados"
+               disabled={!target || result.pending}
+               onClick={result.reload}
+            >
+               <RefreshCw size={17} className={result.pending ? 'spin' : undefined} />
+            </button>
             <button
                type="button"
                className="icon"

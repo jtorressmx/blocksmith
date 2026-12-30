@@ -8,20 +8,28 @@ type Filter = { save: string; mode: Mode; changed: Set<string> };
 type Frame = { save: string; key: string; map?: WorldPreview; error?: string };
 export type Tile = { x: number; z: number; saved: boolean; prepared: boolean; included: boolean };
 
-/** Request the surrounding window only after the target moves to a different chunk.
+/** Read the surrounding window on chunk changes, manual refresh or return from the game.
  * @param target Valid selected position, or undefined while editing the form.
  * @returns The latest frame for the same source and any error for this exact view.
  */
 function useWindow(target?: WorldSelection) {
    const [frame, setFrame] = useState<Frame>();
+   const [refresh, setRefresh] = useState(0);
+   /** Recheck the active save without resetting manual selection. No inputs.
+    * @returns Nothing.
+    */
+   function reload() {
+      setRefresh((value) => value + 1);
+   }
    const { save, version, radius } = target ?? {};
    const x = Math.floor((target?.x ?? 0) / 16) * 16,
       z = Math.floor((target?.z ?? 0) / 16) * 16;
-   const key = JSON.stringify([save, version, x, z, radius]);
+   const key = JSON.stringify([save, version, x, z, radius, refresh]);
    useEffect(() => {
       if (!save || !version || !radius) return;
       const controller = new AbortController();
       const { signal } = controller;
+      window.addEventListener('focus', reload, { signal });
       const timer = setTimeout(() => {
          const input = { version, save, x, z, radius };
          void worldArea({ ...input, margin: 2 }, signal)
@@ -55,10 +63,12 @@ function useWindow(target?: WorldSelection) {
          signal,
          chunks
       );
-      if (!signal.aborted) setFrame({ save: target.save, key, map });
+      if (!signal.aborted)
+         setFrame((current) => (current?.key === key ? { save: target.save, key, map } : current));
    }
    return {
       prepare,
+      reload,
       map: frame?.save === save ? frame?.map : undefined,
       error: frame?.key === key ? frame.error : undefined,
       pending: !!target && frame?.key !== key,
