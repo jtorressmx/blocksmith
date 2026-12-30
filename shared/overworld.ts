@@ -1,6 +1,7 @@
 import type { Build } from './types.ts';
 
 export const worldVersion = '26.4.1';
+export const bedrockWorldVersion = 'bedrock:1.26.70';
 export const width = 64;
 export const plane = width * width;
 export const volume = plane * 384;

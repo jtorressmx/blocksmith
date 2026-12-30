@@ -8,10 +8,17 @@ import { promisify } from 'node:util';
 
 import { z } from 'zod';
 
-import { type Overworld, width, type WorldOptions, worldVersion } from '../../shared/overworld.ts';
+import {
+   bedrockWorldVersion,
+   type Overworld,
+   width,
+   type WorldOptions,
+   worldVersion,
+} from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
 import { gamePath } from '../game/path.ts';
 import { packaged } from '../runtime.ts';
+import { bedrockSaves, bedrockTerrain } from './bedrock.ts';
 import { matchingTerrain, packTerrain, worldInput } from './storage.ts';
 
 declare const BLOCKSMITH_WORLD_SOURCE: string | undefined;
@@ -101,10 +108,13 @@ function regionDirectory(name: string) {
    return path;
 }
 
-/** List compatible save folders under the configured Java installation. No inputs.
- * @returns Local folder names without directory paths or player data.
+/** List locally available saves for the selected release.
+ * @param version Project installation key, defaulting to the supported Java release.
+ * @returns Local labels without directory paths or player data.
  */
-export function savedWorlds() {
+export function savedWorlds(version = worldVersion) {
+   if (version === bedrockWorldVersion) return [...bedrockSaves().keys()];
+   if (version !== worldVersion) return [];
    try {
       const root = join(gamePath(), 'saves');
       if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return [];
@@ -128,13 +138,20 @@ export function savedWorlds() {
  * @returns Source, exact target, aligned origin and compressed full-height terrain.
  */
 export async function generate(version: string, options: WorldOptions, signal?: AbortSignal) {
-   if (version !== worldVersion)
-      throw new UserError('El Overworld requiere Minecraft Java ' + worldVersion + '.');
+   if (version !== worldVersion && version !== bedrockWorldVersion)
+      throw new UserError('Esta versión no admite terrenos de Overworld.');
    const input = worldInput.parse(options);
    const save = input.save;
-   const directory = save && savedWorlds().includes(save) ? regionDirectory(save) : undefined;
+   const bedrock = version === bedrockWorldVersion;
+   const directory =
+      save &&
+      (bedrock
+         ? bedrockSaves().get(save)
+         : savedWorlds().includes(save)
+           ? regionDirectory(save)
+           : undefined);
    if (save && !directory)
-      throw new UserError('El mundo guardado ya no está disponible en la carpeta saves.');
+      throw new UserError('El mundo guardado ya no está disponible en esta edición.');
    const world: Overworld = {
       ...(save
          ? { save }
@@ -151,14 +168,19 @@ export async function generate(version: string, options: WorldOptions, signal?: 
    const cached = matchingTerrain(version, world);
    if (cached) return { world, data: cached };
    if (active) throw new UserError('Hay otro terreno en generación. Espera a que termine.');
-   const java = javaPath();
-   const source = packaged
-      ? join(dirname(process.execPath), 'resources', 'Overworld.java')
-      : typeof BLOCKSMITH_WORLD_SOURCE === 'string'
-        ? BLOCKSMITH_WORLD_SOURCE
-        : join(import.meta.dirname, 'Overworld.java');
    active = true;
    try {
+      signal?.throwIfAborted();
+      if (bedrock) {
+         if (!directory) throw new UserError('Selecciona una partida local de Bedrock.');
+         return { world, data: await bedrockTerrain(join(directory, 'db'), world, signal) };
+      }
+      const java = javaPath();
+      const source = packaged
+         ? join(dirname(process.execPath), 'resources', 'Overworld.java')
+         : typeof BLOCKSMITH_WORLD_SOURCE === 'string'
+           ? BLOCKSMITH_WORLD_SOURCE
+           : join(import.meta.dirname, 'Overworld.java');
       const cp = await classPath();
       const cwd = await mkdtemp(join(tmpdir(), 'blocksmith-world-'));
       try {
@@ -191,8 +213,12 @@ export async function generate(version: string, options: WorldOptions, signal?: 
          await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
       }
    } catch (error) {
-      if (error instanceof UserError) throw error;
       if (signal?.aborted) throw new UserError('Generación cancelada.');
+      if (error instanceof UserError) throw error;
+      if (bedrock)
+         throw new UserError(
+            'No se pudo leer el terreno de Bedrock. Guarda y cierra la partida y comprueba que use bloques vanilla compatibles.'
+         );
       if (save)
          throw new UserError(
             'No se pudo leer la zona completa. Visita los 16 chunks en Java ' +

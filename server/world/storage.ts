@@ -38,7 +38,7 @@ export const worldInput = z
          .min(1)
          .max(255)
          .optional()
-         .describe('Exact local folder from list_saved_worlds chosen by the player. Omit seed.'),
+         .describe('Exact save label from list_saved_worlds for this edition. Omit seed.'),
       x: coordinate.describe(
          'Exact east coordinate of the build site. Only the fragment origin is chunk-aligned.'
       ),
@@ -166,7 +166,7 @@ export function groundFor(build: Pick<Build, 'id' | 'version' | 'world' | 'excav
       if (offset < 0) throw new UserError('La selección sale del fragmento de terreno.');
       const state = data.cells[offset];
       if (!state || state >= voidAir) return false;
-      if (only && !only.has(data.states[state - 1].split('[')[0])) return false;
+      if (only && !only.has(data.states[state - 1].split(/[[+]/)[0])) return false;
       return action === 'restore' ? excavated.delete(offset) : remove(x, y, z);
    }
    const cache = new Map<string, State>();

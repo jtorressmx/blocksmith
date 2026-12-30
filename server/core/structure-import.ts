@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 import { SEA_LEVEL, worldLayers } from '../../shared/layers.ts';
 import type { Point } from '../../shared/types.ts';
-import { type BedrockCatalog, bedrockInput, fromBedrock, nativeState } from '../game/bedrock.ts';
+import {
+   type BedrockCatalog,
+   bedrockFields,
+   bedrockInput,
+   fromBedrock,
+   nativeState,
+} from '../game/bedrock.ts';
 import { resources } from '../game/resources.ts';
 import { formatState, parse } from '../game/state.ts';
 import { entities } from './entity-schema.ts';
@@ -74,15 +80,7 @@ const file = z.object({
 function placement(catalog: BedrockCatalog, entry: z.infer<typeof block>) {
    const name = entry.name.slice(10);
    if (name === 'air' && !Object.keys(entry.states).length) return;
-   const native = catalog.native.get(name);
-   const fields: Record<string, string> = {};
-   for (const [key, value] of Object.entries(entry.states)) {
-      const domain =
-         native && Object.hasOwn(native.properties, key) ? native.properties[key] : undefined;
-      fields[key] = String(
-         domain?.includes('true') && (value === 0 || value === 1) ? Boolean(value) : value
-      );
-   }
+   const fields = bedrockFields(catalog, name, entry.states);
    const state = fromBedrock(catalog, name, fields);
    const hint = entry.BlocksmithState;
    if (hint && catalog.forward.get(hint) === nativeState(catalog, state))

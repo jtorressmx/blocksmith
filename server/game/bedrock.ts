@@ -271,6 +271,29 @@ export function nativeInfo(catalog: BedrockCatalog, id: string, fields: Fields) 
    };
 }
 
+/** Convert typed native tags into the string values used by the release catalog.
+ * @param catalog Selected Bedrock registry.
+ * @param name Bare native ID.
+ * @param states Little-endian NBT state tags.
+ * @returns Native properties with booleans distinguished from integer states.
+ */
+export function bedrockFields(
+   catalog: BedrockCatalog,
+   name: string,
+   states: Record<string, string | number>
+) {
+   const native = catalog.native.get(name);
+   const fields: Fields = {};
+   for (const [key, value] of Object.entries(states)) {
+      const domain =
+         native && Object.hasOwn(native.properties, key) ? native.properties[key] : undefined;
+      fields[key] = String(
+         domain?.includes('true') && (value === 0 || value === 1) ? Boolean(value) : value
+      );
+   }
+   return fields;
+}
+
 /** Resolve Bedrock property names and IDs into the shared placement vocabulary.
  * @param catalog Registry of the selected release.
  * @param name Bare Bedrock ID.

@@ -70,7 +70,7 @@ export function terrainColumns(
          if (!state) continue;
          top ??= { y, state };
          if (
-            !/^minecraft:(?:water|lava|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)(?:\[|$)/.test(
+            !/^minecraft:(?:(?:flowing_)?(?:water|lava)|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)(?:\[|\+|$)/.test(
                state
             )
          )
