@@ -61,6 +61,18 @@ async function preparePalette(build: Build, signal?: AbortSignal, previous?: Ass
       const key = 'entity:' + entity.id;
       if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
    }
+   if (
+      palette.some((state) =>
+         /^(?:minecraft:)?(?:water|bubble_column|kelp(?:_plant)?|(?:tall_)?seagrass)(?:\[|$)|waterlogged=true/.test(
+            state
+         )
+      )
+   ) {
+      for (let level = 0; level <= 8; level++) {
+         const state = 'minecraft:water[level=' + level + ']';
+         if (!indices.has(state)) indices.set(state, palette.push(state) - 1);
+      }
+   }
    const { version } = build;
    const known = new Map(previous?.states.map((state, i) => [state, previous.models[i]]));
    const missing = palette.filter((state) => !known.has(state));
@@ -216,8 +228,7 @@ export async function loadWorld(
          for (const [a, b, c] of face.corners) bounds.expandByPoint(point.set(x + a, y + b, z + c));
    const scene = new Scene();
    const inherited =
-      source &&
-      (source.assets === shared || (source.chunks.pristine && compatible(source.assets, shared)))
+      source && source.chunks.pristine && compatible(source.assets, shared)
          ? source.chunks.share(space, cut)
          : undefined;
    const meshing = chunkSteps(space, shapes, atlas, display, figures, cut, inherited, !!lighting);

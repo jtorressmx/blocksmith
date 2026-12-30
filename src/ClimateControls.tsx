@@ -54,17 +54,15 @@ function clock(minute: number) {
    );
 }
 
-/** Control time and weather in the climate panel.
+/** Control time, weather and local simulation in the climate panel.
  * @param props View-specific controls.
  * @param props.climate Current scene's clock and weather store.
  * @returns Presets, playback controls and weather adjustments and a reset for the entire panel.
  */
 export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
    const { change, read, subscribe } = climate;
-   const { minute, playing, speed, weather, intensity, clouds, animate } = useSyncExternalStore(
-      subscribe,
-      read
-   );
+   const { minute, playing, speed, weather, intensity, clouds, animate, physics } =
+      useSyncExternalStore(subscribe, read);
    const phase = phaseAt(minute);
    const time = clock(minute);
    const action = playing ? 'Pausar ciclo día y noche' : 'Reproducir ciclo día y noche';
@@ -148,6 +146,14 @@ export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
                ))}
             </div>
             <Percentage label="Nubosidad" value={clouds} change={(clouds) => change({ clouds })} />
+            <label className="row animate-weather">
+               <input
+                  type="checkbox"
+                  checked={physics}
+                  onChange={(event) => change({ physics: event.target.checked })}
+               />
+               Simular agua
+            </label>
             {weather !== 'clear' && (
                <Percentage
                   label="Intensidad"

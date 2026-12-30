@@ -70,7 +70,7 @@ export function cornerSampler(space: Space, shapes: Shape[], maxY: number) {
       for (let i = 0; i < surfaces.faces.length; i++) {
          const cell = surfaces.owners[i];
          const face = surfaces.faces[i];
-         if (shapes[cell[3]].entity) {
+         if (shapes[cell[3]].entity || (face.fluid && space.flow.size)) {
             const x = Math.floor(cell[0]),
                y = Math.floor(cell[1]),
                z = Math.floor(cell[2]);

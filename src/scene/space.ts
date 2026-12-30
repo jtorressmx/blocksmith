@@ -1,7 +1,7 @@
 import { Box3, Vector3 } from 'three';
 
 import { type Layers, terrain } from '../../shared/layers.ts';
-import { box } from '../../shared/map.ts';
+import { box, cellKey } from '../../shared/map.ts';
 import type { Build, Corners } from '../../shared/types.ts';
 import { complete } from '../../shared/work.ts';
 import { lightGrid } from './lightGrid.ts';
@@ -106,6 +106,7 @@ export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, 
    const Storage = largest < 256 ? Uint8Array : largest < 65536 ? Uint16Array : Uint32Array;
    const sparse = volume > 1_048_576 && volume > 128 * blocks.length;
    const ids = sparse ? new Map<number, number>() : new Storage(volume);
+   const flow = new Map<number, Block>();
 
    /**
     * Flatten integer voxel coordinates within the bounding box.
@@ -127,13 +128,17 @@ export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, 
    }
 
    /**
-    * Look up a voxel without wrapping at row boundaries.
+    * Look up a voxel including transient flow without wrapping at row boundaries.
     * @param x East coordinate.
     * @param y Height coordinate.
     * @param z South coordinate.
     * @returns A palette index or -1 for empty space.
     */
    function at(x: number, y: number, z: number) {
+      if (flow.size) {
+         const cell = flow.get(cellKey(x, y, z));
+         if (cell) return cell[3];
+      }
       if (x < min.x || x >= max.x || y < min.y || y >= max.y || z < min.z || z >= max.z) return -1;
       const index = offset(x, y, z);
       return ids instanceof Map ? (ids.get(index) ?? -1) : ids[index] - 1;
@@ -170,6 +175,7 @@ export function* indexSteps(blocks: Block[], capacity: number, layers?: Layers, 
 
    return {
       at,
+      flow,
       regionAt,
       replace,
       bounds,

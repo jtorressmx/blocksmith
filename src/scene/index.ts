@@ -18,6 +18,7 @@ import type { Mode } from './motion.ts';
 import { precipitation } from './precipitation.ts';
 import { assetSource, sameExterior } from './scope.ts';
 import { uploadTerrain } from './upload.ts';
+import { waterFlow } from './water.ts';
 import { createRenderer, loadWorld, type World } from './world.ts';
 
 export { thumbnail } from './preview.ts';
@@ -81,7 +82,7 @@ function release(background?: Background) {
  * @param source.world Interactive model to reuse, also covering the exterior on first entry.
  * @param source.model Previously displayed selection and geometry.
  * @param source.background Previously isolated background.
- * @returns Complete view resources with one shared cleanup operation.
+ * @returns Complete view resources including independent, disposable local simulations.
  */
 async function prepare(
    model: Model,
@@ -114,6 +115,7 @@ async function prepare(
    const reference = background?.reference;
    const backdrop = environment(world.scene, world.space, reference?.texture);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
+   const water = waterFlow(world.space, world.shapes, world.indices, model.zone);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    /** Release this view and its reference to any shared background. No inputs.
     * @returns Nothing.
@@ -125,7 +127,18 @@ async function prepare(
       world.dispose();
    }
 
-   return { model, world, background, exterior, reference, backdrop, particles, emitters, dispose };
+   return {
+      model,
+      world,
+      background,
+      exterior,
+      reference,
+      backdrop,
+      particles,
+      water,
+      emitters,
+      dispose,
+   };
 }
 
 /**
@@ -512,7 +525,7 @@ export async function mountScene(
 
    /**
     * Resize the drawing buffer only in a frame that will render its replacement pixels.
-    * Synchronize the terrain cut, navigation, lighting and weather while skipping unchanged hover frames.
+    * Synchronize the terrain cut, navigation, lighting and local physics while skipping unchanged hover frames.
     * @param seconds Bounded interval since the preceding frame.
     * @param elapsed Active viewing seconds since the preceding frame.
     * @param dirty Whether scene changes or animations require a redraw.
@@ -522,6 +535,11 @@ export async function mountScene(
    function paint(seconds: number, elapsed: number, dirty: boolean, inspect: boolean) {
       if (!visible || !located || (current.model.draft && !flying)) return false;
       if (recoveryTimer !== undefined || renderer.getContext().isContextLost()) return false;
+      const conditions = climate.read();
+      const full = requestedLayer >= world.space.bounds.max.y - 1;
+      const delta = navigation.paused ? 0 : elapsed;
+      const flow = current.water(delta, conditions.physics && full);
+      world.chunks.water(flow.changed);
       const cameraChanged = viewChanged || requestedLayer !== maxY;
       if (requestedLayer !== maxY) {
          maxY = requestedLayer;
@@ -532,7 +550,7 @@ export async function mountScene(
       }
       const moving = motion.animate();
       const revealing = world.chunks.animate(reduced.matches || !flying);
-      const checkSelection = viewChanged || inspect;
+      const checkSelection = viewChanged || inspect || flow.changed.length > 0;
       if (viewChanged) {
          viewChanged = navigation.step(seconds);
          if (!navigation.paused) {
@@ -551,14 +569,13 @@ export async function mountScene(
          camera.updateMatrixWorld();
       }
       const selectionChanged = checkSelection && picker.update();
-      if (!dirty && !selectionChanged && !pendingRatio) return false;
+      if (!dirty && !selectionChanged && !pendingRatio && !flow.changed.length) return false;
       if (pendingRatio) {
          renderer.setDrawingBufferSize(lastWidth, lastHeight, pendingRatio);
          reference?.setSize(canvas.width, canvas.height);
          pendingRatio = 0;
       }
       const minute = climate.advance(elapsed);
-      const conditions = climate.read();
       world.chunks.table.update(
          daylight(minute, conditions.weather, conditions.intensity),
          brightness,
@@ -583,7 +600,15 @@ export async function mountScene(
          onFirstFrame();
       }
       if (canvas.style.opacity) canvas.style.opacity = '';
-      return moving || revealing || feedback || viewChanged || conditions.playing || falling;
+      return (
+         moving ||
+         revealing ||
+         feedback ||
+         viewChanged ||
+         conditions.playing ||
+         falling ||
+         (!navigation.paused && flow.playing)
+      );
    }
 
    let lastWidth = 0,

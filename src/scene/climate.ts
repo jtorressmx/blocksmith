@@ -8,6 +8,7 @@ export type Climate = Readonly<{
    clouds: number;
    intensity: number;
    animate: boolean;
+   physics: boolean;
 }>;
 
 export const dayMinutes = 24 * 60;
@@ -33,7 +34,7 @@ export const skyColors = [
 /**
  * Keep one clock and weather selection for the lifetime of a 3D view.
  * @param redraw Request a frame without arguments after a manual edit.
- * @param reducedMotion Whether precipitation should start still.
+ * @param reducedMotion Whether precipitation and local physics should start still.
  * @returns Frame advancement, panel subscriptions and controls for this view only.
  */
 export function createClimate(redraw: () => void, reducedMotion: boolean) {
@@ -45,6 +46,7 @@ export function createClimate(redraw: () => void, reducedMotion: boolean) {
       clouds: cloudCover.clear,
       intensity: 0.7,
       animate: !reducedMotion,
+      physics: !reducedMotion,
    };
    const listeners = new Set<() => void>();
    let state = initial;
@@ -84,6 +86,7 @@ export function createClimate(redraw: () => void, reducedMotion: boolean) {
     * @param values.clouds Cloud cover from zero to one, overriding the preset.
     * @param values.intensity Precipitation density from zero to one.
     * @param values.animate Whether the rain or snow moves independently of the clock.
+    * @param values.physics Whether to preview water flow.
     * @returns Nothing.
     */
    function change(values: Partial<Climate>) {
