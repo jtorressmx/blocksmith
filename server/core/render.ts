@@ -17,7 +17,7 @@ import { storms } from '../../src/scene/precipitation.ts';
 import { rasterize } from '../../src/scene/raster.ts';
 import { type Block, indexSpace, type Region, type Space } from '../../src/scene/space.ts';
 import { visibleSurfaces } from '../../src/scene/visibility.ts';
-import { pose } from '../../src/scene/world.ts';
+import { frameBounds, pose } from '../../src/scene/world.ts';
 import { entityModel } from '../game/entity.ts';
 import { model } from '../game/index.ts';
 import type { Blueprint } from './geometry.ts';
@@ -211,11 +211,11 @@ function precipitation(
 
 /**
  * Prepare shared textures and occupancy for one or more views of a snapshot.
- * @param build Nonempty compact selection with a local palette.
+ * @param build Nonempty selection with a local palette and optional model prefix for terrain scenes.
  * @param version Java installation used to resolve block states and textures.
  * @returns Baked shapes, texture atlas, occupancy and render regions.
  */
-function prepare(build: Blueprint, version: string) {
+function prepare(build: Blueprint & { modelCount?: number }, version: string) {
    if (!build.blocks.length && !build.entities?.length)
       throw new UserError('No hay bloques en la selección.');
    if (build.palette.length > 4096)
@@ -240,7 +240,8 @@ function prepare(build: Blueprint, version: string) {
       }
       regions.push({ cells, bottom: -Infinity, top: Infinity });
    }
-   return { atlas, shapes, space, regions };
+   const bounds = frameBounds(space.bounds, build.blocks, build.modelCount);
+   return { atlas, shapes, space, regions, bounds, surfaceOnly: build.modelCount !== undefined };
 }
 
 /**
@@ -266,9 +267,10 @@ function frame(
       ? new PerspectiveCamera(eye.fov ?? 70, width / height, 0.05, 100000)
       : frameThumbnail(
            outline(regions, shapes),
-           space.bounds,
+           scene.bounds,
            width / height,
-           directions[angle].clone().normalize()
+           directions[angle].clone().normalize(),
+           scene.surfaceOnly
         );
    if (eye) {
       const [x, y, z] = eye.from;

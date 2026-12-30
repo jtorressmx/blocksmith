@@ -3,7 +3,10 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import { box } from '../../shared/map.ts';
+import { composeTerrain } from '../../shared/overworld.ts';
+import type { Build } from '../../shared/types.ts';
 import { presence, progress } from '../live/session.ts';
+import { terrainData } from '../world/storage.ts';
 import { creationGuide } from './design.ts';
 import { inspectBuild, recordInspection, reviewProject } from './edit.ts';
 import { type Blueprint, bounds } from './geometry.ts';
@@ -18,6 +21,14 @@ import { guidance } from './review.ts';
 import { corners, point } from './selection.ts';
 import { tourCameras } from './viewpoints.ts';
 
+/** Render the original world together with edits, without affecting construction statistics.
+ * @param build Saved or provisional project.
+ * @returns A combined scene for terrain projects or the original build.
+ */
+function scene(build: Build) {
+   return build.world ? composeTerrain(build, terrainData(build.id)) : build;
+}
+
 const stop = z.union([point, placeId]);
 const perspective = z.strictObject({
    from: stop.describe('Feet cell or waypoint ID. Eyes are 1.62 blocks above it.'),
@@ -30,13 +41,15 @@ const perspective = z.strictObject({
  * @param token Optional private preview identifier.
  * @param camera Feet and focus references with a vertical field of view.
  * @param climate Lighting and precipitation for this still only.
+ * @param modelOnly Omit the terrain base for an isolated model review.
  * @returns A labeled PNG or a controlled camera error.
  */
 function firstPerson(
    id: string,
    token: string | undefined,
    camera: z.infer<typeof perspective>,
-   climate: z.infer<typeof conditions>
+   climate: z.infer<typeof conditions>,
+   modelOnly = false
 ): CallToolResult {
    try {
       const build = inspectBuild(id, token);
@@ -45,7 +58,13 @@ function firstPerson(
       if (from.every((value, i) => value === target[i]))
          throw new UserError('Elige un objetivo distinto de la posición de la cámara.');
       const eye = { from, target, fov: camera.fov };
-      const data = render(build, build.version, 'southeast', climate, eye);
+      const data = render(
+         modelOnly ? build : scene(build),
+         build.version,
+         'southeast',
+         climate,
+         eye
+      );
       if (token) {
          const weather = {
             clear: 'cielo despejado',
@@ -68,6 +87,7 @@ function firstPerson(
          revision: build.revision,
          previewId: token,
          view: 'perspective',
+         modelOnly,
          camera: eye,
          climate,
          version: build.version,
@@ -109,7 +129,9 @@ function section(build: Blueprint, throughY?: number, area?: ReturnType<typeof b
       );
    }
    const blocks = build.blocks.filter(visible);
-   const selected = new Grid({ blocks, palette: build.palette }).compact();
+   const selected: Blueprint = build.world
+      ? { blocks, palette: build.palette }
+      : new Grid({ blocks, palette: build.palette }).compact();
    selected.entities = build.entities?.filter(({ position }) => visible(position));
    return selected;
 }
@@ -151,7 +173,7 @@ function reviewResult(
    };
    if (walkthrough === 'tour' && (build.blocks.length || build.entities?.length)) {
       try {
-         const { panels, data } = tour(build, build.version, tourCameras(report.viewpoints));
+         const { panels, data } = tour(scene(build), build.version, tourCameras(report.viewpoints));
          result.content.push(
             {
                type: 'text',
@@ -178,7 +200,7 @@ function reviewResult(
          : report.viewpoints.filter(({ reason }) => reason !== 'night').slice(0, walkthrough);
    for (const camera of day) {
       try {
-         const data = render(build, build.version, 'southeast', undefined, camera);
+         const data = render(scene(build), build.version, 'southeast', undefined, camera);
          result.content.push(
             { type: 'text', text: JSON.stringify({ view: 'perspective', camera, minute: 720 }) },
             { type: 'image', mimeType: 'image/png', data }
@@ -220,7 +242,7 @@ function reviewResult(
             [focus[0] - radius, focus[1] - 2, focus[2] - radius],
             [focus[0] + radius, cut, focus[2] + radius]
          );
-      const data = render(section(build, cut, area), build.version, 'top');
+      const data = render(section(scene(build), cut, area), build.version, 'top');
       if (previewId && area) recordInspection(previewId, area, true);
       result.content.push(
          {
@@ -413,6 +435,10 @@ export function registerInspection(server: McpServer): void {
          inputSchema: z.strictObject({
             id,
             previewId: previewId.optional(),
+            modelOnly: z
+               .boolean()
+               .optional()
+               .describe('Hide terrain to review only the construction that will be exported.'),
             camera: perspective
                .optional()
                .describe(
@@ -442,14 +468,20 @@ export function registerInspection(server: McpServer): void {
                .describe('Frame only these inclusive corners. Set a low upper Y to see inside.'),
          }),
       },
-      ({ id, previewId, view, camera, climate, throughY, region, zone }) => {
+      ({ id, previewId, view, camera, climate, throughY, region, zone, modelOnly = false }) => {
          try {
             if (camera) {
                if (view || region || zone || throughY !== undefined)
                   throw new UserError(
                      'Usa camera sin view, region, zone ni throughY para conservar el entorno completo.'
                   );
-               return firstPerson(id, previewId, camera, climate ?? conditions.parse({}));
+               return firstPerson(
+                  id,
+                  previewId,
+                  camera,
+                  climate ?? conditions.parse({}),
+                  modelOnly
+               );
             }
             const build = inspectBuild(id, previewId);
             const { layers } = build;
@@ -473,13 +505,16 @@ export function registerInspection(server: McpServer): void {
                previewId,
                zone,
                view: angle,
+               modelOnly,
                climate,
                throughY,
                count: selection.blocks.length,
                entities: selection.entities?.length ?? 0,
                ...bounds(selection.blocks),
             };
-            const data = render(selection, build.version, angle, climate);
+            const visible =
+               build.world && !modelOnly ? section(scene(build), throughY, scope) : selection;
+            const data = render(visible, build.version, angle, climate);
             if (previewId) {
                if (scope || throughY !== undefined) {
                   const frame =
