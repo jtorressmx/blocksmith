@@ -5,6 +5,7 @@ import { bedrockLinks } from '../../shared/api.ts';
 import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
 import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
+import { previewArea, previewInput } from '../world/preview.ts';
 import { openWorld } from '../world/archive.ts';
 import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
@@ -75,6 +76,28 @@ export function registerLibrary(server: McpServer): void {
                ...info,
                version: info.edition === 'bedrock' ? bedrockWorldVersion : worldVersion,
             }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'inspect_world_area',
+      {
+         description:
+            'Preview a closed Java or Bedrock save without generating anything. Use version and save from open_world or list_saved_worlds. North is up. The PNG stripes mark missing chunks. Reports northwest block coordinates, side length in blocks, saved count, missing chunk coordinates, surface Y at target and elevation range. Use the same save, x, z, radius in create_project.world.',
+         inputSchema: previewInput.shape,
+         annotations: query,
+      },
+      async (input, { signal }) => {
+         try {
+            const { image, ...info } = await previewArea(input, signal);
+            return {
+               content: [
+                  { type: 'text', text: JSON.stringify(info) },
+                  { type: 'image', mimeType: 'image/png', data: image },
+               ],
+            };
          } catch (error) {
             return failure(error);
          }
@@ -158,7 +181,7 @@ export function registerLibrary(server: McpServer): void {
             world: worldInput
                .optional()
                .describe(
-                  'Use a variable-radius full-height Overworld as context. Check list_versions.terrain.sources for the exact edition. Pass {} for random, seed as signed decimal text for vanilla terrain or save from list_saved_worlds for a closed local world. Bedrock seeds use the local official server. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
+                  'Use a variable-radius full-height Overworld as context. Check list_versions.terrain.sources for the exact edition. Pass {} for random, seed as signed decimal text for vanilla terrain or save from list_saved_worlds or open_world for a closed world. Preview first with inspect_world_area. Radius 1 to 4 selects 32 to 128 blocks per side. Missing chunks use the current engine or the saved flat layers. Bedrock seeds use the local official server. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
                ),
             guide: z
                .boolean()

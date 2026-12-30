@@ -20,6 +20,24 @@ export const caveAir = 65535;
 export const voidAir = 65534;
 
 export type FlatSource = { layers: { block: string; height: number }[]; biome: string | number };
+export type WorldSelection = {
+   version: string;
+   save: string;
+   x: number;
+   z: number;
+   radius: number;
+};
+export type WorldPreview = {
+   x: number;
+   z: number;
+   width: number;
+   saved: number;
+   missing: [number, number][];
+   canGenerate: boolean;
+   height?: number;
+   range?: [number, number];
+   image: string;
+};
 export type WorldInfo = {
    save: string;
    name: string;
