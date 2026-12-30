@@ -1,6 +1,5 @@
 import { compareVersions } from 'compare-versions';
 
-import release from '../mcp.json' with { type: 'json' };
 import type { AgentStatus } from '../shared/agents.ts';
 
 export type McpIdentity = {
@@ -10,6 +9,7 @@ export type McpIdentity = {
    development: boolean;
 };
 
+const supportedContracts = new Set([1]);
 const base = [
    'create_project',
    'duplicate_project',
@@ -85,9 +85,15 @@ export function compatibility(
    bundled: string
 ): Pick<AgentStatus, 'state' | 'detail' | 'version' | 'compatibility'> {
    const { version, contract, tools } = installed;
-   const required = [...maps, 'export_mcstructure'];
+   const required = [
+      'create_project',
+      'inspect_project',
+      'edit_blocks',
+      'read_region',
+      'commit_preview',
+   ];
    const unsupported =
-      contract !== undefined ? contract !== release.contract : !history.has(version);
+      contract !== undefined ? !supportedContracts.has(contract) : !history.has(version);
    if (unsupported || required.some((name) => !tools.has(name)))
       return {
          version,
@@ -95,20 +101,31 @@ export function compatibility(
          compatibility: 'incompatible',
          detail: unsupported
             ? 'No se reconoce el formato de proyectos de este MCP.'
-            : 'Faltan herramientas para editar proyectos con mapas, entidades o Bedrock.',
+            : 'Faltan herramientas para inspeccionar, editar o guardar proyectos.',
       };
    const missing = current.filter((name) => !tools.has(name));
-   if (missing.length)
+   if (missing.length) {
+      const features = [
+         !tools.has('set_entities') && 'entidades',
+         !tools.has('edit_map') && 'mapas',
+         !tools.has('export_mcstructure') && 'Bedrock',
+         !tools.has('export_world') && 'exportación de mundos',
+         !tools.has('inspect_terrain') && 'terreno',
+         !tools.has('load_saved_chunks') && 'carga de chunks',
+      ].filter(Boolean);
       return {
          version,
          state: 'outdated',
          compatibility: 'partial',
-         detail: missing.includes('inspect_terrain')
-            ? 'Falta la lectura de terreno. Evita editar proyectos con terreno desde este MCP.'
-            : missing.includes('load_saved_chunks')
-              ? 'Falta la carga de chunks guardados en proyectos existentes.'
-              : 'Faltan herramientas: ' + missing.join(', ') + '.',
+         detail:
+            'Funciones pendientes de actualización: ' +
+            (features.length ? features : missing).join(', ') +
+            '.' +
+            (!tools.has('inspect_terrain')
+               ? ' Evita editar proyectos con terreno desde este MCP.'
+               : ''),
       };
+   }
    if (version === bundled) return { version, state: 'installed', compatibility: 'current' };
    if (compareVersions(version, bundled) < 0)
       return { version, state: 'outdated', compatibility: 'update' };

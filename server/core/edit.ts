@@ -3,12 +3,12 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { z } from 'zod';
 
-import { mcpBuild } from '../mcp-build.ts';
 import type { LiveActivity } from '../../shared/live.ts';
 import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
 import { installation } from '../game/installations.ts';
 import { finishActivity, presence, progress, showBatch } from '../live/session.ts';
+import { mcpBuild } from '../mcp-build.ts';
 import { groundFor } from '../world/storage.ts';
 import type { Route } from './access.ts';
 import { type Blueprint, bounds } from './geometry.ts';

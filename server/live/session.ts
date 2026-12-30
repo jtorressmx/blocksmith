@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { mcpBuild } from '../mcp-build.ts';
 import type { LiveActivity, LiveCursor, LiveEvent } from '../../shared/live.ts';
 import type { Build, Project } from '../../shared/types.ts';
 import { project } from '../core/queries.ts';
+import { mcpBuild } from '../mcp-build.ts';
 import { publish } from './channel.ts';
 import { difference, geometry } from './geometry.ts';
 

@@ -5,8 +5,8 @@ import { setImmediate } from 'node:timers/promises';
 
 import { z } from 'zod';
 
-import { mcpBuild } from '../server/mcp-build.ts';
 import { json, local, payload } from '../server/http.ts';
+import { mcpBuild } from '../server/mcp-build.ts';
 import { sessionFolder, sessionInterval } from '../server/mcp-session.ts';
 import type { runtime } from '../server/runtime.ts';
 import {
@@ -17,6 +17,7 @@ import {
    mcpSettings,
    openCodeSettings,
 } from '../shared/agents.ts';
+import { isAppVersion } from '../shared/map.ts';
 import {
    type AgentEntry,
    type McpVersionCache,
@@ -27,7 +28,6 @@ import {
 import { codexRegistration, upgradeCodexRegistration } from './codex-entry.ts';
 import { nativeAction } from './guard.ts';
 import { jsonEntry } from './json-entry.ts';
-import { isAppVersion } from '../shared/map.ts';
 import { compatibility } from './mcp-compatibility.ts';
 import { destination, pinServer } from './mcp-install.ts';
 import { AmbiguousOpenCodeProfile, profile, readProfile, updateProfile } from './profiles.ts';

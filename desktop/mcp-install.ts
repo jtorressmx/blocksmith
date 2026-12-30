@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, glob, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -10,21 +10,31 @@ import { isAppVersion } from '../shared/map.ts';
 import { readProfile } from './profiles.ts';
 import { registryFiles } from './registry-files.ts';
 
-/** Resolve a durable launch target without touching disk during a profile scan.
+const destinations = new WeakMap<typeof runtime, typeof runtime>();
+
+/** Resolve one immutable launch target per desktop process, even when two wrappers embed the same MCP.
  * @param server Trusted runtime of the current desktop window.
  * @returns Stable installed launcher or a versioned development snapshot outside the checkout.
  */
 export function destination(server: typeof runtime) {
    const dev = server.checkout;
    if (!dev) return server;
-   const key = createHash('sha256').update(dev.root.toLowerCase()).digest('hex').slice(0, 12);
+   const cached = destinations.get(server);
+   if (cached) return cached;
+   const key = createHash('sha256')
+      .update(dev.root.toLowerCase())
+      .update(readFileSync(server.mcp))
+      .digest('hex')
+      .slice(0, 16);
    if (!isAppVersion(dev.registry) || !isAppVersion(mcpBuild))
       throw new Error('Versión no válida.');
-   return {
+   const target = {
       ...server,
       node: dev.node,
       mcp: join(dataDir, 'mcp', dev.registry, key, mcpBuild, 'agent', 'mcp.mjs'),
    };
+   destinations.set(server, target);
+   return target;
 }
 
 /** Publish only complete directories, accepting another window winning the same installation race.
