@@ -52,7 +52,7 @@ const advice: Record<Family, string> = {
    concrete:
       'Break smooth planes with reveals, joints and setbacks. Reserve the strongest contrast for the focal volume.',
    glass: 'Use as glazing with an intentional frame. Check sightlines, reflections and daylight from inside.',
-   water: 'Use water sources. Build a bottom and closed rim first. Inspect the shoreline and route around it. Flow is not simulated.',
+   water: 'Use water sources. Build a bottom and closed rim first. Inspect the shoreline and route around it. Flow is simulated only in the interactive viewer.',
    foliage:
       'Vary canopy height and density around paths and shade. Check leaf persistence on export.',
    textile:

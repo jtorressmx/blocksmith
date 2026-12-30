@@ -238,7 +238,7 @@ export function guidance(
       );
    if (materials.waterEdges.length)
       checks.push(
-         'Check materials.waterEdges for missing basin walls or bottoms. Air touches water below or alongside. Flow is not simulated.'
+         'Check materials.waterEdges for missing basin walls or bottoms. Air touches water below or alongside. The review uses saved sources and levels. Flow is simulated only in the interactive viewer.'
       );
    if (materials.repeatedLights.length)
       checks.push(
