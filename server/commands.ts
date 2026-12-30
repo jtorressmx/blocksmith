@@ -7,6 +7,8 @@ import { placeId } from './core/map-schema.ts';
 import { editMap } from './core/maps.ts';
 import { plan } from './design/index.ts';
 import { setGamePath } from './game/index.ts';
+import { generate } from './world/generate.ts';
+import { worldInput } from './world/storage.ts';
 
 export const locale = z
    .string()
@@ -20,6 +22,7 @@ const schema = z.discriminatedUnion('action', [
       name,
       version: z.string(),
       template: z.string().optional(),
+      world: worldInput.optional(),
    }),
    z.object({ action: z.literal('rename'), id, name }),
    z.object({ action: z.literal('duplicate'), id }),
@@ -44,15 +47,24 @@ const schema = z.discriminatedUnion('action', [
 
 /** Apply a validated local command subject to the application's creation and map permissions.
  * @param data Decoded command request.
- * @returns A project summary or no data for deletion and preferences.
+ * @param signal Cancels a pending local world generation.
+ * @returns A promise of a project summary or no data for deletion and preferences.
  */
-export function command(data: unknown) {
+export async function command(data: unknown, signal?: AbortSignal) {
    const op = schema.parse(data);
    switch (op.action) {
       case 'create':
          if (!manualProjectCreation.enabled)
             throw new UserError(manualProjectCreation.disabledMessage);
-         return create(op.name, op.version, plan(op.template));
+         if (op.world && op.template)
+            throw new UserError('Crea el terreno sin plantilla para conservar el relieve.');
+         return create(
+            op.name,
+            op.version,
+            plan(op.template),
+            'app',
+            op.world && (await generate(op.version, op.world, signal))
+         );
       case 'rename':
          return rename(op.id, op.name);
       case 'duplicate':

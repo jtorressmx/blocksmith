@@ -2,12 +2,13 @@ import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { LibraryProject, Setup } from '../shared/api.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
+import type { WorldOptions } from '../shared/overworld.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
 
 type Command =
    | { action: 'language'; locale: string }
-   | { action: 'create'; version: string; name: string; template: string }
+   | { action: 'create'; version: string; name: string; template: string; world?: WorldOptions }
    | { action: 'rename'; id: string; name: string }
    | { action: 'remove' | 'duplicate'; id: string }
    | { action: 'undo'; id: string; revision: number }
@@ -56,6 +57,13 @@ async function request(
  */
 export async function setup(): Promise<Setup> {
    return (await request('setup')).json();
+}
+
+/** Request local world names only when the user chooses saved terrain. No inputs.
+ * @returns Available Java save folders for the configured launcher.
+ */
+export async function savedWorlds(): Promise<string[]> {
+   return (await request('saves', { cache: 'no-store' })).json();
 }
 
 /** Check the current user's MCP registrations on desktop. No inputs.
@@ -146,14 +154,16 @@ export async function blockNames(version: string, locale: string): Promise<Map<s
 
 /** Apply a local change.
  * @param op Typed command with its action and corresponding fields.
+ * @param signal Optional cancellation of world generation.
  * @returns Updated project for writes, null for preferences or removal.
  */
-export async function command(op: Command): Promise<Project | null> {
+export async function command(op: Command, signal?: AbortSignal): Promise<Project | null> {
    return (
       await request('command', {
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
          body: JSON.stringify(op),
+         signal,
       })
    ).json();
 }

@@ -17,6 +17,8 @@ import { json, payload } from './http.ts';
 import { observe } from './live/observers.ts';
 import { projectActivity } from './live/registry.ts';
 import { starters } from './starters.ts';
+import { savedWorlds } from './world/generate.ts';
+import { terrainBytes } from './world/storage.ts';
 
 const version = z.string().min(1).max(80);
 const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) });
@@ -45,6 +47,15 @@ export async function api(req: Request, url: URL): Promise<Response> {
       }
       case 'GET /api/bsmap':
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
+      case 'GET /api/saves':
+         return json(savedWorlds());
+      case 'GET /api/overworld':
+         return new Response(new Uint8Array(terrainBytes(z.uuid().parse(q.get('id')))), {
+            headers: {
+               'Content-Type': 'application/octet-stream',
+               'Cache-Control': 'private, max-age=3600',
+            },
+         });
       case 'GET /api/build': {
          const build = read(z.uuid().parse(q.get('id')));
          if (q.get('support') === '1') {
@@ -59,7 +70,7 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(build);
       }
       case 'POST /api/command':
-         return json(command(await payload(req)));
+         return json(await command(await payload(req), req.signal));
       case 'POST /api/live':
          return json(await observe(await payload(req), req.signal));
       case 'GET /api/block-names':
