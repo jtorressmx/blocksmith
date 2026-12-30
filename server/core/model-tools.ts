@@ -6,12 +6,14 @@ import { z } from 'zod';
 
 import { animations } from '../../shared/animation-schema.ts';
 import { type Appearance, AppearanceError } from '../../shared/model-family.ts';
+import { libraryId } from '../../shared/model-libraries.ts';
 import type { Pose } from '../../shared/model-parts.ts';
 import { soundLinks, sounds } from '../../shared/sound-schema.ts';
 import { visualEdit, visuals } from '../../shared/visual-schema.ts';
 import { animationEdit } from './animation-edit.ts';
 import { effectOptions, reviewAnimation, reviewOptions } from './animation-review.ts';
 import { UserError } from './limits.ts';
+import { modelLibraries } from './model-libraries.ts';
 import { modelPreview } from './model-preview.ts';
 import {
    checkDesign,
@@ -215,16 +217,38 @@ export function registerModels(server: McpServer): void {
       )
    );
    server.registerTool(
+      'list_model_libraries',
+      {
+         description:
+            'List up to 100 gallery groups with IDs, names and model counts. Use the group ID as libraryId in list_models.',
+         annotations: query,
+         inputSchema: { offset },
+      },
+      ({ offset = 0 }) =>
+         reply(() => {
+            const groups = modelLibraries();
+            const libraries = groups.slice(offset, offset + 100).map(({ id, name, modelIds }) => ({
+               id,
+               name,
+               count: modelIds.length,
+            }));
+            return { total: groups.length, libraries };
+         })
+   );
+   server.registerTool(
       'list_models',
       {
          description:
-            'List up to 100 gallery models by recency. Filter by style before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery.',
+            'List up to 100 gallery models by recency. Filter by style and/or libraryId from the gallery or list_model_libraries before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery.',
          annotations: query,
-         inputSchema: { offset, style: modelStyle.optional() },
+         inputSchema: { offset, style: modelStyle.optional(), libraryId: libraryId.optional() },
       },
-      ({ offset = 0, style }) =>
+      ({ offset = 0, style, libraryId }) =>
          reply(() => {
-            const models = listModels().filter((m) => !style || m.style === style);
+            const members = libraryId ? new Set(modelLibraries(libraryId)[0].modelIds) : undefined;
+            const models = listModels().filter(
+               (m) => (!style || m.style === style) && (!members || members.has(m.id))
+            );
             return { total: models.length, models: models.slice(offset, offset + 100) };
          })
    );
