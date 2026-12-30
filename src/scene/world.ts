@@ -1,5 +1,6 @@
-import { Scene, Vector3, WebGLRenderer } from 'three';
+import { type Box3, Scene, Vector3, WebGLRenderer } from 'three';
 
+import { composeTerrain } from '../../shared/overworld.ts';
 import type { Build, Model, Point, Zone } from '../../shared/types.ts';
 import { complete, schedule } from '../../shared/work.ts';
 import { type Atlas, loadAtlas } from './atlas.ts';
@@ -8,6 +9,7 @@ import type { DisplayMode } from './display.ts';
 import { action, pressure } from './interactions.ts';
 import type { LightingWorker } from './lighting.ts';
 import { loadModels } from './models.ts';
+import { landscape } from './overworld.ts';
 import { bakePalette, type Shape } from './palette.ts';
 import { assetSource } from './scope.ts';
 import { type Block, indexSteps } from './space.ts';
@@ -19,6 +21,21 @@ type Assets = {
    states: string[];
    shapes: Shape[];
 };
+
+/** Frame the upper terrain and every authored layer without changing collision or lighting bounds.
+ * @param bounds Full occupied volume of the scene.
+ * @param blocks Authored blocks followed by any background cells.
+ * @param modelCount Number of authored blocks, or undefined for a scene without terrain.
+ * @returns Independent bounds for the interactive camera and the MCP overview.
+ */
+export function frameBounds(bounds: Box3, blocks: Build['blocks'], modelCount?: number) {
+   const frame = bounds.clone();
+   if (modelCount !== undefined) {
+      frame.min.y = Math.max(frame.min.y, frame.max.y - 32);
+      for (let i = 0; i < modelCount; i++) frame.min.y = Math.min(frame.min.y, blocks[i][1]);
+   }
+   return frame;
+}
 
 const palettes = new WeakMap<
    Build['palette'],
@@ -181,7 +198,12 @@ export async function loadWorld(
    display: DisplayMode,
    { zone, signal, worker, cut = Infinity, source }: WorldOptions = {}
 ) {
-   const shared = await loadPalette(build, signal, source?.assets);
+   const terrain =
+      build.world && !zone && assetSource(build) === build
+         ? await landscape(build.id, signal)
+         : undefined;
+   const materials = terrain ? { ...build, palette: build.palette.concat(terrain.palette) } : build;
+   const shared = await loadPalette(materials, signal, source?.assets);
    const { atlas, previews, indices, states: palette } = shared;
    signal?.throwIfAborted();
    const shapes = previews.slice();
@@ -199,17 +221,28 @@ export async function loadWorld(
       figures.push([x, y, z, shapes.push(shape) - 1]);
       states.push(key);
    }
+   const mask = terrain && new Uint8Array(terrain.palette.length + 1);
+   if (terrain && mask)
+      for (let i = 0; i < terrain.palette.length; i++) {
+         const shape = shapes[build.palette.length + i];
+         if (shape.opaque && !shape.emission && shape.faces.every((face) => face.cull))
+            mask[i + 1] = 1;
+      }
+   const combined = terrain ? composeTerrain(build, terrain, mask) : undefined;
    const lighting =
-      signal && display === 'lit' ? worker?.bake(build, shapes, figures, cut, signal) : undefined;
+      signal && display === 'lit'
+         ? worker?.bake(combined ?? build, shapes, figures, cut, signal, combined?.buried)
+         : undefined;
    const indexing = indexSteps(
-      build.blocks,
+      combined?.blocks ?? build.blocks,
       previews.length,
       build.layers,
-      zone ?? build.map?.zones[0]
+      zone ?? build.map?.zones[0],
+      combined?.buried
    );
    const space = signal ? await schedule(indexing, signal) : complete(indexing);
    signal?.throwIfAborted();
-   const bounds = space.bounds.clone();
+   const bounds = frameBounds(space.bounds, build.blocks, combined?.modelCount);
    const point = new Vector3();
    for (const [x, y, z, index] of figures)
       for (const face of shapes[index].faces)

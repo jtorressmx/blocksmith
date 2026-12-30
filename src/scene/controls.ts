@@ -322,6 +322,9 @@ export function controls(
       if (active === 'orbit') {
          travel.interrupt();
          orbit.target.copy(frameOrbit(camera, frame, canvas.clientHeight, focus === 'top'));
+         if (world.space.buried && frame === world.bounds && focus !== 'top') {
+            camera.position.lerp(orbit.target, 0.21);
+         }
          orbit.maxDistance = camera.far * 0.65;
          orbit.update();
          fitted = true;

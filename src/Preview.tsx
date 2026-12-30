@@ -15,11 +15,12 @@ import { constructionStatus } from './workspace.ts';
  */
 export function Preview({ project, display }: { project: LibraryProject; display: DisplayMode }) {
    const host = useRef<HTMLDivElement>(null);
+   const hasWorld = !!project.world;
    const [image, set] = useState<string>();
    const [repair, setRepair] = useState(false);
    useEffect(() => {
       const node = host.current;
-      if (!node || !project.count) return;
+      if (!node || (!project.count && !hasWorld)) return;
       let url: string | undefined;
       const controller = new AbortController();
       const { signal } = controller;
@@ -45,11 +46,11 @@ export function Preview({ project, display }: { project: LibraryProject; display
          observer.disconnect();
          if (url) URL.revokeObjectURL(url);
       };
-   }, [project.id, project.snapshot, project.count, display, repair]);
+   }, [project.id, project.snapshot, project.count, hasWorld, display, repair]);
    const status = constructionStatus(project.mcpStatus);
    return (
       <div className="preview" data-display={display} ref={host}>
-         {!project.count ? (
+         {!project.count && !project.world ? (
             <div className="construction" role="status" aria-atomic="true">
                <Boxes size={36} aria-hidden="true" />
                <strong>{status.title}</strong>

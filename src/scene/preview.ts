@@ -36,7 +36,13 @@ export async function thumbnail(build: Build, display: DisplayMode, signal: Abor
    const world = await loadWorld(build, display, { signal, worker }).finally(worker.dispose);
    try {
       signal.throwIfAborted();
-      const camera = frameThumbnail(world.chunks.positions(), world.bounds, width / height);
+      const camera = frameThumbnail(
+         world.chunks.positions(),
+         world.bounds,
+         width / height,
+         undefined,
+         !!build.world
+      );
       if (renderer === undefined) {
          try {
             renderer = createRenderer();

@@ -95,13 +95,15 @@ export function frameOrbit(
  * @param bounds Occupied world-space voxel bounds.
  * @param aspect Image width divided by height.
  * @param direction Unit vector from the target to the camera, defaulting to the gallery angle.
+ * @param surfaceOnly Ignore underground side walls when framing a generated landscape.
  * @returns A camera with uniform padding on the limiting axis.
  */
 export function frameThumbnail(
    positions: Iterable<Float32Array>,
    bounds: Box3,
    aspect: number,
-   direction = viewpoint
+   direction = viewpoint,
+   surfaceOnly = false
 ) {
    const camera = new OrthographicCamera();
    const center = bounds.getCenter(new Vector3());
@@ -114,6 +116,7 @@ export function frameThumbnail(
    const point = new Vector3();
    for (const xyz of positions) {
       for (let index = 0; index < xyz.length; index += 3) {
+         if (surfaceOnly && xyz[index + 1] < bounds.min.y) continue;
          point.fromArray(xyz, index).applyMatrix4(camera.matrixWorldInverse);
          projection.expandByPoint(point);
       }
