@@ -219,10 +219,10 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
       /** Update model matrices without replacing geometry, changing orbit or rebuilding overlays.
        * @param pose Absolute sample from the shared evaluator.
        * @param now Optional real-time clock for limiting software rendering during playback.
-       * @returns Nothing.
+       * @returns Whether this sample should update both motion and effects.
        */
       function present(pose: Pose, now?: number) {
-         if (now !== undefined && context && now - last < 50) return;
+         if (now !== undefined && context && now - last < 50) return false;
          last = now ?? -Infinity;
          fitMatrix = view;
          const frames = sample(pose, false);
@@ -233,6 +233,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
             piece.mesh.matrixWorldNeedsUpdate = true;
          }
          redraw();
+         return true;
       }
       return { present, host };
    }
@@ -472,6 +473,7 @@ export function modelView(host: HTMLElement, fail: () => void, pick: (id: string
       material.dispose();
       renderer?.domElement.removeEventListener('webglcontextlost', switchToSoftware);
       renderer?.dispose();
+      renderer?.forceContextLoss();
       host.replaceChildren();
    }
    /** Report the listener direction independently of camera fit. No inputs.

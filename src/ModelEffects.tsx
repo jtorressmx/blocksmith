@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Pause, Play, RotateCcw } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { compileClip, evaluate, motionSamples } from '../shared/model-animation.ts';
 import {
    type Appearance,
    appearance,
@@ -73,6 +74,51 @@ export function ModelEffects({
    const loop = group
       ? available.some((e) => persistent.some((l) => l.effectId === e.id) && e.mode === 'loop')
       : effect?.mode === 'loop';
+   const { design, structure } = useMemo(() => appearance(model, selection), [model, selection]);
+   const program = useMemo(() => {
+      if (!structure || !effect || group) return;
+      const source = lib?.links?.find((l) => {
+         const t = l.trigger;
+         return (
+            l.effectId === effect.id &&
+            inScope(l, variant, state) &&
+            'animationId' in t &&
+            model.animations?.some((c) => c.id === t.animationId && inScope(c, variant, state))
+         );
+      })?.trigger;
+      if (!source || !('animationId' in source)) return;
+      return compileClip(model.animations ?? [], source.animationId, structure, variant, state);
+   }, [lib, effect, structure, model, variant, state, group]);
+   const renderer = useRef<ReturnType<NonNullable<SceneRef['current']>['playback']> | undefined>(
+      undefined
+   );
+   useLayoutEffect(() => {
+      const scene = view.current;
+      if (!scene || !program) return;
+      renderer.current = scene.playback(motionSamples(program, 1));
+      return () => {
+         renderer.current = undefined;
+         if (view.current === scene)
+            scene.show(design, structure, { pose: [], isolate: false, markers: false });
+      };
+   }, [view, program, design, structure]);
+   const draw = useCallback(
+      (at: number, now?: number) => {
+         if (!lib || !effect) return;
+         if (program && renderer.current && !renderer.current.present(evaluate(program, at), now))
+            return;
+         const note = view.current?.effects(
+            lib,
+            variant,
+            state,
+            at,
+            program ? [{ program, start: 0 }] : [],
+            { disabled: !visible, effectIds: group ? undefined : [effect.id] }
+         );
+         if (warning.current) warning.current.textContent = note ?? '';
+      },
+      [lib, variant, state, program, view, visible, group, effect]
+   );
    useLayoutEffect(() => {
       const scene = view.current;
       if (!scene || !lib || !effect) return;
@@ -94,13 +140,7 @@ export function ModelEffects({
          const t = loop && cursor.current > duration ? cursor.current % duration : cursor.current;
          if (range.current) range.current.value = String(t);
          if (time.current) time.current.textContent = (t / 1000).toFixed(2) + ' s';
-         if (lib && effect) {
-            const note = scene?.effects(lib, variant, state, cursor.current, [], {
-               disabled: !visible,
-               effectIds: group ? undefined : [effect.id],
-            });
-            if (warning.current) warning.current.textContent = note ?? '';
-         }
+         draw(cursor.current, now);
       }
       /** Suspend the preview before losing visibility. No inputs.
        * @returns Nothing.
@@ -118,13 +158,13 @@ export function ModelEffects({
          cancelAnimationFrame(frame);
          document.removeEventListener('visibilitychange', suspend);
       };
-   }, [view, visible, playing, effect, lib, variant, state, duration, loop, group]);
+   }, [view, playing, effect, lib, duration, loop, draw]);
    useLayoutEffect(() => {
       const scene = view.current;
       return () => scene?.clearEffects();
    }, [view]);
    if (!lib || !effect) return null;
-   const parts = appearance(model, selection).structure?.parts ?? [];
+   const parts = structure?.parts ?? [];
    const states = model.states.filter(
       (s) => compatible(s, variant) && inScope(effect, variant, s.id)
    );
@@ -159,13 +199,7 @@ export function ModelEffects({
    function seek(at: number) {
       play(false);
       cursor.current = at;
-      const note =
-         lib &&
-         view.current?.effects(lib, variant, state, at, [], {
-            disabled: !visible,
-            effectIds: group ? undefined : [effect.id],
-         });
-      if (warning.current) warning.current.textContent = note ?? '';
+      draw(at);
       if (range.current) range.current.value = String(at);
       if (time.current) time.current.textContent = (at / 1000).toFixed(2) + ' s';
    }

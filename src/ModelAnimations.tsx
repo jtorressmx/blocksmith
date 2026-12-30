@@ -128,6 +128,7 @@ export function ModelAnimations({
       [program, clip]
    );
    const markers = cuesInClip.hits
+      .slice(0, 512)
       .filter((h) => h.atMs !== 0 || h.localMs === 0)
       .map((h) => ({ ...h, id: h.animationId + '.' + h.markerId + '.' + h.atMs, timeMs: h.atMs }));
    const shifted = useRef(false);
@@ -198,9 +199,11 @@ export function ModelAnimations({
             ? []
             : crossfade(structure, program, elapsed, exact ? false : cyclic, fade.current);
          try {
-            renderer.current?.present(pose, now);
-            if (model.visuals?.effects?.length) {
-               const at = base.current + elapsed;
+            const changed = renderer.current?.present(pose, now);
+            if (changed && model.visuals?.effects?.length) {
+               const at =
+                  base.current +
+                  (elapsed < 0 && cyclic ? ((elapsed % cycle) + cycle) % cycle : elapsed);
                const message = view.current?.effects(
                   model.visuals,
                   variantId,
@@ -241,6 +244,7 @@ export function ModelAnimations({
       [
          clip,
          duration,
+         cycle,
          repeat,
          program,
          structure,
@@ -640,7 +644,7 @@ export function ModelAnimations({
                               {m.description && <small>{m.description}</small>}
                               {visualNames.length > 0 && (
                                  <small className="cue-name">
-                                    Luz y partículas · {visualNames.join(' · ')}
+                                    Efecto · {visualNames.join(' · ')}
                                  </small>
                               )}
                               {cues.length > 0 && (
