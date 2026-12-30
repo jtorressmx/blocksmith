@@ -86,7 +86,7 @@ export function createClimate(redraw: () => void, reducedMotion: boolean) {
     * @param values.clouds Cloud cover from zero to one, overriding the preset.
     * @param values.intensity Precipitation density from zero to one.
     * @param values.animate Whether the rain or snow moves independently of the clock.
-    * @param values.physics Whether to preview water flow.
+    * @param values.physics Whether to preview water flow, falling leaves and smoke.
     * @returns Nothing.
     */
    function change(values: Partial<Climate>) {

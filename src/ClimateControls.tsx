@@ -152,7 +152,7 @@ export function ClimateControls({ climate }: { climate: Scene['climate'] }) {
                   checked={physics}
                   onChange={(event) => change({ physics: event.target.checked })}
                />
-               Simular agua
+               Simular agua, hojas y humo
             </label>
             {weather !== 'clear' && (
                <Percentage
