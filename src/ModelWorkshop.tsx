@@ -2,14 +2,22 @@ import {
    ArrowLeft,
    Box,
    Check,
+   CircleCheck,
+   Copy,
+   Film,
    Focus,
+   GitFork,
    Minus,
    Pause,
+   Pencil,
    Play,
    Plus,
    RotateCcw,
    RotateCw,
+   Sparkles,
+   Volume2,
    X,
+   Zap,
 } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -27,12 +35,14 @@ import type { Structure } from '../shared/model-parts.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
 import { editionNames } from '../shared/versions.ts';
 import { modelStyles } from '../shared/voxels.ts';
+import { Select } from './Controls.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
 import { ModelStructure, ModelEvents } from './ModelStructure.tsx';
 import { type DisplayPose, modelView } from './scene/modelView.ts';
 import { workshopAudio } from './scene/workshopAudio.ts';
+import type { Workspace } from './workspace.ts';
 import './model-workshop.css';
 
 const categories = {
@@ -78,6 +88,46 @@ function PurposePanel({ purpose }: { purpose: Purpose }) {
    );
 }
 
+/** Compare the resolved dimensions in design pixels and estimated world units.
+ * @param props Geometry and scale of the visible appearance.
+ * @param props.size Width, height and depth in pixels.
+ * @param props.scale Pixels per block when a physical scale has been specified.
+ * @returns A dimension table with an optional scale note.
+ */
+function Dimensions({ size, scale }: { size: StaticDesign['size']; scale?: number }) {
+   return (
+      <section className="model-dimensions">
+         <h2>Dimensiones</h2>
+         <table aria-label="Dimensiones del modelo">
+            <thead>
+               <tr>
+                  <th scope="col">Eje</th>
+                  <th scope="col">Píxeles</th>
+                  {scale && <th scope="col">Bloques</th>}
+               </tr>
+            </thead>
+            <tbody>
+               {['Ancho', 'Alto', 'Fondo'].map((axis, index) => (
+                  <tr key={axis}>
+                     <th scope="row">{axis}</th>
+                     <td>{size[index]}</td>
+                     {scale && <td>{Number((size[index] / scale).toFixed(4))}</td>}
+                  </tr>
+               ))}
+            </tbody>
+         </table>
+         {scale && (
+            <dl>
+               <div>
+                  <dt>Escala prevista</dt>
+                  <dd>{scale} px por bloque</dd>
+               </div>
+            </dl>
+         )}
+      </section>
+   );
+}
+
 /** Keep one viewport while comparing shapes, colors or conditions.
  * @param props Viewer content.
  * @param props.design Resolved final cells and colors.
@@ -86,11 +136,13 @@ function PurposePanel({ purpose }: { purpose: Purpose }) {
  * @param props.pick Called with the ID of a tapped part.
  * @param props.view Shared scene handle for transform-only playback.
  * @param props.label Accessible name of the current appearance.
+ * @param props.caption Active appearance or size when viewing a standalone model.
  * @returns The orbit surface with manual controls and independent cinematic rotation.
  */
 function ModelViewport({
    design,
    label,
+   caption,
    structure,
    display,
    pick,
@@ -98,6 +150,7 @@ function ModelViewport({
 }: {
    design: StaticDesign;
    label: string;
+   caption: string;
    structure?: Structure;
    display: DisplayPose;
    pick: (id: string) => void;
@@ -106,6 +159,9 @@ function ModelViewport({
    const [failed, fail] = useState(false);
    const [rotating, setRotating] = useState(false);
    const orbitLabel = rotating ? 'Pausar giro cinemático' : 'Iniciar giro cinemático';
+   const visibleName = display.isolate
+      ? structure?.parts.find((p) => p.id === display.selected)?.name
+      : caption;
    const surface = useRef<HTMLDivElement>(null);
    useLayoutEffect(() => {
       if (!surface.current) return;
@@ -152,6 +208,7 @@ function ModelViewport({
                         onClick={() => view.current?.toggleOrbit()}
                      >
                         {rotating ? <Pause size={18} /> : <Play size={18} />}
+                        <span>Cinemática</span>
                      </button>
                   </div>
                   <div className="segment" role="group" aria-label="Rotación manual">
@@ -194,12 +251,12 @@ function ModelViewport({
                      </button>
                   </div>
                </div>
-               <span className="model-size row">
-                  <Box size={16} />
-                  {display.isolate
-                     ? structure?.parts.find((p) => p.id === display.selected)?.name
-                     : design.size.join(' × ') + ' px'}
-               </span>
+               {visibleName && (
+                  <span className="model-size row">
+                     <Box size={16} />
+                     {visibleName}
+                  </span>
+               )}
             </>
          )}
       </section>
@@ -209,9 +266,16 @@ function ModelViewport({
 /** Explore the style and contents of one published family without changing its design.
  * @param props Workshop inputs.
  * @param props.model One published revision, remounted on replacement.
+ * @param props.copy Copy a model ID with the workspace clipboard fallback.
  * @returns A rotatable object with optional variants, states and purpose.
  */
-export function ModelWorkshop({ model }: { model: WorkshopModel }) {
+export function ModelWorkshop({
+   model,
+   copy,
+}: {
+   model: WorkshopModel;
+   copy: Workspace['copyId'];
+}) {
    const view = useRef<ReturnType<typeof modelView> | null>(null);
    const audio = useMemo(() => workshopAudio(model, () => view.current?.direction()), [model]);
    const [eventId, activate] = useState<string>();
@@ -264,13 +328,32 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
             (!event.stateIds || states.some((s) => event.stateIds?.includes(s.id)))
       ) ?? [];
    const tabs = [
-      'Modelo',
-      ...(structure ? ['Estructura'] : []),
-      ...(events.length ? ['Eventos'] : []),
-      ...(model.animations?.length ? ['Animaciones'] : []),
-      ...(model.sounds?.length ? ['Sonidos'] : []),
-      ...(model.visuals?.effects?.length ? ['Efectos'] : []),
-   ];
+      { name: 'Modelo', icon: Box, available: true },
+      { name: 'Estructura', icon: GitFork, available: structure },
+      { name: 'Eventos', icon: Zap, available: events.length },
+      { name: 'Animaciones', icon: Film, resources: model.animations },
+      { name: 'Sonidos', icon: Volume2, resources: model.sounds },
+      { name: 'Efectos', icon: Sparkles, resources: model.visuals?.effects },
+   ].filter((entry) => entry.available || entry.resources?.length);
+   const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
+
+   /** Open a tool with a compatible appearance and clear transient playback.
+    * @param next Visible tool selected from either navigation layout.
+    * @returns Nothing.
+    */
+   function openTool(next: string) {
+      if (next === tab) return;
+      audio.stop();
+      activate(undefined);
+      const resources = tabs.find((entry) => entry.name === next)?.resources;
+      if (resources?.length && !resources.some((item) => inScope(item, variantId, state?.id))) {
+         select(selectionFor(model, resources[0], selection));
+      }
+      watch(undefined);
+      setTab(next);
+      change({ pose: [], isolate: false, markers: false });
+   }
+
    const { purpose } = model;
    const concept =
       purpose && (purpose.represents || purpose.use || purpose.category || purpose.target);
@@ -280,13 +363,11 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
       states.length > 0 ||
       tabs.length > 1 ||
       model.pixelsPerBlock;
-   const scale = model.pixelsPerBlock;
-   const physical = scale
-      ? design.size.map((v) => Number((v / scale).toFixed(4))).join(' × ')
-      : undefined;
-   const label = [model.name, variant?.name, state?.name].filter(Boolean).join(' · ');
+   const appearanceName = [variant?.name, state?.name].filter(Boolean).join(' · ');
+   const label = [model.name, appearanceName].filter(Boolean).join(' · ');
+   const sketch = model.stage === 'sketch';
    return (
-      <main className="wrap workshop">
+      <main className="workshop">
          <div className="row workshop-heading">
             <a
                className="icon"
@@ -294,21 +375,34 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                aria-label="Volver a la galería de modelos"
                title="Volver a la galería de modelos"
             >
-               <ArrowLeft size={22} />
+               <ArrowLeft size={21} />
             </a>
-            <div className="grow">
-               <h1>{model.name}</h1>
-               <p className="muted">
-                  {modelStyles[model.style ?? 'free']} ·{' '}
-                  {model.stage === 'sketch' ? 'Boceto' : 'Modelo terminado'}
-               </p>
+            <div className="model-identity grow">
+               <h1 className="ellipsis" title={model.name}>
+                  {model.name}
+               </h1>
+               <span className="model-style">{modelStyles[model.style ?? 'free']}</span>
+               <span className="model-status">
+                  {sketch ? <Pencil size={16} /> : <CircleCheck size={17} />}
+                  {sketch ? 'Boceto' : 'Modelo terminado'}
+               </span>
             </div>
+            <button
+               className="btn model-copy-id"
+               aria-label="Copiar ID del modelo"
+               title="Copiar ID del modelo"
+               onClick={() => void copy(model.id)}
+            >
+               <Copy size={16} />
+               <span>Copiar ID</span>
+            </button>
          </div>
          <div className="workbench">
             <ModelViewport
                view={view}
                design={design}
                label={label}
+               caption={details ? appearanceName : design.size.join(' × ') + ' px'}
                structure={structure}
                display={display}
                pick={pick}
@@ -316,215 +410,193 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
             {details && (
                <aside className="model-inspector" aria-label="Detalles del elemento">
                   {tabs.length > 1 && (
-                     <div
-                        className="segment rig-tabs"
-                        role="group"
-                        aria-label="Vistas del elemento"
-                     >
-                        {tabs.map((t) => (
-                           <button
-                              key={t}
-                              aria-pressed={tab === t}
-                              onClick={() => {
-                                 if (t === tab) return;
-                                 audio.stop();
-                                 activate(undefined);
-                                 if (
-                                    t === 'Sonidos' &&
-                                    model.sounds?.length &&
-                                    !model.sounds.some((c) => inScope(c, variantId, state?.id))
-                                 )
-                                    select(selectionFor(model, model.sounds[0], selection));
-                                 if (
-                                    t === 'Animaciones' &&
-                                    model.animations?.length &&
-                                    !model.animations.some((c) => inScope(c, variantId, state?.id))
-                                 )
-                                    select(selectionFor(model, model.animations[0], selection));
-                                 if (
-                                    t === 'Efectos' &&
-                                    model.visuals?.effects?.length &&
-                                    !model.visuals.effects.some((e) =>
-                                       inScope(e, variantId, state?.id)
-                                    )
-                                 )
-                                    select(
-                                       selectionFor(model, model.visuals.effects[0], selection)
-                                    );
-                                 watch(undefined);
-                                 setTab(t);
-                                 change({ pose: [], isolate: false, markers: false });
-                              }}
-                           >
-                              {t}
-                           </button>
-                        ))}
+                     <div className="workshop-tools">
+                        <div className="rig-tabs" role="group" aria-label="Vistas del elemento">
+                           {tabs.map(({ name, icon: Icon }) => (
+                              <button
+                                 key={name}
+                                 aria-pressed={tab === name}
+                                 onClick={() => openTool(name)}
+                              >
+                                 <Icon size={20} aria-hidden="true" />
+                                 {name}
+                              </button>
+                           ))}
+                        </div>
+                        <Select
+                           label="Vista del elemento"
+                           value={tab}
+                           change={openTool}
+                           icon={<ActiveIcon size={18} />}
+                        >
+                           {tabs.map(({ name }) => (
+                              <option key={name} value={name}>
+                                 {name}
+                              </option>
+                           ))}
+                        </Select>
                      </div>
                   )}
-                  {tab === 'Estructura' && structure && (
-                     <ModelStructure structure={structure} display={display} change={change} />
-                  )}
-                  {tab === 'Eventos' && (
-                     <ModelEvents
-                        audio={audio}
-                        model={model}
-                        events={events}
-                        inspect={(effect, choice) => {
-                           audio.stop();
-                           watch(effect);
-                           select(choice);
-                           setTab('Efectos');
-                        }}
-                        variantId={variantId}
-                        stateId={state?.id}
-                        watch={(id, stateId, trigger) => {
-                           audio.stop();
-                           activate(trigger);
-                           watch(id);
-                           select({ variantId, stateId });
-                           setTab('Animaciones');
-                        }}
-                     />
-                  )}
-                  {tab === 'Efectos' && model.visuals?.effects?.length && (
-                     <ModelEffects
-                        model={model}
-                        view={view}
-                        selection={selection}
-                        select={select}
-                        initial={initial}
-                     />
-                  )}
-                  {tab === 'Sonidos' && (
-                     <ModelSounds
-                        audio={audio}
-                        model={model}
-                        selection={selection}
-                        select={select}
-                     />
-                  )}
-                  {tab === 'Animaciones' && structure && (
-                     <ModelAnimations
-                        audio={audio}
-                        eventId={eventId}
-                        model={model}
-                        selection={selection}
-                        structure={structure}
-                        view={view}
-                        initial={initial}
-                        select={select}
-                     />
-                  )}
-                  {tab === 'Modelo' && (
-                     <>
-                        {model.variants.length > 0 && (
-                           <section aria-label="Variantes">
-                              <h2>Variantes</h2>
-                              <div className="model-options">
-                                 {[{ id: 'base', name: 'Modelo base' }, ...model.variants].map(
-                                    (item) => (
+                  <div className="inspector-body" key={tab}>
+                     {tab === 'Estructura' && structure && (
+                        <ModelStructure structure={structure} display={display} change={change} />
+                     )}
+                     {tab === 'Eventos' && (
+                        <ModelEvents
+                           audio={audio}
+                           model={model}
+                           events={events}
+                           inspect={(effect, choice) => {
+                              audio.stop();
+                              watch(effect);
+                              select(choice);
+                              setTab('Efectos');
+                           }}
+                           variantId={variantId}
+                           stateId={state?.id}
+                           watch={(id, stateId, trigger) => {
+                              audio.stop();
+                              activate(trigger);
+                              watch(id);
+                              select({ variantId, stateId });
+                              setTab('Animaciones');
+                           }}
+                        />
+                     )}
+                     {tab === 'Efectos' && model.visuals?.effects?.length && (
+                        <ModelEffects
+                           model={model}
+                           view={view}
+                           selection={selection}
+                           select={select}
+                           initial={initial}
+                        />
+                     )}
+                     {tab === 'Sonidos' && (
+                        <ModelSounds
+                           audio={audio}
+                           model={model}
+                           selection={selection}
+                           select={select}
+                        />
+                     )}
+                     {tab === 'Animaciones' && structure && (
+                        <ModelAnimations
+                           audio={audio}
+                           eventId={eventId}
+                           model={model}
+                           selection={selection}
+                           structure={structure}
+                           view={view}
+                           initial={initial}
+                           select={select}
+                        />
+                     )}
+                     {tab === 'Modelo' && (
+                        <>
+                           {model.variants.length > 0 && (
+                              <section aria-label="Variantes">
+                                 <h2>Variantes</h2>
+                                 <div className="model-options appearance-options">
+                                    {[{ id: 'base', name: 'Modelo base' }, ...model.variants].map(
+                                       (item) => (
+                                          <button
+                                             key={item.id}
+                                             aria-pressed={item.id === variantId}
+                                             onClick={() =>
+                                                inspect({
+                                                   variantId: item.id,
+                                                   stateId:
+                                                      state && compatible(state, item.id)
+                                                         ? state.id
+                                                         : undefined,
+                                                })
+                                             }
+                                          >
+                                             {item.id === variantId && (
+                                                <Check size={16} aria-hidden="true" />
+                                             )}
+                                             {item.name}
+                                          </button>
+                                       )
+                                    )}
+                                 </div>
+                                 {variant?.description && <p>{variant.description}</p>}
+                              </section>
+                           )}
+                           {states.length > 0 && (
+                              <section aria-label="Estados">
+                                 <h2>Estados</h2>
+                                 <div className="model-options appearance-options">
+                                    {states.map((item) => (
                                        <button
                                           key={item.id}
-                                          aria-pressed={item.id === variantId}
+                                          aria-pressed={item.id === state?.id}
                                           onClick={() =>
-                                             inspect({
-                                                variantId: item.id,
-                                                stateId:
-                                                   state && compatible(state, item.id)
-                                                      ? state.id
-                                                      : undefined,
-                                             })
+                                             inspect(
+                                                item.id === state?.id
+                                                   ? { variantId }
+                                                   : { variantId, stateId: item.id }
+                                             )
                                           }
                                        >
-                                          {item.id === variantId && (
-                                             <Check size={16} aria-hidden="true" />
-                                          )}
                                           {item.name}
+                                          {item.id === state?.id && (
+                                             <X size={16} aria-hidden="true" />
+                                          )}
                                        </button>
-                                    )
+                                    ))}
+                                 </div>
+                                 {state?.description && (
+                                    <p aria-live="polite">{state.description}</p>
                                  )}
-                              </div>
-                              {variant?.description && <p>{variant.description}</p>}
-                           </section>
-                        )}
-                        {states.length > 0 && (
-                           <section aria-label="Estados">
-                              <h2>Estados</h2>
-                              <div className="model-options">
-                                 {states.map((item) => (
-                                    <button
-                                       key={item.id}
-                                       aria-pressed={item.id === state?.id}
-                                       onClick={() =>
-                                          inspect(
-                                             item.id === state?.id
-                                                ? { variantId }
-                                                : { variantId, stateId: item.id }
+                                 {state && source !== variant && (
+                                    <p>Forma visible · {source?.name ?? 'Modelo base'}</p>
+                                 )}
+                                 {state &&
+                                    model.visuals?.links?.some(
+                                       (l) =>
+                                          'stateId' in l.trigger &&
+                                          l.trigger.stateId === state.id &&
+                                          inScope(l, variantId, state.id) &&
+                                          model.visuals?.effects?.some(
+                                             (e) =>
+                                                e.id === l.effectId &&
+                                                inScope(e, variantId, state.id)
                                           )
-                                       }
-                                    >
-                                       {item.name}
-                                       {item.id === state?.id && <X size={16} aria-hidden="true" />}
-                                    </button>
-                                 ))}
-                              </div>
-                              {state?.description && <p aria-live="polite">{state.description}</p>}
-                              {state && source !== variant && (
-                                 <p>Forma visible · {source?.name ?? 'Modelo base'}</p>
-                              )}
-                              {state &&
-                                 model.visuals?.links?.some(
-                                    (l) =>
-                                       'stateId' in l.trigger &&
-                                       l.trigger.stateId === state.id &&
-                                       inScope(l, variantId, state.id) &&
-                                       model.visuals?.effects?.some(
-                                          (e) =>
-                                             e.id === l.effectId && inScope(e, variantId, state.id)
-                                       )
-                                 ) && (
-                                    <div className="model-options">
-                                       <button
-                                          onClick={() => {
-                                             audio.stop();
-                                             watch('');
-                                             setTab('Efectos');
-                                          }}
-                                       >
-                                          Ver efectos del estado
-                                       </button>
-                                    </div>
+                                    ) && (
+                                       <div className="model-options">
+                                          <button
+                                             onClick={() => {
+                                                audio.stop();
+                                                watch('');
+                                                setTab('Efectos');
+                                             }}
+                                          >
+                                             Ver efectos del estado
+                                          </button>
+                                       </div>
+                                    )}
+                                 {stateSounds.length > 0 && (
+                                    <>
+                                       <div className="model-options event-motions">
+                                          <EventSound audio={audio} selection={selection} />
+                                       </div>
+                                       <SoundMix
+                                          audio={audio}
+                                          spatial={stateSounds.some(
+                                             ({ link, sound }) => !!(link.origin ?? sound.origin)
+                                          )}
+                                       />
+                                    </>
                                  )}
-                              {stateSounds.length > 0 && (
-                                 <>
-                                    <div className="model-options event-motions">
-                                       <EventSound audio={audio} selection={selection} />
-                                    </div>
-                                    <SoundMix
-                                       audio={audio}
-                                       spatial={stateSounds.some(
-                                          ({ link, sound }) => !!(link.origin ?? sound.origin)
-                                       )}
-                                    />
-                                 </>
-                              )}
-                           </section>
-                        )}
-                        {concept && <PurposePanel purpose={purpose} />}
-                        {(scale || tabs.length > 1) && (
-                           <section>
-                              <h2>Dimensiones</h2>
-                              <p>{design.size.join(' × ')} px</p>
-                              {scale && (
-                                 <>
-                                    <p>{physical} bloques</p>
-                                    <p>Escala prevista · {scale} px por bloque</p>
-                                 </>
-                              )}
-                           </section>
-                        )}
-                     </>
-                  )}
+                              </section>
+                           )}
+                           {concept && <PurposePanel purpose={purpose} />}
+                           <Dimensions size={design.size} scale={model.pixelsPerBlock} />
+                        </>
+                     )}
+                  </div>
                </aside>
             )}
          </div>

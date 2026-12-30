@@ -1,5 +1,12 @@
 import { Box, Check, Crosshair, Focus, Play, RotateCcw } from 'lucide-react';
-import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
+import {
+   type Dispatch,
+   type SetStateAction,
+   useLayoutEffect,
+   useMemo,
+   useRef,
+   useState,
+} from 'react';
 
 import {
    appearance,
@@ -38,6 +45,10 @@ export function ModelStructure({
    const ordered = useMemo(() => hierarchy(structure), [structure]);
    const [warning, warn] = useState('');
    const { selected, pose, markers, isolate } = display;
+   const activePart = useRef<HTMLButtonElement>(null);
+   useLayoutEffect(() => {
+      activePart.current?.scrollIntoView({ block: 'nearest' });
+   }, [selected]);
    const part = structure.parts.find((p) => p.id === selected);
    const visible = part ? [part] : structure.parts;
    const pivots = visible.some((p) => p.pivot || p.motion);
@@ -87,6 +98,7 @@ export function ModelStructure({
                {ordered.map(({ part: p, depth }) => (
                   <button
                      key={p.id}
+                     ref={selected === p.id ? activePart : undefined}
                      aria-pressed={selected === p.id}
                      style={{ paddingInlineStart: 10 + Math.min(depth, 6) * 15 }}
                      onClick={() =>

@@ -74,9 +74,10 @@ async function loadWorkshop() {
 /** Load the selected public revision and its viewer, canceling obsolete reads on navigation.
  * @param props Current model selection.
  * @param props.id Stable identifier from the gallery.
+ * @param props.copy Copy the model ID with shared clipboard feedback.
  * @returns A workshop, a loading state or a recoverable error.
  */
-function OpenModel({ id }: { id: string }) {
+function OpenModel({ id, copy }: { id: string; copy: Workspace['copyId'] }) {
    const [workshop, show] = useState<{
       model: WorkshopModel;
       View: Awaited<ReturnType<typeof loadWorkshop>>;
@@ -95,7 +96,7 @@ function OpenModel({ id }: { id: string }) {
          });
       return () => controller.abort();
    }, [id, attempt]);
-   if (workshop) return <workshop.View model={workshop.model} />;
+   if (workshop) return <workshop.View model={workshop.model} copy={copy} />;
    return (
       <main className="center">
          {error ? (
@@ -172,7 +173,7 @@ export function ModelGallery({
       <>
          {!id && <Header section="models" />}
          {id ? (
-            <OpenModel key={id + ':' + current?.revision} id={id} />
+            <OpenModel key={id + ':' + current?.revision} id={id} copy={app.copyId} />
          ) : (
             <main className="wrap gallery model-gallery">
                <div className="row model-heading">
