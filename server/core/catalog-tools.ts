@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { worldLayers } from '../../shared/layers.ts';
+import { worldFormat } from '../../shared/overworld.ts';
 import { type BlockInfo, species } from '../../shared/types.ts';
 import { formats, minecraftVersion } from '../../shared/versions.ts';
 import { blockNames, index } from '../game/catalog.ts';
@@ -71,7 +72,7 @@ function lookup(version: string, ids: string[]) {
 }
 
 /**
- * Register installed client discovery, material planning and localized block searches.
+ * Register installation and export format discovery, material planning and localized block searches.
  * @param server Local MCP host. Handlers receive edition filters, exact IDs, a version ID or material roles.
  * @returns Nothing.
  */
@@ -102,6 +103,7 @@ export function registerCatalog(server: McpServer): void {
                .map((client) => ({
                   ...client,
                   format: formats[client.edition],
+                  worldFormat: worldFormat(client.id),
                   layers: worldLayers(client),
                }))
          )

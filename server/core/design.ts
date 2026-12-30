@@ -5,7 +5,7 @@ import { SEA_LEVEL } from '../../shared/layers.ts';
 
 declare const BLOCKSMITH_ARCHITECT: string;
 
-export const heightInstructions = `Use absolute Y within project layers. Default terrain Y=${SEA_LEVEL}, feet Y=${SEA_LEVEL + 1}. Build real floors below grade. Preserve local coordinates when inspect_project omits layers.`;
+export const heightInstructions = `Use absolute Y within project layers. Default terrain Y=${SEA_LEVEL}, feet Y=${SEA_LEVEL + 1}. Build real floors below grade. Preserve local coordinates when inspect_project omits layers. Check list_versions.worldFormat before using export_world with the reviewed revision. Choose flat for shallow ground with room for basements or void for no ground. Apply offsetY to project coordinates in the exported world.`;
 
 /**
  * Load the same skill body for native clients, Node and the desktop bundle.
