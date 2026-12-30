@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 
-/** Return to the project library from the viewer or its loading and recovery screens.
+/** Return to the construction gallery from the viewer or its loading and recovery screens.
  * @param props Navigation context.
  * @param props.variant Use an arrow in the header or show the loading shortcut.
  * @returns A labeled link to the project gallery.
@@ -12,12 +12,12 @@ export function ProjectsLink({ variant }: { variant?: 'header' | 'loading' }) {
       <a
          href="#"
          className="projects-back"
-         aria-label="Volver a mis proyectos"
-         title={loading ? undefined : 'Mis proyectos'}
+         aria-label="Volver a Construcciones"
+         title={loading ? undefined : 'Construcciones'}
          aria-keyshortcuts={loading ? 'Escape' : undefined}
       >
          <ArrowLeft size={header ? 22 : 18} aria-hidden="true" />
-         {!header && <span>Mis proyectos</span>}
+         {!header && <span>Construcciones</span>}
          {loading && <kbd aria-hidden="true">Esc</kbd>}
       </a>
    );

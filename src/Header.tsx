@@ -25,7 +25,7 @@ export function SettingsLink({ projectId }: { projectId?: string }) {
  * @param props Current gallery view.
  * @param props.section Active library section, including its filters and detail views.
  * @param props.onHome Optional callback returning projects to the first page without arguments.
- * @returns The brand, project and workshop links and settings shortcut.
+ * @returns The brand, construction and workshop links and settings shortcut.
  */
 export function Header({
    section,
@@ -51,7 +51,7 @@ export function Header({
             </a>
             <nav aria-label="Principal">
                <a href="#" aria-current={section === 'projects' ? 'page' : undefined}>
-                  Mis proyectos
+                  Construcciones
                </a>
                <a href="#modelos" aria-current={section === 'models' ? 'page' : undefined}>
                   Taller 3D
