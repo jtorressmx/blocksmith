@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { emptyMap } from '../shared/map.ts';
+import { worldTypes } from '../shared/overworld.ts';
 import { species } from '../shared/types.ts';
 import { schedule } from '../shared/work.ts';
 import { command, locale } from './commands.ts';
@@ -17,6 +18,7 @@ import { json, payload } from './http.ts';
 import { observe } from './live/observers.ts';
 import { projectActivity } from './live/registry.ts';
 import { starters } from './starters.ts';
+import { exportWorld } from './world/export.ts';
 
 const version = z.string().min(1).max(80);
 const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) });
@@ -45,6 +47,28 @@ export async function api(req: Request, url: URL): Promise<Response> {
       }
       case 'GET /api/bsmap':
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
+      case 'GET /api/world': {
+         if (q.has('zone'))
+            throw new UserError(
+               'El mundo incluye el proyecto completo. Quita la selección de zona.'
+            );
+         const { bytes, format } = await exportWorld(
+            z.uuid().parse(q.get('id')),
+            z.coerce.number().int().positive().parse(q.get('revision')),
+            req.signal,
+            z
+               .enum(worldTypes)
+               .optional()
+               .parse(q.get('type') ?? undefined)
+         );
+         return new Response(new Uint8Array(bytes), {
+            headers: {
+               'Content-Type': format === 'zip' ? 'application/zip' : 'application/octet-stream',
+               'Content-Disposition': 'attachment; filename="world.' + format + '"',
+               'Cache-Control': 'no-store',
+            },
+         });
+      }
       case 'GET /api/build': {
          const build = read(z.uuid().parse(q.get('id')));
          if (q.get('support') === '1') {

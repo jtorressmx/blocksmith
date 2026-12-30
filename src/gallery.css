@@ -318,7 +318,7 @@
    position: absolute;
    width: max-content;
    min-width: 188px;
-   max-height: min(270px, 48vh);
+   max-height: min(300px, 48vh);
    overflow-y: auto;
    bottom: 100%;
    right: 0;

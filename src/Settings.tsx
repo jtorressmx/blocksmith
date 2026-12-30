@@ -257,7 +257,7 @@ function Installations({ app }: { app: Workspace }) {
                </form>
                {!java && (
                   <p className="muted">
-                     Exporta las construcciones en formato .mcstructure. La vista previa aprovecha
+                     Exporta mundos .mcworld y estructuras .mcstructure. La vista previa aprovecha
                      los recursos de Java disponibles y aproxima los materiales que faltan.
                   </p>
                )}

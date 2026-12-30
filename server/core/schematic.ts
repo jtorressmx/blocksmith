@@ -20,7 +20,7 @@ function xyz([x, y, z]: Point) {
  * @param state Fully qualified state, optionally including sorted properties.
  * @returns One palette compound.
  */
-function paletteEntry(state: string) {
+export function paletteEntry(state: string) {
    const [Name, suffix] = state.split('[');
    const Properties: Record<string, string> = {};
    if (suffix) {

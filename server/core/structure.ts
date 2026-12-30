@@ -39,7 +39,7 @@ export function structureCatalog(version: string): BedrockCatalog {
  * @param entry Native ID, state tags and compatibility version.
  * @returns Namespaced block with byte booleans and integer or string attributes.
  */
-function paletteTag(entry: Permutation): Compound {
+export function paletteTag(entry: Permutation): Compound {
    const states: Compound = {};
    for (const [key, tag] of Object.entries(entry.states))
       states[key] = tag.type === 'byte' ? Boolean(tag.value) : tag.value;
@@ -64,6 +64,18 @@ function decoration(catalog: BedrockCatalog, state: string, name: string): Compo
    }
 }
 
+/** Resolve a project state for either native Bedrock file format.
+ * @param catalog Exact release registry.
+ * @param state Resolved Blocksmith state.
+ * @returns The primary permutation, liquid layer flag and optional decoration.
+ */
+export function bedrockMaterial(catalog: BedrockCatalog, state: string) {
+   const entry = nativeState(catalog, state);
+   const wet =
+      state.includes('waterlogged=true') || /^(kelp|seagrass|tall_seagrass)$/.test(entry.name);
+   return { entry, wet, data: decoration(catalog, state, entry.name) };
+}
+
 /** Encode a format 1 structure for every supported Bedrock release.
  * @param build Saved geometry or cropped zone with an edition-qualified project key.
  * @returns Uncompressed little-endian NBT with Z-fastest primary and liquid layers.
@@ -82,10 +94,9 @@ export function structure(build: Build): Buffer {
    ];
    const positions: Compound = {};
    const materials = build.palette.map((state) => {
-      const entry = nativeState(catalog, state);
-      const wet = state.includes('waterlogged=true') || /^(kelp|seagrass)$/.test(entry.name);
+      const { entry, wet, data } = bedrockMaterial(catalog, state);
       const index = palette.push({ ...paletteTag(entry), BlocksmithState: state }) - 1;
-      return { index, wet, data: decoration(catalog, state, entry.name) };
+      return { index, wet, data };
    });
    const water = materials.some(({ wet }) => wet)
       ? palette.push(paletteTag(nativeState(catalog, 'minecraft:water[level=0]'))) - 1
