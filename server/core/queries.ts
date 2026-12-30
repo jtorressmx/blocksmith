@@ -5,6 +5,7 @@ import { emptyMap } from '../../shared/map.ts';
 import type { Build, Project, ProjectMap } from '../../shared/types.ts';
 import { minecraftVersion } from '../../shared/versions.ts';
 import { installations } from '../game/installations.ts';
+import { discover } from '../live/registry.ts';
 import { database } from './database.ts';
 import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -45,14 +46,58 @@ function summary(record: unknown): Project {
    return { ...project, ...minecraftVersion(project.version), size: [x, y, z] };
 }
 
-/**
- * List recent projects without loading block payloads. No inputs.
- * @returns All summaries in stable recency order.
+const emptyLifetime = 60 * 60_000;
+
+/** Collect inactive empty workspaces, guarding each decision against concurrent edits.
+ * @param open Optional workspace currently open in a viewer.
+ * @returns Nothing. Recent viewer and MCP activity extend a workspace's lifetime.
  */
-export function list(): Project[] {
+function collectEmpty(open?: string): void {
+   const now = Date.now();
+   const candidates = database
+      .prepare(`SELECT p.id,p.revision,p.updated ${latest} WHERE s.count=0 AND p.updated<=?`)
+      .all(now - emptyLifetime / 2);
+   for (const { id, revision, updated } of candidates) {
+      if (typeof id !== 'string' || typeof updated !== 'number') continue;
+      const active =
+         id === open
+            ? now
+            : discover(id).reduce((last, endpoint) => Math.max(last, endpoint.active), updated);
+      if (active > updated) {
+         database
+            .prepare('UPDATE projects SET updated=? WHERE id=? AND revision=? AND updated=?')
+            .run(active, id, revision, updated);
+      } else if (updated <= now - emptyLifetime) {
+         database
+            .prepare('DELETE FROM projects WHERE id=? AND revision=? AND updated=?')
+            .run(id, revision, updated);
+      }
+   }
+}
+
+/** Reclaim interrupted work even with the gallery closed. No inputs.
+ * @returns Nothing. Failed database operations are retried on the next sweep.
+ */
+function sweepEmpty(): void {
+   try {
+      collectEmpty();
+   } catch {
+      process.emitWarning('No se pudo limpiar la biblioteca. Se volverá a intentar.');
+   }
+}
+setInterval(sweepEmpty, 60_000).unref();
+
+/** List built projects without loading block payloads.
+ * @param open Optional workspace currently open in a viewer, including an empty one.
+ * @returns Visible summaries in stable recency order.
+ */
+export function list(open?: string): Project[] {
+   collectEmpty(open);
    return database
-      .prepare(`SELECT ${columns} ${latest} ORDER BY p.updated DESC,p.rowid DESC`)
-      .all()
+      .prepare(
+         `SELECT ${columns} ${latest} WHERE s.count>0 OR p.id=? ORDER BY p.updated DESC,p.rowid DESC`
+      )
+      .all(open ?? null)
       .map(summary);
 }
 

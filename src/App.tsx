@@ -115,7 +115,8 @@ export function App() {
          const sequence = ++current.current;
          if (settings) await languageWrites.current;
          const info = settings ? await setup() : undefined;
-         const next = await projects();
+         const open = /^#proyecto\/([0-9a-f-]{36})(?:\/|$)/i.exec(location.hash)?.[1];
+         const next = await projects(open);
          if (info && !info.locale) {
             info.locale = legacyLocale();
             if (info.locale) saveLanguage(info.locale);

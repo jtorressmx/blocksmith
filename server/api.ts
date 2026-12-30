@@ -39,7 +39,12 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(setup);
       }
       case 'GET /api/projects': {
-         const projects = list();
+         const projects = list(
+            z
+               .uuid()
+               .optional()
+               .parse(q.get('open') ?? undefined)
+         );
          const activity = projectActivity(projects);
          return json(
             projects.map((project) => ({ ...project, mcpStatus: activity.get(project.id) }))

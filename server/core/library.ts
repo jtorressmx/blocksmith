@@ -46,3 +46,19 @@ export function remove(id: string): void {
       throw new UserError('El proyecto no existe.');
    }
 }
+
+/** Discard a stopped workspace only while its observed revision is still empty.
+ * @param id Project selected by the caller.
+ * @param revision Revision at which the caller stopped work.
+ * @returns Whether the project and its history were removed.
+ */
+export function discardEmpty(id: string, revision: number): boolean {
+   return Boolean(
+      database
+         .prepare(
+            `DELETE FROM projects WHERE id=? AND revision=? AND
+      (SELECT count FROM snapshots WHERE id=projects.id ORDER BY sequence DESC LIMIT 1)=0`
+         )
+         .run(id, revision).changes
+   );
+}

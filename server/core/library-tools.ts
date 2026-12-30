@@ -28,7 +28,7 @@ export function registerLibrary(server: McpServer): void {
       'list_projects',
       {
          description:
-            'List up to 100 projects by recency with UUIDs, names, editions, versions, dimensions and revisions.',
+            'List up to 100 projects with saved blocks by recency, with UUIDs, names, editions, versions, dimensions and revisions.',
          annotations: query,
          inputSchema: { offset, edition },
       },
@@ -42,7 +42,7 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start an empty Java or Bedrock project using a version ID from list_versions. Optionally import a complete user-provided .bsmap as map. These places are read-only in the app. Returns edition, release, layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
+            'Start a provisional Java or Bedrock project using a version ID from list_versions. Keep its returned ID until the first block save publishes it in the library. Empty workspaces expire after an hour of inactivity. Optionally import a complete user-provided .bsmap as map. These places are read-only in the app. Returns edition, release, layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
          annotations: addition,
          inputSchema: {
             name,
