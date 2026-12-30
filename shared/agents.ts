@@ -25,6 +25,9 @@ export type AgentStatus = {
    name: string;
    state: 'available' | 'installed' | 'outdated' | 'conflict' | 'error';
    version?: string;
+   compatibility?: 'current' | 'compatible' | 'update' | 'partial' | 'incompatible';
+   otherWorktree?: boolean;
+   canSwitch?: boolean;
    detail?: string;
    restartRequired?: boolean;
 };

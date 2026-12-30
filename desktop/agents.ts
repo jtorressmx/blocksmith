@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
-import { compareVersions } from 'compare-versions';
 import { z } from 'zod';
 
 import { mcpBuild } from '../server/mcp-build.ts';
@@ -19,11 +18,12 @@ import {
    type AgentEntry,
    type McpVersionCache,
    missingDevMcp,
-   registeredMcpVersion,
+   registeredMcp,
 } from './agent-version.ts';
 import { codexRegistration, upgradeCodexRegistration } from './codex-entry.ts';
 import { nativeAction } from './guard.ts';
 import { jsonEntry } from './json-entry.ts';
+import { compatibility } from './mcp-compatibility.ts';
 import { AmbiguousOpenCodeProfile, profile, readProfile, updateProfile } from './profiles.ts';
 
 const registration = z.strictObject({ id: z.enum(agents) });
@@ -99,8 +99,8 @@ async function versionStatus(
    configured: unknown,
    versions: McpVersionCache
 ): Promise<AgentStatus> {
-   const version = await registeredMcpVersion(configured, versions);
-   if (!version)
+   const installed = await registeredMcp(configured, versions);
+   if (!installed)
       return {
          ...client,
          state: 'conflict',
@@ -108,8 +108,8 @@ async function versionStatus(
       };
    return {
       ...client,
-      state: compareVersions(version, mcpBuild) < 0 ? 'outdated' : 'installed',
-      version,
+      ...compatibility(installed, mcpBuild),
+      otherWorktree: installed.development && installed.version !== mcpBuild,
    };
 }
 
@@ -139,18 +139,24 @@ async function inspect(
       const { state, next, configured } = profileEntry;
       if (state !== 'available') {
          const status = await versionStatus(client, configured, versions);
-         if (operation !== 'upgrade') return status;
+         if (
+            operation !== 'upgrade' ||
+            status.otherWorktree ||
+            status.compatibility === 'partial' ||
+            status.compatibility === 'incompatible'
+         )
+            return status;
          if (
             status.state !== 'outdated' &&
             !(status.state === 'conflict' && (await missingDevMcp(configured)))
          )
             return status;
          previous = status;
-         const bundled = await registeredMcpVersion(
-            mcpSettings(server.node, server.mcp, true),
-            versions
-         );
-         if (bundled !== mcpBuild)
+         const bundled = await registeredMcp(mcpSettings(server.node, server.mcp, true), versions);
+         if (
+            bundled?.version !== mcpBuild ||
+            compatibility(bundled, mcpBuild).compatibility !== 'current'
+         )
             return {
                ...status,
                detail: 'No se pudo verificar el MCP incluido. Se conservó la conexión existente.',
@@ -159,10 +165,10 @@ async function inspect(
          const updated = entry(id, source, server, true).next;
          if (!updated) return { ...status, detail };
          const proposed = entry(id, updated, server);
-         const version = await registeredMcpVersion(proposed.configured, versions);
-         if (version !== bundled) return { ...status, detail };
+         const updatedServer = await registeredMcp(proposed.configured, versions);
+         if (updatedServer?.version !== bundled.version) return { ...status, detail };
          await updateProfile(file, before, updated);
-         return { ...client, version, state: 'installed', restartRequired: true };
+         return { ...client, ...compatibility(updatedServer, mcpBuild), restartRequired: true };
       }
       if (operation !== 'connect') {
          const hint = existsSync(dirname(file))
@@ -177,7 +183,7 @@ async function inspect(
          throw new Error('Registro no válido.');
       detail = 'No se pudo guardar. Cierra el agente, revisa los permisos e inténtalo de nuevo.';
       const status = await versionStatus(client, proposed.configured, versions);
-      if (status.state !== 'installed')
+      if (status.compatibility !== 'current')
          return { ...client, state: 'error', detail: 'No se pudo verificar el MCP incluido.' };
       await updateProfile(file, before, next);
       return { ...status, restartRequired: true };

@@ -3,6 +3,7 @@ import { basename, dirname, join, normalize } from 'node:path';
 
 import { json, record } from '../server/game/json.ts';
 import { isAppVersion } from '../shared/map.ts';
+import { legacyTools, type McpIdentity } from './mcp-compatibility.ts';
 import { readProfile } from './profiles.ts';
 
 export type AgentEntry = {
@@ -10,7 +11,7 @@ export type AgentEntry = {
    next?: string;
    configured?: unknown;
 };
-export type McpVersionCache = Map<string, Promise<string | undefined>>;
+export type McpVersionCache = Map<string, Promise<McpIdentity | undefined>>;
 
 const bundleLimit = 4 * 1024 * 1024;
 
@@ -62,27 +63,66 @@ function serverVersion(source: string): string | undefined {
       return manifest.version;
 }
 
+/** Inspect literal tool registrations without importing or executing configured code.
+ * @param version Verified host version.
+ * @param source Local tool modules or bundled server.
+ * @param development Whether the launch points to development files.
+ * @param contract Storage generation from an independent source manifest.
+ * @returns Observed tools, falling back to the tagged baseline for opaque legacy hosts.
+ */
+function identify(
+   version: string,
+   source: string,
+   development: boolean,
+   contract?: number
+): McpIdentity {
+   const tools = new Set(
+      [...source.matchAll(/\.registerTool\(\s*['"]([a-z0-9_]+)['"]/g)].map((match) => match[1])
+   );
+   const tag = /\+c(\d+)\.[a-f0-9]{16}$/.exec(version);
+   return {
+      version,
+      development,
+      contract: tag ? Number(tag[1]) : contract,
+      tools: tools.size ? tools : new Set(legacyTools(version)),
+   };
+}
+
 /** Read the MCP version from a known source or compiled entry point.
  * @param file Normalized local path to the registered script.
  * @returns Version verified from the server code or package manifest.
  */
-async function localVersion(file: string): Promise<string | undefined> {
+async function localVersion(file: string): Promise<McpIdentity | undefined> {
    const parent = dirname(file);
    const name = basename(file).toLowerCase();
    if (name === 'mcp.ts' && basename(parent).toLowerCase() === 'server') {
-      const source = await readProfile(file, 64 * 1024);
+      const source = (await readProfile(file, 64 * 1024))?.toString('utf8');
+      if (!source?.includes('new McpServer(')) return;
+      const modules = [];
+      const files = new Set(
+         [...source.matchAll(/from ['"]\.\/core\/([a-z-]+\.ts)['"]/g)].map((m) => m[1])
+      );
+      if (files.size > 32) return;
+      for (const fileName of files) {
+         const module = await readProfile(join(parent, 'core', fileName), 512 * 1024);
+         if (!module) return;
+         modules.push(module.toString('utf8'));
+      }
+      const tools = modules.join('\n');
       if (source?.includes("name: 'blocksmith', version: mcpBuild")) {
          const release = json(
             (await readProfile(join(dirname(parent), 'mcp.json'), 4096)) ?? undefined
          );
-         if (isAppVersion(release.version)) return release.version;
+         if (isAppVersion(release.version) && typeof release.contract === 'number')
+            return identify(release.version, tools, true, release.contract);
          return;
       }
       if (!source?.includes('version: manifest.version')) return;
       const manifest = json(
          (await readProfile(join(dirname(parent), 'package.json'), 64 * 1024)) ?? undefined
       );
-      if (manifest.name === 'blocksmith' && isAppVersion(manifest.version)) return manifest.version;
+      if (manifest.name === 'blocksmith' && isAppVersion(manifest.version))
+         return identify(manifest.version, tools, true);
       return;
    }
    if (
@@ -94,7 +134,8 @@ async function localVersion(file: string): Promise<string | undefined> {
 
    const source = (await readProfile(file, bundleLimit))?.toString('utf8') ?? '';
    const direct = serverVersion(source);
-   if (direct) return direct;
+   const development = !file.toLowerCase().includes('\\resources\\agent\\');
+   if (direct) return identify(direct, source, development);
    const modern = /^\/\/ mcp\.json\r?\nvar ([$\w]+) = \{\s*version: "([^"\r\n]+)"/m.exec(source);
    const launcher =
       modern && isAppVersion(modern[2])
@@ -109,7 +150,8 @@ async function localVersion(file: string): Promise<string | undefined> {
       return;
    const target = await readProfile(join(parent, launcher.version, 'mcp.mjs'), bundleLimit);
    const version = target && serverVersion(target.toString('utf8'));
-   if (version && (modern ? version.split('+')[0] : version) === launcher.version) return version;
+   if (target && version && (modern ? version.split('+')[0] : version) === launcher.version)
+      return identify(version, target.toString('utf8'), development);
 }
 
 /** Extract the launch parameters of an enabled local stdio registration.
@@ -177,10 +219,10 @@ export async function missingDevMcp(configured: unknown): Promise<boolean> {
  * @param cache Optional per-scan cache of reads shared by clients using the same entry point.
  * @returns Verified version or undefined when the launch cannot be identified.
  */
-export async function registeredMcpVersion(
+export async function registeredMcp(
    configured: unknown,
    cache?: McpVersionCache
-): Promise<string | undefined> {
+): Promise<McpIdentity | undefined> {
    const launch = stdioLaunch(configured);
    if (!launch) return;
    const { executable, script, env } = launch;

@@ -145,6 +145,13 @@ export function Connect({ app }: { app: Workspace }) {
     */
    function service(client: AgentStatus) {
       const logo = logos[client.id];
+      const labels = {
+         current: 'Actualizado',
+         compatible: 'Compatible',
+         update: 'Actualización disponible',
+         partial: 'Compatibilidad parcial',
+         incompatible: 'Incompatible',
+      };
       return (
          <li key={client.id} className="row">
             {logo ? (
@@ -161,6 +168,12 @@ export function Connect({ app }: { app: Workspace }) {
             )}
             <div className="grow">
                {client.name}
+               {client.version && (
+                  <small className="muted">
+                     MCP {client.version}
+                     {client.otherWorktree ? ' · Otra compilación de desarrollo' : ''}
+                  </small>
+               )}
                {client.state !== 'available' && client.detail && (
                   <small className={client.state === 'error' ? 'error' : 'agent-warning'}>
                      {client.detail}
@@ -170,10 +183,18 @@ export function Connect({ app }: { app: Workspace }) {
             {client.state === 'installed' && (
                <span className="agent-ready">
                   <Check size={16} aria-hidden="true" />
-                  {client.restartRequired ? 'Reinicio pendiente' : 'Conectado'}
+                  {client.restartRequired
+                     ? 'Reinicio pendiente'
+                     : client.compatibility
+                       ? labels[client.compatibility]
+                       : 'Conectado'}
                </span>
             )}
-            {client.state === 'outdated' && <span className="agent-warning">Desactualizado</span>}
+            {client.state === 'outdated' && (
+               <span className="agent-warning">
+                  {client.compatibility ? labels[client.compatibility] : 'Desactualizado'}
+               </span>
+            )}
             {client.state === 'available' && (
                <button
                   type="button"
