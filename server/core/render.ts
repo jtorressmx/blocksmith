@@ -3,6 +3,12 @@ import { PNG } from 'pngjs';
 import { Box3, Color, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { z } from 'zod';
 
+import {
+   type Buried,
+   composeTerrain,
+   terrainMask,
+   type TerrainData,
+} from '../../shared/overworld.ts';
 import type { Build, Model, Point } from '../../shared/types.ts';
 import { layout, normalizeTiles } from '../../src/scene/atlas.ts';
 import { dayMinutes } from '../../src/scene/climate.ts';
@@ -216,7 +222,7 @@ function precipitation(
  * @param version Java installation used to resolve block states and textures.
  * @returns Baked shapes, texture atlas, occupancy and render regions.
  */
-function prepare(build: Blueprint & { modelCount?: number }, version: string) {
+function prepare(build: Blueprint & { modelCount?: number; buried?: Buried }, version: string) {
    if (!build.blocks.length && !build.entities?.length)
       throw new UserError('No hay bloques en la selección.');
    if (build.palette.length > 4096)
@@ -230,7 +236,7 @@ function prepare(build: Blueprint & { modelCount?: number }, version: string) {
    }
    const atlas = sheet(version, models);
    const shapes = bakePalette(models, atlas, states);
-   const space = indexSpace(build.blocks);
+   const space = indexSpace(build.blocks, 0, undefined, undefined, build.buried);
    const regions = space.regions.slice();
    if (entities.length) {
       const cells: Block[] = [];
@@ -342,6 +348,19 @@ function frame(
          precipitation(png, depth, camera, space, weather, intensity);
    }
    return png;
+}
+
+/** Keep enclosed terrain in packed form when rendering an uncut world.
+ * @param build Project or draft geometry.
+ * @param data Full native snapshot for this project.
+ * @returns Visible voxel list and dense lookup for enclosed solids.
+ */
+export function terrainScene(build: Build, data: TerrainData) {
+   return composeTerrain(
+      build,
+      data,
+      terrainMask(data.palette.map((state) => model(build.version, state)))
+   );
 }
 
 /** Render the saved model with the gallery camera and daylight for the native world picker.

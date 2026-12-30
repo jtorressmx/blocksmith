@@ -1,6 +1,6 @@
 import { type Box3, Scene, Vector3, WebGLRenderer } from 'three';
 
-import { composeTerrain } from '../../shared/overworld.ts';
+import { composeTerrain, terrainMask } from '../../shared/overworld.ts';
 import type { Build, Model, Point, Zone } from '../../shared/types.ts';
 import { complete, schedule } from '../../shared/work.ts';
 import { type Atlas, loadAtlas } from './atlas.ts';
@@ -233,13 +233,11 @@ export async function loadWorld(
       figures.push([x, y, z, shapes.push(shape) - 1]);
       states.push(key);
    }
-   const mask = terrain && new Uint8Array(terrain.palette.length + 1);
-   if (terrain && mask)
-      for (let i = 0; i < terrain.palette.length; i++) {
-         const shape = shapes[build.palette.length + i];
-         if (shape.opaque && !shape.emission && shape.faces.every((face) => face.cull))
-            mask[i + 1] = 1;
-      }
+   const mask =
+      terrain &&
+      terrainMask(
+         shapes.slice(build.palette.length, build.palette.length + terrain.palette.length)
+      );
    const combined = terrain ? composeTerrain(build, terrain, mask) : undefined;
    const lighting =
       signal && display === 'lit'

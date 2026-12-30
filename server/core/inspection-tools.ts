@@ -16,17 +16,20 @@ import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 import { findZone, placeId, resolvePoint } from './map-schema.ts';
 import { materialChecks } from './material-review.ts';
 import { failure, id, offset, previewId, query, reply } from './protocol.ts';
-import { climate as conditions, render, tour, view } from './render.ts';
+import { climate as conditions, render, terrainScene, tour, view } from './render.ts';
 import { guidance } from './review.ts';
 import { corners, point } from './selection.ts';
 import { tourCameras } from './viewpoints.ts';
 
 /** Render the original world together with edits, without affecting construction statistics.
  * @param build Saved or provisional project.
+ * @param cut Whether clipping may expose a normally buried surface.
  * @returns A combined scene for terrain projects or the original build.
  */
-function scene(build: Build) {
-   return build.world ? composeTerrain(build, terrainData(build.id)) : build;
+function scene(build: Build, cut = false) {
+   if (!build.world) return build;
+   const data = terrainData(build.id);
+   return cut ? composeTerrain(build, data) : terrainScene(build, data);
 }
 
 const stop = z.union([point, placeId]);
@@ -242,7 +245,7 @@ function reviewResult(
             [focus[0] - radius, focus[1] - 2, focus[2] - radius],
             [focus[0] + radius, cut, focus[2] + radius]
          );
-      const data = render(section(scene(build), cut, area), build.version, 'top');
+      const data = render(section(scene(build, true), cut, area), build.version, 'top');
       if (previewId && area) recordInspection(previewId, area, true);
       result.content.push(
          {
@@ -513,7 +516,9 @@ export function registerInspection(server: McpServer): void {
                ...bounds(selection.blocks),
             };
             const visible =
-               build.world && !modelOnly ? section(scene(build), throughY, scope) : selection;
+               build.world && !modelOnly
+                  ? section(scene(build, throughY !== undefined || !!scope), throughY, scope)
+                  : selection;
             const data = render(visible, build.version, angle, climate);
             if (previewId) {
                if (scope || throughY !== undefined) {

@@ -200,6 +200,21 @@ export function unpackTerrain(bytes: Uint8Array): TerrainData {
    };
 }
 
+/** Identify solid non-emissive models that can safely hide an enclosed voxel.
+ * @param models Terrain palette in cell order, using raw or baked faces.
+ * @returns One-based occupancy mask with zero reserved for air.
+ */
+export function terrainMask(
+   models: { opaque: boolean; emission: number; faces: { cull?: unknown }[] }[]
+) {
+   const mask = new Uint8Array(models.length + 1);
+   for (const [i, model] of models.entries()) {
+      if (model.opaque && !model.emission && model.faces.every((face) => face.cull))
+         mask[i + 1] = 1;
+   }
+   return mask;
+}
+
 /** Overlay construction and explicit excavation without modifying the shared base.
  * @param build Editable blocks, persistent cuts and world coordinates.
  * @param data Cached terrain cells with one-based state indices.

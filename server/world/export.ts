@@ -1,16 +1,11 @@
 import { zipSync } from 'fflate';
 
 import { exportName } from '../../shared/filename.ts';
-import {
-   composeTerrain,
-   worldFormat,
-   type WorldType,
-   worldVersion,
-} from '../../shared/overworld.ts';
+import { worldFormat, type WorldType, worldVersion } from '../../shared/overworld.ts';
 import { schedule } from '../../shared/work.ts';
 import { read, UserError } from '../core/index.ts';
 import { project } from '../core/queries.ts';
-import { worldIcon } from '../core/render.ts';
+import { terrainScene, worldIcon } from '../core/render.ts';
 import { installation } from '../game/installations.ts';
 import { anvil } from './anvil.ts';
 import { mcworld } from './mcworld.ts';
@@ -43,7 +38,7 @@ export async function exportWorld(
       );
    const layout = plan(build, type);
    signal.throwIfAborted();
-   const icon = worldIcon(build.count ? build : composeTerrain(build, terrainData(id)));
+   const icon = worldIcon(build.count ? build : terrainScene(build, terrainData(id)));
    const files: Record<string, Uint8Array> = {};
    if (client.edition === 'java') {
       const save = await schedule(anvil(layout, client.dataVersion), signal);
