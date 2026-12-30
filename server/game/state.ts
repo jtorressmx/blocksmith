@@ -64,6 +64,13 @@ export function parse(assets: Resources, input: string): State {
       );
    }
    const fields = { ...entry.info.defaults, ...explicit };
+   if (
+      fields.waterlogged === 'true' &&
+      !explicit.lit &&
+      /(?:^|_)(?:campfire|candle)$/.test(id) &&
+      fields.lit
+   )
+      fields.lit = 'false';
    const canonical = formatState(entry.info.id, fields);
    if (assets.bedrock) nativeState(assets.bedrock, canonical);
    return { id, fields, entry, explicit, canonical };

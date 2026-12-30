@@ -27,7 +27,9 @@ function source(state: string): Source | undefined {
          return 'fire';
       case 'campfire':
       case 'soul_campfire':
-         return state.includes('lit=false') ? undefined : 'campfire';
+         return state.includes('lit=false') || state.includes('waterlogged=true')
+            ? undefined
+            : 'campfire';
       case 'furnace':
       case 'blast_furnace':
       case 'smoker':
