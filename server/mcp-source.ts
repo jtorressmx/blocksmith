@@ -1,0 +1,72 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+
+import { z } from 'zod';
+
+/** Identify the MCP from its local inputs without consulting Git, the app release or a client profile.
+ * @param root Trusted Blocksmith checkout containing the server source.
+ * @returns Independent SemVer build, current guide and inputs to watch for rebuilds.
+ */
+export function mcpSource(root: string) {
+   const files = new Map<string, string>();
+   /** Normalize line endings before hashing and follow local server imports once.
+    * @param path Repository-relative source path.
+    * @returns Normalized file contents.
+    */
+   function read(path: string): string {
+      const cached = files.get(path);
+      if (cached !== undefined) return cached;
+      const source = readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n');
+      files.set(path, source);
+      if (path.endsWith('.ts')) {
+         for (const [, file] of source.matchAll(
+            /\b(?:from\s+|import\s*\(?\s*)['"](\.{1,2}\/[^'"]+\.(?:ts|json))['"]/g
+         )) {
+            const dep = posix.join(posix.dirname(path), file);
+            if (dep.startsWith('server/') || dep.startsWith('shared/')) read(dep);
+         }
+      }
+      return source;
+   }
+   const release = z
+      .object({
+         version: z
+            .string()
+            .regex(
+               /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)*)?$/
+            )
+            .max(48),
+         contract: z.int().positive().max(9999),
+      })
+      .parse(JSON.parse(read('mcp.json')));
+   read('server/mcp.ts');
+   read('server/world/Overworld.java');
+   const guideSource = read('.agents/skills/minecraft-architect/SKILL.md');
+   const lock = z
+      .object({
+         packages: z.record(
+            z.string(),
+            z.object({
+               version: z.string().optional(),
+               integrity: z.string().optional(),
+               dev: z.boolean().optional(),
+            })
+         ),
+      })
+      .parse(JSON.parse(read('package-lock.json')));
+   files.set(
+      'package-lock.json',
+      JSON.stringify(Object.entries(lock.packages).filter(([name, pkg]) => name && !pkg.dev))
+   );
+   const hash = createHash('sha256');
+   for (const path of [...files.keys()].sort())
+      hash
+         .update(path)
+         .update('\0')
+         .update(files.get(path) ?? '')
+         .update('\0');
+   const mcpBuild =
+      release.version + '+c' + release.contract + '.' + hash.digest('hex').slice(0, 16);
+   return { mcpBuild, guideSource, watchFiles: [...files.keys()].map((path) => join(root, path)) };
+}

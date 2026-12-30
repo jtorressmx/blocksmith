@@ -30,4 +30,5 @@ export type Setup = {
    path: string;
    desktop: boolean;
    release: string;
+   mcpBuild: string;
 };

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { z } from 'zod';
 
-import manifest from '../../package.json' with { type: 'json' };
+import { mcpBuild } from '../mcp-build.ts';
 import type { LiveActivity } from '../../shared/live.ts';
 import { type box, cellKey, emptyMap, inside } from '../../shared/map.ts';
 import type { Build, Point } from '../../shared/types.ts';
@@ -376,7 +376,7 @@ export function edit(
       ? resolveBuild(info.version, grid.compact(true), false, ground)
       : { blocks, palette, inputs, guideRevision };
    const { min, size } = bounds(updated.blocks);
-   const builtWithMcp = writes ? manifest.version : info.builtWithMcp;
+   const builtWithMcp = writes ? mcpBuild : info.builtWithMcp;
    const excavated = ground?.excavated.size ? [...ground.excavated] : undefined;
    const seed = { ...updated, entities, layers, map, agentPlaces, builtWithMcp, excavated };
    const proposed = { ...info, builtWithMcp, layers, count: updated.blocks.length, size };

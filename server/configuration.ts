@@ -3,6 +3,7 @@ import type { Setup } from '../shared/api.ts';
 import { blockLanguage } from './core/database.ts';
 import { templates } from './design/index.ts';
 import { gamePath, installations, languages } from './game/index.ts';
+import { mcpBuild } from './mcp-build.ts';
 import { runtime } from './runtime.ts';
 import { bedrockStatus } from './world/bedrock-server.ts';
 import { terrainSupport } from './world/generate.ts';
@@ -24,5 +25,6 @@ export function configuration(): Setup {
       path: gamePath(),
       desktop: runtime.desktop,
       release: pkg.version,
+      mcpBuild,
    };
 }

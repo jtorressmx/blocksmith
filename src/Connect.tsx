@@ -197,7 +197,7 @@ export function Connect({ app }: { app: Workspace }) {
             <h2 id="connect-title" className="grow">
                Crear con IA
             </h2>
-            <p className="muted agent-version">MCP v{app.config.release}</p>
+            <p className="muted agent-version">MCP v{app.config.mcpBuild}</p>
          </div>
          <p className="muted">
             {desktop

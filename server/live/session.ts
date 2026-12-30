@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import manifest from '../../package.json' with { type: 'json' };
+import { mcpBuild } from '../mcp-build.ts';
 import type { LiveActivity, LiveCursor, LiveEvent } from '../../shared/live.ts';
 import type { Build, Project } from '../../shared/types.ts';
 import { project } from '../core/queries.ts';
@@ -99,7 +99,7 @@ export function presence(id: string, revision: number) {
       if (cursor && cursor.baseRevision !== revision) retire(id, 'stale');
       return announce(id).observed();
    });
-   return { observed: observed ?? false, mcpVersion: manifest.version };
+   return { observed: observed ?? false, mcpVersion: mcpBuild };
 }
 
 /** Check whether a saved map change is part of an announced design task.
@@ -139,7 +139,7 @@ export function progress(
       const last = plans.get(id);
       const event = {
          type: 'planning' as const,
-         mcpVersion: manifest.version,
+         mcpVersion: mcpBuild,
          projectId: id,
          sessionId,
          baseRevision: revision,
@@ -222,7 +222,7 @@ export function showBatch(
               draftId: randomUUID(),
               baseRevision,
               seq: 1,
-              mcpVersion: manifest.version,
+              mcpVersion: mcpBuild,
            };
       plans.delete(projectId);
       draft = { cursor, build, activity };

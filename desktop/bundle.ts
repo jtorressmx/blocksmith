@@ -2,8 +2,8 @@ import { join } from 'node:path';
 
 import type { BuildOptions } from 'esbuild';
 
-import manifest from '../package.json' with { type: 'json' };
-import { architectureGuide } from '../server/core/design.ts';
+import manifest from '../mcp.json' with { type: 'json' };
+import { mcpSource } from '../server/mcp-source.ts';
 
 /** Bundle the native host and stdio entry with the architecture skill inside the server.
  * @param root Absolute workspace root.
@@ -19,6 +19,29 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
          'agent/mcp': 'desktop/agent.ts',
          ['agent/' + manifest.version + '/mcp']: 'server/mcp.ts',
       },
+      plugins: [
+         {
+            name: 'blocksmith-mcp',
+            /** Embed current server metadata in both desktop and standalone bundles.
+             * @param build Active bundler lifecycle.
+             * @returns Nothing.
+             */
+            setup(build) {
+               build.onLoad({ filter: /[\\/]server[\\/]mcp-build\.ts$/ }, () => {
+                  const { mcpBuild, guideSource, watchFiles } = mcpSource(root);
+                  return {
+                     contents:
+                        'export const mcpBuild = ' +
+                        JSON.stringify(mcpBuild) +
+                        '; export const guideSource = ' +
+                        JSON.stringify(guideSource) +
+                        ';',
+                     watchFiles,
+                  };
+               });
+            },
+         },
+      ],
       platform: 'node',
       mainFields: ['module', 'main'],
       format: 'esm',
@@ -29,7 +52,6 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
       external: ['electron'],
       legalComments: 'eof',
       define: {
-         BLOCKSMITH_ARCHITECT: JSON.stringify(architectureGuide),
          BLOCKSMITH_BEDROCK_ROOT:
             port === undefined
                ? 'undefined'

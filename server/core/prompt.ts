@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import manifest from '../../package.json' with { type: 'json' };
+import { mcpBuild } from '../mcp-build.ts';
 import { creationGuide, heightInstructions } from './design.ts';
 import { query } from './protocol.ts';
 
@@ -14,7 +14,7 @@ const workspaceGuidance =
 export const instructions = [
    workspaceGuidance,
    'Active Blocksmith MCP ' +
-      manifest.version +
+      mcpBuild +
       '. Mention this and the selected Minecraft edition and release in the first build update and final chat message.',
    'Match the requested Java or Bedrock edition in list_versions. Use its id as version for create_project, search_blocks and plan_palette. Keep the existing project version for edits. Export geometry with export_mcstructure on Bedrock and export_litematic on Java.',
    'Use list_versions and list_projects. Load minecraft-architect once via create_project.next or get_design_guide for redesigns. If already loaded, use guide:false on creation. Inspect existing projects and maps. Keep small edits local.',

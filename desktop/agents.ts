@@ -5,7 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { compareVersions } from 'compare-versions';
 import { z } from 'zod';
 
-import manifest from '../package.json' with { type: 'json' };
+import { mcpBuild } from '../server/mcp-build.ts';
 import { json, local, payload } from '../server/http.ts';
 import type { runtime } from '../server/runtime.ts';
 import {
@@ -108,7 +108,7 @@ async function versionStatus(
       };
    return {
       ...client,
-      state: compareVersions(version, manifest.version) < 0 ? 'outdated' : 'installed',
+      state: compareVersions(version, mcpBuild) < 0 ? 'outdated' : 'installed',
       version,
    };
 }
@@ -150,7 +150,7 @@ async function inspect(
             mcpSettings(server.node, server.mcp, true),
             versions
          );
-         if (bundled !== manifest.version)
+         if (bundled !== mcpBuild)
             return {
                ...status,
                detail: 'No se pudo verificar el MCP incluido. Se conservó la conexión existente.',

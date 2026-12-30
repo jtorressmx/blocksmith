@@ -41,6 +41,13 @@ function bundledManifest(source: string) {
  * @returns Verified server version or undefined.
  */
 function serverVersion(source: string): string | undefined {
+   const independent = /^var mcpBuild = "([^"\r\n]+)";/m.exec(source)?.[1];
+   if (
+      independent &&
+      isAppVersion(independent) &&
+      source.includes('new McpServer({ name: "blocksmith", version: mcpBuild }')
+   )
+      return independent;
    const manifest = bundledManifest(source);
    if (
       manifest &&
@@ -64,6 +71,13 @@ async function localVersion(file: string): Promise<string | undefined> {
    const name = basename(file).toLowerCase();
    if (name === 'mcp.ts' && basename(parent).toLowerCase() === 'server') {
       const source = await readProfile(file, 64 * 1024);
+      if (source?.includes("name: 'blocksmith', version: mcpBuild")) {
+         const release = json(
+            (await readProfile(join(dirname(parent), 'mcp.json'), 4096)) ?? undefined
+         );
+         if (isAppVersion(release.version)) return release.version;
+         return;
+      }
       if (!source?.includes('version: manifest.version')) return;
       const manifest = json(
          (await readProfile(join(dirname(parent), 'package.json'), 64 * 1024)) ?? undefined
@@ -81,7 +95,11 @@ async function localVersion(file: string): Promise<string | undefined> {
    const source = (await readProfile(file, bundleLimit))?.toString('utf8') ?? '';
    const direct = serverVersion(source);
    if (direct) return direct;
-   const launcher = bundledManifest(source);
+   const modern = /^\/\/ mcp\.json\r?\nvar ([$\w]+) = \{\s*version: "([^"\r\n]+)"/m.exec(source);
+   const launcher =
+      modern && isAppVersion(modern[2])
+         ? { binding: modern[1], version: modern[2] }
+         : bundledManifest(source);
    if (
       !launcher ||
       !source.includes(
@@ -91,7 +109,7 @@ async function localVersion(file: string): Promise<string | undefined> {
       return;
    const target = await readProfile(join(parent, launcher.version, 'mcp.mjs'), bundleLimit);
    const version = target && serverVersion(target.toString('utf8'));
-   if (version === launcher.version) return version;
+   if (version && (modern ? version.split('+')[0] : version) === launcher.version) return version;
 }
 
 /** Extract the launch parameters of an enabled local stdio registration.

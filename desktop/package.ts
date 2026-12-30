@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Arch, build as pack, Platform } from 'electron-builder';
 import { build } from 'esbuild';
 
+import mcp from '../mcp.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
 import { appId, productName } from './brand.ts';
 import { bundle } from './bundle.ts';
@@ -65,7 +66,7 @@ try {
             {
                from: join(stage, 'agent'),
                to: 'agent',
-               filter: ['mcp.mjs', pkg.version + '/mcp.mjs'],
+               filter: ['mcp.mjs', mcp.version + '/mcp.mjs'],
             },
             {
                from: join(root, 'node_modules/minecraft-data/minecraft-data/data'),

@@ -65,10 +65,12 @@ export async function preview(port: number): Promise<void> {
       });
    }
 
+   const options = bundle(root, output, port);
    const watcher = await context({
-      ...bundle(root, output, port),
+      ...options,
       logLevel: 'warning',
       plugins: [
+         ...(options.plugins ?? []),
          {
             name: 'blocksmith-preview',
             /** Restart only after the watcher produces valid outputs.
