@@ -18,32 +18,24 @@ export type ModelSummary = {
    updated: number;
    size: Point;
    count: number;
-   stepCount: number;
    integration: 'unverified';
 };
 
-export type PublishedModel = ModelSummary & { design: VoxelDesign };
-
 export class VoxelError extends Error {}
 
-/** Replay a bounded sequence of colored boxes and pixel stamps from the origin.
- * @param design Structurally validated canvas, symbols and ordered steps.
- * @param step One-based last step to include, defaulting to the complete design.
- * @returns Occupancy, exposed face count, symbol lookup and bounds painted across the replay.
+/** Apply the internal editing operations to obtain one final model.
+ * @param design Structurally validated canvas, symbols and ordered paint groups.
+ * @returns Final occupancy, exposed face count, symbol lookup and palette.
  */
-export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
+export function voxelFrame(design: VoxelDesign) {
    const { size, palette, steps } = design;
    const [width, height, depth] = size;
    if (width * height * depth > 262144)
       throw new VoxelError('El lienzo admite hasta 262 144 posiciones.');
-   if (!Number.isInteger(step) || step < 1 || step > steps.length)
-      throw new VoxelError('El paso no existe en este modelo.');
    const stride = width + 2;
    const layer = stride * (depth + 2);
    const cells = new Uint8Array(layer * (height + 2));
    const neighbors = [-1, 1, -stride, stride, -layer, layer];
-   const min: Point = [width, height, depth];
-   const max: Point = [0, 0, 0];
    let count = 0;
    let faces = 0;
    let budget = 2_000_000;
@@ -58,7 +50,7 @@ export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
       return x + 1 + (z + 1) * stride + (y + 1) * layer;
    }
 
-   /** Update a cell and extend the camera bounds when painting new volume.
+   /** Update one cell and the running count of exposed faces.
     * @param x In-bounds column.
     * @param y In-bounds height.
     * @param z In-bounds depth.
@@ -74,19 +66,11 @@ export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
       const change = Number(!!value) - Number(!!cells[offset]);
       cells[offset] = value;
       if (!change) return;
-      if (change > 0) {
-         min[0] = Math.min(min[0], x);
-         min[1] = Math.min(min[1], y);
-         min[2] = Math.min(min[2], z);
-         max[0] = Math.max(max[0], x + 1);
-         max[1] = Math.max(max[1], y + 1);
-         max[2] = Math.max(max[2], z + 1);
-      }
       count += change;
       for (const delta of neighbors) faces += cells[offset + delta] ? -change : change;
    }
 
-   for (let i = 0; i < step; i++) {
+   for (let i = 0; i < steps.length; i++) {
       for (const brush of steps[i].paint) {
          const [x, y, z] = brush.at;
          let [w, h, d] = 'color' in brush ? (brush.size ?? [1, 1, 1]) : [1, 1, 1];
@@ -131,5 +115,5 @@ export function voxelFrame(design: VoxelDesign, step = design.steps.length) {
       const code = cells[index(x, y, z)];
       return code ? String.fromCharCode(code) : '';
    }
-   return { at, count, faces, size, palette, min, max };
+   return { at, count, faces, size, palette };
 }

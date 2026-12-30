@@ -12,34 +12,43 @@
    font-size: clamp(22px, 2.5vw, 32px);
    overflow-wrap: anywhere;
 }
+.workshop-heading p {
+   font-size: 13px;
+   margin-top: 4px;
+}
 .workbench {
    display: grid;
-   grid-template-columns: minmax(0, 1fr) clamp(260px, 24vw, 340px);
+   grid-template-columns: minmax(0, 1fr);
    gap: var(--gap);
-   height: clamp(440px, calc(var(--workspace-height) - var(--app-header-height) - 128px), 860px);
+   height: clamp(440px, calc(var(--workspace-height) - var(--app-header-height) - 140px), 860px);
 }
-.model-player,
+.workbench:has(.model-inspector) {
+   grid-template-columns: minmax(0, 1fr) clamp(300px, 29vw, 390px);
+}
+.model-stage,
 .model-inspector {
+   isolation: isolate;
    border: 1px solid var(--line);
    border-radius: var(--radius);
-   background: var(--panel);
-   display: flex;
-   flex-direction: column;
    min-height: 0;
-   overflow: hidden;
+   min-width: 0;
 }
 .model-stage {
    position: relative;
-   flex: 1;
+   overflow: hidden;
    background:
       radial-gradient(circle, var(--line) 1px, transparent 1.25px) center / 20px 20px,
       var(--bg);
 }
 .model-orbit {
    position: absolute;
-   inset: 0;
+   inset: 44px 0 18px;
    cursor: grab;
+}
+.model-orbit:focus-visible {
+   outline: 2px solid var(--green);
    outline-offset: -3px;
+   border-radius: inherit;
 }
 .model-orbit:active {
    cursor: grabbing;
@@ -60,105 +69,228 @@
    top: 14px;
    right: 14px;
 }
-.model-playback {
-   border-top: 1px solid var(--line);
-   padding: 14px;
-   gap: 6px;
-   font-variant-numeric: tabular-nums;
-}
-.model-playback .primary {
-   width: 42px;
-   padding: 0;
-}
-.model-playback input {
-   margin: 0 10px;
-   padding: 0;
+.model-size {
+   max-width: calc(100% - 28px);
+   overflow-wrap: anywhere;
+   position: absolute;
+   bottom: 14px;
+   left: 14px;
+   pointer-events: none;
+   background: var(--bg);
+   color: var(--muted);
+   gap: 8px;
+   padding: 4px;
+   border-radius: var(--small);
+   font-size: 13px;
 }
 .model-inspector {
-   gap: 16px;
-   padding: 20px;
+   background: var(--panel);
+   padding: var(--gap);
    overflow: auto;
-}
-.model-inspector h2 {
-   font-size: 19px;
-}
-.model-inspector ol {
-   list-style: none;
-   padding: 4px;
-   margin: -4px;
-   min-height: 120px;
-   overflow-y: auto;
-}
-.model-inspector li + li {
-   margin-top: 4px;
-}
-.model-inspector button {
-   justify-content: flex-start;
-   text-align: start;
-   width: 100%;
-   padding: 10px;
-   white-space: normal;
    overflow-wrap: anywhere;
+}
+.model-inspector h3 {
+   font-size: 14px;
+   margin-block: 14px 6px;
+}
+.model-inspector ul + dl {
+   margin-top: 12px;
+}
+.rig-tabs {
+   margin-bottom: 20px;
+   background: var(--bg);
+   position: sticky;
+   top: 0;
+   z-index: 1;
+   box-shadow: 0 -12px 0 12px var(--panel);
+}
+.rig-tabs button {
+   flex: 1 0 auto;
+   font-size: clamp(13px, 1vw, 15px);
+}
+.part-tree {
+   display: grid;
+   max-height: 240px;
+   overflow: auto;
+   gap: 3px;
+   margin-top: 10px;
+}
+.part-tree button,
+.rig-toggle {
+   min-height: 38px;
+   padding-inline: 10px;
+   border-radius: var(--small);
    color: var(--muted);
-   border-radius: var(--small);
+   text-align: left;
+   white-space: normal;
 }
-.model-inspector button span {
-   flex: none;
-   width: 26px;
-   line-height: 26px;
-   font-size: 13px;
-   text-align: center;
-   border-radius: var(--small);
+.rig-toggle {
+   font-size: 14px;
+   border: 1px solid var(--line);
    background: var(--surface);
+   flex-shrink: 0;
 }
-.model-inspector button:hover {
+.part-tree button:hover,
+.rig-toggle:hover {
    background: var(--hover);
 }
-.model-inspector button[aria-current] {
+.part-tree button[aria-pressed='true'],
+.rig-toggle[aria-pressed='true'] {
    color: var(--green);
    background: var(--accent-surface);
 }
-.model-inspector button[aria-current] span {
-   background: var(--green);
-   color: var(--on-green);
+.model-inspector .part-title h2 {
+   margin: 0;
 }
-.model-palette {
-   margin-top: auto;
-   border-top: 1px solid var(--line);
-   padding-top: 18px;
+.part-title + p,
+.part-title + dl {
+   margin-top: 8px;
 }
-.model-palette .row {
-   margin-block: 14px;
+.joint-range {
+   display: block;
+   margin-top: 16px;
+}
+.joint-range input {
+   width: 100%;
+   padding: 0;
+   margin: 0;
+   display: block;
+}
+.joint-range output {
+   font-variant-numeric: tabular-nums;
+   color: var(--green);
+}
+.rest-button {
+   margin-top: 12px;
+   width: 100%;
+}
+.joint-markers {
+   position: absolute;
+   inset: 0;
+   pointer-events: none;
+   overflow: hidden;
+}
+.point-key {
+   display: flex;
    flex-wrap: wrap;
-   gap: 6px;
+   gap: 12px;
+   font-size: 13px;
 }
-.model-palette span {
-   width: 26px;
-   height: 26px;
+.joint-markers span,
+.point-key span::before {
+   content: '';
+   display: inline-block;
+   background: var(--green);
+   border: 2px solid var(--bg);
+   outline: 1px solid var(--ink);
+   width: 13px;
+   height: 13px;
+   border-radius: 50%;
+}
+.point-key span::before {
+   margin-right: 6px;
+   vertical-align: middle;
+}
+.joint-markers span {
+   position: absolute;
+   translate: -50% -50%;
+}
+.joint-markers .joint-anchor,
+.point-key .anchor-label::before {
+   background: var(--warning);
+   border-radius: 2px;
+   rotate: 45deg;
+}
+.model-inspector section + section {
+   margin-top: 20px;
+   padding-top: 20px;
+   border-top: 1px solid var(--line);
+}
+.model-inspector h2 {
+   font-size: 19px;
+   margin-bottom: 12px;
+}
+.model-inspector p,
+.model-inspector ul,
+.model-inspector dl {
+   color: var(--muted);
+   margin: 0;
+}
+.model-inspector :is(p, dl, .model-options) + :is(p, dl) {
+   margin-top: 10px;
+}
+.model-inspector ul {
+   padding-inline-start: 18px;
+}
+.model-inspector li + li,
+.model-inspector dl div + div {
+   margin-top: 6px;
+}
+.model-inspector dl div {
+   display: flex;
+   justify-content: space-between;
+   gap: 12px;
+}
+.model-inspector dd {
+   margin: 0;
+   text-align: end;
+   color: var(--ink);
+   font-weight: 550;
+}
+.model-options {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+.model-options button {
+   max-width: 100%;
+   min-height: 38px;
+   padding: 7px 17px;
+   gap: 4px;
+   text-align: start;
+   white-space: normal;
+   overflow-wrap: anywhere;
+   background: var(--surface);
    border: 1px solid var(--line);
-   border-radius: calc(var(--small) / 2);
+   border-radius: var(--small);
+}
+.model-options button:hover {
+   background: var(--hover);
+}
+.model-options button[aria-pressed='true'] {
+   padding-inline: 7px;
+   color: var(--green);
+   background: var(--accent-surface);
+   border-color: currentColor;
 }
 @media (max-width: 800px) {
-   .workbench {
+   .workbench,
+   .workbench:has(.model-inspector) {
       grid-template-columns: minmax(0, 1fr);
       height: auto;
+      --stage-height: clamp(266px, 42dvh, 520px);
    }
    .model-stage {
-      flex: none;
-      height: clamp(320px, 50dvh, 560px);
+      height: clamp(360px, 62dvh, 640px);
    }
-   .model-inspector ol {
-      min-height: auto;
-      max-height: 260px;
-   }
-}
-@media (max-width: 480px) {
-   .model-playback {
-      gap: 2px;
-      font-size: 12px;
-      padding: 10px 6px;
+   .model-stage:has(+ .model-inspector) {
+      height: var(--stage-height);
    }
    .model-camera {
       inset: 8px 8px auto auto;
+   }
+   .model-size {
+      inset: auto auto 8px 8px;
+   }
+}
+@media (max-width: 800px) and (min-height: 540px) {
+   .model-stage:has(+ .model-inspector) {
+      position: sticky;
+      top: calc(var(--app-header-height) + 8px);
+      z-index: 2;
+      box-shadow: 0 0 0 10px var(--bg);
+   }
+   .model-inspector :is(button, input) {
+      scroll-margin-top: calc(var(--stage-height) + var(--gap));
    }
 }

@@ -1,7 +1,8 @@
 import { ArrowRight, Box, LoaderCircle, PlugZap, SearchX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import type { ModelSummary, PublishedModel } from '../shared/voxels.ts';
+import type { WorkshopModel } from '../shared/model-family.ts';
+import type { ModelSummary } from '../shared/voxels.ts';
 import { message, readModel } from './client.ts';
 import { SearchBox, Select } from './Controls.tsx';
 import { Header } from './Header.tsx';
@@ -87,7 +88,7 @@ async function loadWorkshop() {
  */
 function OpenModel({ id }: { id: string }) {
    const [workshop, show] = useState<{
-      model: PublishedModel;
+      model: WorkshopModel;
       View: Awaited<ReturnType<typeof loadWorkshop>>;
    }>();
    const [error, fail] = useState('');

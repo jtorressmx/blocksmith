@@ -18,7 +18,7 @@ import { checkDesign, modelSize, modelStage, selectModel } from './model-schema.
 import { checkGeometry, validateFamily } from './model-validation.ts';
 import { type SoundBank, storeAssets } from './sound-assets.ts';
 
-const columns = 'id,revision,updated,name,stage,count,stepCount,size';
+const columns = 'id,revision,updated,name,stage,count,size';
 const metadata = z.object({
    id: z.uuid(),
    revision: z.int().positive(),
@@ -26,7 +26,6 @@ const metadata = z.object({
    name: z.string(),
    stage: modelStage,
    count: z.int().positive(),
-   stepCount: z.int().positive(),
    size: z.string(),
 });
 

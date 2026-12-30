@@ -2,7 +2,6 @@ import { Color, LinearSRGBColorSpace } from 'three';
 
 import { corners, normals, sides } from '../../shared/faces.ts';
 import type { Grid, partition } from '../../shared/model-parts.ts';
-import type { voxelFrame } from '../../shared/voxels.ts';
 import { meshSurfaces } from './geometry.ts';
 import type { Shape } from './palette.ts';
 import type { Block } from './space.ts';
@@ -96,35 +95,4 @@ export function voxelMeshes(frame: Grid, ownership?: ReturnType<typeof partition
       ),
       ...meshSurfaces(surfaces),
    }));
-}
-
-/** Batch visible colored faces into one indexed mesh without seams between voxels.
- * @param frame Validated state of the model at one published or private step.
- * @returns Shared buffers for Three.js, thumbnail framing and the software renderer.
- */
-export function voxelMesh(frame: ReturnType<typeof voxelFrame>) {
-   const {
-      at,
-      palette,
-      size: [width, height, depth],
-   } = frame;
-   const surfaces: Surfaces = { shapes: [], owners: [], faces: [] };
-   for (const [key, hex] of Object.entries(palette))
-      surfaces.shapes[key.charCodeAt(0)] = pigment(hex);
-   for (let y = 0; y < height; y++)
-      for (let z = 0; z < depth; z++)
-         for (let x = 0; x < width; x++) {
-            const key = at(x, y, z);
-            if (!key) continue;
-            const id = key.charCodeAt(0);
-            let owner: Block | undefined;
-            for (const face of surfaces.shapes[id].faces) {
-               const n = face.cull;
-               if (n && at(x + n[0], y + n[1], z + n[2])) continue;
-               owner ??= [x, y, z, id];
-               surfaces.owners.push(owner);
-               surfaces.faces.push(face);
-            }
-         }
-   return meshSurfaces(surfaces);
 }

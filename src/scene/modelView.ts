@@ -1,38 +1,77 @@
 import {
+   Box3,
    LinearSRGBColorSpace,
+   MathUtils,
+   Matrix4,
    Mesh,
    MeshBasicMaterial,
    OrthographicCamera,
+   Raycaster,
    Scene,
+   Vector2,
+   Vector3,
    type WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import type { Pose } from '../../shared/model-parts.ts';
-import { type VoxelDesign, voxelFrame } from '../../shared/voxels.ts';
+import type { StaticDesign } from '../../shared/model-family.ts';
+import { partition, type Pose, type Structure } from '../../shared/model-parts.ts';
+import { bindRig, modelPose } from '../../shared/model-pose.ts';
 import { rasterize } from './raster.ts';
-import { voxelMesh, whitePixel } from './voxelMesh.ts';
+import { faceTints, voxelMeshes, whitePixel } from './voxelMesh.ts';
 import { createRenderer } from './world.ts';
+
+/** Rebuild occupancy from a final cell grid when geometry or part ownership changes.
+ * @param design Static geometry and colors resolved for this appearance.
+ * @param structure Selected hierarchy, absent for a static model.
+ * @returns Rest grids partitioned into rigid meshes in original pixel units.
+ */
+function fittedMesh(design: StaticDesign, structure?: Structure) {
+   const { size, palette, cells } = design;
+   const [w, h, d] = size;
+   /** Read one final symbol, treating neighbors outside the grid as air.
+    * @param x Column from the left.
+    * @param y Height from the bottom.
+    * @param z Depth from the back.
+    * @returns A palette key or the empty string.
+    */
+   function at(x: number, y: number, z: number) {
+      if (x < 0 || y < 0 || z < 0 || x >= w || y >= h || z >= d) return '';
+      const symbol = cells[x + w * (z + d * y)];
+      return symbol === '.' ? '' : symbol;
+   }
+
+   const grid = { at, size, palette };
+   const meshes = voxelMeshes(grid, structure ? partition(grid, structure) : undefined);
+   return meshes;
+}
 
 export type DisplayPose = { pose: Pose; selected?: string; isolate: boolean; markers: boolean };
 
-/** Mount one orbiting camera for the entire replay, including software-only devices.
- * @param host Focusable surface receiving drag, touch and keyboard input.
- * @param design Public design whose steps share a fixed coordinate frame.
- * @param fail Called without arguments when the image cannot be drawn.
- * @returns Step selection, camera controls and cleanup for this viewport.
+/** Normalize only the viewer frame. Mesh coordinates remain in model pixels.
+ * @param bounds Occupied rest bounds to frame.
+ * @returns Pixel-to-viewport transform.
  */
-export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => void) {
+function fit(bounds: Box3) {
+   const center = bounds.getCenter(new Vector3());
+   const scale = 1 / bounds.getSize(new Vector3()).length();
+   return new Matrix4()
+      .makeScale(scale, scale, scale)
+      .multiply(new Matrix4().makeTranslation(-center.x, -center.y, -center.z));
+}
+
+/** Mount one orbiting camera for a model family, including software-only devices.
+ * @param host Focusable surface receiving drag, touch and keyboard input.
+ * @param fail Called without arguments when the image cannot be drawn.
+ * @param pick Called with the ID of a clicked rigid part.
+ * @returns Appearance selection, camera controls and cleanup for this viewport.
+ */
+export function modelView(host: HTMLElement, fail: () => void, pick: (id: string) => void) {
    const scene = new Scene();
    const camera = new OrthographicCamera();
-   const complete = voxelFrame(design);
-   const { min, max } = complete;
-   const span = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
-   camera.far = span * 4;
-   camera.position.set(span, span * 0.65, span * 1.6);
+   camera.far = 200;
+   camera.position.set(1, 0.65, 1.6).setLength(80);
    const controls = new OrbitControls(camera, host);
-   controls.target.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
-   camera.position.add(controls.target);
    controls.enablePan = false;
    controls.minZoom = 0.5;
    controls.maxZoom = 6;
@@ -40,7 +79,22 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
    controls.saveState();
    let renderer: WebGLRenderer | undefined;
    let context: CanvasRenderingContext2D | null = null;
-   let frame: ReturnType<typeof voxelMesh> | undefined;
+   let buffer: (ImageData & { depth: Float32Array }) | undefined;
+   let design: StaticDesign | undefined;
+   let structure: Structure | undefined;
+   type Piece = ReturnType<typeof voxelMeshes>[number] & {
+      mesh: Mesh;
+      transform: Matrix4;
+      highlighted: boolean;
+   };
+   let pieces: Piece[] = [];
+   let tints = faceTints({});
+   const markers = document.createElement('div');
+   markers.className = 'joint-markers';
+   markers.setAttribute('aria-hidden', 'true');
+   let points: { element: HTMLElement; position: Vector3 }[] = [];
+   const ray = new Raycaster();
+   const start = new Vector2();
    let pending = 0;
    const material = new MeshBasicMaterial({ vertexColors: true });
 
@@ -52,7 +106,7 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
       renderer?.dispose();
       renderer = undefined;
       const canvas = document.createElement('canvas');
-      host.replaceChildren(canvas);
+      host.replaceChildren(canvas, markers);
       context = canvas.getContext('2d');
       if (context) redraw();
       else fail();
@@ -63,20 +117,25 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
     */
    function draw() {
       pending = 0;
-      if (!frame || !host.clientWidth || !host.clientHeight) return;
+      if (!pieces.length || !host.clientWidth || !host.clientHeight) return;
       const scale = Math.min(
          window.devicePixelRatio,
          renderer ? 2 : Math.min(1, 1280 / Math.max(host.clientWidth, host.clientHeight))
       );
       const width = Math.round(host.clientWidth * scale);
       const height = Math.round(host.clientHeight * scale);
-      const unit = (span * 0.54) / Math.min(width, height);
+      const unit = 0.54 / Math.min(width, height);
       camera.right = width * unit;
       camera.left = -camera.right;
       camera.top = height * unit;
       camera.bottom = -camera.top;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
+      for (const point of points) {
+         const p = point.position.clone().project(camera);
+         point.element.style.left = (1 + p.x) * 50 + '%';
+         point.element.style.top = (1 - p.y) * 50 + '%';
+      }
       if (renderer) {
          const canvas = renderer.domElement;
          if (canvas.width !== width || canvas.height !== height)
@@ -85,9 +144,18 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
       } else if (context) {
          if (context.canvas.width !== width) context.canvas.width = width;
          if (context.canvas.height !== height) context.canvas.height = height;
-         const image = context.createImageData(width, height);
-         rasterize([frame], camera, whitePixel, image);
-         context.putImageData(image, 0, 0);
+         if (!buffer || buffer.width !== width || buffer.height !== height)
+            buffer = Object.assign(context.createImageData(width, height), {
+               depth: new Float32Array(width * height),
+            });
+         else buffer.data.fill(0);
+         rasterize(
+            pieces.filter((p) => p.mesh.visible),
+            camera,
+            whitePixel,
+            buffer
+         );
+         context.putImageData(buffer, 0, 0);
       }
    }
 
@@ -98,17 +166,206 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
       pending ||= requestAnimationFrame(draw);
    }
 
-   /** Replace only the mesh, preserving the observer's angle and zoom.
-    * @param step One-based public frame number.
+   /** Bind the existing meshes to one stable framing volume for the whole performance.
+    * @param poses Representative joint offsets including key instants and transition endpoints.
+    * @returns A transform-only renderer and a visibility target for the playback clock.
+    */
+   function playback(poses: Iterable<Pose>) {
+      if (!structure) throw new Error('No hay estructura para reproducir.');
+      const sample = bindRig(structure);
+      const bounds = new Box3();
+      const projected = new Box3();
+      const point = new Vector3();
+      const orientation = camera.quaternion.clone().invert();
+      for (const pose of poses) {
+         const frames = sample(pose, false);
+         for (const piece of pieces) {
+            const frame = frames.get(piece.id);
+            const box = piece.geometry.boundingBox;
+            if (!box) continue;
+            for (let i = 0; i < 8; i++) {
+               point.set(
+                  i & 1 ? box.max.x : box.min.x,
+                  i & 2 ? box.max.y : box.min.y,
+                  i & 4 ? box.max.z : box.min.z
+               );
+               if (frame) point.applyMatrix4(frame.matrix);
+               bounds.expandByPoint(point);
+               projected.expandByPoint(point.applyQuaternion(orientation));
+            }
+         }
+      }
+      const center = projected.getCenter(new Vector3()).applyQuaternion(camera.quaternion);
+      const size = projected.getSize(point);
+      const span = Math.max(size.x, size.y, bounds.getSize(new Vector3()).length() * 0.75);
+      const view = new Matrix4()
+         .makeScale(1 / span, 1 / span, 1 / span)
+         .multiply(new Matrix4().makeTranslation(-center.x, -center.y, -center.z));
+      let last = -Infinity;
+      /** Update model matrices without replacing geometry, changing orbit or rebuilding overlays.
+       * @param pose Absolute sample from the shared evaluator.
+       * @param now Optional real-time clock for limiting software rendering during playback.
+       * @returns Nothing.
+       */
+      function present(pose: Pose, now?: number) {
+         if (now !== undefined && context && now - last < 50) return;
+         last = now ?? -Infinity;
+         const frames = sample(pose, false);
+         for (const piece of pieces) {
+            const frame = frames.get(piece.id);
+            piece.transform.copy(view);
+            if (frame) piece.transform.multiply(frame.matrix);
+            piece.mesh.matrixWorldNeedsUpdate = true;
+         }
+         redraw();
+      }
+      return { present, host };
+   }
+
+   /** Release all buffers owned by the current selection. No inputs.
     * @returns Nothing.
     */
-   function show(step: number) {
-      const next = voxelMesh(step === design.steps.length ? complete : voxelFrame(design, step));
+   function clear() {
       scene.clear();
-      frame?.geometry.dispose();
-      frame = next;
-      scene.add(new Mesh(frame.geometry, material));
+      for (const piece of pieces) piece.geometry.dispose();
+      pieces = [];
+   }
+
+   /** Apply only transforms and selection tint while manipulating joints.
+    * @param next Effective static geometry.
+    * @param rig Selected structure.
+    * @param display Temporary observation state.
+    * @param display.pose Joint offsets.
+    * @param display.selected Selected owner.
+    * @param display.isolate Hide the other parts.
+    * @param display.markers Show pivot and anchor overlays.
+    * @returns Nothing.
+    */
+   function show(next: StaticDesign, rig: Structure | undefined, display: DisplayPose) {
+      const { pose, selected, isolate } = display;
+      const sameOwners =
+         structure === rig ||
+         (structure &&
+            rig &&
+            structure.parts.length === rig.parts.length &&
+            structure.parts.every(
+               (p, i) => p.id === rig.parts[i].id && p.regions === rig.parts[i].regions
+            ));
+      const recolor = design?.palette !== next.palette;
+      if (recolor) tints = faceTints(next.palette);
+      if (next.cells !== design?.cells || next.size !== design.size || !sameOwners) {
+         const meshes = fittedMesh(next, rig);
+         clear();
+         pieces = meshes.map((piece) => {
+            const mesh = new Mesh(piece.geometry, material);
+            mesh.name = piece.id;
+            mesh.matrixAutoUpdate = false;
+            scene.add(mesh);
+            return {
+               ...piece,
+               mesh,
+               transform: mesh.matrix,
+               highlighted: false,
+            };
+         });
+      }
+      design = next;
+      structure = rig;
+      const frames = modelPose(rig ?? { parts: [] }, pose);
+      const solo = isolate && selected ? pieces.find((p) => p.id === selected) : undefined;
+      const bounds = new Box3();
+      for (const piece of solo ? [solo] : pieces) {
+         const box = piece.geometry.boundingBox;
+         if (!box) continue;
+         const matrix = frames.get(piece.id)?.matrix;
+         if (!solo || !matrix) bounds.union(box);
+         if (matrix) bounds.union(box.clone().applyMatrix4(matrix));
+      }
+      const view = fit(bounds);
+      for (const piece of pieces) {
+         const matrix = frames.get(piece.id)?.matrix;
+         piece.mesh.visible = !solo || piece === solo;
+         piece.transform.copy(view);
+         if (matrix) piece.transform.multiply(matrix);
+         piece.mesh.matrixWorldNeedsUpdate = true;
+         const highlight = !solo && piece.id === selected;
+         if (recolor || piece.highlighted !== highlight) {
+            const color = piece.geometry.getAttribute('color');
+            for (let i = 0; i < color.count; i++) {
+               const tint = tints[piece.pigments[i >> 2]];
+               const r = tint >> 16,
+                  g = (tint >> 8) & 255,
+                  b = tint & 255;
+               const shade = (r + g + b) / 765;
+               if (highlight)
+                  color.setXYZ(i, 0.29 + shade * 0.32, 0.7 + shade * 0.3, 0.1 + shade * 0.22);
+               else color.setXYZ(i, r / 255, g / 255, b / 255);
+            }
+            color.needsUpdate = true;
+            piece.highlighted = highlight;
+         }
+      }
+      markers.replaceChildren();
+      points = [];
+      if (display.markers)
+         for (const part of rig?.parts ?? []) {
+            if (selected && selected !== part.id) continue;
+            const frame = frames.get(part.id);
+            if (!frame) continue;
+            /** Add a screen-sized marker which follows the projected world position.
+             * @param coords Posed pixel location.
+             * @param title Localized label.
+             * @param anchor Whether the point is an attachment.
+             * @returns Nothing.
+             */
+            function mark(coords: number[], title: string, anchor: boolean) {
+               const element = document.createElement('span');
+               element.className = anchor ? 'joint-anchor' : 'joint-pivot';
+               element.title = title;
+               markers.append(element);
+               points.push({
+                  element,
+                  position: new Vector3().fromArray(coords).applyMatrix4(view),
+               });
+            }
+            if (part.pivot || part.motion) mark(frame.pivot, part.name, false);
+            for (const anchor of frame.anchors) mark(anchor.position, anchor.name, true);
+         }
       redraw();
+   }
+
+   /** Track the beginning of a tap without interrupting orbit controls.
+    * @param event Pointer press over the model.
+    * @returns Nothing.
+    */
+   function begin(event: PointerEvent) {
+      start.set(event.clientX, event.clientY);
+   }
+   /** Pick the frontmost visible rigid part on a click, ignoring drags.
+    * @param event Pointer release over the canvas.
+    * @returns Nothing.
+    */
+   function choose(event: PointerEvent) {
+      if (
+         !structure ||
+         event.button !== 0 ||
+         start.distanceTo(new Vector2(event.clientX, event.clientY)) > 5
+      )
+         return;
+      const rect = host.getBoundingClientRect();
+      ray.setFromCamera(
+         new Vector2(
+            (2 * (event.clientX - rect.left)) / rect.width - 1,
+            1 - (2 * (event.clientY - rect.top)) / rect.height
+         ),
+         camera
+      );
+      scene.updateMatrixWorld();
+      const hit = ray.intersectObjects(
+         pieces.filter((p) => p.mesh.visible).map((p) => p.mesh),
+         false
+      )[0];
+      if (hit?.object.name) pick(hit.object.name);
    }
 
    /** Rotate by a quarter turn from the toolbar or a smaller keyboard increment.
@@ -117,6 +374,17 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
     */
    function turn(angle: number) {
       controls.rotateLeft(angle);
+   }
+
+   /** Change magnification using the same limits as wheel and pinch gestures.
+    * @param factor Positive multiplier applied to the current zoom.
+    * @returns Nothing.
+    */
+   function zoom(factor: number) {
+      camera.zoom = MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom);
+      camera.updateProjectionMatrix();
+      controls.update();
+      redraw();
    }
 
    /** Restore the initial angle and zoom. No inputs.
@@ -159,12 +427,14 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
       renderer = createRenderer();
       renderer.outputColorSpace = LinearSRGBColorSpace;
       renderer.domElement.addEventListener('webglcontextlost', switchToSoftware);
-      host.replaceChildren(renderer.domElement);
+      host.replaceChildren(renderer.domElement, markers);
    } catch {
       switchToSoftware();
    }
    const observer = new ResizeObserver(redraw);
    observer.observe(host);
+   host.addEventListener('pointerdown', begin);
+   host.addEventListener('pointerup', choose);
    host.addEventListener('keydown', navigate);
    controls.addEventListener('change', redraw);
 
@@ -173,15 +443,23 @@ export function modelView(host: HTMLElement, design: VoxelDesign, fail: () => vo
     */
    function dispose() {
       observer.disconnect();
+      host.removeEventListener('pointerdown', begin);
+      host.removeEventListener('pointerup', choose);
       host.removeEventListener('keydown', navigate);
       controls.removeEventListener('change', redraw);
       controls.dispose();
       cancelAnimationFrame(pending);
-      frame?.geometry.dispose();
+      clear();
       material.dispose();
       renderer?.domElement.removeEventListener('webglcontextlost', switchToSoftware);
       renderer?.dispose();
       host.replaceChildren();
    }
-   return { show, turn, reset, dispose };
+   /** Report the listener direction independently of camera fit. No inputs.
+    * @returns Normalized camera offset in model axes.
+    */
+   function direction() {
+      return camera.position.clone().normalize().toArray();
+   }
+   return { show, playback, turn, zoom, reset, dispose, direction };
 }

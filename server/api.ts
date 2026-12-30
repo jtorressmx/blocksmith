@@ -8,7 +8,7 @@ import { schedule } from '../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
-import { listModels, modelCover, readModel } from './core/models.ts';
+import { listModels, modelCover, workshopModel } from './core/models.ts';
 import { stored } from './core/queries.ts';
 import { assetWave } from './core/sound-assets.ts';
 import { supportSteps } from './core/support.ts';
@@ -29,7 +29,7 @@ const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) 
 /** Dispatch same-origin library and rendering requests.
  * @param req Local browser request.
  * @param url Parsed path and query.
- * @returns Public voxel models, edition-specific project data, bounded live reads or a binary asset.
+ * @returns Published static model families, project data, bounded live reads or a binary asset.
  */
 export async function api(req: Request, url: URL): Promise<Response> {
    const { pathname, searchParams: q } = url;
@@ -56,7 +56,7 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'GET /api/bsmap':
          return json(stored(z.uuid().parse(q.get('id'))).map ?? emptyMap);
       case 'GET /api/voxel-models':
-         return json(q.has('id') ? readModel(z.uuid().parse(q.get('id'))) : listModels());
+         return json(q.has('id') ? workshopModel(z.uuid().parse(q.get('id'))) : listModels());
       case 'GET /api/voxel-cover': {
          const cover = modelCover(
             z.uuid().parse(q.get('id')),

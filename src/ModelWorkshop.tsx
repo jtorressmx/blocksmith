@@ -1,38 +1,125 @@
-import {
-   ArrowLeft,
-   ChevronLeft,
-   ChevronRight,
-   Focus,
-   Pause,
-   Play,
-   RotateCcw,
-   RotateCw,
-} from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, Box, Check, Focus, Minus, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { PublishedModel } from '../shared/voxels.ts';
-import { modelView } from './scene/modelView.ts';
+import {
+   type Appearance,
+   appearance,
+   compatible,
+   inScope,
+   selectionFor,
+   type Purpose,
+   type StaticDesign,
+   type WorkshopModel,
+} from '../shared/model-family.ts';
+import type { Structure } from '../shared/model-parts.ts';
+import { availableSounds } from '../shared/sound-engine.ts';
+import { editionNames } from '../shared/versions.ts';
+import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
+import { ModelStructure } from './ModelStructure.tsx';
+import { type DisplayPose, modelView } from './scene/modelView.ts';
+import { workshopAudio } from './scene/workshopAudio.ts';
 import './model-workshop.css';
 
-/** Observe a published model without changing its design or the agent's private work.
- * @param props Workshop inputs.
- * @param props.model One immutable published revision, remounted on replacement.
- * @returns A rotatable object, read-only palette and controls for its public steps.
+const categories = {
+   block: 'Bloque',
+   item: 'Objeto',
+   creature: 'Criatura',
+   decoration: 'Decoración',
+};
+
+/** Show only player-defined intent, with proposed interactions separate from open decisions.
+ * @param props Description of the published element.
+ * @param props.purpose Known decisions and optional target.
+ * @returns Populated sections only, without inferring missing values.
  */
-export function ModelWorkshop({ model }: { model: PublishedModel }) {
-   const { design, stepCount } = model;
-   const [step, setStep] = useState(stepCount);
-   const [playing, play] = useState(false);
+function PurposePanel({ purpose }: { purpose: Purpose }) {
+   const { represents, use, category, target, interactions, pending } = purpose;
+   return (
+      <>
+         {(represents || use || category || target) && (
+            <section>
+               <h2>Propósito</h2>
+               {represents && <p>{represents}</p>}
+               {use && <p>{use}</p>}
+               {(category || target) && (
+                  <dl>
+                     {category && (
+                        <div>
+                           <dt>Categoría</dt>
+                           <dd>
+                              {typeof category === 'string' ? categories[category] : category.other}
+                           </dd>
+                        </div>
+                     )}
+                     {target && (
+                        <div>
+                           <dt>Destino</dt>
+                           <dd>
+                              {target.edition ? editionNames[target.edition] : 'Versión'}
+                              {target.version && ' ' + target.version}
+                           </dd>
+                        </div>
+                     )}
+                  </dl>
+               )}
+               {typeof category === 'object' && <p>{category.reason}</p>}
+            </section>
+         )}
+         {interactions && (
+            <section>
+               <h2>Interacciones previstas</h2>
+               <ul>
+                  {interactions.map((text, index) => (
+                     <li key={index}>{text}</li>
+                  ))}
+               </ul>
+            </section>
+         )}
+         {pending && (
+            <section>
+               <h2>Por decidir</h2>
+               <ul>
+                  {pending.map((text, index) => (
+                     <li key={index}>{text}</li>
+                  ))}
+               </ul>
+            </section>
+         )}
+      </>
+   );
+}
+
+/** Keep one viewport while comparing shapes, colors or conditions.
+ * @param props Viewer content.
+ * @param props.design Resolved final cells and colors.
+ * @param props.structure Optional rig of the active shape.
+ * @param props.display Temporary joint and focus options.
+ * @param props.pick Called with the ID of a tapped part.
+ * @param props.view Shared scene handle for transform-only playback.
+ * @param props.label Accessible name of the current appearance.
+ * @returns The orbit surface with camera and framing controls.
+ */
+function ModelViewport({
+   design,
+   label,
+   structure,
+   display,
+   pick,
+   view,
+}: {
+   design: StaticDesign;
+   label: string;
+   structure?: Structure;
+   display: DisplayPose;
+   pick: (id: string) => void;
+   view: React.RefObject<ReturnType<typeof modelView> | null>;
+}) {
    const [failed, fail] = useState(false);
    const surface = useRef<HTMLDivElement>(null);
-   const view = useRef<ReturnType<typeof modelView> | null>(null);
-   const steps = useRef<HTMLOListElement>(null);
-   const colors = [...new Set(Object.values(design.palette).map((hex) => hex.toUpperCase()))];
-
    useLayoutEffect(() => {
       if (!surface.current) return;
       try {
-         const scene = modelView(surface.current, design, () => fail(true));
+         const scene = modelView(surface.current, () => fail(true), pick);
          view.current = scene;
          return () => {
             scene.dispose();
@@ -41,178 +128,302 @@ export function ModelWorkshop({ model }: { model: PublishedModel }) {
       } catch {
          fail(true);
       }
-   }, [design]);
+   }, [pick, view]);
    useLayoutEffect(() => {
       try {
-         view.current?.show(step);
+         view.current?.show(design, structure, display);
       } catch {
          fail(true);
       }
-      const list = steps.current;
-      const item = list?.children[step - 1];
-      if (!list || !item) return;
-      const outer = list.getBoundingClientRect();
-      const row = item.getBoundingClientRect();
-      if (row.top < outer.top) list.scrollTop -= outer.top - row.top;
-      else if (row.bottom > outer.bottom) list.scrollTop += row.bottom - outer.bottom;
-   }, [design, step]);
-   useEffect(() => {
-      if (!playing || failed) return;
-      const timer = window.setTimeout(() => {
-         setStep(step + 1);
-         if (step + 1 === stepCount) play(false);
-      }, 1200);
-      return () => clearTimeout(timer);
-   }, [playing, failed, step, stepCount]);
+   }, [design, structure, display, view]);
 
-   /** Pause playback at a chosen step.
-    * @param next One-based frame selected in the list, slider or transport controls.
+   return (
+      <section className="model-stage" aria-label="Visor 3D">
+         <div
+            className="model-orbit"
+            ref={surface}
+            tabIndex={0}
+            role="group"
+            aria-label={
+               label + '. Arrastra o usa las flechas para girar. Inicio restablece la vista.'
+            }
+         />
+         {failed ? (
+            <p role="alert">No se pudo mostrar el modelo. Vuelve a abrir el taller.</p>
+         ) : (
+            <>
+               <div className="segment model-camera" role="group" aria-label="Cámara">
+                  <button
+                     aria-label="Girar a la izquierda"
+                     title="Girar a la izquierda"
+                     onClick={() => view.current?.turn(Math.PI / 2)}
+                  >
+                     <RotateCcw size={18} />
+                  </button>
+                  <button
+                     aria-label="Girar a la derecha"
+                     title="Girar a la derecha"
+                     onClick={() => view.current?.turn(-Math.PI / 2)}
+                  >
+                     <RotateCw size={18} />
+                  </button>
+                  <button
+                     aria-label="Alejar"
+                     title="Alejar"
+                     onClick={() => view.current?.zoom(0.8)}
+                  >
+                     <Minus size={18} />
+                  </button>
+                  <button
+                     aria-label="Acercar"
+                     title="Acercar"
+                     onClick={() => view.current?.zoom(1.25)}
+                  >
+                     <Plus size={18} />
+                  </button>
+                  <button
+                     aria-label="Restablecer vista"
+                     title="Restablecer vista"
+                     onClick={() => view.current?.reset()}
+                  >
+                     <Focus size={18} />
+                  </button>
+               </div>
+               <span className="model-size row">
+                  <Box size={16} />
+                  {display.isolate
+                     ? structure?.parts.find((p) => p.id === display.selected)?.name
+                     : design.size.join(' × ') + ' px'}
+               </span>
+            </>
+         )}
+      </section>
+   );
+}
+
+/** Explore one published family without changing its stored design or purpose.
+ * @param props Workshop inputs.
+ * @param props.model One published revision, remounted on replacement.
+ * @returns A rotatable object with optional variants, states and purpose.
+ */
+export function ModelWorkshop({ model }: { model: WorkshopModel }) {
+   const view = useRef<ReturnType<typeof modelView> | null>(null);
+   const audio = useMemo(() => workshopAudio(model, () => view.current?.direction()), [model]);
+   useLayoutEffect(() => {
+      /** Suspend the workshop upon tab loss. No inputs.
+       * @returns Nothing.
+       */
+      function hidden() {
+         if (document.hidden) audio.pause();
+      }
+      document.addEventListener('visibilitychange', hidden);
+      return () => {
+         document.removeEventListener('visibilitychange', hidden);
+         audio.dispose();
+      };
+   }, [audio]);
+   const [selection, select] = useState<Appearance>({ variantId: 'base' });
+   const [tab, setTab] = useState('Modelo');
+   const [display, change] = useState<DisplayPose>({ pose: [], isolate: false, markers: false });
+   const pick = useCallback(
+      (id: string) => {
+         audio.stop();
+         setTab('Estructura');
+         change((before) => ({ ...before, selected: id, isolate: false }));
+      },
+      [audio]
+   );
+   const { design, variant, state, source, structure } = useMemo(
+      () => appearance(model, selection),
+      [model, selection]
+   );
+   const variantId = variant?.id ?? 'base';
+   const stateSounds = availableSounds(model, selection).filter(
+      ({ link }) => 'stateId' in link.trigger
+   );
+   /** Stop state audio before showing a new model selection.
+    * @param next Variant or condition chosen in the model tab.
     * @returns Nothing.
     */
-   function seek(next: number) {
-      play(false);
-      setStep(next);
+   function inspect(next: Appearance) {
+      audio.stop();
+      select(next);
    }
-
-   /** Start at the first frame after reaching the end, otherwise pause or resume. No inputs.
-    * @returns Nothing.
-    */
-   function toggle() {
-      if (step === stepCount) setStep(1);
-      play(!playing);
-   }
-
+   const states = model.states.filter((s) => compatible(s, variantId));
+   const tabs = [
+      'Modelo',
+      ...(structure ? ['Estructura'] : []),
+      ...(model.sounds?.length ? ['Sonidos'] : []),
+   ];
+   const details =
+      model.purpose ||
+      model.variants.length > 0 ||
+      states.length > 0 ||
+      tabs.length > 1 ||
+      model.pixelsPerBlock;
+   const scale = model.pixelsPerBlock;
+   const physical = scale
+      ? design.size.map((v) => Number((v / scale).toFixed(4))).join(' × ')
+      : undefined;
+   const label = [model.name, variant?.name, state?.name].filter(Boolean).join(' · ');
    return (
       <main className="wrap workshop">
          <div className="row workshop-heading">
             <a
                className="icon"
                href="#modelos"
-               aria-label="Volver a modelos"
-               title="Volver a modelos"
+               aria-label="Volver al taller"
+               title="Volver al taller"
             >
                <ArrowLeft size={22} />
             </a>
-            <h1>{model.name}</h1>
-            <span className="muted">{model.stage === 'sketch' ? 'Boceto' : 'Terminado'}</span>
+            <div className="grow">
+               <h1>{model.name}</h1>
+               <p className="muted">
+                  {model.stage === 'sketch' ? 'Boceto' : 'Diseño final'} · Sin verificar en
+                  Minecraft
+               </p>
+            </div>
          </div>
          <div className="workbench">
-            <section className="model-player" aria-label="Visor 3D">
-               <div className="model-stage">
-                  <div
-                     className="model-orbit"
-                     ref={surface}
-                     tabIndex={0}
-                     role="group"
-                     aria-label={
-                        'Modelo 3D de ' +
-                        model.name +
-                        '. Arrastra o usa las flechas para girar. Inicio restablece la vista.'
-                     }
-                  />
-                  {failed ? (
-                     <p role="alert">No se pudo mostrar el modelo. Vuelve a abrir el taller.</p>
-                  ) : (
-                     <div className="segment model-camera">
-                        <button
-                           aria-label="Girar a la izquierda"
-                           title="Girar a la izquierda"
-                           onClick={() => view.current?.turn(Math.PI / 2)}
-                        >
-                           <RotateCcw size={18} />
-                        </button>
-                        <button
-                           aria-label="Restablecer vista"
-                           title="Restablecer vista"
-                           onClick={() => view.current?.reset()}
-                        >
-                           <Focus size={18} />
-                        </button>
-                        <button
-                           aria-label="Girar a la derecha"
-                           title="Girar a la derecha"
-                           onClick={() => view.current?.turn(-Math.PI / 2)}
-                        >
-                           <RotateCw size={18} />
-                        </button>
+            <ModelViewport
+               view={view}
+               design={design}
+               label={label}
+               structure={structure}
+               display={display}
+               pick={pick}
+            />
+            {details && (
+               <aside className="model-inspector" aria-label="Detalles del elemento">
+                  {tabs.length > 1 && (
+                     <div
+                        className="segment rig-tabs"
+                        role="group"
+                        aria-label="Vistas del elemento"
+                     >
+                        {tabs.map((t) => (
+                           <button
+                              key={t}
+                              aria-pressed={tab === t}
+                              onClick={() => {
+                                 if (t === tab) return;
+                                 audio.stop();
+                                 if (
+                                    t === 'Sonidos' &&
+                                    model.sounds?.length &&
+                                    !model.sounds.some((c) => inScope(c, variantId, state?.id))
+                                 )
+                                    select(selectionFor(model, model.sounds[0], selection));
+                                 setTab(t);
+                                 change({ pose: [], isolate: false, markers: false });
+                              }}
+                           >
+                              {t}
+                           </button>
+                        ))}
                      </div>
                   )}
-               </div>
-               {stepCount > 1 && !failed && (
-                  <div className="row model-playback">
-                     <button
-                        className="icon"
-                        title="Paso anterior"
-                        aria-label="Paso anterior"
-                        disabled={step === 1}
-                        onClick={() => seek(step - 1)}
-                     >
-                        <ChevronLeft size={20} />
-                     </button>
-                     <button
-                        className="btn primary"
-                        aria-label={playing ? 'Pausar' : 'Reproducir pasos'}
-                        title={playing ? 'Pausar' : 'Reproducir pasos'}
-                        onClick={toggle}
-                     >
-                        {playing ? <Pause size={18} /> : <Play size={18} fill="currentColor" />}
-                     </button>
-                     <button
-                        className="icon"
-                        title="Paso siguiente"
-                        aria-label="Paso siguiente"
-                        disabled={step === stepCount}
-                        onClick={() => seek(step + 1)}
-                     >
-                        <ChevronRight size={20} />
-                     </button>
-                     <input
-                        className="grow"
-                        type="range"
-                        min={1}
-                        max={stepCount}
-                        value={step}
-                        aria-label="Paso del modelo"
-                        aria-valuetext={design.steps[step - 1].label}
-                        onChange={(event) => seek(event.target.valueAsNumber)}
+                  {tab === 'Estructura' && structure && (
+                     <ModelStructure structure={structure} display={display} change={change} />
+                  )}
+                  {tab === 'Sonidos' && (
+                     <ModelSounds
+                        audio={audio}
+                        model={model}
+                        selection={selection}
+                        select={select}
                      />
-                     <span aria-live="polite">
-                        {step} / {stepCount}
-                     </span>
-                  </div>
-               )}
-            </section>
-            <aside className="model-inspector" aria-label="Detalles del modelo">
-               <h2>Pasos del modelo</h2>
-               <ol ref={steps}>
-                  {design.steps.map(({ label }, index) => (
-                     <li key={index}>
-                        <button
-                           aria-current={step === index + 1 ? 'step' : undefined}
-                           onClick={() => seek(index + 1)}
-                        >
-                           <span>{index + 1}</span>
-                           {label}
-                        </button>
-                     </li>
-                  ))}
-               </ol>
-               <section className="model-palette" aria-label="Paleta de colores">
-                  <h2>Paleta</h2>
-                  <div className="row">
-                     {colors.map((hex) => (
-                        <span
-                           key={hex}
-                           role="img"
-                           aria-label={hex}
-                           title={hex}
-                           style={{ backgroundColor: hex }}
-                        />
-                     ))}
-                  </div>
-                  <p className="muted">{model.size.join(' × ')} píxeles</p>
-               </section>
-            </aside>
+                  )}
+                  {tab === 'Modelo' && (
+                     <>
+                        {model.variants.length > 0 && (
+                           <section aria-label="Variantes">
+                              <h2>Variantes</h2>
+                              <div className="model-options">
+                                 {[{ id: 'base', name: 'Modelo base' }, ...model.variants].map(
+                                    (item) => (
+                                       <button
+                                          key={item.id}
+                                          aria-pressed={item.id === variantId}
+                                          onClick={() =>
+                                             inspect({
+                                                variantId: item.id,
+                                                stateId:
+                                                   state && compatible(state, item.id)
+                                                      ? state.id
+                                                      : undefined,
+                                             })
+                                          }
+                                       >
+                                          {item.id === variantId && (
+                                             <Check size={16} aria-hidden="true" />
+                                          )}
+                                          {item.name}
+                                       </button>
+                                    )
+                                 )}
+                              </div>
+                              {variant?.description && <p>{variant.description}</p>}
+                           </section>
+                        )}
+                        {states.length > 0 && (
+                           <section aria-label="Estados">
+                              <h2>Estados</h2>
+                              <div className="model-options">
+                                 {states.map((item) => (
+                                    <button
+                                       key={item.id}
+                                       aria-pressed={item.id === state?.id}
+                                       onClick={() =>
+                                          inspect(
+                                             item.id === state?.id
+                                                ? { variantId }
+                                                : { variantId, stateId: item.id }
+                                          )
+                                       }
+                                    >
+                                       {item.name}
+                                       {item.id === state?.id && <X size={16} aria-hidden="true" />}
+                                    </button>
+                                 ))}
+                              </div>
+                              {state?.description && <p aria-live="polite">{state.description}</p>}
+                              {state && source !== variant && (
+                                 <p>Forma visible · {source?.name ?? 'Modelo base'}</p>
+                              )}
+                              {stateSounds.length > 0 && (
+                                 <>
+                                    <div className="model-options event-motions">
+                                       <EventSound audio={audio} selection={selection} />
+                                    </div>
+                                    <SoundMix
+                                       audio={audio}
+                                       spatial={stateSounds.some(
+                                          ({ link, sound }) => !!(link.origin ?? sound.origin)
+                                       )}
+                                    />
+                                 </>
+                              )}
+                           </section>
+                        )}
+                        {model.purpose && <PurposePanel purpose={model.purpose} />}
+                        {(scale || tabs.length > 1) && (
+                           <section>
+                              <h2>Dimensiones</h2>
+                              <p>{design.size.join(' × ')} px</p>
+                              {scale && (
+                                 <>
+                                    <p>{physical} bloques</p>
+                                    <p>Escala prevista · {scale} px por bloque</p>
+                                 </>
+                              )}
+                           </section>
+                        )}
+                     </>
+                  )}
+               </aside>
+            )}
          </div>
       </main>
    );
