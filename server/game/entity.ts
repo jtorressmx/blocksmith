@@ -19,12 +19,21 @@ export function entityModel(version: string, id: Entity['id']): Model {
       sheet && sheet.length >= 24
          ? new DataView(sheet.buffer, sheet.byteOffset, sheet.byteLength)
          : undefined;
-   const width = id === 'iron_golem' ? 128 : 64;
+   const width = id === 'iron_golem' ? 128 : id === 'fox' ? 48 : 64;
    const height =
       header && header.getUint32(16) && header.getUint32(20)
          ? (width * header.getUint32(20)) / header.getUint32(16)
          : width;
-   const fallback = id === 'minecart' || id === 'iron_golem' ? 'iron_block' : 'white_wool';
+   const fallback =
+      id === 'minecart' || id === 'iron_golem'
+         ? 'iron_block'
+         : id === 'bee'
+           ? 'yellow_wool'
+           : id === 'horse' || id === 'rabbit'
+             ? 'brown_wool'
+             : id === 'fox'
+               ? 'orange_wool'
+               : 'white_wool';
 
    /** Unwrap an upright or horizontal cuboid from the standard Java skin net.
     * @param center Part center in sixteenths relative to the feet.
@@ -115,6 +124,13 @@ export function entityModel(version: string, id: Entity['id']): Model {
          part([4 * s, 9, 0], [6, 18, 5], s < 0 ? 60 : 37, 0);
          part([10 * s, 19, 0], [4, 30, 6], 60, s < 0 ? 21 : 58);
       }
+   } else if (id === 'bee') {
+      part([0, 5, 0], [7, 7, 10], 0, 0);
+      for (const s of [-1, 1]) {
+         part([2 * s, 9, 4], [1, 3, 1], 0, 10);
+         part([5 * s, 8, 0], [8, 0.25, 5], 0, 18);
+         for (const z of [-3, 0, 3]) part([2 * s, 1, z], [1, 2, 1], 0, 14);
+      }
    } else if (id === 'snow_golem') {
       part([0, 6, 0], [12, 12, 12], 0, 36);
       part([0, 16, 0], [10, 10, 10], 0, 16);
@@ -130,6 +146,62 @@ export function entityModel(version: string, id: Entity['id']): Model {
       const front = model.faces.findLast((face) => face.vertices.every((p) => p[2] === 5 / 16));
       if (front && pixels(assets, 'carved_pumpkin')) front.texture = 'carved_pumpkin';
       for (const s of [-1, 1]) part([9 * s, 17, 0], [9, 1, 1], 0, 0, false, 0, 'spruce_planks');
+   } else if (id === 'horse') {
+      part([0, 17, 0], [10, 10, 22], 0, 32);
+      part([0, 23, 9], [4, 12, 7], 0, 35);
+      part([0, 28, 12], [6, 5, 7], 0, 13);
+      part([0, 25.5, 16], [4, 5, 5], 0, 25);
+      part([0, 15, -13], [3, 13, 4], 42, 36);
+      for (const s of [-1, 1]) {
+         part([2 * s, 31, 11], [2, 3, 1], 19, 16);
+         for (const z of [-8, 8]) part([3 * s, 6, z], [4, 12, 4], 48, 21);
+      }
+   } else if (id === 'goat') {
+      part([0, 11, 0], [9, 11, 16], 1, 1);
+      part([0, 16, 8], [5, 7, 6], 38, 50);
+      part([0, 14, 12], [4, 3, 4], 41, 52);
+      for (const s of [-1, 1]) {
+         part([2 * s, 21, 7], [2, 6, 2], 12, 55);
+         for (const z of [-5, 5]) part([3 * s, 4, z], [3, 8, 3], 49, 2);
+      }
+   } else if (id === 'rabbit' && height === 64) {
+      part([0, 5, 0], [8, 6, 10], 0, 0);
+      part([0, 8, 5], [5, 5, 5], 0, 16);
+      part([0, 5, -5], [3, 3, 3], 22, 18);
+      for (const s of [-1, 1]) {
+         part([1.5 * s, 13, 5], [2, 5, 1], s < 0 ? 26 : 32, 0);
+         part([2 * s, 2, 3], [2, 4, 2], s < 0 ? 36 : 44, 18);
+         part([3 * s, 3, -3], [4, 4, 4], 20, 16);
+         part([3 * s, 0.5, -2], [2, 1, 6], s < 0 ? 20 : 36, 24);
+      }
+   } else if (id === 'rabbit') {
+      part([0, 4, 0], [6, 5, 10], 0, 0);
+      part([0, 8, 5], [5, 4, 5], 32, 0);
+      part([0, 4, -6], [3, 3, 3], 52, 6);
+      for (const s of [-1, 1]) {
+         part([1.5 * s, 12, 5], [2, 5, 1], 52, 0);
+         part([2 * s, 2, 3], [2, 4, 2], 8, 15);
+         part([2 * s, 2, -3], [2, 4, 5], 30, 15);
+      }
+   } else if (id === 'fox') {
+      part([0, 8, 0], [6, 11, 6], 24, 15, true);
+      part([0, 11, 7], [8, 6, 6], 1, 5);
+      part([0, 9, 11], [4, 2, 3], 6, 18);
+      part([0, 8, -9], [4, 9, 5], 30, 0, true);
+      for (const s of [-1, 1]) {
+         part([3 * s, 15, 6], [2, 2, 1], s < 0 ? 8 : 15, 1);
+         for (const z of [-4, 4]) part([2 * s, 3, z], [2, 6, 2], 4, 24);
+      }
+   } else if (id === 'wolf') {
+      part([0, 10, -1], [6, 9, 6], 18, 14, true);
+      part([0, 10, 4], [8, 6, 7], 21, 0, true);
+      part([0, 13, 8], [6, 6, 4], 0, 0);
+      part([0, 12, 12], [3, 3, 4], 0, 10);
+      part([0, 8, -7], [2, 8, 2], 9, 18);
+      for (const s of [-1, 1]) {
+         part([2 * s, 17, 8], [2, 2, 1], 16, 14);
+         for (const z of [-4, 5]) part([2 * s, 4, z], [2, 8, 2], 0, 18);
+      }
    } else if (id === 'villager') {
       part([0, 29, 0], [8, 10, 8], 0, 0);
       part([0, 26, 5], [2, 4, 2], 24, 0);
