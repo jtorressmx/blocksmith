@@ -61,6 +61,7 @@ export function registerEdits(server: McpServer): void {
       {
          description:
             'Apply 1–2048 ordered edits atomically. Choose materials with plan_palette. Use arches, barrel vaults, gables and domes. Stamp a local pattern across facades with automatic state rotation. Use inspect_project coordinates. Keep every copy and generated half within project.layers when present. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. No tick or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. ' +
+            'For terrain projects use terrain:clear or terrain:restore with from, optional to and optional only IDs to change the base without affecting the model. Placing air also erases authored blocks. ' +
             liveGuidance,
          annotations: modification,
          inputSchema: z.strictObject({

@@ -97,8 +97,30 @@ const pattern = z.strictObject({
          'Apply in order, e.g. [{"at":[0,65,0],"repeat":{"count":4,"offset":[5,0,0]}},{"at":[20,65,0],"rotate":90}].'
       ),
 });
+const terrain = z.strictObject({
+   terrain: z
+      .enum(['clear', 'restore'])
+      .describe(
+         'Only change the terrain beneath the model in this inclusive box. Clear hides original blocks and restore undoes those cuts. The model and player save remain intact.'
+      ),
+   from: point,
+   to: point.optional(),
+   only: z
+      .array(
+         z
+            .string()
+            .max(128)
+            .regex(/^(?:minecraft:)?[a-z0-9_]+$/)
+      )
+      .min(1)
+      .max(64)
+      .optional()
+      .describe(
+         'Limit to original block IDs such as oak_leaves, regardless of state. Omit to affect all terrain in the box.'
+      ),
+});
 export const operations = z
-   .array(z.union([block, pattern]))
+   .array(z.union([block, pattern, terrain]))
    .min(1)
    .max(2048)
    .refine(
@@ -107,7 +129,7 @@ export const operations = z
       'Use at most 2048 block edits including pattern definitions.'
    )
    .describe(
-      'Ordered block edits and reusable patterns. At most 2048 authored block edits including pattern definitions. All copies count toward the same cell budget.'
+      'Ordered block edits, terrain-only cuts or restores, and reusable patterns. Up to 2048 operations including pattern definitions. All copies count toward the same cell budget.'
    );
 
 /**
@@ -260,7 +282,7 @@ function prepare(grid: Grid, version: string, edit: z.infer<typeof block>, degre
 }
 
 /**
- * Apply ordered construction operations to an isolated grid, including each translated range.
+ * Apply ordered construction and terrain operations to an isolated grid, including each translated range.
  * @param grid Mutable work area. Discard on failure.
  * @param version Installed client for block validation.
  * @param edits Inclusive selections and ordered pattern instances with optional repetitions.
@@ -277,6 +299,32 @@ export function apply(
    let remaining = 1_000_000;
    const identity: z.infer<typeof stamp> = { at: [0, 0, 0] };
    for (const operation of edits) {
+      if ('terrain' in operation) {
+         const area = box(operation.from, operation.to ?? operation.from);
+         remaining -= area.total;
+         if (remaining < 0)
+            throw new UserError('Divide el lote en operaciones de hasta 1 000 000 de posiciones.');
+         const only =
+            operation.only &&
+            new Set(
+               operation.only.map((key) =>
+                  key.startsWith('minecraft:') ? key : 'minecraft:' + key
+               )
+            );
+         for (let y = area.y0; y <= area.y1; y++)
+            for (let z = area.z0; z <= area.z1; z++)
+               for (let x = area.x0; x <= area.x1; x++)
+                  touches += Number(
+                     grid.terrain(
+                        x + origin[0],
+                        y + origin[1],
+                        z + origin[2],
+                        operation.terrain,
+                        only
+                     )
+                  );
+         continue;
+      }
       const { pattern, stamps } =
          'pattern' in operation ? operation : { pattern: [operation], stamps: [identity] };
       const cache = new Map<number, ReturnType<typeof prepare>[]>();
