@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { emptyMap } from '../shared/map.ts';
+import { assetId } from '../shared/sound-schema.ts';
 import { worldTypes } from '../shared/overworld.ts';
 import { species } from '../shared/types.ts';
 import { schedule } from '../shared/work.ts';
@@ -9,6 +10,7 @@ import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
 import { listModels, modelCover, readModel } from './core/models.ts';
 import { stored } from './core/queries.ts';
+import { assetWave } from './core/sound-assets.ts';
 import { supportSteps } from './core/support.ts';
 import { exchange } from './exchange.ts';
 import { bedrock, nativeState } from './game/bedrock.ts';
@@ -121,6 +123,12 @@ export async function api(req: Request, url: URL): Promise<Response> {
                   : model(data.version, state)
             )
          );
+      }
+      case 'GET /api/workshop-sound': {
+         const data = await assetWave(assetId.parse(q.get('id')));
+         return new Response(new Uint8Array(data), {
+            headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'private, no-store' },
+         });
       }
       case 'GET /api/sound': {
          const clip = await sound(
