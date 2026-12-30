@@ -1,7 +1,9 @@
 import { box, cellKey, crop, inside } from '../../shared/map.ts';
 import { quantity } from '../../shared/materials.ts';
-import type { Point } from '../../shared/types.ts';
+import { buildTarget, cellIndex, width } from '../../shared/overworld.ts';
+import type { Build, Point } from '../../shared/types.ts';
 import { installations } from '../game/installations.ts';
+import { groundFor } from '../world/storage.ts';
 import { inspectBuild, recordInspection } from './edit.ts';
 import { bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
@@ -9,6 +11,75 @@ import { UserError } from './limits.ts';
 import { findZone, resolvePoint } from './map-schema.ts';
 import { flatSpans } from './review.ts';
 import { reviewSupport } from './support.ts';
+
+/** Sample terrain heights after excavation and before construction.
+ * @param build Current draft or saved project with absolute world coordinates.
+ * @returns A sparse height map including water and foliage, absent on flat projects.
+ */
+function profile(build: Build) {
+   const ground = groundFor(build);
+   if (!ground || !build.world) return;
+   const { x, z } = build.world;
+   const step = 8;
+   const rows: (number | null)[][] = [];
+   for (let south = 0; south < width; south += step) {
+      const row: (number | null)[] = [];
+      for (let east = 0; east < width; east += step) {
+         let y = 319;
+         while (y >= -64 && !ground.at(x + east, y, z + south)) y--;
+         row.push(y < -64 ? null : y);
+      }
+      rows.push(row);
+   }
+   return {
+      targetXZ: buildTarget(build.world),
+      from: [x, -64, z],
+      to: [x + width - 1, 319, z + width - 1],
+      step,
+      topYByZThenX: rows,
+      excavatedCount: ground.excavated.size,
+   };
+}
+
+/** Inspect exact terrain columns without mistaking a roof or a foundation for terrain.
+ * @param id Project UUID.
+ * @param columns Absolute X,Z pairs, defaulting to the requested build site.
+ * @param previewId Optional provisional revision to inspect.
+ * @param original Ignore preview excavations when true.
+ * @param throughY Highest terrain layer to consider, inclusive.
+ * @returns Ordered top cells and first non-fluid, non-aquatic-plant cells beneath them.
+ */
+export function terrainColumns(
+   id: string,
+   columns?: [number, number][],
+   previewId?: string,
+   original = false,
+   throughY = 319
+) {
+   const build = inspectBuild(id, previewId);
+   const { world, revision } = build;
+   const ground = groundFor(original ? { id, world } : build);
+   if (!world || !ground) throw new UserError('El proyecto no tiene un fragmento de terreno.');
+   const targetXZ = buildTarget(world);
+   const samples = (columns ?? [targetXZ]).map(([x, z]) => {
+      if (cellIndex(world, x, throughY, z) < 0)
+         throw new UserError('La columna X ' + x + ', Z ' + z + ' queda fuera del terreno.');
+      let top;
+      for (let y = throughY; y >= -64; y--) {
+         const state = ground.at(x, y, z, 'region');
+         if (!state) continue;
+         top ??= { y, state };
+         if (
+            !/^minecraft:(?:water|lava|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)(?:\[|$)/.test(
+               state
+            )
+         )
+            return { x, z, top, bed: { y, state }, depth: top.y - y };
+      }
+      return { x, z, top: top ?? null, bed: null, depth: null };
+   });
+   return { revision, previewId, targetXZ, original, throughY, samples };
+}
 
 /**
  * Count exact block states and return a compact overview without local authorship.
@@ -23,6 +94,7 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
    const zone = zoneId === undefined ? undefined : findZone(build.map, zoneId);
    const { blocks, palette, entities = [], map, ...details } = zone ? crop(build, zone) : build;
    delete details.agentPlaces;
+   delete details.excavated;
    const counts = new Uint32Array(palette.length);
    const heights = offset === 0 ? new Set<number>() : undefined;
    for (const [, y, , index] of blocks) {
@@ -34,13 +106,14 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
       .sort((a, b) => b.count - a.count);
    return {
       ...details,
+      terrain: !zone && !offset && build.world ? profile(build) : undefined,
       zone,
       map: map && { zones: map.zones.length, points: map.points.length },
       previewId,
       entities,
       support:
          !zone && installations().some((client) => client.id === details.version)
-            ? reviewSupport(details.version, { blocks, palette, layers: details.layers })
+            ? reviewSupport(details.version, build)
             : undefined,
       min: zone && !blocks.length ? zone.from : bounds(blocks).min,
       occupiedY: heights && heights.size <= 384 ? [...heights].sort((a, b) => a - b) : undefined,
@@ -60,7 +133,8 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
  * @param previewId Optional identifier of the draft to inspect.
  * @param zone Optional zone ID instead of explicit corners.
  * @param positions Absolute coordinates or map point IDs instead of a box.
- * @returns Up to 512 occupied placements or ordered probes including air, with layer and revision context.
+ * @param layer Combined view, authored geometry, exposed base or untouched original terrain.
+ * @returns Up to 512 placements with the model first, or labeled probes including air.
  */
 export function region(
    id: string,
@@ -69,20 +143,41 @@ export function region(
    offset: number | undefined,
    previewId?: string,
    zone?: string,
-   positions?: (Point | string)[]
+   positions?: (Point | string)[],
+   layer: 'scene' | 'model' | 'terrain' | 'original' = 'scene'
 ) {
-   const { revision, layers, blocks, palette, map } = inspectBuild(id, previewId);
+   const build = inspectBuild(id, previewId);
+   const { revision, layers, map, world } = build;
+   const baseOnly = layer === 'terrain' || layer === 'original';
+   if (baseOnly && !world) throw new UserError('El proyecto no tiene un fragmento de terreno.');
+   const blocks = baseOnly ? [] : build.blocks;
+   const palette = baseOnly ? [] : build.palette;
+   const ground =
+      layer === 'model' ? undefined : groundFor(layer === 'original' ? { id, world } : build);
    if (positions) {
       if (zone !== undefined || from || to || offset !== undefined)
          throw new UserError('Usa positions sin zona, esquinas ni offset.');
       const points = positions.map((stop) => resolvePoint(map, stop));
-      const states = new Map(points.map((at) => [cellKey(...at), 'air']));
+      const states = new Map<number, string | undefined>(
+         points.map((at) => [cellKey(...at), undefined])
+      );
       for (const [x, y, z, index] of blocks) {
          const key = cellKey(x, y, z);
          if (states.has(key)) states.set(key, palette[index]);
       }
-      const cells = points.map((at) => ({ at, state: states.get(cellKey(...at)) }));
-      return { revision, previewId, layers, cells };
+      const cells = points.map((at) => {
+         const block = states.get(cellKey(...at));
+         const base = ground?.at(...at, 'probe');
+         const source = block
+            ? 'model'
+            : base
+              ? 'terrain'
+              : world && ground && cellIndex(world, ...at) < 0
+                ? 'outside'
+                : 'empty';
+         return { at, state: block ?? base ?? 'air', ...(world && { source }) };
+      });
+      return { revision, previewId, layers, layer, cells };
    }
    offset ??= 0;
    if (zone !== undefined && !from && !to) {
@@ -99,7 +194,30 @@ export function region(
       if (total >= offset && page.length < 512) page.push(block);
       total++;
    }
-   const selection = new Grid({ palette, blocks: page }).compact();
-   if (previewId && !offset && total === page.length) recordInspection(previewId, area, false);
-   return { revision, previewId, layers, total, ...selection };
+   const modelCount = world ? page.length : undefined;
+   const keys = palette.slice();
+   if (world && ground) {
+      const occupied = new Set(blocks.map(([x, y, z]) => cellKey(x, y, z)));
+      const ids = new Map<string, number>();
+      for (let y = Math.max(-64, area.y0); y <= Math.min(319, area.y1); y++)
+         for (let z = Math.max(world.z, area.z0); z <= Math.min(world.z + width - 1, area.z1); z++)
+            for (
+               let x = Math.max(world.x, area.x0);
+               x <= Math.min(world.x + width - 1, area.x1);
+               x++
+            ) {
+               const state = ground.at(x, y, z, 'region');
+               if (!state || occupied.has(cellKey(x, y, z))) continue;
+               if (total >= offset && page.length < 512) {
+                  const index = ids.get(state) ?? keys.push(state) - 1;
+                  ids.set(state, index);
+                  page.push([x, y, z, index]);
+               }
+               total++;
+            }
+   }
+   const selection = new Grid({ palette: keys, blocks: page }).compact();
+   if (!baseOnly && previewId && !offset && total === page.length)
+      recordInspection(previewId, area, false);
+   return { revision, previewId, layers, layer, total, modelCount, ...selection };
 }

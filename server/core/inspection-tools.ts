@@ -8,7 +8,7 @@ import { creationGuide } from './design.ts';
 import { inspectBuild, recordInspection, reviewProject } from './edit.ts';
 import { type Blueprint, bounds } from './geometry.ts';
 import { Grid } from './grid.ts';
-import { inspect, region } from './inspect.ts';
+import { inspect, region, terrainColumns } from './inspect.ts';
 import { MAX_COORD, MIN_COORD, UserError } from './limits.ts';
 import { findZone, placeId, resolvePoint } from './map-schema.ts';
 import { materialChecks } from './material-review.ts';
@@ -331,14 +331,54 @@ export function registerInspection(server: McpServer): void {
          })
    );
    server.registerTool(
+      'inspect_terrain',
+      {
+         description:
+            'Survey up to 128 X,Z columns in a world fragment. Defaults to the requested build location. Excludes model blocks. Returns top and bed (first block below fluid and aquatic plants) with absolute y, exact state and depth. Bed can be vegetation or player blocks. Check states before building supports.',
+         annotations: query,
+         inputSchema: z.strictObject({
+            id,
+            previewId: previewId.optional(),
+            columns: z
+               .array(
+                  z
+                     .array(z.int())
+                     .length(2)
+                     .pipe(z.tuple([z.int(), z.int()]))
+               )
+               .min(1)
+               .max(128)
+               .optional(),
+            original: z
+               .boolean()
+               .optional()
+               .describe('Ignore excavations and survey the stored source.'),
+            throughY: z
+               .int()
+               .min(-64)
+               .max(319)
+               .optional()
+               .describe('Start at this height to look beneath a roof or canopy.'),
+         }),
+      },
+      ({ id, columns, previewId, original, throughY }) =>
+         reply(() => terrainColumns(id, columns, previewId, original, throughY))
+   );
+   server.registerTool(
       'read_region',
       {
          description:
-            'Use positions alone to check exact states including air at up to 64 cells or waypoint IDs. For an area use a zone or two inclusive corners. Returns 512 occupied [x,y,z,paletteIndex] per page with zero-based local indices. Complete area reads can satisfy designChecks, probes cannot.',
+            'Use positions alone to check exact states including air at up to 64 cells or waypoint IDs. For an area use a zone or two inclusive corners. Returns 512 occupied [x,y,z,paletteIndex] per page with zero-based local indices. On world projects probes label source and the first modelCount blocks of each page are authored, followed by terrain. Complete area reads can satisfy designChecks, probes cannot.',
          annotations: query,
          inputSchema: {
             id,
             positions: z.array(stop).min(1).max(64).optional(),
+            layer: z
+               .enum(['scene', 'model', 'terrain', 'original'])
+               .optional()
+               .describe(
+                  'Default scene includes construction over terrain. Model isolates exportable blocks. Terrain ignores the model and respects cuts. Original ignores both. Terrain-only reads do not satisfy model design checks.'
+               ),
             zone: zoneId,
             from: point.optional(),
             to: point.optional(),
@@ -346,8 +386,8 @@ export function registerInspection(server: McpServer): void {
             previewId: previewId.optional(),
          },
       },
-      ({ id, from, to, offset, previewId, zone, positions }) =>
-         reply(() => region(id, from, to, offset, previewId, zone, positions))
+      ({ id, from, to, offset, previewId, zone, positions, layer }) =>
+         reply(() => region(id, from, to, offset, previewId, zone, positions, layer))
    );
    server.registerTool(
       'view_first_person',
