@@ -15,6 +15,7 @@ import { interactions } from './interactions.ts';
 import { type LightingWorker, lightingWorker } from './lighting.ts';
 import { daylight } from './lightmap.ts';
 import type { Mode } from './motion.ts';
+import { ambientParticles } from './particles.ts';
 import { precipitation } from './precipitation.ts';
 import { assetSource, sameExterior } from './scope.ts';
 import { uploadTerrain } from './upload.ts';
@@ -115,12 +116,14 @@ async function prepare(
    const reference = background?.reference;
    const backdrop = environment(world.scene, world.space, reference?.texture);
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
+   const effects = ambientParticles(world, model.build.release);
    const water = waterFlow(world.space, world.shapes, world.indices, model.zone);
    const emitters = world.shapes.some((shape) => shape.emission > 0);
    /** Release this view and its reference to any shared background. No inputs.
     * @returns Nothing.
     */
    function dispose() {
+      effects.dispose();
       particles.dispose();
       backdrop.dispose();
       release(background);
@@ -135,6 +138,7 @@ async function prepare(
       reference,
       backdrop,
       particles,
+      effects,
       water,
       emitters,
       dispose,
@@ -587,6 +591,12 @@ export async function mountScene(
       );
       backdrop.update(camera, navigation.orbitWeight(), minute, conditions);
       const falling = particles.update(camera, conditions, seconds, maxY);
+      const drifting = current.effects.update(
+         camera.position,
+         delta,
+         full ? Infinity : maxY,
+         conditions.physics
+      );
       audio.update(conditions, particles.sheltered(camera.position, maxY), camera, maxY);
       const feedback = picker.animate(seconds);
       if (cameraChanged) updateFocus();
@@ -609,7 +619,7 @@ export async function mountScene(
          viewChanged ||
          conditions.playing ||
          falling ||
-         (!navigation.paused && flow.playing)
+         (!navigation.paused && (drifting || flow.playing))
       );
    }
 
