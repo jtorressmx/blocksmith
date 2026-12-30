@@ -54,7 +54,7 @@ export function Header({
                   Construcciones
                </a>
                <a href="#modelos" aria-current={section === 'models' ? 'page' : undefined}>
-                  Taller 3D
+                  Modelos 3D
                </a>
             </nav>
             <SettingsLink />

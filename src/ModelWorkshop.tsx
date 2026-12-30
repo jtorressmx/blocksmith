@@ -14,6 +14,7 @@ import {
 import type { Structure } from '../shared/model-parts.ts';
 import { availableSounds } from '../shared/sound-engine.ts';
 import { editionNames } from '../shared/versions.ts';
+import { modelStyles } from '../shared/voxels.ts';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
@@ -29,65 +30,39 @@ const categories = {
    decoration: 'Decoración',
 };
 
-/** Show only player-defined intent, with proposed interactions separate from open decisions.
+/** Show the published model concept and any specified compatibility target.
  * @param props Description of the published element.
- * @param props.purpose Known decisions and optional target.
- * @returns Populated sections only, without inferring missing values.
+ * @param props.purpose Public description, category and optional edition or version.
+ * @returns Model details without planning notes.
  */
 function PurposePanel({ purpose }: { purpose: Purpose }) {
-   const { represents, use, category, target, interactions, pending } = purpose;
+   const { represents, use, category, target } = purpose;
    return (
-      <>
-         {(represents || use || category || target) && (
-            <section>
-               <h2>Propósito</h2>
-               {represents && <p>{represents}</p>}
-               {use && <p>{use}</p>}
-               {(category || target) && (
-                  <dl>
-                     {category && (
-                        <div>
-                           <dt>Categoría</dt>
-                           <dd>
-                              {typeof category === 'string' ? categories[category] : category.other}
-                           </dd>
-                        </div>
-                     )}
-                     {target && (
-                        <div>
-                           <dt>Destino</dt>
-                           <dd>
-                              {target.edition ? editionNames[target.edition] : 'Versión'}
-                              {target.version && ' ' + target.version}
-                           </dd>
-                        </div>
-                     )}
-                  </dl>
+      <section>
+         <h2>Propósito</h2>
+         {represents && <p>{represents}</p>}
+         {use && <p>{use}</p>}
+         {(category || target) && (
+            <dl>
+               {category && (
+                  <div>
+                     <dt>Categoría</dt>
+                     <dd>{typeof category === 'string' ? categories[category] : category.other}</dd>
+                  </div>
                )}
-               {typeof category === 'object' && <p>{category.reason}</p>}
-            </section>
+               {target && (
+                  <div>
+                     <dt>Destino</dt>
+                     <dd>
+                        {target.edition ? editionNames[target.edition] : 'Versión'}
+                        {target.version && ' ' + target.version}
+                     </dd>
+                  </div>
+               )}
+            </dl>
          )}
-         {interactions && (
-            <section>
-               <h2>Interacciones previstas</h2>
-               <ul>
-                  {interactions.map((text, index) => (
-                     <li key={index}>{text}</li>
-                  ))}
-               </ul>
-            </section>
-         )}
-         {pending && (
-            <section>
-               <h2>Por decidir</h2>
-               <ul>
-                  {pending.map((text, index) => (
-                     <li key={index}>{text}</li>
-                  ))}
-               </ul>
-            </section>
-         )}
-      </>
+         {typeof category === 'object' && <p>{category.reason}</p>}
+      </section>
    );
 }
 
@@ -203,7 +178,7 @@ function ModelViewport({
    );
 }
 
-/** Explore one published family without changing its stored design or purpose.
+/** Explore the style and contents of one published family without changing its design.
  * @param props Workshop inputs.
  * @param props.model One published revision, remounted on replacement.
  * @returns A rotatable object with optional variants, states and purpose.
@@ -268,8 +243,11 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
       ...(model.sounds?.length ? ['Sonidos'] : []),
       ...(model.visuals?.effects?.length ? ['Efectos'] : []),
    ];
+   const { purpose } = model;
+   const concept =
+      purpose && (purpose.represents || purpose.use || purpose.category || purpose.target);
    const details =
-      model.purpose ||
+      concept ||
       model.variants.length > 0 ||
       states.length > 0 ||
       tabs.length > 1 ||
@@ -285,16 +263,16 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
             <a
                className="icon"
                href="#modelos"
-               aria-label="Volver al taller"
-               title="Volver al taller"
+               aria-label="Volver a la galería de modelos"
+               title="Volver a la galería de modelos"
             >
                <ArrowLeft size={22} />
             </a>
             <div className="grow">
                <h1>{model.name}</h1>
                <p className="muted">
-                  {model.stage === 'sketch' ? 'Boceto' : 'Diseño final'} · Sin verificar en
-                  Minecraft
+                  {modelStyles[model.style ?? 'free']} ·{' '}
+                  {model.stage === 'sketch' ? 'Boceto' : 'Modelo terminado'}
                </p>
             </div>
          </div>
@@ -504,7 +482,7 @@ export function ModelWorkshop({ model }: { model: WorkshopModel }) {
                               )}
                            </section>
                         )}
-                        {model.purpose && <PurposePanel purpose={model.purpose} />}
+                        {concept && <PurposePanel purpose={purpose} />}
                         {(scale || tabs.length > 1) && (
                            <section>
                               <h2>Dimensiones</h2>

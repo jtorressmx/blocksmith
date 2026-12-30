@@ -9,6 +9,18 @@
    text-decoration: none;
    transition: opacity var(--motion);
 }
+.model-gallery .library-options {
+   flex-wrap: wrap;
+}
+@media (max-width: 460px) {
+   .model-gallery .library-options .select {
+      flex: 1 1 164px;
+      min-width: 0;
+   }
+   .model-gallery .library-options select {
+      width: 100%;
+   }
+}
 .model-card {
    text-decoration: none;
    color: var(--ink);
@@ -18,6 +30,11 @@
 }
 .model-card .preview img {
    object-fit: contain;
+}
+.model-media {
+   color: var(--muted);
+   font-size: 13px;
+   margin: 6px 0 0;
 }
 .recent-models {
    margin-top: 36px;
