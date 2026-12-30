@@ -1,11 +1,12 @@
 import type { AgentId, AgentStatus } from '../shared/agents.ts';
 import type { LibraryProject, Setup } from '../shared/api.ts';
-import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { exportName } from '../shared/filename.ts';
+import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
 import { worldFormat, type WorldType } from '../shared/overworld.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
+import type { ModelSummary, PublishedModel } from '../shared/voxels.ts';
 
 type Command =
    | { action: 'language'; locale: string }
@@ -99,6 +100,22 @@ export async function selectFolder(): Promise<string | null> {
  */
 export async function projects(open?: string): Promise<LibraryProject[]> {
    return (await request(open ? 'projects?open=' + encodeURIComponent(open) : 'projects')).json();
+}
+
+/** Read the local workshop gallery without transferring full designs. No inputs.
+ * @returns Published models in most-recent-first order.
+ */
+export async function models(): Promise<ModelSummary[]> {
+   return (await request('voxel-models')).json();
+}
+
+/** Load the public playback data on entering a model or receiving a new revision.
+ * @param id Published model identifier.
+ * @param signal Cancellation when the selected revision changes.
+ * @returns The latest public version including its palette and ordered steps.
+ */
+export async function readModel(id: string, signal: AbortSignal): Promise<PublishedModel> {
+   return (await request('voxel-models?' + new URLSearchParams({ id }), { signal })).json();
 }
 
 /** Read a revision.

@@ -1,0 +1,44 @@
+.model-gallery h1 {
+   font-size: clamp(32px, 3.65vw, 48px);
+   margin-block: 32px var(--gap);
+}
+.model-gallery .primary {
+   display: inline-flex;
+   align-items: center;
+   gap: 8px;
+   text-decoration: none;
+   transition: opacity var(--motion);
+}
+.model-card {
+   text-decoration: none;
+   color: var(--ink);
+}
+.model-card .cover {
+   aspect-ratio: 1.4;
+}
+.model-card .preview img {
+   object-fit: contain;
+}
+.model-card .draft-status {
+   background: var(--header);
+   color: var(--muted);
+}
+.recent-models {
+   margin-top: 36px;
+   padding-top: var(--gap);
+   border-top: 1px solid var(--line);
+}
+.recent-models > .row {
+   margin-bottom: 16px;
+}
+.recent-models > .row h2 {
+   font-size: clamp(22px, 2.4vw, 28px);
+}
+.recent-models .library-filter {
+   gap: 8px;
+}
+@media (max-width: 740px) {
+   .model-gallery .library-bar .search {
+      flex-basis: 100%;
+   }
+}

@@ -23,11 +23,11 @@ export function SettingsLink({ projectId }: { projectId?: string }) {
 
 /** Present library navigation.
  * @param props Current gallery view.
- * @param props.favorites Whether only favorite projects are visible.
- * @param props.onHome Returns the gallery to its first page without arguments.
+ * @param props.projects Whether the main project gallery is selected.
+ * @param props.onHome Optional callback returning projects to the first page without arguments.
  * @returns The brand, project navigation and settings shortcut.
  */
-export function Header({ favorites, onHome }: { favorites: boolean; onHome: () => void }) {
+export function Header({ projects, onHome }: { projects?: boolean; onHome?: () => void }) {
    return (
       <header className="top">
          <div className="wrap row">
@@ -36,7 +36,7 @@ export function Header({ favorites, onHome }: { favorites: boolean; onHome: () =
                href="#"
                onClick={(event) => {
                   if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
-                     onHome();
+                     onHome?.();
                }}
             >
                <img src="/block.svg" width="36" height="40" alt="" />
@@ -46,7 +46,7 @@ export function Header({ favorites, onHome }: { favorites: boolean; onHome: () =
                <a
                   className="library-projects"
                   href="#"
-                  aria-current={favorites ? undefined : 'page'}
+                  aria-current={projects ? 'page' : undefined}
                >
                   Mis proyectos
                </a>
