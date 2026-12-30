@@ -2,9 +2,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { worldLayers } from '../../shared/layers.ts';
-import type { BlockInfo } from '../../shared/types.ts';
+import { type BlockInfo, species } from '../../shared/types.ts';
 import { formats, minecraftVersion } from '../../shared/versions.ts';
-import { index } from '../game/catalog.ts';
+import { blockNames, index } from '../game/catalog.ts';
 import { catalog, installations } from '../game/index.ts';
 import { resources } from '../game/resources.ts';
 import { blockLanguage } from './database.ts';
@@ -25,7 +25,7 @@ function key(value: string): string {
  * Check exact registry IDs in one lookup, sharing identical state definitions.
  * @param version Selected edition and release key.
  * @param ids Bare or Minecraft-qualified names in request order.
- * @returns Design IDs grouped by allowed states, native Bedrock equivalents and unknown IDs.
+ * @returns Design IDs grouped by allowed states, aliases, entity IDs and unknown IDs.
  */
 function lookup(version: string, ids: string[]) {
    const assets = resources(version);
@@ -34,8 +34,17 @@ function lookup(version: string, ids: string[]) {
    const aliases: Record<string, string> = {};
    const groups = new Map<string, Pick<BlockInfo, 'properties' | 'defaults'> & { ids: string[] }>();
    const missing: string[] = [];
+   const entities: string[] = [];
    for (const id of new Set(ids.map((name) => name.replace(/^minecraft:/, '')))) {
-      const placement = entries.has(id) ? id : assets.bedrock?.native.get(id)?.placement;
+      if (species.some((name) => name === id)) {
+         entities.push(id);
+         continue;
+      }
+      const placement = entries.has(id)
+         ? id
+         : id === 'snow_layer'
+           ? 'snow'
+           : assets.bedrock?.native.get(id)?.placement;
       const entry = placement && entries.get(placement.split('[')[0]);
       if (!entry) {
          missing.push(id);
@@ -55,7 +64,9 @@ function lookup(version: string, ids: string[]) {
       ...minecraftVersion(version),
       groups: [...groups.values()],
       missing,
-      ...(assets.bedrock && { aliases, bedrock: native }),
+      ...((assets.bedrock || Object.keys(aliases).length) && { aliases }),
+      ...(assets.bedrock && { bedrock: native }),
+      ...(entities.length && { entities, placementTool: 'set_entities' }),
    };
 }
 
@@ -99,7 +110,7 @@ export function registerCatalog(server: McpServer): void {
       'search_blocks',
       {
          description:
-            'Use ids for exact blocks grouped by Blocksmith placement properties and defaults. For Bedrock, aliases give editable states for native names, including non-default variants. The bedrock field describes group defaults. Shared IDs take precedence. Use query for discovery by ID or localized name, 25 per page.',
+            'Use ids for exact blocks grouped by placement properties and defaults. Aliases include snow_layer for snow[layers=1..8] and native Bedrock names. Shared IDs take precedence. The bedrock field describes group defaults. Use query for discovery by ID or localized name, 25 blocks per page. Place entities such as armor_stand separately with set_entities.',
          annotations: query,
          inputSchema: {
             version,
@@ -133,8 +144,23 @@ export function registerCatalog(server: McpServer): void {
             const start = offset ?? 0;
             const needle = key(term);
             const native = resources(version).bedrock?.native.get(term.replace(/^minecraft:/, ''));
-            const alias = native?.placement?.split('[')[0];
-            const matches = catalog(version, blockLanguage() ?? undefined).filter(
+            const alias =
+               key(term.replace(/^minecraft:/, '')) === 'snow layer'
+                  ? 'snow'
+                  : native?.placement?.split('[')[0];
+            const locale = blockLanguage() ?? undefined;
+            const entities =
+               needle && !start
+                  ? blockNames(version, locale)
+                       .filter(
+                          ([id, name]) =>
+                             id.startsWith('entity:') &&
+                             (key('minecraft:' + id.slice(7)).includes(needle) ||
+                                key(name).includes(needle))
+                       )
+                       .map(([id, name]) => ({ id: id.slice(7), name }))
+                  : [];
+            const matches = catalog(version, locale).filter(
                (block) =>
                   (alias && block.id === 'minecraft:' + alias) ||
                   key(block.id).includes(needle) ||
@@ -151,6 +177,7 @@ export function registerCatalog(server: McpServer): void {
                ...minecraftVersion(version),
                total: matches.length,
                blocks: matches.slice(start, start + 25),
+               ...(entities.length && { entities, placementTool: 'set_entities' }),
             };
          })
    );

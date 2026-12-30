@@ -70,11 +70,11 @@ export function catalog(version: string, locale?: string): BlockInfo[] {
 }
 
 /** Include air and decorative entities without registering them as placeable blocks.
- * @param version Installed Java release.
- * @param locale Preferred Minecraft language.
+ * @param version Selected Java or Bedrock release.
+ * @param locale Optional Minecraft language override.
  * @returns Namespaced IDs paired with localized display names.
  */
-export function blockNames(version: string, locale: string): [string, string][] {
+export function blockNames(version: string, locale?: string): [string, string][] {
    const { client, files, ids } = resources(version);
    const words = language(client, files, locale);
    const names = ['air', ...ids].map((key): [string, string] => [
@@ -83,7 +83,7 @@ export function blockNames(version: string, locale: string): [string, string][] 
    ]);
    for (const id of species) {
       const name = words['entity.minecraft.' + id];
-      if (typeof name === 'string') names.push(['entity:' + id, name]);
+      names.push(['entity:' + id, typeof name === 'string' ? name : id.replaceAll('_', ' ')]);
    }
    return names;
 }
