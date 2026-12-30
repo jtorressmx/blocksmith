@@ -26,7 +26,11 @@ export function parse(assets: Resources, input: string): State {
       input.length <= 512 &&
       /^(?:minecraft:)?([a-z0-9_]+)(?:\[([a-z0-9_:=,]+)\])?$/.exec(input.trim());
    if (!match) throw new UserError('Usa un ID de bloque como minecraft:oak_log[axis=y].');
-   const [, id, overrides] = match;
+   const [, requested, overrides] = match;
+   const id =
+      requested === 'snow_layer' && (!assets.bedrock || /(?:^|,)layers=/.test(overrides ?? ''))
+         ? 'snow'
+         : requested;
    const entry = index(assets).get(id);
    const explicit: State['explicit'] = {};
    if (overrides) {

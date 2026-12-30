@@ -208,6 +208,25 @@ function buildCatalog(id: string, schema: string): BedrockCatalog {
       entries.push([input, output]);
       families.set(name, entries);
    }
+   const snow = dictionary.get('snow');
+   const covered = native.get('snow_layer')?.properties.covered_bit;
+   if (snow && covered) {
+      const metadata = {
+         ...snow,
+         properties: { ...snow.properties, covered_bit: covered },
+         defaults: { ...snow.defaults, covered_bit: 'false' },
+      };
+      for (const layers of snow.properties.layers)
+         for (const covered_bit of covered)
+            register(
+               formatState('minecraft:snow', { layers, covered_bit }),
+               formatState('minecraft:snow_layer', {
+                  height: String(Number(layers) - 1),
+                  covered_bit,
+               }),
+               metadata
+            );
+   }
    const additions: Record<string, Fields> = {
       straw_bed: { facing: 'north', part: 'foot', occupied: 'false' },
       brittle_ice: { age: '0' },

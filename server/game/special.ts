@@ -119,6 +119,8 @@ export function special(state: State, source: Shape): Shape {
    const { id } = state;
    const elements: Element[] = [];
    if (['water', 'bubble_column', 'lava'].includes(id)) elements.push(fluid(state));
+   if (id === 'snow')
+      elements.push(box([0, 0, 0], [16, 2 * Number(state.fields.layers), 16], 'block/snow'));
    if (id.endsWith('_sign') || id.endsWith('_banner')) elements.push(...display(state));
    if (id.endsWith('_bed') || id.endsWith('chest') || id.endsWith('shulker_box'))
       elements.push(...furniture(state));
@@ -192,7 +194,7 @@ export function bedrockShape(state: State, boxes: CollisionBox[]): Shape {
          }
          elements.push(piece);
       }
-   } else if (/rail$|carpet$|pressure_plate$|wire$|^snow$/.test(id))
+   } else if (/rail$|carpet$|pressure_plate$|wire$/.test(id))
       elements.push(box([0, 0, 0], [16, 1, 16]));
    else elements.push(box([2, 0, 7], [14, 13, 9]), box([7, 0, 2], [9, 13, 14]));
    return result;
