@@ -2,10 +2,10 @@ import { zipSync } from 'fflate';
 import { PNG } from 'pngjs';
 
 import { normals, type Side, sides } from '../../shared/faces.ts';
+import type { Appearance, PublishedModel } from '../../shared/model-family.ts';
 import type { Point } from '../../shared/types.ts';
 import type { Edition } from '../../shared/versions.ts';
-import type { PublishedModel } from '../../shared/voxels.ts';
-import { checkDesign } from './model-schema.ts';
+import { checkDesign, selectModel } from './model-schema.ts';
 
 type Frame = ReturnType<typeof checkDesign>;
 type Part = { at: Point; size: Point; key: string; visible: Side[] };
@@ -83,15 +83,25 @@ function texture(palette: Frame['palette']) {
 /** Package only an edition's static geometry and unshaded texture, without game registration.
  * @param model Reviewed public revision.
  * @param edition Java block/item model or Bedrock geometry.
- * @returns ZIP bytes, resource paths, identifier and pixel scale for the caller.
+ * @param selection Optional local appearance, defaulting to the original base resource.
+ * @returns ZIP bytes, appearance IDs, resource paths, identifier and pixel scale.
  */
-export function modelArchive(model: PublishedModel, edition: Edition) {
-   const frame = checkDesign(model.design);
+export function modelArchive(model: PublishedModel, edition: Edition, selection?: Appearance) {
+   const { design, variant, state } = selectModel(model, selection);
+   const frame = checkDesign(design);
    const { origins, png } = texture(frame.palette);
    const [width, height, depth] = frame.size;
    const java = edition === 'java';
    const scale = java ? Math.min(1, 16 / Math.max(width, height, depth)) : 1;
-   const key = 'model_' + model.id.replaceAll('-', '');
+   const suffix =
+      variant && state && !state.variantId
+         ? '_pair_' + variant.id.length + '_' + variant.id + '_' + state.id
+         : state
+           ? '_state_' + state.id
+           : variant
+             ? '_variant_' + variant.id
+             : '';
+   const key = 'model_' + model.id.replaceAll('-', '') + suffix;
    const resource = 'blocksmith:block/' + key;
    const identifier = java ? resource : 'geometry.blocksmith.' + key;
    const geometryPath = java
@@ -148,5 +158,13 @@ export function modelArchive(model: PublishedModel, edition: Edition) {
          [texturePath]: png,
       })
    );
-   return { bytes, geometryPath, texturePath, identifier, scale };
+   return {
+      bytes,
+      geometryPath,
+      texturePath,
+      identifier,
+      scale,
+      variantId: variant?.id ?? 'base',
+      stateId: state?.id,
+   };
 }
