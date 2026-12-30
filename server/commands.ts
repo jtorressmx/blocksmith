@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { manualProjectCreation } from '../shared/api.ts';
 import { setBlockLanguage } from './core/database.ts';
 import { create, duplicate, remove, rename, undo, UserError } from './core/index.ts';
+import { loadSavedChunks } from './core/library.ts';
 import { placeId } from './core/map-schema.ts';
 import { editMap } from './core/maps.ts';
 import { plan } from './design/index.ts';
@@ -26,6 +27,7 @@ const schema = z.discriminatedUnion('action', [
    }),
    z.object({ action: z.literal('rename'), id, name }),
    z.object({ action: z.literal('duplicate'), id }),
+   z.object({ action: z.literal('load-saved-chunks'), id, revision: z.int().positive() }),
    z.object({ action: z.literal('remove'), id }),
    z.object({ action: z.literal('undo'), id, revision: z.int().positive() }),
    z.object({
@@ -69,6 +71,8 @@ export async function command(data: unknown, signal?: AbortSignal) {
          return rename(op.id, op.name);
       case 'duplicate':
          return duplicate(op.id);
+      case 'load-saved-chunks':
+         return loadSavedChunks(op.id, op.revision, signal);
       case 'remove':
          return remove(op.id);
       case 'undo':

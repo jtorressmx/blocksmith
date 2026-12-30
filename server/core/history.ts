@@ -11,7 +11,7 @@ import { project } from './queries.ts';
  * @param revision Last revision observed by the caller.
  * @returns Nothing.
  */
-function advance(id: string, revision: number): void {
+export function advance(id: string, revision: number): void {
    const changed = database
       .prepare('UPDATE projects SET updated=?,revision=revision+1 WHERE id=? AND revision=?')
       .run(Date.now(), id, revision);

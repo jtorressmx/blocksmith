@@ -10,9 +10,10 @@ import { openWorld } from '../world/archive.ts';
 import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
 import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
-import { worldInput } from '../world/storage.ts';
+import { chunkList, worldInput } from '../world/storage.ts';
 import { creationGuide } from './design.ts';
 import { create, duplicate, list, rename } from './index.ts';
+import { loadSavedChunks } from './library.ts';
 import { UserError } from './limits.ts';
 import { mapInput } from './map-schema.ts';
 import {
@@ -25,6 +26,7 @@ import {
    offset,
    query,
    reply,
+   revision,
    targetVersion,
    version,
 } from './protocol.ts';
@@ -237,6 +239,28 @@ export function registerLibrary(server: McpServer): void {
                      .filter(Boolean)
                      .join('\n') || 'Use these layers and revision for the new project.',
             }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'load_saved_chunks',
+      {
+         description:
+            'Add saved chunks inside a partial project without generating terrain or replacing existing blocks. Specify absolute [chunkX,chunkZ] pairs, or omit chunks to include every saved gap, including previously excluded chunks. Optionally pass a reopened save label from open_world. Returns project coverage and revision.',
+         annotations: modification,
+         inputSchema: {
+            id,
+            revision,
+            chunks: chunkList.optional(),
+            save: z.string().min(1).max(255).optional(),
+         },
+      },
+      async ({ id, revision, chunks, save }, { signal }) => {
+         try {
+            const updated = await loadSavedChunks(id, revision, signal, chunks, save);
+            return reply(() => updated);
          } catch (error) {
             return failure(error);
          }

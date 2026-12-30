@@ -70,7 +70,10 @@ export function chunkIndices(world: Overworld, chunks?: ChunkPosition[]) {
 export function setSelection(world: Overworld, indices: Set<number>) {
    const side = terrainWidth(world) / 16;
    if (!indices.size) throw new UserError('No hay chunks seleccionados en esta zona.');
-   if (indices.size === side * side) return;
+   if (indices.size === side * side) {
+      delete world.chunks;
+      return;
+   }
    const [tx, tz] = world.target ?? [world.x, world.z];
    world.chunks = [...indices]
       .sort((a, b) => a - b)

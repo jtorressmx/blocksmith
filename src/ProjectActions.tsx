@@ -1,7 +1,7 @@
-import { Copy, CopyPlus, Download, Earth, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { Copy, CopyPlus, Download, Earth, Ellipsis, MapPlus, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { worldFormat, worldTypes } from '../shared/overworld.ts';
+import { terrainChunks, worldFormat, worldTypes } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import { formats } from '../shared/versions.ts';
 import { command, download, downloadProjectMap, downloadWorld, message } from './client.ts';
@@ -44,6 +44,7 @@ export function CopyProjectId({
  */
 export function ProjectActions({ app, project }: { app: Workspace; project: Project }) {
    const [open, toggle] = useState(false);
+   const [loading, setLoading] = useState(false);
    const [below, placeBelow] = useState(false);
    const menu = useRef<HTMLDivElement>(null);
    const world = worldFormat(project.version);
@@ -66,6 +67,35 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
       await command({ action: 'duplicate', id: project.id });
       await app.refresh();
       app.notify('Copia creada en Proyectos.');
+   }
+   /** Import all available gaps, leaving existing chunks and model data intact. No inputs.
+    * @returns Completion after refreshing the library or reporting the read error.
+    */
+   async function complete() {
+      const site = project.world;
+      if (!site?.chunks || loading) return;
+      setLoading(true);
+      try {
+         const updated = await command({
+            action: 'load-saved-chunks',
+            id: project.id,
+            revision: project.revision,
+         });
+         if (!updated?.world) return;
+         const count = terrainChunks(updated.world) - site.chunks.length;
+         await app.refresh();
+         app.notify(
+            count
+               ? count === 1
+                  ? 'Se añadió 1 chunk de la partida.'
+                  : 'Se añadieron ' + count + ' chunks de la partida.'
+               : 'La partida aún no tiene más chunks guardados en esta zona.'
+         );
+      } catch (error) {
+         app.notify(message(error));
+      } finally {
+         setLoading(false);
+      }
    }
    return (
       <div
@@ -97,6 +127,16 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
          {open && (
             <div className={below ? 'menu below' : 'menu'} onClick={() => toggle(false)}>
                <CopyProjectId id={project.id} copy={app.copyId} menu />
+               {project.world?.save && project.world.chunks && (
+                  <button
+                     disabled={loading}
+                     onClick={() => void complete()}
+                     title="Incluye los chunks excluidos dentro del radio. Conserva el terreno ya cargado."
+                  >
+                     <MapPlus size={16} />
+                     {loading ? 'Leyendo partida…' : 'Cargar todos los chunks guardados'}
+                  </button>
+               )}
                <button onClick={() => app.show({ kind: 'rename', project })}>
                   <Pencil size={16} />
                   Renombrar
