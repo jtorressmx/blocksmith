@@ -6,7 +6,7 @@ import { skins, villagerLayer, woolLayers } from './skins.ts';
 import { pixels } from './texture.ts';
 
 /** Build a stationary, south-facing figure in block units using the local skin layout.
- * @param version Java or Bedrock project release selecting local artwork.
+ * @param version Java or Bedrock project release selecting local artwork and stand arms.
  * @param id Supported decorative species.
  * @returns Textured parts relative to the feet, without voxel occupancy.
  */
@@ -24,6 +24,7 @@ export function entityModel(version: string, id: Entity['id']): Model {
       header && header.getUint32(16) && header.getUint32(20)
          ? (width * header.getUint32(20)) / header.getUint32(16)
          : width;
+   const fallback = id === 'minecart' ? 'iron_block' : 'white_wool';
 
    /** Unwrap an upright or horizontal cuboid from the standard Java skin net.
     * @param center Part center in sixteenths relative to the feet.
@@ -68,7 +69,9 @@ export function entityModel(version: string, id: Entity['id']): Model {
             bottom = (b + v + depth) / height;
          model.faces.push({
             vertices,
-            texture: texture ?? 'white_wool',
+            texture:
+               texture ??
+               (id === 'armor_stand' ? (w === 12 ? 'smooth_stone' : 'oak_planks') : fallback),
             uv: texture?.startsWith('entity/')
                ? [
                     [l, t],
@@ -87,7 +90,23 @@ export function entityModel(version: string, id: Entity['id']): Model {
       }
    }
 
-   if (id === 'villager') {
+   if (id === 'armor_stand') {
+      part([0, 0.5, 0], [12, 1, 12], 0, 32);
+      part([0, 12, 0], [8, 2, 2], 0, 48);
+      part([0, 22.5, 0], [12, 3, 3], 0, 26);
+      part([0, 27.5, 0], [2, 7, 2], 0, 0);
+      for (const s of [-1, 1]) {
+         part([2 * s, 6, 0], [2, 11, 2], s < 0 ? 8 : 40, s < 0 ? 0 : 16);
+         part([2 * s, 17.5, 0], [2, 7, 2], s < 0 ? 16 : 48, s < 0 ? 0 : 16);
+         if (assets.bedrock) part([6 * s, 18, 0], [2, 12, 2], s < 0 ? 24 : 32, s < 0 ? 0 : 16);
+      }
+   } else if (id === 'minecart') {
+      part([0, 1, 0], [16, 12, 2], 0, 10, true);
+      for (const s of [-1, 1]) {
+         part([0, 5, 6 * s], [16, 8, 2], 0, 18);
+         part([8 * s, 5, 0], [2, 8, 12], 0, 0);
+      }
+   } else if (id === 'villager') {
       part([0, 29, 0], [8, 10, 8], 0, 0);
       part([0, 26, 5], [2, 4, 2], 24, 0);
       part([0, 18, 0], [8, 12, 6], 16, 20);

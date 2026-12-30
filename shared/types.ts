@@ -79,7 +79,16 @@ export type Project = {
    canUndo: boolean;
 };
 
-export const species = ['cow', 'pig', 'sheep', 'chicken', 'cat', 'villager'] as const;
+export const species = [
+   'cow',
+   'pig',
+   'sheep',
+   'chicken',
+   'cat',
+   'villager',
+   'armor_stand',
+   'minecart',
+] as const;
 export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
 
 export type Build = Project & {

@@ -7,6 +7,8 @@ export const skins: Record<Entity['id'], string[]> = {
    sheep: ['sheep/sheep'],
    cat: ['cat/cat_tabby', 'cat/tabby'],
    villager: ['villager/villager'],
+   armor_stand: ['armorstand/armorstand', 'armorstand/wood'],
+   minecart: ['minecart/minecart', 'minecart'],
 };
 export const woolLayers = ['sheep/sheep_wool', 'sheep/sheep_fur'];
 export const villagerLayer = 'villager/type/plains';
