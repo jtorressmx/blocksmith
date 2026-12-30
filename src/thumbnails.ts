@@ -1,3 +1,4 @@
+import { terrainChunks } from '../shared/overworld.ts';
 import type { Project } from '../shared/types.ts';
 import { read } from './client.ts';
 import { type DisplayMode, displayModes } from './scene/display.ts';
@@ -9,11 +10,12 @@ let pending = Promise.resolve();
 /** Identify the rendered content independently of names or gallery layout.
  * @param id Local project identifier.
  * @param snapshot Geometry revision shown on the card.
+ * @param chunks Loaded terrain coverage independent of model edits.
  * @param display Lighting mode for this image.
  * @returns Shared memory and disk cache key.
  */
-function imageKey(id: string, snapshot: number, display: DisplayMode) {
-   return id + ':' + snapshot + ':' + display;
+function imageKey(id: string, snapshot: number, chunks: number, display: DisplayMode) {
+   return id + ':' + snapshot + (chunks ? ':' + chunks : '') + ':' + display;
 }
 
 /** Open the profile's disposable image store once. No inputs.
@@ -64,9 +66,10 @@ async function access<T>(
  */
 export async function pruneThumbnails(projects: Project[]) {
    const active = new Set<string>();
-   for (const { id, snapshot, count } of projects) {
-      if (!count) continue;
-      for (const mode of displayModes) active.add(imageKey(id, snapshot, mode));
+   for (const { id, snapshot, count, world } of projects) {
+      if (!count && !world) continue;
+      for (const mode of displayModes)
+         active.add(imageKey(id, snapshot, terrainChunks(world), mode));
    }
    for (const key of images.keys()) if (!active.has(key)) images.delete(key);
    await access('readwrite', (store) => {
@@ -82,6 +85,7 @@ export async function pruneThumbnails(projects: Project[]) {
 /** Read visible images in parallel and serialize only the missing models on the GPU.
  * @param id Local project identifier.
  * @param snapshot Geometry revision shown on the card, unaffected by renames.
+ * @param chunks Loaded terrain coverage shown on the card.
  * @param display Lighting mode used to render the image.
  * @param signal Cancels a card that left the gallery.
  * @param repair Bypass both caches if the browser could not decode the stored image.
@@ -90,11 +94,12 @@ export async function pruneThumbnails(projects: Project[]) {
 export async function projectThumbnail(
    id: string,
    snapshot: number,
+   chunks: number,
    display: DisplayMode,
    signal: AbortSignal,
    repair: boolean
 ) {
-   const key = imageKey(id, snapshot, display);
+   const key = imageKey(id, snapshot, chunks, display);
    if (repair) images.delete(key);
    const stored: unknown = repair
       ? undefined
@@ -111,7 +116,8 @@ export async function projectThumbnail(
          const { thumbnail } = await import('./scene/preview.ts');
          signal.throwIfAborted();
          const build = await read(id, false, signal);
-         if (build.snapshot !== snapshot) throw new Error('El proyecto ha cambiado.');
+         if (build.snapshot !== snapshot || terrainChunks(build.world) !== chunks)
+            throw new Error('El proyecto ha cambiado.');
          const png = await thumbnail(build, display, signal);
          signal.throwIfAborted();
          void access('readwrite', (store) => store.put(png, key));

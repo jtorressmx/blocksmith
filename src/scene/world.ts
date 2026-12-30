@@ -1,6 +1,6 @@
 import { type Box3, Scene, Vector3, WebGLRenderer } from 'three';
 
-import { composeTerrain, terrainMask } from '../../shared/overworld.ts';
+import { composeTerrain, terrainChunks, terrainMask } from '../../shared/overworld.ts';
 import type { Build, Model, Point, Zone } from '../../shared/types.ts';
 import { complete, schedule } from '../../shared/work.ts';
 import { type Atlas, loadAtlas } from './atlas.ts';
@@ -212,7 +212,7 @@ export async function loadWorld(
 ) {
    const terrain =
       build.world && !zone && assetSource(build) === build
-         ? await landscape(build.id, signal)
+         ? await landscape(build.id, terrainChunks(build.world), signal)
          : undefined;
    const materials = terrain ? { ...build, palette: build.palette.concat(terrain.palette) } : build;
    const shared = await loadPalette(materials, signal, source?.assets);

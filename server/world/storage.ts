@@ -15,6 +15,7 @@ import {
    maxRadius,
    defaultRadius,
    terrainMarker,
+   terrainChunks,
    terrainWidth,
    width,
 } from '../../shared/overworld.ts';
@@ -129,7 +130,7 @@ export function packTerrain(
    return deflateRawSync(payload, { level: 3 });
 }
 
-/** Read the immutable base for duplication and rendering.
+/** Read the current base for duplication and rendering.
  * @param id Project UUID.
  * @returns Compressed terrain bytes.
  */
@@ -140,19 +141,27 @@ export function terrainBytes(id: string) {
    return data;
 }
 
-let cached: { id: string; terrain: TerrainData } | undefined;
-
-/** Share the latest decoded region for consecutive probes and editing operations.
+/** Decode an independent terrain buffer for a new cache entry or an additive update.
  * @param id Project UUID.
- * @returns Base cells without user modifications.
+ * @returns A private copy of all persisted terrain data.
  */
-export function terrainData(id: string) {
-   if (cached?.id === id) return cached.terrain;
-   const terrain = unpackTerrain(
+export function readTerrain(id: string) {
+   return unpackTerrain(
       inflateRawSync(terrainBytes(id), { maxOutputLength: maxVolume * 2 + 24 * 1024 * 1024 })
    );
-   cached = { id, terrain };
-   return terrain;
+}
+
+let cached: { id: string; chunks: number; terrain: TerrainData } | undefined;
+
+/** Reuse decoded terrain until another process adds saved columns.
+ * @param build Project and current coverage. A full square omits its chunk list.
+ * @returns Base cells without user modifications.
+ */
+export function terrainData(build: Pick<Build, 'id' | 'world'>) {
+   const chunks = terrainChunks(build.world);
+   if (cached?.id !== build.id || cached.chunks !== chunks)
+      cached = { id: build.id, chunks, terrain: readTerrain(build.id) };
+   return cached.terrain;
 }
 
 /** Bind terrain lookup to one saved revision or draft.
@@ -162,7 +171,7 @@ export function terrainData(id: string) {
 export function groundFor(build: Pick<Build, 'id' | 'version' | 'world' | 'excavated'>) {
    if (!build.world) return;
    const world = build.world;
-   const data = terrainData(build.id);
+   const data = terrainData(build);
    const excavated = new Set(build.excavated);
    /** Find one visible terrain state below authored changes.
     * @param x East block.

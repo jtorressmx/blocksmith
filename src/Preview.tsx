@@ -2,6 +2,7 @@ import { Box, Boxes, LoaderCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { LibraryProject } from '../shared/api.ts';
+import { terrainChunks } from '../shared/overworld.ts';
 import { ActivityBadge } from './LiveControls.tsx';
 import type { DisplayMode } from './scene/display.ts';
 import { projectThumbnail } from './thumbnails.ts';
@@ -15,12 +16,12 @@ import { constructionStatus } from './workspace.ts';
  */
 export function Preview({ project, display }: { project: LibraryProject; display: DisplayMode }) {
    const host = useRef<HTMLDivElement>(null);
-   const hasWorld = !!project.world;
+   const chunks = terrainChunks(project.world);
    const [image, set] = useState<string>();
    const [repair, setRepair] = useState(false);
    useEffect(() => {
       const node = host.current;
-      if (!node || (!project.count && !hasWorld)) return;
+      if (!node || (!project.count && !chunks)) return;
       let url: string | undefined;
       const controller = new AbortController();
       const { signal } = controller;
@@ -28,7 +29,7 @@ export function Preview({ project, display }: { project: LibraryProject; display
          (entries) => {
             if (!entries[0].isIntersecting) return;
             observer.disconnect();
-            void projectThumbnail(project.id, project.snapshot, display, signal, repair)
+            void projectThumbnail(project.id, project.snapshot, chunks, display, signal, repair)
                .then((png) => {
                   if (signal.aborted) return;
                   url = URL.createObjectURL(png);
@@ -46,7 +47,7 @@ export function Preview({ project, display }: { project: LibraryProject; display
          observer.disconnect();
          if (url) URL.revokeObjectURL(url);
       };
-   }, [project.id, project.snapshot, project.count, hasWorld, display, repair]);
+   }, [project.id, project.snapshot, project.count, chunks, display, repair]);
    const status = constructionStatus(project.mcpStatus);
    const StatusIcon = project.mcpStatus ? Boxes : Box;
    return (

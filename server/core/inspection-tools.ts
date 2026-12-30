@@ -28,7 +28,7 @@ import { tourCameras } from './viewpoints.ts';
  */
 function scene(build: Build, cut = false) {
    if (!build.world) return build;
-   const data = terrainData(build.id);
+   const data = terrainData(build);
    return cut ? composeTerrain(build, data) : terrainScene(build, data);
 }
 

@@ -39,7 +39,7 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
       throw new UserError('Este proyecto no tiene una zona de terreno.');
    const width = terrainWidth(world ?? {});
    const plane = width * width;
-   const site = world && terrainData(build.id);
+   const site = world && terrainData(build);
    if (!blocks.length && !world) throw new UserError('Añade bloques antes de exportar el mundo.');
    const { min, size } = bounds(blocks);
    const ground = terrain(blocks, min[1], build.layers);

@@ -38,7 +38,7 @@ export async function exportWorld(
       );
    const layout = plan(build, type);
    signal.throwIfAborted();
-   const icon = worldIcon(build.count ? build : terrainScene(build, terrainData(id)));
+   const icon = worldIcon(build.count ? build : terrainScene(build, terrainData(build)));
    const files: Record<string, Uint8Array> = {};
    if (client.edition === 'java') {
       const save = await schedule(anvil(layout, client.dataVersion), signal);

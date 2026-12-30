@@ -16,6 +16,15 @@ export const terrainMarker = 0x42535732;
 export function terrainWidth(world: { radius?: number }) {
    return (world.radius ?? defaultRadius) * 32;
 }
+
+/** Count loaded columns, including full squares stored without an explicit selection.
+ * @param world Project site, absent for a standalone model.
+ * @returns Coverage that increases whenever saved chunks are added.
+ */
+export function terrainChunks(world?: Overworld) {
+   return world ? (world.chunks?.length ?? (terrainWidth(world) / 16) ** 2) : 0;
+}
+
 export const caveAir = 65535;
 export const voidAir = 65534;
 

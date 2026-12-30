@@ -12,7 +12,7 @@ import {
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { type LibraryProject, manualProjectCreation } from '../shared/api.ts';
-import { terrainWidth } from '../shared/overworld.ts';
+import { terrainChunks } from '../shared/overworld.ts';
 import { versionLabel } from '../shared/versions.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
@@ -227,9 +227,7 @@ export function Gallery({
             >
                {visible.map((p) => {
                   const favorite = stars.has(p.id);
-                  const chunks = p.world
-                     ? (p.world.chunks?.length ?? (terrainWidth(p.world) / 16) ** 2)
-                     : 0;
+                  const chunks = terrainChunks(p.world);
                   const terrain = chunks === 1 ? '1 chunk' : number(chunks) + ' chunks';
                   const available = app.config.versions.some((v) => v.id === p.version);
                   return (
@@ -248,7 +246,7 @@ export function Gallery({
                      >
                         <div className="cover">
                            <Preview
-                              key={p.snapshot + ':' + app.renderMode}
+                              key={p.snapshot + ':' + chunks + ':' + app.renderMode}
                               project={p}
                               display={app.renderMode}
                            />
