@@ -18,3 +18,15 @@ export const libraryChange = z.discriminatedUnion('action', [
 
 export type LibraryChange = z.infer<typeof libraryChange>;
 export type ModelLibrary = z.infer<typeof modelLibrary>;
+
+const modelTarget = { id: z.uuid(), revision: z.int().positive() };
+export const modelCardChange = z.discriminatedUnion('action', [
+   z.strictObject({ action: z.literal('remove'), ...modelTarget }),
+   z.strictObject({
+      action: z.literal('move'),
+      ...modelTarget,
+      from: z.array(libraryId),
+      to: libraryId.nullable(),
+   }),
+]);
+export type ModelCardChange = z.infer<typeof modelCardChange>;

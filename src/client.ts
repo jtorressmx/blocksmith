@@ -4,7 +4,7 @@ import { exportName } from '../shared/filename.ts';
 import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
 import type { WorkshopModel } from '../shared/model-family.ts';
-import type { LibraryChange, ModelLibrary } from '../shared/model-libraries.ts';
+import type { LibraryChange, ModelCardChange, ModelLibrary } from '../shared/model-libraries.ts';
 import { worldFormat, type WorldType } from '../shared/overworld.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
@@ -112,6 +112,18 @@ export async function modelGallery(): Promise<{
    libraries: ModelLibrary[];
 }> {
    return (await request('model-gallery')).json();
+}
+
+/** Apply an action to a published model.
+ * @param change The confirmed move or removal.
+ * @returns Completion after the server saves the action.
+ */
+export async function updateModelCard(change: ModelCardChange): Promise<void> {
+   await request('model-gallery', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change),
+   });
 }
 
 /** Update a gallery group without changing its models.

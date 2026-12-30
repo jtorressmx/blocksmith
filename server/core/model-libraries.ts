@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { libraryChange, type ModelLibrary, modelLibrary } from '../../shared/model-libraries.ts';
+import {
+   libraryChange,
+   modelCardChange,
+   type ModelLibrary,
+   modelLibrary,
+} from '../../shared/model-libraries.ts';
 import { database, transaction } from './database.ts';
 import { UserError } from './limits.ts';
 
@@ -60,5 +65,47 @@ export function changeModelLibrary(input: unknown): string | null {
       if (result.changes !== ids.length)
          throw new UserError('Uno de los modelos ya no está en la galería.');
       return id;
+   });
+}
+
+/** Move or remove one publication without overwriting concurrent group edits.
+ * @param input Model ID, expected revision and, for a move, source and destination groups.
+ * @returns Nothing after committing the model and membership changes together.
+ */
+export function changeModelCard(input: unknown): void {
+   const change = modelCardChange.parse(input);
+   const { id } = change;
+   transaction(() => {
+      const model = database.prepare('SELECT revision FROM voxel_models WHERE id=?').get(id);
+      if (model?.revision !== change.revision)
+         throw new UserError('El modelo cambió. Vuelve a abrir el menú y reintenta.');
+
+      const current = database
+         .prepare('SELECT library FROM model_memberships WHERE model=?')
+         .all(id)
+         .map(({ library }) => String(library));
+      const affected = new Set(current);
+      if (change.action === 'move') {
+         const expected = new Set(change.from);
+         if (expected.size !== affected.size || current.some((library) => !expected.has(library)))
+            throw new UserError('Las librerías del modelo cambiaron. Vuelve a abrir el menú.');
+         if (change.to !== null) {
+            const [destination] = modelLibraries(change.to);
+            if (!affected.has(change.to) && destination.modelIds.length >= 10000)
+               throw new UserError('La librería está llena.');
+            affected.add(change.to);
+         }
+      }
+
+      database.prepare('DELETE FROM model_memberships WHERE model=?').run(id);
+      if (change.action === 'remove') {
+         database.prepare('DELETE FROM voxel_models WHERE id=?').run(id);
+      } else if (change.to !== null) {
+         database
+            .prepare('INSERT INTO model_memberships (library, model) VALUES (?, ?)')
+            .run(change.to, id);
+      }
+      const revise = database.prepare('UPDATE model_libraries SET revision=revision+1 WHERE id=?');
+      for (const library of affected) revise.run(library);
    });
 }

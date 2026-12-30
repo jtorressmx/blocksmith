@@ -323,7 +323,13 @@ export function App() {
                </div>
             )
          ) : (
-            <Gallery favorites={page === 'favoritos'} items={items} models={objects} app={app} />
+            <Gallery
+               favorites={page === 'favoritos'}
+               items={items}
+               models={objects}
+               libraries={libraries}
+               app={app}
+            />
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {manualId && (

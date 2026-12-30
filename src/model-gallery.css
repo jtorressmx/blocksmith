@@ -33,7 +33,6 @@
 }
 .model-card .cover {
    aspect-ratio: 1.16;
-   border-radius: calc(var(--radius) - 1px);
 }
 .model-card .preview {
    padding: 5px;
@@ -43,19 +42,49 @@
 .model-card .preview img {
    object-fit: contain;
 }
-.model-copy {
+.model-caption {
+   display: grid;
+   gap: 3px;
+   padding: 9px 11px 10px;
+   font-size: 13px;
+}
+.model-caption a {
+   color: var(--ink);
+   font-weight: 650;
+   text-decoration: none;
+}
+.model-caption a:hover {
+   text-decoration: underline;
+}
+.model-caption p {
+   margin: 0;
+   font-size: 12px;
+}
+.model-actions {
    position: absolute;
    top: 7px;
    right: 7px;
    width: 32px;
    height: 32px;
    border-radius: 6px;
-   background: var(--cover-control);
+   background: var(--bg);
+   color: var(--ink);
 }
-.model-copy:hover,
-.model-copy:focus-visible {
+.model-actions:hover,
+.model-actions:focus-visible,
+.model-card:has(.model-action-menu:popover-open) .model-actions {
    color: var(--green);
-   background: #101317;
+}
+.model-action-menu.menu {
+   position: fixed;
+   position-area: bottom span-left;
+   position-try-fallbacks: flip-block, flip-inline;
+   inset: auto;
+   margin: 4px 0;
+   width: max-content;
+}
+.model-action-menu.menu:not(:popover-open) {
+   display: none;
 }
 .model-library-form .actions .icon {
    margin-right: auto;

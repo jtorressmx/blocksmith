@@ -25,15 +25,18 @@ import './model-gallery.css';
 /** Surface recent workshop publications on the main projects panel.
  * @param props Gallery data.
  * @param props.items Public models sorted by recency.
- * @param props.copy Clipboard action with feedback.
+ * @param props.libraries Groups across the model gallery.
+ * @param props.app Workspace actions for the cards.
  * @returns Up to six cards and a shortcut to the complete gallery.
  */
 export function RecentModels({
    items,
-   copy,
+   libraries,
+   app,
 }: {
    items: ModelSummary[];
-   copy: Workspace['copyId'];
+   libraries: ModelLibrary[];
+   app: Workspace;
 }) {
    return (
       <section className="recent-models" aria-label="Modelos recientes">
@@ -45,7 +48,12 @@ export function RecentModels({
          </div>
          <div className="cards model-grid">
             {items.slice(0, 6).map((item) => (
-               <ModelCard key={item.id + item.revision} item={item} copy={copy} />
+               <ModelCard
+                  key={item.id + item.revision}
+                  item={item}
+                  libraries={libraries}
+                  app={app}
+               />
             ))}
          </div>
       </section>
@@ -247,7 +255,12 @@ export function ModelGallery({
                ) : matches.length ? (
                   <section className="cards model-grid" aria-label="Modelos 3D">
                      {matches.map((item) => (
-                        <ModelCard key={item.id + item.revision} item={item} copy={app.copyId} />
+                        <ModelCard
+                           key={item.id + item.revision}
+                           item={item}
+                           libraries={libraries}
+                           app={app}
+                        />
                      ))}
                   </section>
                ) : (
