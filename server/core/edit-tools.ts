@@ -140,7 +140,7 @@ export function registerEdits(server: McpServer): void {
       'set_entities',
       {
          description:
-            'Replace all static decorative entities across the saved project. Read inspect_project without zone and preserve all entries to keep. Pass [] only to clear. No inventories or gameplay. Maximum 128 placements. Saving changes invalidates block drafts.',
+            'Replace all static decorative entities across the saved project, including armor_stand and minecart. Read inspect_project without zone and preserve all entries to keep. Pass [] only to clear. No inventories or gameplay. Maximum 128 placements. Saving changes invalidates block drafts.',
          annotations: modification,
          inputSchema: z.strictObject({ id, revision, entities, dryRun: z.boolean().optional() }),
       },
