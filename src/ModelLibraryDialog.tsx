@@ -11,7 +11,7 @@ import { fold } from './workspace.ts';
 /** Edit a snapshot of a group's membership without changing published models.
  * @param props Selection and navigation callbacks.
  * @param props.library Original group and revision, omitted for creation.
- * @param props.items All publications, independent of gallery filters.
+ * @param props.items Eligible publications, independent of gallery filters.
  * @param props.close Dismiss without saving.
  * @param props.saved Select the committed group or return to all models on removal.
  * @returns A searchable membership checklist or a removal confirmation.
@@ -28,7 +28,6 @@ export function ModelLibraryDialog({
    saved: (id: string | null) => void;
 }) {
    const [name, setName] = useState(library?.name ?? '');
-   const [id, setId] = useState(library?.id ?? '');
    const [selected, setSelected] = useState(() => new Set(library?.modelIds));
    const [query, search] = useState('');
    const [removing, remove] = useState(false);
@@ -36,6 +35,14 @@ export function ModelLibraryDialog({
    const [error, fail] = useState('');
    const term = fold(query);
    const matches = items.filter((item) => fold(item.name).includes(term) || item.id === term);
+   const selectedIds = library
+      ? [...selected]
+      : items.filter((item) => selected.has(item.id)).map((item) => item.id);
+   const emptyMessage = items.length
+      ? 'No se encontró ese modelo.'
+      : library
+        ? 'Aún no hay modelos en la galería.'
+        : 'No hay modelos sin librería.';
 
    /** Commit only the membership changes confirmed in this dialog.
     * @param change Validated by the server against the opening revision.
@@ -71,7 +78,9 @@ export function ModelLibraryDialog({
                <button
                   className="btn danger"
                   disabled={busy}
-                  onClick={() => void commit({ action: 'remove', id, revision: library.revision })}
+                  onClick={() =>
+                     void commit({ action: 'remove', id: library.id, revision: library.revision })
+                  }
                >
                   Eliminar librería
                </button>
@@ -84,11 +93,11 @@ export function ModelLibraryDialog({
             className="stack model-library-form"
             onSubmit={(event) => {
                event.preventDefault();
-               const fields = { name: name.trim(), modelIds: [...selected] };
+               const fields = { name: name.trim(), modelIds: selectedIds };
                void commit(
                   library
-                     ? { ...fields, action: 'update', id, revision: library.revision }
-                     : { ...fields, action: 'create', id: id.trim() || undefined }
+                     ? { ...fields, action: 'update', id: library.id, revision: library.revision }
+                     : { ...fields, action: 'create' }
                );
             }}
          >
@@ -102,21 +111,15 @@ export function ModelLibraryDialog({
                   placeholder="Ej. Animales del bosque"
                />
             </label>
-            <label>
-               {library ? 'ID de la librería' : 'ID de la librería (opcional)'}
-               <input
-                  value={id}
-                  readOnly={!!library}
-                  maxLength={64}
-                  pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*"
-                  title="Empieza con una letra o un número. Puedes usar letras sin acentos, números, guiones y guiones bajos."
-                  onChange={(event) => setId(event.target.value)}
-                  placeholder="Se genera si lo dejas vacío"
-               />
-            </label>
+            {library && (
+               <label>
+                  ID de la librería
+                  <input value={library.id} readOnly />
+               </label>
+            )}
             <div className="stack member-picker">
                <label>
-                  Modelos ({selected.size})
+                  {library ? 'Modelos' : 'Modelos sin librería'} ({selectedIds.length})
                   <input
                      type="search"
                      placeholder="Buscar por nombre o pegar ID"
@@ -154,13 +157,7 @@ export function ModelLibraryDialog({
                         <small className="muted">{modelStyles[item.style ?? 'free']}</small>
                      </label>
                   ))}
-                  {!matches.length && (
-                     <p className="muted">
-                        {items.length
-                           ? 'No se encontró ese modelo.'
-                           : 'Aún no hay modelos en la galería.'}
-                     </p>
-                  )}
+                  {!matches.length && <p className="muted">{emptyMessage}</p>}
                </div>
             </div>
             {error && (

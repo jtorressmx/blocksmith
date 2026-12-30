@@ -145,6 +145,8 @@ export function ModelGallery({
    const [style, setStyle] = useState('all');
    const [groupId, select] = useState('');
    const [editor, edit] = useState<ModelLibrary | 'new'>();
+   const assigned =
+      editor === 'new' ? new Set(libraries.flatMap((entry) => entry.modelIds)) : undefined;
    const group = libraries.find((entry) => entry.id === groupId);
    const members = group && new Set(group.modelIds);
    const term = fold(query);
@@ -275,7 +277,7 @@ export function ModelGallery({
                {editor && (
                   <ModelLibraryDialog
                      library={editor === 'new' ? undefined : editor}
-                     items={items}
+                     items={assigned ? items.filter((item) => !assigned.has(item.id)) : items}
                      close={() => edit(undefined)}
                      saved={(id) => {
                         edit(undefined);
