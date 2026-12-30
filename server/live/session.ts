@@ -161,7 +161,8 @@ export function progress(
  */
 function describeBatch(delta: ReturnType<typeof difference>): string {
    const { blocks, removed, palette } = delta;
-   if (!blocks.length && !removed.length) return 'Lote revisado sin cambios visibles.';
+   if (!blocks.length && !removed.length)
+      return delta.excavated ? 'Terreno actualizado.' : 'Lote revisado sin cambios visibles.';
    let low = Infinity,
       high = -Infinity;
    for (const cells of [blocks, removed]) {
@@ -193,7 +194,7 @@ function describeBatch(delta: ReturnType<typeof difference>): string {
 }
 
 /** Advance the public draft only after all validation and geometry resolution succeeded.
- * @param previous Effective cells before the accepted batch.
+ * @param previous Effective cells and terrain cuts before the accepted batch.
  * @param build Whole resolved proposal, shared by reference with the editor.
  * @param refining Whether the caller supplied the preceding private preview token.
  * @param zone Optional restriction for this batch.
@@ -202,7 +203,7 @@ function describeBatch(delta: ReturnType<typeof difference>): string {
  * @returns Nothing. Diffing is deferred until after the tool handler returns.
  */
 export function showBatch(
-   previous: Pick<Build, 'blocks' | 'palette'>,
+   previous: Pick<Build, 'blocks' | 'palette' | 'excavated'>,
    build: Build,
    refining: boolean,
    zone?: string,

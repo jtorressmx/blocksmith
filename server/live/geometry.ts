@@ -1,7 +1,7 @@
 import { cellKey, type LiveGeometry, type LiveSegment } from '../../shared/live.ts';
 import type { Build, Point } from '../../shared/types.ts';
 
-type Cells = Pick<Build, 'blocks' | 'palette'>;
+type Cells = Pick<Build, 'blocks' | 'palette' | 'excavated'>;
 
 /** Project only renderer inputs, referring to the saved map by snapshot number.
  * @param build Resolved proposal, possibly carrying private placement inputs and map notes.
@@ -9,18 +9,18 @@ type Cells = Pick<Build, 'blocks' | 'palette'>;
  */
 export function geometry(build: Build): LiveGeometry {
    const { blocks, palette, size, layers, entities, snapshot } = build;
-   return { blocks, palette, size, layers, entities, snapshot };
+   return { blocks, palette, size, layers, entities, snapshot, excavated: build.excavated };
 }
 
 /** Compare effective states across independent palettes, indexing only displaced cells.
  * @param previous Saved geometry or the preceding proposal before applying the batch.
  * @param next Resolved proposal after all implicit placements and connections.
- * @returns Only changed cells, compact canonical states, air positions and final dimensions.
+ * @returns Changed cells, canonical states, air, dimensions and the full mask, including an empty mask on restoration.
  */
 export function difference(
    previous: Cells,
    next: Build
-): Pick<LiveSegment, 'blocks' | 'palette' | 'removed' | 'size'> {
+): Pick<LiveSegment, 'blocks' | 'palette' | 'removed' | 'size' | 'excavated'> {
    const before = new Map<number, Build['blocks'][number]>();
    for (let i = 0; i < previous.blocks.length; i++) {
       const cell = previous.blocks[i];
@@ -45,5 +45,11 @@ export function difference(
    }
    const removed: Point[] = [];
    for (const [x, y, z] of before.values()) removed.push([x, y, z]);
-   return { blocks, palette: [...states.keys()], removed, size: next.size };
+   return {
+      blocks,
+      palette: [...states.keys()],
+      removed,
+      size: next.size,
+      excavated: next.excavated ?? (previous.excavated?.length ? [] : undefined),
+   };
 }

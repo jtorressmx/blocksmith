@@ -103,7 +103,13 @@ export function subscribe(
       }
       if (event.type === 'segment' && seq !== 1 && (!contiguous || !previous))
          throw new RangeError('Missing batch');
-      if (event.type === 'segment' && previous && !event.blocks.length && !event.removed.length) {
+      if (
+         event.type === 'segment' &&
+         previous &&
+         !event.blocks.length &&
+         !event.removed.length &&
+         !event.excavated
+      ) {
          show({ ...previous, phase: event.activity?.phase, message: event.activity?.message });
          return false;
       }

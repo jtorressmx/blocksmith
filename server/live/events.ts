@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { cellKey, type LiveEvent, type LiveSegment, phases } from '../../shared/live.ts';
 import { extent } from '../../shared/map.ts';
+import { volume } from '../../shared/overworld.ts';
 import { entities } from '../core/entity-schema.ts';
 import { MAX_BLOCKS, MAX_COORD, MAX_VOLUME, MIN_COORD } from '../core/limits.ts';
 import { placeId } from '../core/map-schema.ts';
@@ -70,6 +71,7 @@ function validPositions(value: unknown, width: 3 | 4): boolean {
 }
 
 const cells = {
+   excavated: z.array(z.int().min(0).lt(volume)).max(volume).optional(),
    size: z.tuple([length, length, length]),
    palette: z.array(state).max(MAX_BLOCKS),
    blocks: z.custom<LiveSegment['blocks']>((value) => validPositions(value, 4)),
