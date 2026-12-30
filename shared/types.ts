@@ -1,4 +1,5 @@
 import type { Layers } from './layers.ts';
+import type { Overworld } from './overworld.ts';
 import type { Edition } from './versions.ts';
 
 export type Point = [number, number, number];
@@ -63,6 +64,7 @@ export type BlockInfo = {
 };
 
 export type Project = {
+   world?: Overworld;
    id: string;
    name: string;
    version: string;
@@ -81,6 +83,7 @@ export const species = ['cow', 'pig', 'sheep', 'chicken', 'cat', 'villager'] as 
 export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
 
 export type Build = Project & {
+   excavated?: number[];
    builtWithMcp?: string;
    layers?: Layers;
    map?: ProjectMap;
