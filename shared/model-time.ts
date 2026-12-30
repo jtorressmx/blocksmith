@@ -8,7 +8,7 @@ type Source = {
    layerId?: string;
    stop?: number;
 };
-type Hit = { at: number; marker: Marker; cycle: number; direction: number };
+type Hit = { parentCycle?: number; at: number; marker: Marker; cycle: number; direction: number };
 
 /** Enumerate chronological crossings, excluding departure and including arrival in either direction.
  * @param clip Primary clip. Zero and duration are separate cues at a loop seam. Reflections count endpoints once.
@@ -133,7 +133,11 @@ export function sourceCrossings(source: Source, from: number, to: number, limit:
       for (const hit of part.hits) {
          if (hit.at === 0 && hit.marker.timeMs !== 0) continue;
          if (hits.length >= limit) return { hits, truncated: true };
-         hits.push({ ...hit, at: base + sign * hit.at });
+         hits.push({
+            ...hit,
+            parentCycle: mirror ? Math.floor(leg / 2) : leg,
+            at: base + sign * hit.at,
+         });
       }
       if (part.truncated) return { hits, truncated: true };
    }
@@ -160,7 +164,7 @@ export function programCues(
       .flatMap((source) => {
          const part = sourceCrossings(source, from, to, limit);
          truncated ||= part.truncated;
-         return part.hits.map(({ marker, at, cycle, direction }) => ({
+         return part.hits.map(({ marker, at, cycle, parentCycle, direction }) => ({
             atMs: at,
             animationId: source.clip.id,
             mainAnimationId: program.clip.id,
@@ -168,6 +172,7 @@ export function programCues(
             markerId: marker.id,
             localMs: marker.timeMs,
             cycle,
+            parentCycle,
             direction,
             partId: marker.partId,
             anchorId: marker.anchorId,

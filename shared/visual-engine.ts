@@ -86,6 +86,13 @@ function occurrences(
     */
    function add(effect: Effect, at: number, until: number, link?: VisualLink) {
       if (at > now || at >= until) return;
+      if (
+         effect.mode === 'loop' &&
+         link &&
+         'animationId' in link.trigger &&
+         result.some((r) => r.link === link && r.until === until)
+      )
+         return;
       let gain = 1;
       if (now >= until) {
          if (!link?.transition || link.transition === 'stop') return;
@@ -128,7 +135,7 @@ function occurrences(
    for (let i = segments.length - 1; i >= 0; i--) {
       const { program, start } = segments[i],
          until = segments[i + 1]?.start ?? Infinity;
-      if (start > now || now - until > 35000) continue;
+      if (start > now || now - until > 35_000) continue;
       for (const source of cueSources(program, options.repeat)) {
          const clip = source.clip;
          const bindings = new Map<string, VisualLink[]>();
@@ -150,10 +157,13 @@ function occurrences(
          }
          if (!markers.size) continue;
          const limit = 128;
+         const sustained = [...bindings.values()].some((group) =>
+            group.some((l) => enabled.some((e) => e.id === l.effectId && e.mode === 'loop'))
+         );
          const crossed = sourceCrossings(
             { ...source, clip: { ...clip, markers: [...markers.values()] } },
             Math.min(now + 0.000001, until - 0.000001) - start,
-            Math.max(0, now - start - 35000),
+            sustained ? 0 : Math.max(0, now - start - 35000),
             limit
          );
          if (crossed.truncated) warnings.add('Se ha limitado el historial de activaciones.');
@@ -287,9 +297,10 @@ export function visualEngine(
             const birth = start + (component.delayMs ?? 0),
                age = now - birth;
             const duration = Math.min(span - (birth - start), component.durationMs ?? span);
+            if (instance.link?.transition === 'fade' && birth >= instance.until) continue;
             if (age < 0 || duration <= 0 || age >= duration + 5000) continue;
             const binding = instance.origin ?? component.origin;
-            const factor = Math.min(8, gain * (component.intensity ?? 1));
+            const factor = Math.min(options.reduced ? 1 : 8, gain * (component.intensity ?? 1));
             const path = key + ':' + index + ':' + (effect.seed ?? seed);
             if (kind === 'effect') {
                const child = library.effects?.find((e) => e.id === id);
@@ -332,9 +343,16 @@ export function visualEngine(
             if ('particleId' in def) {
                const p = library.particles?.find((p) => p.id === def.particleId);
                const elapsed = age - (def.delayMs ?? 0);
-               const window = Math.min(duration - (def.delayMs ?? 0), def.durationMs ?? duration);
+               const window = Math.min(
+                  duration - (def.delayMs ?? 0),
+                  def.durationMs ?? duration,
+                  instance.link?.transition === 'fade'
+                     ? instance.until - birth - (def.delayMs ?? 0)
+                     : Infinity
+               );
                if (
                   !p ||
+                  window <= 0 ||
                   elapsed < 0 ||
                   elapsed >= window + (p.lifeMs ?? 600) ||
                   (!def.rate && elapsed >= (p.lifeMs ?? 600))
@@ -436,7 +454,8 @@ export function visualEngine(
                const light = library.lights?.find((l) => l.id === id);
                if (!light) continue;
                const paint = evolve(light, age, duration, factor, !!options.reduced);
-               const radius = light.glow ?? (light.lightRadius ? 0 : 2);
+               const wave = light.waveMs ? Math.min(1, age / light.waveMs) : 1;
+               const radius = (light.glow ?? (light.lightRadius ? 0 : 2)) * wave;
                if (radius && motes.length < limit)
                   motes.push({
                      ...paint,
@@ -445,9 +464,9 @@ export function visualEngine(
                      rotation: 0,
                      shape: 'glow',
                   });
-               if (light.lightRadius) {
+               if (light.lightRadius && wave) {
                   if (lights.length < 6)
-                     lights.push({ ...paint, position, radius: light.lightRadius });
+                     lights.push({ ...paint, position, radius: light.lightRadius * wave });
                   else warnings.add('Límite de luces.');
                }
             }

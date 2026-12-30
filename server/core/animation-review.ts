@@ -132,17 +132,25 @@ export function timelineCues(segments: Segment[], from: number, to: number, repe
    const order = segments.map((_, i) => i);
    for (const i of reverse ? order.reverse() : order) {
       const { program, start } = segments[i];
-      const a = Math.max(start, Math.min(from, to)),
-         b = Math.min(segments[i + 1]?.start ?? Infinity, Math.max(from, to));
-      if (b <= a) continue;
+      const stop = segments[i + 1]?.start ?? Infinity;
+      const low = Math.min(from, to),
+         high = Math.max(from, to);
+      if (high < start || low >= stop || from === to) continue;
+      const head = reverse ? Math.min(from, stop) : from < start ? start - 0.000001 : from;
+      const tail = reverse ? Math.max(start, to) : Math.min(to, stop - 0.000001);
+      if ((reverse ? head - tail : tail - head) <= 0) continue;
       const result = programCues(
          program,
-         (reverse ? b : a) - start,
-         (reverse ? a : b) - start,
+         head - start,
+         tail - start,
          repeat,
-         limit - hits.length
+         limit - hits.length + (head < start ? 1152 : 0)
       );
-      for (const hit of result.hits) hits.push({ ...hit, atMs: hit.atMs + start });
+      for (const hit of result.hits) {
+         if (head < start && hit.atMs === 0 && hit.localMs !== 0) continue;
+         if (hits.length === limit) return { hits, limit, truncated: true };
+         hits.push({ ...hit, atMs: hit.atMs + start });
+      }
       if (result.truncated) return { hits, limit, truncated: true };
    }
    return { hits, limit, truncated: false };
@@ -330,15 +338,13 @@ export function reviewAnimation(
                        ...effects.stats,
                        visibleQuads: 0,
                        rasterTruncated: false,
-                       particles: effects.motes
-                          .slice(0, 32)
-                          .map((m) => ({
-                             position: m.position.toArray(),
-                             size: m.scale.toArray(),
-                             opacity: m.opacity,
-                             intensity: m.intensity,
-                             color: m.color.toArray(),
-                          })),
+                       particles: effects.motes.slice(0, 32).map((m) => ({
+                          position: m.position.toArray(),
+                          size: m.scale.toArray(),
+                          opacity: m.opacity,
+                          intensity: m.intensity,
+                          color: m.color.toArray(),
+                       })),
                     }
                   : undefined,
                timeMs: at,
