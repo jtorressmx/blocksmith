@@ -9,8 +9,14 @@ export const skins: Record<Entity['id'], string[]> = {
    villager: ['villager/villager'],
    armor_stand: ['armorstand/armorstand', 'armorstand/wood'],
    minecart: ['minecart/minecart', 'minecart'],
+   bee: ['bee/bee'],
+   wolf: ['wolf/wolf', 'wolf/wolf_pale'],
    iron_golem: ['iron_golem/iron_golem', 'iron_golem'],
    snow_golem: ['snow_golem/snow_golem', 'snow_golem'],
+   horse: ['horse/horse_brown'],
+   goat: ['goat/goat'],
+   rabbit: ['rabbit/rabbit_brown', 'rabbit/brown'],
+   fox: ['fox/fox'],
 };
 export const woolLayers = ['sheep/sheep_wool', 'sheep/sheep_fur'];
 export const villagerLayer = 'villager/type/plains';
