@@ -20,6 +20,7 @@ import {
    modelDesign,
    modelId,
    modelStage,
+   modelStyle,
    modelTarget,
    partId,
    pixelsPerBlock,
@@ -72,8 +73,9 @@ function review(
       previewId: id,
       replace: draft.replace,
       name: draft.name,
+      style: draft.style,
+      cuboidCount: 'cuboids' in design ? design.cuboids.length : undefined,
       purpose: draft.purpose,
-      integration: 'unverified',
       bytes: Buffer.byteLength(candidate.document),
       warnings: candidate.warnings,
       visualCost: candidate.cost,
@@ -216,13 +218,13 @@ export function registerModels(server: McpServer): void {
       'list_models',
       {
          description:
-            'List up to 100 published element families by recency, including legacy models. The ID identifies the family and its base. Stage describes visual maturity only.',
+            'List up to 100 gallery models by recency. Filter by style before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery.',
          annotations: query,
-         inputSchema: { offset },
+         inputSchema: { offset, style: modelStyle.optional() },
       },
-      ({ offset = 0 }) =>
+      ({ offset = 0, style }) =>
          reply(() => {
-            const models = listModels();
+            const models = listModels().filter((m) => !style || m.style === style);
             return { total: models.length, models: models.slice(offset, offset + 100) };
          })
    );
@@ -230,7 +232,7 @@ export function registerModels(server: McpServer): void {
       'inspect_model',
       {
          description:
-            'Read a published family, its editable base design, purpose, physical scale, variants, shared conditions, hierarchy, anchors, events, animations with keys, sounds, soundLinks, visuals and revision. Missing purpose or target means undecided. Use its ID and revision as replace in preview_model.',
+            'Read a published family, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. Missing purpose or target means undecided. Use its ID and revision as replace in preview_model.',
          annotations: query,
          inputSchema: { id: modelId },
       },
@@ -240,7 +242,7 @@ export function registerModels(server: McpServer): void {
       'preview_model',
       {
          description:
-            'Privately create a family with name and design, edit a published one with replace, or refine a private previewId. Omitted fields are retained. Supplied purpose and lists replace those fields entirely. Use null to clear purpose and [] to remove all variants or states. Local IDs are unique across both lists. Use zero-based XYZ, usually 16 pixels per block. Paint boxes or extrude rows like {"at":[0,0,0],"rows":[".A.","ABA"],"depth":2}. Later paint wins. Use structure or incremental editParts to rig existing cells. Use events for intended triggers only. Null clears structure or pixelsPerBlock. Use edit_animation for incremental animation changes. Limit 512 KiB per design, 2 MiB including format plus 1 MiB for animations and 256 KiB for audio definitions. Up to 96 distinct resources and 24 MiB of PCM per family. Returns a base PNG and family details. Review alternatives with review_model. Last four previews retained per session.',
+            'Privately create with name and design, edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: z.strictObject({
             replace: modelTarget
@@ -250,6 +252,7 @@ export function registerModels(server: McpServer): void {
                ),
             previewId: previewId.optional(),
             name: name.optional(),
+            style: modelStyle.optional(),
             design: modelDesign.optional(),
             purpose: purpose.nullable().optional(),
             variants: variants.optional(),
