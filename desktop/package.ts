@@ -65,6 +65,10 @@ try {
             { from: join(root, 'server/world/Overworld.java'), to: 'Overworld.java' },
             { from: join(root, 'LICENSE'), to: 'licenses/Blocksmith.txt' },
             {
+               from: join(root, 'server/game/mods/catalog/bedrock/MIT.txt'),
+               to: 'licenses/Minecraft-API.txt',
+            },
+            {
                from: join(stage, 'agent'),
                to: 'agent',
                filter: ['mcp.mjs', mcp.version + '/mcp.mjs'],

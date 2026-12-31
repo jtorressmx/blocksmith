@@ -114,7 +114,7 @@ export function registerExport(server: McpServer): void {
       'get_mod_rules',
       {
          description:
-            'Read the exact spec JSON Schema, geometry, action bindings, units, dependencies, animal presets, v3 animation triggers, constraints and example for a target, rulesVersion and kind from list_mod_targets. Use the example shape in preview_model.mod and replace its identifiers. For Fabric, catalog points to native overloads. Additional discoveries do not extend this contract.',
+            'Read the exact spec JSON Schema, geometry, action bindings, units, dependencies, animal presets, v3 animation triggers, constraints and example for a target, rulesVersion and kind from list_mod_targets. Use the example shape in preview_model.mod and replace its identifiers. Catalog links to the release-specific API or component bindings. Additional discoveries do not extend this contract.',
          annotations: query,
          inputSchema: ruleQuery,
       },

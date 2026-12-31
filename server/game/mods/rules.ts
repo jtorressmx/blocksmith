@@ -13,7 +13,7 @@ import {
    repeating,
    rigProblem,
 } from '../../../shared/entity-motion.ts';
-import { bedrockReleases, fabricCatalogs } from '../../../shared/mod-releases.ts';
+import { bedrockReleases, fabricCatalogs, modCatalogs } from '../../../shared/mod-releases.ts';
 import {
    animatedSpec,
    animalSpec,
@@ -231,7 +231,7 @@ export function modReleases(kind?: ModKind) {
       })),
    ].map((release) => ({
       ...release,
-      catalog: release.edition === 'java',
+      catalog: modCatalogs.some((entry) => entry.id === release.id),
       exports: profiles
          .filter((p) => p.id === release.id)
          .map(({ rulesVersion, kinds }) => ({ rulesVersion, kinds: kind ? [kind] : kinds })),
@@ -293,7 +293,7 @@ export function describeRules(query: Query) {
    const exampleBinding = { trigger: 'walk', eventId: 'walking', animationId: 'stride' };
    return {
       ...resolved,
-      catalog: fabricCatalogs.some((item) => item.id === resolved.target.id)
+      catalog: modCatalogs.some((item) => item.id === resolved.target.id)
          ? {
               tool: 'get_mod_catalog',
               target: query.target,

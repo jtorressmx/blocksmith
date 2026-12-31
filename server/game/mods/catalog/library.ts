@@ -118,7 +118,7 @@ export function normalize(value: string) {
  */
 export function page<T, R>(
    matches: T[],
-   options: Pick<z.infer<typeof pageQuery>, 'target' | 'limit' | 'offset' | 'detail'>,
+   options: Pick<z.infer<typeof pageQuery>, 'limit' | 'offset' | 'detail'> & { target: string },
    describe: (row: T) => R
 ) {
    const { limit = 12, offset = 0, detail } = options;

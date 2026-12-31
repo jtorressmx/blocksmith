@@ -48,15 +48,15 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
              */
             setup(build) {
                build.onLoad({ filter: /[\\/]server[\\/]mcp-build\.ts$/ }, () => {
-                  const { mcpBuild, guideSources, fabricArchives, watchFiles } = mcpSource(root);
+                  const { mcpBuild, guideSources, modArchives, watchFiles } = mcpSource(root);
                   return {
                      contents:
                         'export const mcpBuild = ' +
                         JSON.stringify(mcpBuild) +
                         '; export const guideSources = ' +
                         JSON.stringify(guideSources) +
-                        '; export const fabricArchives = ' +
-                        JSON.stringify(fabricArchives) +
+                        '; export const modArchives = ' +
+                        JSON.stringify(modArchives) +
                         ';',
                      watchFiles,
                   };
