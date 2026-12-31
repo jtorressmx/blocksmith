@@ -9,7 +9,7 @@ export type McpIdentity = {
    development: boolean;
 };
 
-const supportedContracts = new Set([1]);
+const supportedContracts = new Set([1, 2]);
 const base = [
    'create_project',
    'duplicate_project',
@@ -54,6 +54,10 @@ const workshop = [
       ],
    ],
    ['animaciones', ['edit_animation', 'review_animation']],
+   [
+      'mods y complementos',
+      ['list_mod_targets', 'get_mod_rules', 'export_model_mod', 'export_block_mod'],
+   ],
    ['sonidos', ['list_sound_assets', 'import_sound', 'edit_sound', 'review_sound']],
    [
       'efectos visuales',
