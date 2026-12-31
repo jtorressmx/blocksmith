@@ -3,6 +3,7 @@ import { PNG } from 'pngjs';
 import { Box3, Color, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { z } from 'zod';
 
+import type { box } from '../../../shared/map.ts';
 import {
    type Buried,
    composeTerrain,
@@ -350,16 +351,18 @@ function frame(
    return png;
 }
 
-/** Keep enclosed terrain in packed form when rendering an uncut world.
+/** Keep enclosed terrain in packed form, exposing faces along requested cuts.
  * @param build Project or draft geometry.
  * @param data Full native snapshot for this project.
+ * @param clip Optional inclusive bounds matching the selected model.
  * @returns Visible voxel list and dense lookup for enclosed solids.
  */
-export function terrainScene(build: Build, data: TerrainData) {
+export function terrainScene(build: Build, data: TerrainData, clip?: ReturnType<typeof box>) {
    return composeTerrain(
       build,
       data,
-      terrainMask(data.palette.map((state) => model(build.version, state)))
+      terrainMask(data.palette.map((state) => model(build.version, state))),
+      clip
    );
 }
 

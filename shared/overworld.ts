@@ -1,4 +1,5 @@
 import { type BiomeMap, biomeMask, mapRadius, playable } from './biome.ts';
+import type { box } from './map.ts';
 import type { Build } from './types.ts';
 
 export const worldVersion = '26.4.1';
@@ -288,12 +289,14 @@ export function terrainMask(
  * @param build Editable blocks, persistent cuts and world coordinates.
  * @param data Cached terrain cells with one-based state indices.
  * @param opaque One-based mask of full opaque cubes. Keep a column per section for cut indexing.
+ * @param clip Inclusive bounds of a terrain cut, applied before culling hidden voxels.
  * @returns A render-only snapshot with construction palette indices and the model prefix length preserved.
  */
 export function composeTerrain(
    build: Build,
    data: TerrainData,
-   opaque?: Uint8Array
+   opaque?: Uint8Array,
+   clip?: ReturnType<typeof box>
 ): Build & { buried?: Buried; modelCount?: number } {
    const world = build.world;
    if (!world) return build;
@@ -303,6 +306,25 @@ export function composeTerrain(
    const palette = build.palette.concat(data.palette);
    const blocks = build.blocks.slice();
    const cells = data.cells.slice();
+   if (clip) {
+      const left = Math.max(0, Math.min(width, clip.x0 - world.x));
+      const end = Math.max(0, Math.min(width, clip.x1 - world.x + 1));
+      for (let y = -64; y <= 319; y++) {
+         const offset = (y + 64) * plane;
+         if (y < clip.y0 || y > clip.y1) {
+            cells.fill(0, offset, offset + plane);
+            continue;
+         }
+         for (let z = 0; z < width; z++) {
+            const row = offset + z * width;
+            if (world.z + z < clip.z0 || world.z + z > clip.z1) cells.fill(0, row, row + width);
+            else {
+               cells.fill(0, row, row + left);
+               cells.fill(0, row + end, row + width);
+            }
+         }
+      }
+   }
    for (const index of build.excavated ?? []) cells[index] = 0;
    for (const [x, y, z] of blocks) {
       const index = cellIndex(world, x, y, z);

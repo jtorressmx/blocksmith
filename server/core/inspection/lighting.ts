@@ -120,7 +120,7 @@ function field(build: Build, space: Space, palette: ReturnType<typeof profile>[]
  * @param states Parsed block states in palette order.
  * @param coveredAt Tests for structural cover at or above the supplied X, Y and Z.
  * @param paths Unique foot cells on one shortest path per reachable destination, including outdoors.
- * @returns Source and coverage counts, dark and dim totals, and bounded repair coordinates.
+ * @returns Coverage, dark and dim totals, repair coordinates and steps outside the light field.
  */
 export function lighting(
    build: Build,
@@ -197,7 +197,9 @@ export function lighting(
       }
       return { checked: cells.length, dark, dim, examples };
    }
-   const measured = paths?.filter(([, y]) => y < top);
+   const measured = paths?.filter(
+      ([x, y, z]) => x >= min.x && x < max.x && y >= min.y && y < top && z >= min.z && z < max.z
+   );
    return {
       model: 'Estimated block light at covered feet without skylight. Dark 0, dim 1–7.',
       inferred: states.some(
