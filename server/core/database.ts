@@ -56,6 +56,10 @@ function connect(): DatabaseSync {
          info TEXT NOT NULL,
          pcm BLOB
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS sound_files (
+         id TEXT PRIMARY KEY REFERENCES sound_assets(id) ON DELETE CASCADE,
+         file TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS projects (
          id TEXT PRIMARY KEY,
          name TEXT NOT NULL,

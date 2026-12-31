@@ -3,6 +3,13 @@ import { z } from 'zod';
 import { localId } from './animation-schema.ts';
 
 export const assetId = z.string().regex(/^[0-9a-f]{64}$/);
+export const soundSource = z.strictObject({
+   edition: z.literal('java'),
+   version: z.string().min(1).max(80),
+   event: z.string().min(1).max(96),
+   variant: z.int().min(0).max(31),
+});
+export type SoundSource = z.infer<typeof soundSource>;
 const ids = z.array(localId).min(1).max(64);
 const scope = { variantIds: ids.optional(), stateIds: ids.optional() };
 const volume = z.number().min(0).max(2);

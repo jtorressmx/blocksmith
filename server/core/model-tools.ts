@@ -34,7 +34,7 @@ import {
    structure,
    variants,
 } from './model-schema.ts';
-import { listModels, prepareModel, publishModel, readModel } from './models.ts';
+import { listModels, prepareModel, publishModel, readModel, resourceInfo } from './models.ts';
 import { addition, failure, modification, name, offset, query, reply } from './protocol.ts';
 import { assetWave, referencedAssets, type SoundBank } from './sound-assets.ts';
 import { registerSounds } from './sound-tools.ts';
@@ -53,6 +53,7 @@ const previewId = z.uuid().describe('Private preview_model ID from this session.
 /** Review one static appearance alongside its family structure without serializing brush data.
  * @param id Private draft ID to retain for further edits or publication.
  * @param candidate Fully validated draft and base thumbnail.
+ * @param bank Session audio metadata for unpublished references.
  * @param selected Optional local variant or state, defaulting to the base.
  * @param offsets Temporary joint offsets, omitted for rest.
  * @param isolated Optional part to frame on its own.
@@ -61,6 +62,7 @@ const previewId = z.uuid().describe('Private preview_model ID from this session.
 function review(
    id: string,
    candidate: Candidate,
+   bank: SoundBank,
    selected?: Appearance,
    offsets: Pose = [],
    isolated?: string
@@ -78,6 +80,7 @@ function review(
       style: draft.style,
       cuboidCount: 'cuboids' in design ? design.cuboids.length : undefined,
       purpose: draft.purpose,
+      ...resourceInfo(draft, bank),
       bytes: Buffer.byteLength(candidate.document),
       warnings: candidate.warnings,
       visualCost: candidate.cost,
@@ -156,7 +159,7 @@ export function registerModels(server: McpServer): void {
       referencedAssets(candidate.draft, bank);
       sprites(candidate.draft, textures);
       const id = randomUUID();
-      const result = review(id, candidate);
+      const result = review(id, candidate, bank);
       const oldest = previews.keys().next();
       if (previews.size >= 4 && !oldest.done) previews.delete(oldest.value);
       previews.set(id, candidate);
@@ -256,7 +259,7 @@ export function registerModels(server: McpServer): void {
       'inspect_model',
       {
          description:
-            'Read a published family, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. Missing purpose or target means undecided. Use its ID and revision as replace in preview_model.',
+            'Read a published family, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model.',
          annotations: query,
          inputSchema: { id: modelId },
       },
@@ -266,7 +269,7 @@ export function registerModels(server: McpServer): void {
       'preview_model',
       {
          description:
-            'Privately create with name and design, edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+            'Privately create with name and design, edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: z.strictObject({
             replace: modelTarget
@@ -402,7 +405,7 @@ export function registerModels(server: McpServer): void {
       },
       ({ previewId, selection, pose, partId }) => {
          try {
-            return review(previewId, find(previewId), selection, pose, partId);
+            return review(previewId, find(previewId), bank, selection, pose, partId);
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
          }

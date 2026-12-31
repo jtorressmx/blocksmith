@@ -16,7 +16,7 @@ import { UserError } from './limits.ts';
 import { modelPreview } from './model-preview.ts';
 import { checkDesign, modelSize, modelStage, modelStyle, selectModel } from './model-schema.ts';
 import { checkGeometry, validateFamily } from './model-validation.ts';
-import { type SoundBank, storeAssets } from './sound-assets.ts';
+import { type SoundBank, soundSources, storeAssets } from './sound-assets.ts';
 import { sprites, type TextureBank } from './visual-assets.ts';
 
 const columns =
@@ -70,6 +70,27 @@ export function listModels(): ModelSummary[] {
       .map(summary);
 }
 
+/** Derive dependencies from this revision instead of pinning an entire sketch to a release.
+ * @param family Validated model including all appearances and media definitions.
+ * @param bank Optional session imports for private previews.
+ * @returns Origins by asset ID, with release requirements only for game resources.
+ */
+export function resourceInfo(family: ModelFamily, bank?: SoundBank) {
+   const { resources, independentSounds } = soundSources(family, bank);
+   for (const { assetId, local } of family.visuals?.textures ?? []) {
+      if (assetId && local)
+         resources[assetId] = {
+            kind: 'texture',
+            ...local,
+            file: 'minecraft/textures/' + local.key + '.png',
+         };
+   }
+   return {
+      minecraftResources: Object.keys(resources).length ? resources : undefined,
+      independentSounds,
+   };
+}
+
 /** Read a consistent snapshot, interpreting legacy designs as independent base models.
  * @param id Family UUID, unchanged for a legacy model.
  * @param revision Expected revision when starting a replacement or exporting.
@@ -88,7 +109,7 @@ export function readModel(id: string, revision?: number): PublishedModel {
          : { format: 3, design: data, variants: [], states: [] },
       true
    );
-   return { ...info, ...family };
+   return { ...info, ...family, ...resourceInfo(family) };
 }
 
 /** Flatten occupancy for HTTP, retaining independent face colors on textured cuboids.

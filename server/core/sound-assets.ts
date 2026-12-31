@@ -2,19 +2,17 @@ import { createHash } from 'node:crypto';
 
 import { z } from 'zod';
 
-import type { ModelFamily } from '../../shared/model-family.ts';
-import { assetId } from '../../shared/sound-schema.ts';
+import type {
+   IndependentSound,
+   MinecraftResource,
+   ModelFamily,
+} from '../../shared/model-family.ts';
+import { assetId, soundSource } from '../../shared/sound-schema.ts';
 import { localEffect } from '../game/sound.ts';
 import { database } from './database.ts';
 import { UserError } from './limits.ts';
 import { decode, recipe, synth, wav } from './sound-codec.ts';
 
-export const localReference = z.strictObject({
-   edition: z.literal('java'),
-   version: z.string().min(1).max(80),
-   event: z.string().min(1).max(96),
-   variant: z.int().min(0).max(31),
-});
 const source = z.union([
    z.strictObject({
       type: z.enum(['user', 'generated']),
@@ -25,14 +23,14 @@ const source = z.union([
          .describe('Complete WAV or Ogg Vorbis as raw base64. No URLs or paths.'),
    }),
    z.strictObject({ type: z.literal('procedural'), recipe }),
-   z.strictObject({ type: z.literal('minecraft'), local: localReference }),
+   z.strictObject({ type: z.literal('minecraft'), local: soundSource }),
 ]);
 export const soundImport = z.strictObject({ name: z.string().trim().min(1).max(80), source });
 const info = z.strictObject({
    id: assetId,
    name: z.string(),
    source: z.enum(['user', 'generated', 'procedural', 'minecraft']),
-   local: localReference.optional(),
+   local: soundSource.optional(),
    recipe: recipe.optional(),
    rate: z.int(),
    channels: z.int(),
@@ -41,7 +39,7 @@ const info = z.strictObject({
    bytes: z.int(),
 });
 type Info = z.infer<typeof info>;
-type Asset = { info: Info; pcm: Buffer | null };
+type Asset = { info: Info; pcm: Buffer | null; file?: string };
 export type SoundBank = Map<string, Asset>;
 
 /** Identify canonical PCM or an exact game reference bound to its original bytes.
@@ -79,11 +77,9 @@ export function catalogue(bank: SoundBank) {
 export async function stageAsset(bank: SoundBank, input: z.infer<typeof soundImport>) {
    const { name, source } = input;
    const local = source.type === 'minecraft' ? source.local : undefined;
-   const bytes = local
-      ? await localEffect(local.version, local.event, local.variant)
-      : 'base64' in source
-        ? Buffer.from(source.base64, 'base64')
-        : undefined;
+   const indexed = local ? await localEffect(local.version, local.event, local.variant) : undefined;
+   const bytes =
+      indexed?.bytes ?? ('base64' in source ? Buffer.from(source.base64, 'base64') : undefined);
    if ('base64' in source && bytes?.toString('base64') !== source.base64)
       throw new UserError('Envía audio en base64 válido.');
    const signal =
@@ -112,7 +108,7 @@ export async function stageAsset(bank: SoundBank, input: z.infer<typeof soundImp
       throw new UserError(
          'La sesión alcanzó su límite de muestras. Publica o descarta los recursos privados.'
       );
-   bank.set(id, { info: metadata, pcm: local ? null : canonical });
+   bank.set(id, { info: metadata, pcm: local ? null : canonical, file: indexed?.file });
    return metadata;
 }
 
@@ -144,10 +140,64 @@ export async function assetWave(id: string, bank: SoundBank = new Map()) {
    if (asset.pcm) return asset.pcm;
    const local = asset.info.local;
    if (!local) throw new UserError('Falta la fuente del audio.');
-   const data = await localEffect(local.version, local.event, local.variant);
+   const { bytes: data } = await localEffect(local.version, local.event, local.variant);
    if (digest(data, local) !== id)
       throw new UserError('El recurso local ha cambiado desde la revisión.');
    return wav(await decode(data));
+}
+
+/** Identify the samples actually used by a family, including simultaneous layers.
+ * @param family Current model revision or private draft.
+ * @returns Distinct asset IDs in order of first use.
+ */
+function sampleIds(family: ModelFamily) {
+   return new Set(
+      family.sounds?.flatMap((s) => [...s.samples, ...(s.layers ?? [])].map((v) => v.assetId))
+   );
+}
+
+/** Resolve only metadata so old models remain inspectable without installed game files.
+ * @param family Current model references.
+ * @param bank Optional private imports that have not yet been published.
+ * @returns Game references and independent sound labels keyed by asset ID, without audio.
+ */
+export function soundSources(family: ModelFamily, bank?: SoundBank) {
+   const ids = sampleIds(family);
+   const resources: Record<string, MinecraftResource> = {};
+   const independent: Record<string, IndependentSound> = {};
+   /** Keep installation requirements separate from independently supplied clips.
+    * @param metadata Sample origin recorded at import.
+    * @param file Logical asset path when available.
+    * @returns Nothing.
+    */
+   function add(metadata: Info, file?: string) {
+      if (metadata.local) resources[metadata.id] = { kind: 'sound', ...metadata.local, file };
+      else if (metadata.source !== 'minecraft')
+         independent[metadata.id] = { source: metadata.source, name: metadata.name };
+   }
+   const missing: string[] = [];
+   for (const id of ids) {
+      const staged = bank?.get(id);
+      if (!staged) missing.push(id);
+      else add(staged.info, staged.file);
+   }
+   if (missing.length) {
+      const rows = database
+         .prepare(
+            `SELECT id,info,file FROM sound_assets LEFT JOIN sound_files USING(id)
+             WHERE id IN (SELECT value FROM json_each(?))`
+         )
+         .all(JSON.stringify(missing));
+      for (const row of rows) {
+         const metadata = info.parse(JSON.parse(String(row.info)));
+         if (metadata.id === row.id)
+            add(metadata, typeof row.file === 'string' ? row.file : undefined);
+      }
+   }
+   return {
+      resources,
+      independentSounds: Object.keys(independent).length ? independent : undefined,
+   };
 }
 
 /** Enforce existence and the family-wide decoded sample budget without touching stored drafts.
@@ -156,9 +206,7 @@ export async function assetWave(id: string, bank: SoundBank = new Map()) {
  * @returns Distinct references for publication.
  */
 export function referencedAssets(family: ModelFamily, bank: SoundBank) {
-   const ids = new Set(
-      family.sounds?.flatMap((s) => [...s.samples, ...(s.layers ?? [])].map((v) => v.assetId))
-   );
+   const ids = sampleIds(family);
    let total = 0;
    for (const id of ids) {
       const asset = lookup(id, bank);
@@ -193,6 +241,11 @@ export function storeAssets(family: ModelFamily, bank: SoundBank) {
    );
    for (const id of referencedAssets(family, bank)) {
       const asset = bank.get(id);
-      if (asset) insert.run(id, JSON.stringify(asset.info), asset.pcm);
+      if (!asset) continue;
+      insert.run(id, JSON.stringify(asset.info), asset.pcm);
+      if (asset.file)
+         database
+            .prepare('INSERT OR IGNORE INTO sound_files(id,file) VALUES (?,?)')
+            .run(id, asset.file);
    }
 }

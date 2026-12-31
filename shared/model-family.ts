@@ -1,9 +1,9 @@
 import type { Animation } from './animation-schema.ts';
 import type { Cuboid } from './cuboids.ts';
 import type { ModelPart, Structure } from './model-parts.ts';
-import type { SoundDefinition, SoundLink } from './sound-schema.ts';
+import type { SoundDefinition, SoundLink, SoundSource } from './sound-schema.ts';
 import type { Edition } from './versions.ts';
-import type { Visuals } from './visual-schema.ts';
+import type { Texture, Visuals } from './visual-schema.ts';
 import type { Brush, ModelSummary, VoxelDesign } from './voxels.ts';
 
 export const categories = ['block', 'item', 'creature', 'decoration'] as const;
@@ -68,12 +68,20 @@ export type ModelFamily<D = VoxelDesign> = {
    sounds?: SoundDefinition[];
    soundLinks?: SoundLink[];
 };
-export type PublishedModel = ModelSummary & ModelFamily;
+export type MinecraftResource =
+   | ({ kind: 'sound'; file?: string } & SoundSource)
+   | ({ kind: 'texture'; file: string } & NonNullable<Texture['local']>);
+export type IndependentSound = { source: 'user' | 'generated' | 'procedural'; name: string };
+type ResourceInfo = {
+   minecraftResources?: Record<string, MinecraftResource>;
+   independentSounds?: Record<string, IndependentSound>;
+};
+export type PublishedModel = ModelSummary & ModelFamily & ResourceInfo;
 export type StaticDesign = Pick<VoxelDesign, 'size' | 'palette'> & {
    cells: string;
    cuboids?: Cuboid[];
 };
-export type WorkshopModel = ModelSummary & ModelFamily<StaticDesign>;
+export type WorkshopModel = ModelSummary & ModelFamily<StaticDesign> & ResourceInfo;
 
 export class AppearanceError extends Error {}
 

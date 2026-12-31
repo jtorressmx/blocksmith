@@ -8,7 +8,7 @@ import type { Client } from './installations.ts';
 import { manifest, record } from './json.ts';
 import { resources } from './resources.ts';
 
-type Sample = { asset: unknown; pitch: number; volume: number };
+type Sample = { asset: unknown; file: string; pitch: number; volume: number };
 const allowed = new Set<string>([
    ...Object.values(effects),
    ...species.map((id) => 'entity.' + id + '.ambient'),
@@ -41,10 +41,12 @@ function samples(client: Client) {
             if (typeof name !== 'string' || type === 'event') continue;
             const key = name.replace(/^minecraft:/, '');
             if (!/^(?!music\/|records\/)[a-z0-9_/-]+$/.test(key)) continue;
-            const asset = objects['minecraft/sounds/' + key + '.ogg'];
+            const file = 'minecraft/sounds/' + key + '.ogg';
+            const asset = objects[file];
             if (asset)
                entries.push({
                   asset,
+                  file,
                   pitch: typeof pitch === 'number' ? Math.min(2, Math.max(0.5, pitch)) : 1,
                   volume: typeof volume === 'number' ? Math.min(1, Math.max(0, volume)) : 1,
                });
@@ -105,7 +107,7 @@ export function localEffects(version: string, query: string) {
  * @param version Installed release key.
  * @param event Indexed effect ID.
  * @param variant Exact zero-based variation.
- * @returns Original local Ogg bytes for transient decoding.
+ * @returns Transient audio bytes and the logical file name from the asset index.
  */
 export async function localEffect(version: string, event: string, variant: number) {
    const { client, bedrock } = resources(version);
@@ -113,7 +115,7 @@ export async function localEffect(version: string, event: string, variant: numbe
    const file = client && entry && assetFile(client, entry.asset, 1048576);
    if (file) {
       const bytes = await readFile(file).catch(() => undefined);
-      if (bytes) return bytes;
+      if (bytes) return { bytes, file: entry.file };
    }
    throw new UserError('El efecto local no está disponible en esta edición y versión.');
 }
