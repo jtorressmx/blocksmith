@@ -8,7 +8,7 @@ import { modCatalogs } from '../shared/mod-releases.ts';
 
 /** Identify the MCP from its local inputs without consulting Git, the app release or a client profile.
  * @param root Trusted Blocksmith checkout containing the server source.
- * @returns Independent SemVer build, guide texts, compressed mod inventories and watched inputs.
+ * @returns Independent SemVer build, guides, mod inventories, their encoded byte count and watched inputs.
  */
 export function mcpSource(root: string) {
    const files = new Map<string, string>();
@@ -45,11 +45,13 @@ export function mcpSource(root: string) {
    read('server/mcp.ts');
    read('server/world/Overworld.java');
    const modArchives: Record<string, { manifest: string; archive: string }> = {};
+   let catalogBytes = 0;
    for (const { id } of modCatalogs) {
       const base = 'server/game/mods/catalog/' + id.replace(':', '-');
       const archive = readFileSync(join(root, base + '.br'), 'base64');
       files.set(base + '.br', archive);
       modArchives[id] = { manifest: read(base + '.json'), archive };
+      catalogBytes += archive.length + Buffer.byteLength(modArchives[id].manifest);
    }
    const skill = '.agents/skills/minecraft-architect/';
    const guideSources = {
@@ -87,6 +89,7 @@ export function mcpSource(root: string) {
       mcpBuild,
       guideSources,
       modArchives,
+      catalogBytes,
       watchFiles: [...files.keys()].map((path) => join(root, path)),
    };
 }

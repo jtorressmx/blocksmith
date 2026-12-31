@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join, normalize } from 'node:path';
 
 import { json, record } from '../../server/game/resources/json.ts';
+import { catalogBytes } from '../../server/mcp-build.ts';
 import { isAppVersion } from '../../shared/map.ts';
 import { legacyTools, type McpIdentity } from './mcp-compatibility.ts';
 import { readProfile } from './profiles.ts';
@@ -13,7 +14,7 @@ export type AgentEntry = {
 };
 export type McpVersionCache = Map<string, Promise<McpIdentity | undefined>>;
 
-export const bundleLimit = 8 * 1024 * 1024;
+export const bundleLimit = 8 * 1024 * 1024 + catalogBytes;
 
 /** Accept an absolute local Windows path without network, device or stream syntax.
  * @param value Path from an untrusted client profile.

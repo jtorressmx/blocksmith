@@ -42,17 +42,20 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
       plugins: [
          {
             name: 'blocksmith-mcp',
-            /** Embed the current server metadata and versioned catalog in both outputs.
+            /** Embed the server identity and catalog size in the host and the data in the MCP.
              * @param build Active bundler lifecycle.
              * @returns Nothing.
              */
             setup(build) {
                build.onLoad({ filter: /[\\/]server[\\/]mcp-build\.ts$/ }, () => {
-                  const { mcpBuild, guideSources, modArchives, watchFiles } = mcpSource(root);
+                  const { mcpBuild, guideSources, modArchives, catalogBytes, watchFiles } =
+                     mcpSource(root);
                   return {
                      contents:
                         'export const mcpBuild = ' +
                         JSON.stringify(mcpBuild) +
+                        '; export const catalogBytes = ' +
+                        catalogBytes +
                         '; export const guideSources = ' +
                         JSON.stringify(guideSources) +
                         '; export const modArchives = ' +
