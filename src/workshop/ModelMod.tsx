@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { behaviorProblem, neutralBehavior } from '@shared/animal-behavior.ts';
 import { blockCommands, type BlockSpec, blockSpec, defaultBlock } from '@shared/block-mod.ts';
+import { motionProblem, rigProblem } from '@shared/entity-motion.ts';
 import {
+   animatedSpec,
    animalSpec,
    animalTestCommand,
    defaultEntity,
@@ -12,7 +14,7 @@ import {
    type ModTarget,
    summonCommand,
 } from '@shared/mod-rules.ts';
-import type { Appearance, WorkshopModel } from '@shared/model-family.ts';
+import { appearance, type Appearance, type WorkshopModel } from '@shared/model-family.ts';
 import type { Point } from '@shared/types.ts';
 import { downloadModelMod, message, modTargets } from '@/api/client.ts';
 import type { Workspace } from '@/app/workspace.ts';
@@ -21,6 +23,7 @@ import type { WorkshopAudio } from '@/scene/workshop/workshopAudio.ts';
 import { AnimalProperties, AnimalPresets } from './AnimalProperties.tsx';
 import { SoundMix } from './ModelSounds.tsx';
 import { CreatureProperties, type ModChanges, ModProperties } from './ModProperties.tsx';
+import { MotionProperties } from './MotionProperties.tsx';
 import './model-mod.css';
 
 const materials = {
@@ -204,8 +207,13 @@ export function ModelMod({
    const block = 'sound' in spec;
    const kind = block ? 'block' : 'entity';
    const title = block ? 'Exportar bloque' : 'Exportar criatura pasiva';
+   const hasClips = model.animations?.some((clip) => clip.eventIds?.length);
    const profiles = targets
-      ?.filter((item) => item.kinds.includes(kind))
+      ?.filter(
+         (item) =>
+            item.kinds.includes(kind) &&
+            (item.rulesVersion !== 3 || hasClips || model.mod?.rulesVersion === 3)
+      )
       .sort((a, b) => b.rulesVersion - a.rulesVersion);
    const saved = model.mod;
    const preferred = model.purpose?.target;
@@ -227,15 +235,29 @@ export function ModelMod({
       ? 'Escuchar paso de ' + materials[spec.sound].toLowerCase() + ' en Java'
       : undefined;
    const animal =
-      !block && target?.rulesVersion === 2 ? { ...neutralBehavior, ...spec } : undefined;
+      !block && (target?.rulesVersion === 2 || target?.rulesVersion === 3)
+         ? { ...neutralBehavior, ...spec }
+         : undefined;
+   const animated = animal && target?.rulesVersion === 3 ? { bindings: [], ...animal } : undefined;
+   const effective = animated ? appearance(model, selection) : undefined;
+   const chosen = { variantId: effective?.variant?.id ?? 'base', stateId: effective?.state?.id };
    const partial =
-      saved && Object.keys(animal ?? spec).some((key) => !Object.hasOwn(saved.spec, key));
-   const conflict = animal && behaviorProblem(animal);
+      saved &&
+      Object.keys(animated ?? animal ?? spec).some((key) => !Object.hasOwn(saved.spec, key));
+   const conflict =
+      (animal && behaviorProblem(animal)) ??
+      (animated &&
+         (!animated.bindings.length
+            ? 'Elige al menos una animación en «Animaciones en el juego».'
+            : (motionProblem(model, animated, chosen) ??
+              rigProblem(effective?.structure, model.animations, animated.bindings))));
    const parsed = block
       ? blockSpec.safeParse(spec)
-      : animal
-        ? animalSpec.safeParse(animal)
-        : entitySpec.strip().safeParse(spec);
+      : animated
+        ? animatedSpec.safeParse(animated)
+        : animal
+          ? animalSpec.strip().safeParse(animal)
+          : entitySpec.strip().safeParse(spec);
    const invalid = new Set(parsed.error?.issues.map((issue) => issue.path[0]));
 
    /** Offer the current appearance as a mod without writing to a game profile. No inputs.
@@ -375,6 +397,14 @@ export function ModelMod({
                   </div>
                ) : (
                   <>
+                     {animated && (
+                        <MotionProperties
+                           model={model}
+                           selection={chosen}
+                           spec={animated}
+                           change={change}
+                        />
+                     )}
                      {animal && <AnimalPresets change={change} />}
                      <CreatureProperties spec={spec} change={change} />
                      <button
@@ -391,7 +421,9 @@ export function ModelMod({
                <p>
                   {block
                      ? 'Se exporta la apariencia actual en reposo con los sonidos del material.'
-                     : 'La criatura usa el modelo en reposo y el comportamiento nativo que elijas.'}
+                     : animated
+                       ? 'Se exportan la apariencia actual y las animaciones vinculadas a las acciones del juego.'
+                       : 'La criatura usa el modelo en reposo y el comportamiento nativo que elijas.'}
                   {java && ' Para generar el archivo necesitas JDK ' + target.java + '.'}
                   {saved && ' Los ajustes solo se aplican a esta exportación.'}
                </p>
