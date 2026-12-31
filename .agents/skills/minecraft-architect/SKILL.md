@@ -1,13 +1,18 @@
 ---
 name: minecraft-architect
-description: Design, furnish and review Minecraft Java and Bedrock builds in Blocksmith. Use for new builds, substantial redesigns, terrain-aware construction, places and .bsmap exchange.
+description: Design and review Minecraft Java and Bedrock builds, maps, and 3D workshop models in Blocksmith. Use for construction, terrain, .bsmap exchange, and Minecraft or free-style models and their media.
 ---
 
-# Minecraft architecture in Blocksmith
+# Minecraft builds and 3D models in Blocksmith
 
 Use the player's language. Describe what changed, what was verified and where to find the result. Keep tool output, build IDs and runtime versions internal unless requested or relevant to a problem the player needs to resolve. Use the project's edition and release when selecting compatible blocks and exports.
 
 Use the tool parameters advertised by the connected server. If it lacks guide topics, use the linked references when available. If it lacks save verification, inspect the saved revision once.
+
+## Choose the workflow
+
+- For a 3D model, its animation or sound, load `get_design_guide` with `topic:"workshop"`. An explicit model for Minecraft uses `style:"minecraft"` and the base Minecraft criteria in that guide. An explicit request for free voxel art uses `style:"free"`. For edits, preserve the existing style unless the player asks to change it.
+- For a construction made of placed blocks, continue with the project workflow below.
 
 ## Select the project and design from evidence
 
