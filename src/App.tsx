@@ -274,7 +274,7 @@ export function App() {
    async function copyId(id: string) {
       try {
          await navigator.clipboard.writeText(id);
-         notify('ID copiado. Pégalo en tu mensaje al agente.');
+         notify('ID copiado');
       } catch {
          setManualId(id);
       }
