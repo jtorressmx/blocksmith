@@ -82,6 +82,58 @@ export function projections(design: VoxelDesign) {
    };
 }
 
+/** Compare occupied pixels at equal height, ignoring palette, margins and absolute size.
+ * @param a First projection at rest.
+ * @param b Second projection at rest.
+ * @returns Intersection over union in percent for each view.
+ */
+export function silhouetteOverlap(
+   a: ReturnType<typeof projections>,
+   b: ReturnType<typeof projections>
+) {
+   const span = Math.max(4, ...[a, b].map(({ occupied: [w, h, d] }) => Math.max(w, d) / h));
+   const unit = span / 128;
+   /** Sample the occupied rectangle with preserved aspect ratio and a shared baseline.
+    * @param view Front or side projection.
+    * @param height Occupied height in model pixels.
+    * @param floorGap Empty rows below the lowest occupied pixel.
+    * @returns Centered pixel positions at a common height of 32.
+    */
+   function mask(view: PNG, height: number, floorGap: number) {
+      let left = view.width,
+         right = 0;
+      for (let i = 0; i < view.width * view.height; i++) {
+         if (!view.data[4 * i + 3]) continue;
+         left = Math.min(left, i % view.width);
+         right = Math.max(right, i % view.width);
+      }
+      const width = right - left + 1;
+      const pixels = new Set<number>();
+      const half = Math.min(64, Math.ceil(width / (2 * height * unit)));
+      for (let y = 0; y < 32; y++) {
+         const row = view.height - floorGap - height + Math.floor(((y + 0.5) * height) / 32);
+         for (let x = -half; x < half; x++) {
+            const col = left + Math.floor(width / 2 + (x + 0.5) * height * unit);
+            if (col >= left && col <= right && view.data[4 * (row * view.width + col) + 3])
+               pixels.add(y * 128 + x);
+         }
+      }
+      return pixels;
+   }
+   /** Compare one orthographic axis.
+    * @param side Shared projection direction.
+    * @returns Rounded overlap or zero for unsampled outlines.
+    */
+   function overlap(side: 'front' | 'right') {
+      const first = mask(a[side], a.occupied[1], a.floorGap);
+      const second = mask(b[side], b.occupied[1], b.floorGap);
+      let common = 0;
+      for (const pixel of first) if (second.has(pixel)) common++;
+      return Math.round((100 * common) / Math.max(1, first.size + second.size - common));
+   }
+   return { front: overlap('front'), right: overlap('right') };
+}
+
 /** Fill a rectangular region on a review panel.
  * @param png Destination image.
  * @param x Left edge.
