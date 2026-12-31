@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { LibraryProject } from '@shared/api.ts';
 import type { PlanCard } from '@shared/model-plan.ts';
 import { terrainChunks } from '@shared/overworld.ts';
+import type { ProjectSpace } from '@shared/spaces.ts';
 import { versionLabel } from '@shared/versions.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
 import { message } from '@/api/client.ts';
@@ -39,6 +40,7 @@ function modelDetail(item: ModelSummary) {
 
 /** Browse all the active project's builds and model families together.
  * @param props Project data and supported actions.
+ * @param props.space Registered project owning the grid.
  * @param props.app Active settings, creation and refresh callbacks.
  * @param props.builds Construction summaries with live status.
  * @param props.plans Public preconstruction designs.
@@ -46,19 +48,20 @@ function modelDetail(item: ModelSummary) {
  * @returns Searchable and filterable inline previews with direct viewer links.
  */
 export function ProjectGrid({
+   space,
    plans,
    app,
    builds,
    models,
 }: {
    app: Workspace;
+   space: ProjectSpace;
    builds: LibraryProject[];
    plans: PlanCard[];
    models: ModelSummary[];
 }) {
    const [query, search] = useState('');
    const [order, sort] = useState('build');
-   const space = app.config.space;
    const [kind, filter] = useState('all');
    const [importing, show] = useState(false);
    const term = fold(query);
@@ -91,14 +94,14 @@ export function ProjectGrid({
          <main className="wrap gallery workspace-card">
             <div className="workspace-heading row">
                <div className="grow">
-                  <h1>{space?.name ?? 'Biblioteca anterior'}</h1>
-                  <p className="muted">{space ? releaseLabel(space.target) : 'Varias versiones'}</p>
+                  <h1>{space.name}</h1>
+                  <p className="muted">{releaseLabel(space.target)}</p>
                </div>
                <button
                   className="icon"
                   aria-label="Copiar ID del proyecto"
                   title="Copiar ID del proyecto"
-                  onClick={() => void app.copyId(space?.id ?? 'legacy')}
+                  onClick={() => void app.copyId(space.id)}
                >
                   <Copy size={18} />
                </button>
@@ -126,7 +129,7 @@ export function ProjectGrid({
                   {app.config.versions.length > 0 ? (
                      <button className="btn" onClick={() => app.show({ kind: 'create' })}>
                         <Plus size={16} />
-                        {app.config.space ? 'Nueva construcción' : 'Nuevo mundo'}
+                        Nueva construcción
                      </button>
                   ) : (
                      <a href="#ajustes" className="library-filter">
@@ -201,9 +204,6 @@ export function ProjectGrid({
                                     {build ? (build.world ? 'Mundo' : 'Construcción') : 'Modelo 3D'}
                                     <span aria-hidden="true">·</span>
                                     {detail}
-                                    {build && !app.config.space && (
-                                       <span>{versionLabel(build.version)}</span>
-                                    )}
                                  </p>
                               </div>
                            </Element>
@@ -237,9 +237,7 @@ export function ProjectGrid({
                      <p>
                         {!app.config.versions.length
                            ? 'Configura Java o importa un modelo para empezar.'
-                           : app.config.space
-                             ? 'Crea una construcción o importa un modelo para empezar.'
-                             : 'Crea un mundo o importa un modelo para empezar.'}
+                           : 'Crea una construcción o importa un modelo para empezar.'}
                      </p>
                   ) : (
                      <button className="btn" onClick={() => filter('all')}>

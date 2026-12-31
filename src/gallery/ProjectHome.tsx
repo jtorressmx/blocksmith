@@ -146,7 +146,6 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
             a.name.localeCompare(b.name, 'es')
       );
    if (order === 'old') projects.reverse();
-   projects.push({ id: 'legacy', name: 'Biblioteca anterior', release: 'Varias versiones' });
    const matches = projects.filter(
       (s) => fold(s.name + ' ' + s.release).includes(term) || s.id === term
    );
@@ -161,16 +160,37 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
                   Nuevo proyecto
                </button>
             </section>
-            <div className="row library-bar">
-               <SearchBox value={query} change={search} label="Buscar por nombre, versión o ID" />
-               <Select label="Ordenar proyectos" value={order} change={sort}>
-                  <option value="recent">Más nuevos</option>
-                  <option value="old">Más antiguos</option>
-                  <option value="name">Nombre A–Z</option>
-                  <option value="release">Versión</option>
-               </Select>
-            </div>
-            {matches.length ? (
+            {projects.length > 0 && (
+               <div className="row library-bar">
+                  <SearchBox
+                     value={query}
+                     change={search}
+                     label="Buscar por nombre, versión o ID"
+                  />
+                  <Select label="Ordenar proyectos" value={order} change={sort}>
+                     <option value="recent">Más nuevos</option>
+                     <option value="old">Más antiguos</option>
+                     <option value="name">Nombre A–Z</option>
+                     <option value="release">Versión</option>
+                  </Select>
+               </div>
+            )}
+            {!projects.length ? (
+               <div className="center">
+                  <h2>Aún no hay proyectos</h2>
+                  <p>
+                     Los archivos sin proyecto están en{' '}
+                     <a className="library-filter" href="/#construcciones">
+                        Construcciones
+                     </a>{' '}
+                     y{' '}
+                     <a className="library-filter" href="/#modelos">
+                        Modelos 3D
+                     </a>
+                     .
+                  </p>
+               </div>
+            ) : matches.length ? (
                <section className="space-list" aria-label="Proyectos">
                   {matches.map((project) => (
                      <SpaceCard key={project.id} project={project} app={app} />

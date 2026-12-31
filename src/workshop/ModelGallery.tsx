@@ -164,7 +164,7 @@ export function ModelGallery({
          ) : (
             <main className="wrap gallery model-gallery">
                <div className="row model-heading">
-                  <h1>Galería de modelos</h1>
+                  <h1>{app.config.space ? 'Modelos del proyecto' : 'Galería de modelos'}</h1>
                   <div className="row model-heading-actions">
                      <button className="btn" onClick={() => setImporting(true)}>
                         <Upload size={18} /> Importar modelo
@@ -286,7 +286,7 @@ export function ModelGallery({
                      close={() => setImporting(false)}
                      saved={(model) => {
                         setImporting(false);
-                        app.notify('Proyecto de taller importado.');
+                        app.notify('Modelo importado.');
                         location.hash = '#modelos/' + model.id;
                      }}
                   />

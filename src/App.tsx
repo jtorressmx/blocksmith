@@ -78,12 +78,23 @@ function legacyLocale() {
    }
 }
 
+/** Map legacy mixed-library links to standalone builds and bare project URLs to their contents. No inputs.
+ * @returns Route within the document's fixed workspace.
+ */
+function galleryRoute() {
+   const id = new URLSearchParams(location.search).get('workspace');
+   const scoped = id && id !== 'legacy';
+   const page = location.hash.slice(1);
+   if (page === 'contenido' && !scoped) return 'construcciones';
+   return !page && scoped ? 'contenido' : page;
+}
+
 /** Keep project and published model summaries in sync with MCP. No inputs.
  * The document provides the initial loading screen.
  * @returns The library, model workshop, settings, a project or a startup error.
  */
 export function App() {
-   const [page, navigate] = useState(location.hash.slice(1));
+   const [page, navigate] = useState(galleryRoute);
    const [config, configure] = useState<Setup>();
    const [directory, setDirectory] = useState<SpaceDirectory>();
    const [items, set] = useState<LibraryProject[]>([]);
@@ -136,12 +147,13 @@ export function App() {
          const initial = settings ? await setup() : undefined;
          const info = initial?.config;
          const open = /^#proyecto\/([0-9a-f-]{36})(?:\/|$)/i.exec(location.hash)?.[1];
+         const route = galleryRoute();
          const [next, published, index] = await Promise.all([
-            location.hash ? projects(open) : undefined,
-            location.hash === '#contenido' || location.hash.startsWith('#modelos')
+            route ? projects(open) : undefined,
+            route === 'contenido' || route.startsWith('modelos')
                ? modelGallery().catch(message)
                : undefined,
-            initial?.directory ?? (!location.hash ? spaces() : undefined),
+            initial?.directory ?? (!route ? spaces() : undefined),
          ]);
          if (info && !info.locale) {
             info.locale = legacyLocale();
@@ -210,7 +222,7 @@ export function App() {
          for (const popup of document.querySelectorAll<HTMLElement>(':popover-open')) {
             popup.hidePopover();
          }
-         navigate(location.hash.slice(1));
+         navigate(galleryRoute());
          show(null);
          setManualId(undefined);
          const page = location.protocol === 'app:' ? document.getElementById('root') : window;
@@ -369,8 +381,14 @@ export function App() {
             )
          ) : !section && directory ? (
             <ProjectHome app={app} directory={directory} />
-         ) : section === 'contenido' ? (
-            <ProjectGrid plans={plans} app={app} builds={items} models={objects} />
+         ) : section === 'contenido' && config.space ? (
+            <ProjectGrid
+               space={config.space}
+               plans={plans}
+               app={app}
+               builds={items}
+               models={objects}
+            />
          ) : (
             <Gallery favorites={page === 'favoritos'} items={items} app={app} />
          )}

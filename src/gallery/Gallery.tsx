@@ -212,7 +212,7 @@ export function Gallery({
                        : app.config.space
                          ? 'Crea una construcción o importa un archivo compatible con este proyecto.'
                          : manualProjectCreation.enabled
-                           ? 'Crea un proyecto o importa una construcción de Java o Bedrock.'
+                           ? 'Crea o importa una construcción de Java o Bedrock.'
                            : 'Crea un mundo o importa una construcción o un mapa de Blocksmith.'}
                </p>
                {query && (

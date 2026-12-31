@@ -13,7 +13,7 @@ import { Radius, WorldArea } from './WorldArea.tsx';
 import { type Panel, projectLink, type Workspace } from '@/app/workspace.ts';
 
 const labels = {
-   create: ['Nuevo proyecto', 'Crear proyecto'],
+   create: ['Nueva construcción', 'Crear construcción'],
    import: ['Importar archivo', 'Importar'],
    rename: ['Renombrar construcción', 'Guardar'],
    remove: ['Eliminar construcción', 'Eliminar'],
@@ -73,10 +73,7 @@ export function ProjectDialog({
    const [error, fail] = useState('');
    const [busy, save] = useState(false);
    const { kind } = panel;
-   const [title, action] =
-      app.config.space && kind === 'create'
-         ? ['Nueva construcción', 'Crear construcción']
-         : labels[kind];
+   const [title, action] = labels[kind];
    const terrain = kind === 'create' ? app.config.terrain[version] : undefined;
    const landscape =
       source || (worldsOnly ? (terrain?.sources.includes('seed') ? 'world' : 'saved') : 'flat');
@@ -394,11 +391,7 @@ export function ProjectDialog({
                )}
                {(creating || kind === 'rename') && (
                   <label>
-                     {worldsOnly && !saved
-                        ? 'Nombre del mundo'
-                        : app.config.space
-                          ? 'Nombre de la construcción'
-                          : 'Nombre del proyecto'}
+                     {worldsOnly && !saved ? 'Nombre del mundo' : 'Nombre de la construcción'}
                      <input
                         required
                         placeholder="Ej. Refugio de montaña"

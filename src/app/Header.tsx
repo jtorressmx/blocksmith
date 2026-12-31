@@ -28,7 +28,7 @@ export function SettingsLink({ projectId }: { projectId?: string }) {
 
 /** Present library navigation.
  * @param props Current gallery view.
- * @param props.space Current project or previous library.
+ * @param props.space Open project, or null in the global libraries.
  * @param props.section Active library section, including its filters and detail views.
  * @param props.onHome Optional callback returning constructions to the first page without arguments.
  * @returns The brand, construction and workshop links and settings shortcut.
@@ -43,35 +43,43 @@ export function Header({
    onHome?: () => void;
 }) {
    return (
-      <header className={section === 'projects' ? 'top directory-header' : 'top'}>
+      <header className="top">
          <div className="wrap row">
             <a className="brand" href="/" aria-label="Blocksmith">
                <img src="/block.svg" width="36" height="40" alt="" />
                <span>Blocksmith</span>
             </a>
             <nav aria-label="Principal">
-               <a href="/" aria-current={section === 'projects' ? 'page' : undefined}>
+               <a
+                  href="/"
+                  aria-current={section === 'projects' ? 'page' : space ? 'location' : undefined}
+               >
                   Proyectos
                </a>
-               {section !== 'projects' && (
-                  <>
-                     <a
-                        href="#construcciones"
-                        aria-current={section === 'builds' ? 'page' : undefined}
-                        onClick={(event) => {
-                           if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
-                              onHome?.();
-                        }}
-                     >
-                        Construcciones
-                     </a>
-                     <a href="#modelos" aria-current={section === 'models' ? 'page' : undefined}>
-                        Modelos 3D
-                     </a>
-                  </>
-               )}
+               <a
+                  href="/#construcciones"
+                  aria-current={!space && section === 'builds' ? 'page' : undefined}
+                  onClick={(event) => {
+                     if (
+                        !space &&
+                        !event.ctrlKey &&
+                        !event.metaKey &&
+                        !event.shiftKey &&
+                        !event.altKey
+                     )
+                        onHome?.();
+                  }}
+               >
+                  Construcciones
+               </a>
+               <a
+                  href="/#modelos"
+                  aria-current={!space && section === 'models' ? 'page' : undefined}
+               >
+                  Modelos 3D
+               </a>
             </nav>
-            {section !== 'projects' && (
+            {space && (
                <a
                   className="current-space"
                   href="#contenido"
@@ -79,7 +87,7 @@ export function Header({
                   title="Ver contenido del proyecto"
                >
                   <FolderOpen size={18} />
-                  <span className="ellipsis">{space?.name ?? 'Biblioteca anterior'}</span>
+                  <span className="ellipsis">{space.name}</span>
                </a>
             )}
             <SettingsLink />

@@ -12,16 +12,14 @@ import './banner.css';
 export function Banner({ app }: { app: Workspace }) {
    return (
       <section className="banner">
-         <h1>Mis construcciones</h1>
+         <h1>{app.config.space ? 'Construcciones del proyecto' : 'Mis construcciones'}</h1>
          {app.config.versions.length ? (
             <div className="row">
                <button className="btn primary" onClick={() => app.show({ kind: 'create' })}>
                   <Plus size={20} />
-                  {app.config.space
+                  {app.config.space || manualProjectCreation.enabled
                      ? 'Nueva construcción'
-                     : manualProjectCreation.enabled
-                       ? 'Nuevo proyecto'
-                       : 'Nuevo mundo'}
+                     : 'Nuevo mundo'}
                </button>
                {Object.values(app.config.terrain).some(Boolean) && (
                   <button

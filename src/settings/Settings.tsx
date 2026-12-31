@@ -451,8 +451,12 @@ export function Settings({
    category: string;
    projectId?: string;
 }) {
-   const back = projectId ? projectLink(projectId) : '#';
-   const backLabel = projectId ? 'Volver al simulador' : 'Volver a proyectos';
+   const back = projectId ? projectLink(projectId) : app.config.space ? '#contenido' : '#';
+   const backLabel = projectId
+      ? 'Volver al simulador'
+      : app.config.space
+        ? 'Volver al proyecto'
+        : 'Volver a proyectos';
    useEffect(() => {
       if (!projectId) return;
       /** Return to the project after nested controls have handled their own dismissal.
