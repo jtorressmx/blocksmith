@@ -3,6 +3,9 @@
    flex-wrap: wrap;
    margin-block: 32px var(--gap);
 }
+.model-heading-actions {
+   flex-wrap: wrap;
+}
 .model-gallery h1 {
    font-size: clamp(32px, 3.65vw, 48px);
    margin: 0;

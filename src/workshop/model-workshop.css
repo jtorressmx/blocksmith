@@ -42,7 +42,7 @@
 .model-status .lucide-circle-check {
    color: var(--green);
 }
-.model-copy-id {
+.model-header-action {
    height: 36px;
    padding-inline: 13px;
    font-size: 13px;
@@ -518,11 +518,11 @@
       width: 14px;
       height: 14px;
    }
-   .model-copy-id {
+   .model-header-action {
       padding: 0;
       width: 36px;
    }
-   .model-copy-id span,
+   .model-header-action span,
    .rig-tabs {
       display: none;
    }

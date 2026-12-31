@@ -452,10 +452,10 @@ function checkMinecraft(family: ModelFamily): void {
 
 /** Validate the entire merged document against the same schema used on reopening.
  * @param input Complete stored or prospective document, including the format tag.
- * @param reading Open an existing row, including pre-v4 families that may need event repair.
+ * @param mode Open or import a saved family, including pre-v4 event scopes. Reads skip motion preflight.
  * @returns Editable fields and the exact serialized value approved for storage.
  */
-export function validateFamily(input: unknown, reading = false) {
+export function validateFamily(input: unknown, mode?: 'read' | 'import') {
    const result = storedFamily.safeParse(input);
    if (!result.success)
       throw new UserError(
@@ -467,7 +467,11 @@ export function validateFamily(input: unknown, reading = false) {
    if (family.style === 'minecraft') checkMinecraft(family);
    const document = encodeFamily(family, format);
    try {
-      const { cost, warnings } = relations(family, reading && format < 4, reading);
+      const { cost, warnings } = relations(
+         family,
+         mode !== undefined && format < 4,
+         mode === 'read'
+      );
       return { family, document, warnings, cost };
    } catch (error) {
       if (error instanceof AppearanceError) throw new UserError(error.message);

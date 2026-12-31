@@ -4,6 +4,7 @@ import {
    Check,
    CircleCheck,
    Copy,
+   Download,
    Film,
    Footprints,
    Focus,
@@ -37,6 +38,7 @@ import {
 import type { Structure } from '@shared/model-parts.ts';
 import { availableSounds } from '@shared/sound-engine.ts';
 import { modelStyles } from '@shared/voxels.ts';
+import { downloadModelProject, message } from '@/api/client.ts';
 import { Select } from '@/components/Controls.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
@@ -271,16 +273,18 @@ function ModelViewport({
 /** Explore the style and contents of one published family without changing its design.
  * @param props Workshop inputs.
  * @param props.model One published revision, remounted on replacement.
- * @param props.copy Copy a model ID or resource reference with the workspace clipboard fallback.
+ * @param props.app Shared clipboard and project export feedback.
  * @returns A rotatable object with optional variants, states and purpose.
  */
 export function ModelWorkshop({
    model,
-   copy,
+   app,
 }: {
    model: WorkshopModel;
-   copy: Workspace['copyId'];
+   app: Pick<Workspace, 'copyId' | 'notify'>;
 }) {
+   const copy = app.copyId;
+   const [exporting, setExporting] = useState(false);
    const view = useRef<ReturnType<typeof modelView> | null>(null);
    const transport = useRef<HTMLButtonElement>(null);
    const [running, setRunning] = useState(false);
@@ -384,6 +388,22 @@ export function ModelWorkshop({
       if (tab !== 'Secuencia') flushSync(() => openTool('Secuencia'));
       transport.current?.click();
    }
+
+   /** Save the complete published family shown in the viewer. No inputs.
+    * @returns Completion after offering the file or reporting the failure.
+    */
+   async function exportProject(): Promise<void> {
+      if (exporting) return;
+      setExporting(true);
+      try {
+         await downloadModelProject(model);
+      } catch (error) {
+         app.notify(message(error));
+      } finally {
+         setExporting(false);
+      }
+   }
+
    const label = [model.name, appearanceName].filter(Boolean).join(' · ');
    const sketch = model.stage === 'sketch';
    return (
@@ -417,7 +437,17 @@ export function ModelWorkshop({
                />
             )}
             <button
-               className="btn model-copy-id"
+               className="btn model-header-action"
+               aria-label={exporting ? 'Exportando proyecto' : 'Exportar proyecto'}
+               title="Exportar proyecto .bsmodel"
+               disabled={exporting}
+               onClick={() => void exportProject()}
+            >
+               <Download size={16} />
+               <span>{exporting ? 'Exportando…' : 'Exportar proyecto'}</span>
+            </button>
+            <button
+               className="btn model-header-action"
                aria-label="Copiar ID del modelo"
                title="Copiar ID del modelo"
                onClick={() => void copy(model.id)}

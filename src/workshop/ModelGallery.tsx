@@ -8,6 +8,7 @@ import {
    Pencil,
    PlugZap,
    SearchX,
+   Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -18,6 +19,7 @@ import { message, readModel } from '@/api/client.ts';
 import { SearchBox, Select } from '@/components/Controls.tsx';
 import { Header } from '@/app/Header.tsx';
 import { ModelCard } from './ModelCard.tsx';
+import { ModelImportDialog } from './ModelImportDialog.tsx';
 import { ModelLibraryDialog } from './ModelLibraryDialog.tsx';
 import { fold, settingsLink, type Workspace } from '@/app/workspace.ts';
 import './model-gallery.css';
@@ -74,10 +76,10 @@ async function loadWorkshop() {
 /** Load the selected public revision and its viewer, canceling obsolete reads on navigation.
  * @param props Current model selection.
  * @param props.id Stable identifier from the gallery.
- * @param props.copy Copy the model ID with shared clipboard feedback.
+ * @param props.app Shared clipboard and export feedback.
  * @returns A workshop, a loading state or a recoverable error.
  */
-function OpenModel({ id, copy }: { id: string; copy: Workspace['copyId'] }) {
+function OpenModel({ id, app }: { id: string; app: Pick<Workspace, 'copyId' | 'notify'> }) {
    const [workshop, show] = useState<{
       model: WorkshopModel;
       View: Awaited<ReturnType<typeof loadWorkshop>>;
@@ -96,7 +98,7 @@ function OpenModel({ id, copy }: { id: string; copy: Workspace['copyId'] }) {
          });
       return () => controller.abort();
    }, [id, attempt]);
-   if (workshop) return <workshop.View model={workshop.model} copy={copy} />;
+   if (workshop) return <workshop.View model={workshop.model} app={app} />;
    return (
       <main className="center">
          {error ? (
@@ -146,6 +148,7 @@ export function ModelGallery({
    const [style, setStyle] = useState('all');
    const [groupId, select] = useState('');
    const [editor, edit] = useState<ModelLibrary | 'new'>();
+   const [importing, setImporting] = useState(false);
    const assigned =
       editor === 'new' ? new Set(libraries.flatMap((entry) => entry.modelIds)) : undefined;
    const group = libraries.find((entry) => entry.id === groupId);
@@ -173,14 +176,19 @@ export function ModelGallery({
       <>
          {!id && <Header section="models" />}
          {id ? (
-            <OpenModel key={id + ':' + current?.revision} id={id} copy={app.copyId} />
+            <OpenModel key={id + ':' + current?.revision} id={id} app={app} />
          ) : (
             <main className="wrap gallery model-gallery">
                <div className="row model-heading">
                   <h1>Galería de modelos</h1>
-                  <button className="btn primary" onClick={() => edit('new')}>
-                     <FolderPlus size={18} /> Nueva librería
-                  </button>
+                  <div className="row model-heading-actions">
+                     <button className="btn" onClick={() => setImporting(true)}>
+                        <Upload size={18} /> Importar proyecto
+                     </button>
+                     <button className="btn primary" onClick={() => edit('new')}>
+                        <FolderPlus size={18} /> Nueva librería
+                     </button>
+                  </div>
                </div>
                <div className="row library-bar">
                   <SearchBox value={query} label="Buscar por nombre o ID" change={search} />
@@ -285,6 +293,16 @@ export function ModelGallery({
                         clearFilters();
                         select(id ?? '');
                         void app.refresh().catch((error) => app.notify(message(error)));
+                     }}
+                  />
+               )}
+               {importing && (
+                  <ModelImportDialog
+                     close={() => setImporting(false)}
+                     saved={(model) => {
+                        setImporting(false);
+                        app.notify('Proyecto de taller importado.');
+                        location.hash = '#modelos/' + model.id;
                      }}
                   />
                )}

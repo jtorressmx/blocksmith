@@ -5,6 +5,7 @@ import type { LiveCursor, LiveEvent } from '@shared/live.ts';
 import { serializeMap } from '@shared/map.ts';
 import type { WorkshopModel } from '@shared/model-family.ts';
 import type { LibraryChange, ModelCardChange, ModelLibrary } from '@shared/model-libraries.ts';
+import { maxModelProjectBytes, modelProjectExtension } from '@shared/model-project.ts';
 import {
    worldFormat,
    type ChunkPosition,
@@ -344,6 +345,32 @@ function offer(file: Blob, name: string, extension: string) {
    anchor.download = (exportName(name) || 'Blocksmith') + extension;
    anchor.click();
    setTimeout(() => URL.revokeObjectURL(anchor.href), 10000);
+}
+
+/** Download an editable workshop family and its referenced resources.
+ * @param model Name and revision selected in the workshop.
+ * @returns Completion after offering the versioned project file.
+ */
+export async function downloadModelProject(model: Pick<ModelSummary, 'id' | 'name' | 'revision'>) {
+   const query = new URLSearchParams({ id: model.id, revision: String(model.revision) });
+   const response = await request('model-project?' + query);
+   offer(await response.blob(), model.name, modelProjectExtension);
+}
+
+/** Import a selected workshop archive as a new published model.
+ * @param file Local archive selected in the model gallery.
+ * @returns Metadata for the new model.
+ */
+export async function uploadModelProject(file: File): Promise<ModelSummary> {
+   if (file.size > maxModelProjectBytes)
+      throw new Error('El proyecto de taller supera los 32 MiB.');
+   return (
+      await request('model-project', {
+         method: 'POST',
+         body: file,
+         headers: { 'Content-Type': 'application/octet-stream' },
+      })
+   ).json();
 }
 
 /** Download the versioned navigation file without block data or local progress.

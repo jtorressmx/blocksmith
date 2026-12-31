@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { emptyMap } from '../../shared/map.ts';
+import { maxModelProjectBytes, modelProjectExtension } from '../../shared/model-project.ts';
 import { assetId } from '../../shared/sound-schema.ts';
 import { worldTypes } from '../../shared/overworld.ts';
 import { species } from '../../shared/types.ts';
@@ -15,6 +16,7 @@ import {
    modelLibraries,
 } from '../core/workshop/model-libraries.ts';
 import { galleryModels } from '../core/workshop/activity.ts';
+import { exportModelProject, importModelProject } from '../core/workshop/model-project.ts';
 import { listModels, modelCover, workshopModel } from '../core/workshop/models.ts';
 import { stored } from '../core/projects/queries.ts';
 import { assetWave } from '../core/workshop/sound-assets.ts';
@@ -25,7 +27,7 @@ import { bedrock, nativeState } from '../game/resources/bedrock.ts';
 import { entityModel } from '../game/models/entity.ts';
 import { blockNames, catalog, model, sound, texture } from '../game/index.ts';
 import { stackSizes } from '../game/resources/registry.ts';
-import { json, payload } from './http.ts';
+import { bytes, json, payload } from './http.ts';
 import { observe } from '../live/observers.ts';
 import { projectActivity } from '../live/registry.ts';
 import { starters } from './starters.ts';
@@ -99,6 +101,24 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json({ id: changeModelLibrary(await payload(req)) });
       case 'GET /api/voxel-models':
          return json(q.has('id') ? workshopModel(z.uuid().parse(q.get('id'))) : listModels());
+      case 'GET /api/model-project': {
+         const archive = exportModelProject(
+            z.uuid().parse(q.get('id')),
+            z.coerce.number().int().positive().parse(q.get('revision'))
+         );
+         return new Response(archive, {
+            headers: {
+               'Content-Type': 'application/zip',
+               'Content-Disposition': 'attachment; filename="model' + modelProjectExtension + '"',
+               'Cache-Control': 'no-store',
+            },
+         });
+      }
+      case 'POST /api/model-project':
+         return json(
+            await importModelProject(await bytes(req, maxModelProjectBytes), req.signal),
+            201
+         );
       case 'GET /api/voxel-cover': {
          const cover = modelCover(
             z.uuid().parse(q.get('id')),

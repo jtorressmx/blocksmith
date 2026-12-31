@@ -153,6 +153,85 @@ export function textureAsset(id: string, bank?: TextureBank) {
    return asset;
 }
 
+/** Enforce the texture declaration and the family's game target.
+ * @param family Model that references the texture.
+ * @param texture Editable texture declaration.
+ * @param local Provenance of the resolved resource, omitted for an independent PNG.
+ * @returns Nothing.
+ */
+function checkTextureOrigin(family: ModelFamily, texture: Texture, local?: Local): void {
+   const target = family.purpose?.target;
+   if (
+      JSON.stringify(local) !== JSON.stringify(texture.local) ||
+      (local &&
+         ((target?.edition && target.edition !== local.edition) ||
+            (target?.version && target.version !== local.version)))
+   )
+      throw new UserError('La textura ' + texture.id + ' no coincide con su origen o destino.');
+}
+
+/** Record a validated texture in an active publication transaction.
+ * @param id Content address or installation reference ID.
+ * @param local Game provenance, omitted for an independent asset.
+ * @param png Independent image data or null for a game reference.
+ * @returns Nothing.
+ */
+function storeTexture(id: string, local: Local | undefined, png: Buffer | null): void {
+   database
+      .prepare(
+         'INSERT INTO visual_assets(id,local,png) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET png=excluded.png,local=excluded.local'
+      )
+      .run(id, local ? JSON.stringify(local) : null, png);
+}
+
+/** Collect independent images in a published family without copying game installation assets.
+ * @param family Model whose textures are being exported.
+ * @returns Verified PNGs keyed by content address.
+ */
+export function projectTextures(family: ModelFamily) {
+   const files = new Map<string, Buffer>();
+   for (const texture of family.visuals?.textures ?? []) {
+      const id = texture.assetId;
+      if (!id || texture.local) continue;
+      const asset = files.has(id) ? undefined : textureAsset(id);
+      checkTextureOrigin(family, texture, asset?.local);
+      if (asset) files.set(id, asset.png);
+   }
+   return files;
+}
+
+/** Verify and restore imported images and game references in the model transaction.
+ * @param family Imported model containing complete texture declarations.
+ * @param take Read and consume the PNG file for the requested asset ID.
+ * @returns Nothing.
+ */
+export function restoreTextures(family: ModelFamily, take: (id: string) => Buffer): void {
+   const seen = new Map<string, Local | undefined>();
+   for (const texture of family.visuals?.textures ?? []) {
+      const { assetId: id, local } = texture;
+      if (!id) continue;
+      if (seen.has(id)) {
+         checkTextureOrigin(family, texture, seen.get(id));
+         continue;
+      }
+      checkTextureOrigin(family, texture, local);
+      const png = local ? null : take(id);
+      if (local) {
+         const row = database.prepare('SELECT local FROM visual_assets WHERE id=?').get(id);
+         if (row && row.local !== JSON.stringify(local))
+            throw new UserError(
+               'Una referencia de textura del proyecto entra en conflicto con la galería.'
+            );
+      } else if (png) {
+         if (address({ png }) !== id)
+            throw new UserError('El PNG del proyecto no coincide con su identificador.');
+         decode(png);
+      }
+      storeTexture(id, local, png);
+      seen.set(id, local);
+   }
+}
+
 /** Resolve all external sprites, optionally committing inside the model transaction.
  * @param family Validated model.
  * @param bank Session imports.
@@ -164,21 +243,9 @@ export function sprites(family: ModelFamily, bank: TextureBank, store = false) {
    for (const t of family.visuals?.textures ?? []) {
       if (!t.assetId) continue;
       const { local, png } = textureAsset(t.assetId, bank);
-      const target = family.purpose?.target;
-      if (
-         JSON.stringify(local) !== JSON.stringify(t.local) ||
-         (local &&
-            ((target?.edition && target.edition !== local.edition) ||
-               (target?.version && target.version !== local.version)))
-      )
-         throw new UserError('La textura ' + t.id + ' no coincide con su origen o destino.');
+      checkTextureOrigin(family, t, local);
       result.set(t.id, decode(png));
-      if (store)
-         database
-            .prepare(
-               'INSERT INTO visual_assets(id,local,png) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET png=excluded.png,local=excluded.local'
-            )
-            .run(t.assetId, local ? JSON.stringify(local) : null, local ? null : png);
+      if (store) storeTexture(t.assetId, local, local ? null : png);
    }
    return result;
 }

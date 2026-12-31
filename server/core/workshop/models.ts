@@ -38,6 +38,12 @@ const metadata = z.object({
 
 type Target = Pick<ModelSummary, 'id' | 'revision'>;
 type Draft = ModelFamily & { name: string; replace?: Target };
+type Publication = {
+   draft: Draft;
+   document: string;
+   count: number;
+   cover: ReturnType<typeof modelPreview>;
+};
 type Changes = Partial<Omit<Draft, 'purpose' | 'replace' | 'structure' | 'pixelsPerBlock'>> & {
    purpose?: ModelFamily['purpose'] | null;
    structure?: ModelFamily['structure'] | null;
@@ -92,24 +98,34 @@ export function resourceInfo(family: ModelFamily, bank?: SoundBank) {
    };
 }
 
-/** Read a consistent snapshot, interpreting legacy designs as independent base models.
+/** Read the saved family and its portable editable document, including legacy base-only designs.
  * @param id Family UUID, unchanged for a legacy model.
  * @param revision Expected revision when starting a replacement or exporting.
- * @returns Metadata and the editable family without writing back or guessing a purpose.
+ * @returns Publication metadata, editable definitions and the versioned document.
  */
-export function readModel(id: string, revision?: number): PublishedModel {
+export function readModelSnapshot(id: string, revision?: number) {
    const row = database.prepare(`SELECT ${columns},design FROM voxel_models WHERE id=?`).get(id);
    if (!row) throw new UserError('El modelo no está disponible.');
    const info = summary(row);
    if (revision !== undefined && info.revision !== revision)
       throw new UserError('El elemento ha cambiado. Consulta su revisión actual.');
    const data: unknown = JSON.parse(z.string().parse(row.design));
-   const { family } = validateFamily(
+   const { family, document } = validateFamily(
       data && typeof data === 'object' && 'format' in data
          ? data
          : { format: 3, design: data, variants: [], states: [] },
-      true
+      'read'
    );
+   return { info, family, document };
+}
+
+/** Read a consistent editable model with its resource origins.
+ * @param id Published model UUID.
+ * @param revision Optional revision to check against the publication.
+ * @returns Metadata and the editable family, including game dependencies.
+ */
+export function readModel(id: string, revision?: number): PublishedModel {
+   const { info, family } = readModelSnapshot(id, revision);
    return { ...info, ...family, ...resourceInfo(family) };
 }
 
@@ -276,45 +292,85 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
  * @returns Saved metadata with the next revision. A concurrent write leaves the row untouched.
  */
 export function publishModel(
-   candidate: ReturnType<typeof prepareModel>,
+   candidate: Publication,
    stage: ModelSummary['stage'],
    bank: SoundBank = new Map(),
    textures: TextureBank = new Map(),
    retire?: () => void
 ): ModelSummary {
    return transaction(() => {
-      const { draft, document, count, cover } = candidate;
-      const { name, replace, ...family } = draft;
+      const { draft: family } = candidate;
       storeAssets(family, bank);
       sprites(family, textures, true);
-      const values = [
-         Date.now(),
-         name,
-         stage,
-         count,
-         'steps' in family.design ? family.design.steps.length : family.design.cuboids.length,
-         JSON.stringify(family.design.size),
-         document,
-         cover.image,
-      ];
-      const row = replace
-         ? database
-              .prepare(
-                 `UPDATE voxel_models SET revision=revision+1,updated=?,name=?,stage=?,count=?,stepCount=?,size=?,design=?,cover=?
-            WHERE id=? AND revision=? RETURNING ${columns}`
-              )
-              .get(...values, replace.id, replace.revision)
-         : database
-              .prepare(
-                 `INSERT INTO voxel_models (id,revision,updated,name,stage,count,stepCount,size,design,cover)
-            VALUES (?,1,?,?,?,?,?,?,?,?) RETURNING ${columns}`
-              )
-              .get(randomUUID(), ...values);
-      if (!row)
-         throw new UserError(
-            'El elemento ha cambiado o ya no existe. Consulta su revisión actual.'
-         );
+      const saved = writeModel(candidate, stage);
       retire?.();
-      return summary(row);
+      return saved;
    });
+}
+
+/** Restore an imported document as a new publication with its own identity.
+ * @param name Saved display name.
+ * @param stage Saved visual maturity.
+ * @param input Untrusted editable family document with its own format.
+ * @param restoreResources Validate and store the resources referenced by the received family.
+ * @returns The new model at revision one, after all resources have been committed.
+ */
+export function restoreModel(
+   name: string,
+   stage: ModelSummary['stage'],
+   input: unknown,
+   restoreResources: (family: ModelFamily) => void
+): ModelSummary {
+   const { family, document } = validateFamily(input, 'import');
+   const frame = checkGeometry(family);
+   const candidate = {
+      draft: { ...family, name },
+      document,
+      count: frame.count,
+      cover: modelPreview(frame, family.structure),
+   };
+   return transaction(() => {
+      restoreResources(family);
+      return writeModel(candidate, stage);
+   });
+}
+
+/** Insert or update a validated publication inside an active write transaction.
+ * @param candidate Approved family document and regenerated cover.
+ * @param stage Selected visual maturity.
+ * @returns New metadata. Replacement requires the expected revision.
+ */
+function writeModel(candidate: Publication, stage: ModelSummary['stage']): ModelSummary {
+   const {
+      draft: { name, replace, design },
+      document,
+      count,
+      cover,
+   } = candidate;
+   const values = [
+      Date.now(),
+      name,
+      stage,
+      count,
+      'steps' in design ? design.steps.length : design.cuboids.length,
+      JSON.stringify(design.size),
+      document,
+      cover.image,
+   ];
+   const row = replace
+      ? database
+           .prepare(
+              `UPDATE voxel_models SET revision=revision+1,updated=?,name=?,stage=?,count=?,stepCount=?,size=?,design=?,cover=?
+            WHERE id=? AND revision=? RETURNING ${columns}`
+           )
+           .get(...values, replace.id, replace.revision)
+      : database
+           .prepare(
+              `INSERT INTO voxel_models (id,revision,updated,name,stage,count,stepCount,size,design,cover)
+            VALUES (?,1,?,?,?,?,?,?,?,?) RETURNING ${columns}`
+           )
+           .get(randomUUID(), ...values);
+   if (!row)
+      throw new UserError('El elemento ha cambiado o ya no existe. Consulta su revisión actual.');
+   return summary(row);
 }

@@ -11,7 +11,7 @@ import { assetId, soundSource } from '../../../shared/sound-schema.ts';
 import { localEffect } from '../../game/resources/sound.ts';
 import { database } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
-import { decode, recipe, synth, wav } from './sound-codec.ts';
+import { decode, readWav, recipe, synth, wav } from './sound-codec.ts';
 
 const source = z.union([
    z.strictObject({
@@ -41,6 +41,14 @@ const info = z.strictObject({
 type Info = z.infer<typeof info>;
 type Asset = { info: Info; pcm: Buffer | null; file?: string };
 export type SoundBank = Map<string, Asset>;
+export const projectSound = z.strictObject({
+   info,
+   file: z
+      .string()
+      .regex(/^minecraft\/sounds\/[a-z0-9_/-]+\.ogg$/)
+      .optional(),
+});
+type ProjectSound = z.infer<typeof projectSound>;
 
 /** Identify canonical PCM or an exact game reference bound to its original bytes.
  * @param bytes PCM file or local Ogg object.
@@ -120,12 +128,14 @@ export async function stageAsset(bank: SoundBank, input: z.infer<typeof soundImp
 function lookup(id: string, bank: SoundBank): Asset {
    const staged = bank.get(id);
    if (staged) return staged;
-   const row = database.prepare('SELECT info,pcm FROM sound_assets WHERE id=?').get(id);
+   const row = database
+      .prepare('SELECT info,pcm,file FROM sound_assets LEFT JOIN sound_files USING(id) WHERE id=?')
+      .get(id);
    if (row) {
       const metadata = info.parse(JSON.parse(String(row.info)));
       const pcm = row.pcm instanceof Uint8Array ? Buffer.from(row.pcm) : null;
       if (metadata.id === id && (metadata.local || (pcm && digest(pcm) === id)))
-         return { info: metadata, pcm };
+         return { info: metadata, pcm, file: typeof row.file === 'string' ? row.file : undefined };
    }
    throw new UserError('Muestra ausente o dañada. Vuelve a importar el recurso ' + id + '.');
 }
@@ -230,6 +240,76 @@ export function referencedAssets(family: ModelFamily, bank: SoundBank) {
    return ids;
 }
 
+/** Collect the exact published audio entries, including game references without installation bytes.
+ * @param family Published model whose samples and simultaneous layers are being exported.
+ * @returns Metadata and stored PCM for each referenced sound.
+ */
+export function projectSounds(family: ModelFamily) {
+   const bank: SoundBank = new Map();
+   return Array.from(referencedAssets(family, bank), (id) => lookup(id, bank));
+}
+
+/** Verify all archived sound entries before recording them inside the publication transaction.
+ * @param family Imported model with validated audio definitions.
+ * @param sounds Resource metadata from the project manifest.
+ * @param take Read and consume the WAV file for the requested asset ID.
+ * @returns Nothing.
+ */
+export function restoreSounds(
+   family: ModelFamily,
+   sounds: ProjectSound[],
+   take: (id: string) => Buffer
+): void {
+   const ids = sampleIds(family);
+   const bank: SoundBank = new Map();
+   for (const { info: metadata, file } of sounds) {
+      const { id, name, source, local, recipe, rate, channels, frames, bytes, durationMs } =
+         metadata;
+      if (
+         !ids.delete(id) ||
+         name.length < 1 ||
+         name.length > 80 ||
+         (source === 'minecraft') !== Boolean(local) ||
+         (source === 'procedural') !== Boolean(recipe) ||
+         (file && !local) ||
+         rate < 8000 ||
+         rate > 96000 ||
+         (channels !== 1 && channels !== 2) ||
+         frames < 1 ||
+         frames > rate * 30 ||
+         channels * frames > 3000000 ||
+         bytes !== 44 + channels * frames * 2 ||
+         durationMs !== (frames * 1000) / rate
+      )
+         throw new UserError('Los metadatos de audio del proyecto son incoherentes.');
+      const pcm = local ? null : take(id);
+      if (local) {
+         const row = database.prepare('SELECT info FROM sound_assets WHERE id=?').get(id);
+         if (
+            row &&
+            JSON.stringify(info.parse(JSON.parse(String(row.info))).local) !== JSON.stringify(local)
+         )
+            throw new UserError(
+               'Una referencia de audio del proyecto entra en conflicto con la galería.'
+            );
+      } else if (pcm) {
+         if (pcm.length !== bytes || digest(pcm) !== id)
+            throw new UserError('El WAV del proyecto no coincide con su identificador.');
+         const signal = readWav(pcm);
+         if (
+            signal.rate !== rate ||
+            signal.channels.length !== channels ||
+            signal.channels[0].length !== frames ||
+            !wav(signal).equals(pcm)
+         )
+            throw new UserError('El WAV del proyecto no coincide con sus metadatos.');
+      }
+      bank.set(id, { info: metadata, pcm, file });
+   }
+   if (ids.size) throw new UserError('Faltan muestras de audio en el proyecto.');
+   storeAssets(family, bank);
+}
+
 /** Commit only referenced imports inside the family revision transaction.
  * @param family Validated family.
  * @param bank Session-local imports.
@@ -237,7 +317,10 @@ export function referencedAssets(family: ModelFamily, bank: SoundBank) {
  */
 export function storeAssets(family: ModelFamily, bank: SoundBank) {
    const insert = database.prepare(
-      'INSERT INTO sound_assets(id,info,pcm) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET pcm=excluded.pcm'
+      `INSERT INTO sound_assets(id,info,pcm) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET
+         pcm=excluded.pcm,
+         info=CASE WHEN json_extract(sound_assets.info,'$.local') IS json_extract(excluded.info,'$.local')
+            THEN sound_assets.info ELSE excluded.info END`
    );
    for (const id of referencedAssets(family, bank)) {
       const asset = bank.get(id);
