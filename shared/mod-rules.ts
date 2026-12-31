@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { animalBehavior } from './animal-behavior.ts';
 import { blockSpec, defaultBlock, type BlockSpec } from './block-mod.ts';
 import type { ModelFamily, StaticDesign } from './model-family.ts';
 import type { Point } from './types.ts';
@@ -12,12 +13,12 @@ export type ModTarget = {
 } & (
    | {
         edition: 'java';
-        adapter: 'fabric-1.21.1-v1';
+        adapter: 'fabric-1.21.1-v1' | 'fabric-1.21.1-v2';
         java: number;
         loader: string;
         fabricApi: string;
      }
-   | { edition: 'bedrock'; adapter: 'bedrock-v1' }
+   | { edition: 'bedrock'; adapter: 'bedrock-v1' | 'bedrock-v2' }
 );
 
 export const entitySpec = blockSpec.pick({ namespace: true, path: true, name: true }).extend({
@@ -33,7 +34,9 @@ export const entitySpec = blockSpec.pick({ namespace: true, path: true, name: tr
    wander: z.boolean().describe('Pick nearby destinations and walk to them.'),
    look: z.boolean().describe('Look at nearby players.'),
 });
-export type EntitySpec = z.infer<typeof entitySpec>;
+export const animalSpec = entitySpec.extend(animalBehavior.shape);
+export type AnimalSpec = z.infer<typeof animalSpec>;
+export type EntitySpec = z.infer<typeof entitySpec> | AnimalSpec;
 export const modKind = z.enum(['block', 'entity']);
 export type ModKind = z.infer<typeof modKind>;
 export const rulesKey = z.strictObject({
@@ -45,7 +48,7 @@ export const rulesKey = z.strictObject({
 });
 export const modConfiguration = z.discriminatedUnion('kind', [
    rulesKey.extend({ kind: z.literal('block'), spec: blockSpec.partial() }),
-   rulesKey.extend({ kind: z.literal('entity'), spec: entitySpec.partial() }),
+   rulesKey.extend({ kind: z.literal('entity'), spec: animalSpec.partial() }),
 ]);
 export type ModConfiguration = z.infer<typeof modConfiguration>;
 export type ModelModRequest = z.infer<typeof rulesKey> & {
@@ -67,10 +70,26 @@ export const fabric1211 = {
    kinds: ['block', 'entity'],
 } satisfies ModTarget;
 
+export const fabricAnimals = {
+   ...fabric1211,
+   adapter: 'fabric-1.21.1-v2',
+   rulesVersion: 2,
+   kinds: ['entity'],
+} satisfies ModTarget;
+
 const bedrockV1 = ['1.26.70', '1.26.30', '1.21.80'];
 
 export const modProfiles: ModTarget[] = [
    fabric1211,
+   fabricAnimals,
+   ...bedrockV1.map((version): ModTarget => ({
+      id: 'bedrock:' + version,
+      edition: 'bedrock',
+      adapter: 'bedrock-v2',
+      version,
+      rulesVersion: 2,
+      kinds: ['entity'],
+   })),
    ...bedrockV1.map((version): ModTarget => ({
       id: 'bedrock:' + version,
       edition: 'bedrock',

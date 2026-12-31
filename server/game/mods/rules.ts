@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { animalBehavior, animalPresets, behaviorProblem } from '../../../shared/animal-behavior.ts';
 import {
    blockProblem,
    blockSpec,
@@ -7,6 +8,7 @@ import {
    reservedNamespaces,
 } from '../../../shared/block-mod.ts';
 import {
+   animalSpec,
    defaultEntity,
    entityProblem,
    entitySpec,
@@ -84,7 +86,45 @@ const creatureV1 = {
       design: 'Non-overlapping rigid cuboids. Origin at the bottom center of the canvas, front +Z.',
    },
 };
+const animalV2 = {
+   ...creatureV1,
+   schema: animalSpec,
+   actions: [...creatureV1.actions, ...Object.keys(animalBehavior.shape)],
+   units: { ...creatureV1.units, eggSeconds: 'seconds', loot: 'items per adult' },
+};
 const elements = {
+   'fabric-1.21.1-v2': {
+      entity: {
+         ...animalV2,
+         bindings: {
+            ...fabric.entity,
+            wander: 'WanderAroundGoal',
+            panic: 'EscapeDangerGoal',
+            paddle: 'EntityNavigation + water targets',
+            food: 'TemptGoal',
+            breed: 'AnimalMateGoal + FollowParentGoal',
+            milk: 'interactMob + ItemUsage.exchangeStack',
+            eggSeconds: 'saved egg timer',
+            loot: 'entity loot table',
+         },
+      },
+   },
+   'bedrock-v2': {
+      entity: {
+         ...animalV2,
+         automatic: [...animalV2.automatic, 'spawn egg'],
+         bindings: {
+            ...bedrock.entity,
+            panic: 'minecraft:behavior.panic',
+            paddle: 'minecraft:behavior.random_swim',
+            food: 'minecraft:behavior.tempt',
+            breed: 'minecraft:breedable',
+            milk: 'minecraft:interact',
+            eggSeconds: 'minecraft:spawn_entity',
+            loot: 'minecraft:loot',
+         },
+      },
+   },
    'fabric-1.21.1-v1': {
       block: {
          ...blockV1,
@@ -107,10 +147,20 @@ const elements = {
    },
 } satisfies Record<
    ModTarget['adapter'],
-   {
-      block: typeof blockV1 & { bindings: typeof fabric.block; units: Record<string, string> };
-      entity: typeof creatureV1 & { bindings: typeof fabric.entity };
-   }
+   Partial<
+      Record<
+         ModKind,
+         {
+            schema: z.ZodObject;
+            problem: typeof blockProblem;
+            geometry: typeof creatureV1.geometry;
+            actions: string[];
+            automatic: string[];
+            units: Record<string, string>;
+            bindings: Record<string, string>;
+         }
+      >
+   >
 >;
 
 /** List the static catalog independently of game installations or compiler availability.
@@ -131,7 +181,10 @@ export function contract(query: Query) {
       throw new UserError(
          'La combinación de destino, versión de reglas y tipo no está disponible. Consulta list_mod_targets.'
       );
-   const rules = elements[target.adapter][query.kind];
+   const adapter = elements[target.adapter];
+   const rules =
+      query.kind === 'entity' ? adapter.entity : 'block' in adapter ? adapter.block : undefined;
+   if (!rules) throw new UserError('El perfil no incluye este tipo de elemento.');
    return {
       target,
       adapter: target.adapter,
@@ -162,8 +215,17 @@ export function describeRules(query: Query) {
    const { schema, geometry, bindings, actions, units, automatic } = rules;
    const defaults =
       query.kind === 'entity' ? defaultEntity('Example', [16, 16, 16]) : defaultBlock('Example');
+   const animals = schema === animalSpec;
    return {
       ...resolved,
+      presets: animals ? animalPresets : undefined,
+      constraints: animals
+         ? [
+              'paddle requires swim',
+              'breed requires food other than none',
+              'loot replaces the full list',
+           ]
+         : undefined,
       kind: query.kind,
       rulesVersion: query.rulesVersion,
       geometry: { style: 'minecraft', pixelsPerBlock: 16, ...geometry },
@@ -178,7 +240,7 @@ export function describeRules(query: Query) {
          'automatic world spawning',
          'custom code',
       ],
-      example: { ...query, spec: defaults },
+      example: { ...query, spec: animals ? { ...defaults, ...animalPresets.duck } : defaults },
    };
 }
 
@@ -190,6 +252,8 @@ export function describeRules(query: Query) {
 export function validateModFamily(family: ModelFamily, mod: ModConfiguration): void {
    const { target, rules } = contract(mod);
    const intent = family.purpose?.target;
+   const conflict = mod.kind === 'entity' && behaviorProblem(mod.spec);
+   if (conflict) throw new UserError(conflict);
    if (!rules.schema.partial().safeParse(mod.spec).success)
       throw new UserError('Revisa los campos admitidos por el perfil con get_mod_rules.');
    if (family.style !== 'minecraft' || family.purpose?.category !== rules.geometry.category)
@@ -216,5 +280,6 @@ export function modStatus(family: ModelFamily, design = family.design) {
    } = contract(mod);
    const missing = Object.keys(schema.shape).filter((key) => !Object.hasOwn(mod.spec, key));
    const geometry = problem(family, design);
-   return { ready: !missing.length && !geometry, missing, geometry };
+   const conflict = mod.kind === 'entity' ? behaviorProblem(mod.spec) : undefined;
+   return { ready: !missing.length && !geometry && !conflict, missing, geometry, conflict };
 }

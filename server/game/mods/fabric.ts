@@ -4,6 +4,7 @@ import type { BlockSpec } from '../../../shared/block-mod.ts';
 import { type Side, sides } from '../../../shared/faces.ts';
 import { fabric1211, type EntitySpec } from '../../../shared/mod-rules.ts';
 import type { EntityMesh } from './entity-mesh.ts';
+import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
 import { entrypoint, fabricClasses } from './fabric-runtime.ts';
 import { json, testFunction } from './pack.ts';
@@ -18,7 +19,8 @@ function metadata(spec: BlockSpec | EntitySpec, revision: number): Record<string
    const block = 'sound' in spec;
    const assets = 'assets/' + namespace + '/lang/';
    const language = json({ [(block ? 'block.' : 'entity.') + namespace + '.' + path]: name });
-   const { loader, fabricApi, version, java, rulesVersion, id } = fabric1211;
+   const { loader, fabricApi, version, java, id } = fabric1211;
+   const rulesVersion = 'panic' in spec ? 2 : 1;
    return {
       'fabric.mod.json': json({
          schemaVersion: 1,
@@ -54,6 +56,7 @@ export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision:
       zipSync({
          ...metadata(spec, revision),
          ...(await fabricEntityClasses(spec, mesh)),
+         ...('panic' in spec ? animalLoot(spec) : {}),
          ['assets/' + spec.namespace + '/textures/entity/' + spec.path + '.png']: mesh.png,
       })
    );

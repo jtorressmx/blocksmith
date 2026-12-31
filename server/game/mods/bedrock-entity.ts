@@ -2,6 +2,7 @@ import { PNG } from 'pngjs';
 
 import { type Side, sides } from '../../../shared/faces.ts';
 import type { EntitySpec } from '../../../shared/mod-rules.ts';
+import { bedrockGoals, bedrockLoot, lifeStages } from './bedrock-animal.ts';
 import { bedrockPacks } from './bedrock-pack.ts';
 import type { EntityMesh } from './entity-mesh.ts';
 import { json } from './pack.ts';
@@ -77,14 +78,22 @@ function eggColors(png: Uint8Array) {
  * @param identifier Namespaced entity ID shared with the client.
  * @param spec Validated collision dimensions, attributes and optional goals.
  * @param version Supported behavior format for the selected engine.
+ * @param loot Relative path for the adult death drops.
  * @returns A behavior document usable with /summon and a creative spawn egg.
  */
-function entityBehavior(identifier: string, spec: EntitySpec, version: string): Buffer {
+function entityBehavior(
+   identifier: string,
+   spec: EntitySpec,
+   version: string,
+   loot: string
+): Buffer {
    const { width, height, health, speed, swim, wander, look } = spec;
+   const animal = 'panic' in spec;
    return json({
-      format_version: version,
+      format_version: animal ? '1.21.80' : version,
       'minecraft:entity': {
          description: { identifier, is_spawnable: true, is_summonable: true },
+         ...(animal ? lifeStages(identifier, spec, loot) : {}),
          components: {
             'minecraft:type_family': { family: [spec.namespace, 'mob'] },
             'minecraft:health': { value: health, max: health },
@@ -95,15 +104,20 @@ function entityBehavior(identifier: string, spec: EntitySpec, version: string): 
             'minecraft:movement': { value: speed },
             'minecraft:movement.basic': {},
             'minecraft:jump.static': {},
-            'minecraft:navigation.walk': {
-               avoid_damage_blocks: true,
-               avoid_water: !swim,
-               can_swim: swim,
-               can_path_over_water: swim,
-            },
-            'minecraft:behavior.float': swim ? { priority: 1 } : undefined,
-            'minecraft:behavior.random_stroll': wander ? { priority: 2 } : undefined,
-            'minecraft:behavior.look_at_player': look ? { priority: 3 } : undefined,
+            [animal && spec.paddle ? 'minecraft:navigation.generic' : 'minecraft:navigation.walk']:
+               {
+                  avoid_damage_blocks: true,
+                  avoid_water: !swim,
+                  can_swim: swim,
+                  can_path_over_water: swim,
+               },
+            ...(animal
+               ? bedrockGoals(spec)
+               : {
+                    'minecraft:behavior.float': swim ? { priority: 1 } : undefined,
+                    'minecraft:behavior.random_stroll': wander ? { priority: 2 } : undefined,
+                    'minecraft:behavior.look_at_player': look ? { priority: 3 } : undefined,
+                 }),
          },
       },
    });
@@ -132,7 +146,9 @@ export function bedrockEntity(
    const model = 'geometry.' + key;
    const texture = 'textures/entity/' + key;
    const look = 'animation.' + key + '.look';
-   behavior['entities/' + key + '.json'] = entityBehavior(identifier, spec, version);
+   const loot = 'loot_tables/entities/' + key + '.json';
+   if ('panic' in spec && spec.loot.length) behavior[loot] = bedrockLoot(spec);
+   behavior['entities/' + key + '.json'] = entityBehavior(identifier, spec, version, loot);
    assets['models/entity/' + key + '.geo.json'] = geometry(model, mesh);
    assets[texture + '.png'] = mesh.png;
    assets['entity/' + key + '.entity.json'] = json({

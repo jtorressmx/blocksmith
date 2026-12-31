@@ -1,8 +1,9 @@
 import { corners, normals, sides } from '../../../shared/faces.ts';
-import { type EntitySpec, entitySpec } from '../../../shared/mod-rules.ts';
+import { animalSpec, type EntitySpec, entitySpec } from '../../../shared/mod-rules.ts';
 import type { Point } from '../../../shared/types.ts';
 import { UserError } from '../../core/limits.ts';
 import type { EntityMesh } from './entity-mesh.ts';
+import { animalGoals, animalMethods } from './fabric-animal.ts';
 import { compileFabric } from './fabric-compiler.ts';
 import { entityApi, entityIntermediary1211 } from './fabric-entity-signatures.ts';
 
@@ -23,11 +24,17 @@ export function entityEntrypoints(namespace: string): { main: string[]; client: 
  * @returns Server-safe Java source without client classes.
  */
 function creature(name: string, spec: EntitySpec): string {
-   const goals = [
-      spec.swim && 'field_6201.method_6277(0, new class_1347(this));',
-      spec.wander && 'field_6201.method_6277(1, new class_1394(this, 1.0));',
-      spec.look && 'field_6201.method_6277(2, new class_1361(this, class_1657.class, 8f, 1f));',
-   ].filter(Boolean);
+   const animal = 'panic' in spec;
+   const goals = animal
+      ? animalGoals(spec)
+      : [
+           spec.swim && 'field_6201.method_6277(0, new class_1347(this));',
+           spec.wander && 'field_6201.method_6277(1, new class_1394(this, 1.0));',
+           spec.look &&
+              'field_6201.method_6277(2, new class_1361(this, class_1657.class, 8f, 1f));',
+        ]
+           .filter(Boolean)
+           .join('\n         ');
    return `package blocksmith.generated;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -36,7 +43,7 @@ import net.minecraft.*;
 public final class ${name} implements ModInitializer {
    static final class_1299 TYPE = class_1299$class_1300.method_5903(Creature::new, class_1311.field_6294)
       .method_17687(${spec.width}f, ${spec.height}f)
-      .method_5905("${spec.namespace}:${spec.path}");
+      .method_5905(null);
 
    /** Register the type and its living attributes. No inputs or return value. */
    @Override
@@ -49,7 +56,7 @@ public final class ${name} implements ModInitializer {
       FabricDefaultAttributeRegistry.register(TYPE, attributes);
    }
 
-   public static final class Creature extends class_1314 {
+   public static final class Creature extends ${animal ? 'class_1429' : 'class_1314'} {
       /** Construct a persistent creature for a summoned or saved entity.
        * @param type Registered entity type.
        * @param world World containing the creature.
@@ -57,13 +64,15 @@ public final class ${name} implements ModInitializer {
       public Creature(class_1299 type, class_1937 world) {
          super(type, world);
          method_5971();
+         ${animal && spec.paddle ? 'method_5941(class_7.field_18,0f);' : ''}
       }
 
       /** Install the selected goals in priority order. No inputs or return value. */
       @Override
       protected void method_5959() {
-         ${goals.join('\n         ')}
+         ${goals}
       }
+      ${animal ? animalMethods(spec) : ''}
    }
 }`;
 }
@@ -166,6 +175,7 @@ public final class ${name} implements ClientModInitializer {
          if (entity.method_5767()) return;
          matrices.method_22903();
          try {
+            ${'panic' in spec ? 'if (((class_1309)entity).method_6109()) matrices.method_22905(0.5f,0.5f,0.5f);' : ''}
             float heading = ${heading};
             matrices.method_22907(class_7833.field_40716.rotationDegrees(-heading));
             var pose = matrices.method_23760();
@@ -207,7 +217,7 @@ export async function fabricEntityClasses(
    spec: EntitySpec,
    mesh: EntityMesh
 ): Promise<Record<string, Uint8Array>> {
-   const checked = entitySpec.safeParse(spec);
+   const checked = ('panic' in spec ? animalSpec : entitySpec).safeParse(spec);
    if (!checked.success)
       throw new UserError('Revisa las propiedades de la criatura antes de compilarla.');
    const entries = entityEntrypoints(checked.data.namespace);

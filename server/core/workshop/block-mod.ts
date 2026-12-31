@@ -22,12 +22,14 @@ import { contract, modStatus } from '../../game/mods/rules.ts';
 import { UserError } from '../limits.ts';
 
 const builders = {
+   'fabric-1.21.1-v2': { entity: fabricEntity },
+   'bedrock-v2': { entity: bedrockEntity },
    'fabric-1.21.1-v1': { block: fabricMod, entity: fabricEntity },
    'bedrock-v1': { block: bedrockAddon, entity: bedrockEntity },
 } satisfies Record<
    ModTarget['adapter'],
    {
-      block: typeof fabricMod | typeof bedrockAddon;
+      block?: typeof fabricMod | typeof bedrockAddon;
       entity: typeof fabricEntity | typeof bedrockEntity;
    }
 >;
@@ -108,6 +110,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
    const { target, adapter, requirements, rules } = contract(mod);
    const { design, variant, state } = selectModel(family, { variantId, stateId });
    const status = modStatus({ ...family, mod }, design);
+   if (status?.conflict) throw new UserError(status.conflict);
    if (status?.geometry) throw new UserError(status.geometry);
    if (status?.missing.length)
       throw new UserError(
@@ -128,7 +131,10 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       stateId: state?.id,
       format: target.edition === 'java' ? ('jar' as const) : ('mcaddon' as const),
    };
-   const spec = rules.schema.parse(mod.spec);
+   const parsed = rules.schema.safeParse(mod.spec);
+   if (!parsed.success)
+      throw new UserError('Revisa los campos de la entidad y la versión elegida.');
+   const spec = parsed.data;
    if ('width' in spec) {
       const mesh = entityMesh(size, cuboids, palette);
       const bytes = await builder.entity(spec, mesh, revision, target.version);
@@ -138,10 +144,11 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          bytes,
          filename: modFilename(spec, target, revision),
          summon: summonCommand(spec),
-         scope: 'rigid-passive-entity',
+         scope: 'panic' in spec ? 'animal' : 'rigid-passive-entity',
          spec,
       };
    }
+   if (!('block' in builder)) throw new UserError('Selecciona un perfil de bloque.');
    const textures = blockTextures(cuboids[0], palette);
    const bytes = await builder.block(spec, textures, revision, target.version);
    readModelSnapshot(id, revision);
