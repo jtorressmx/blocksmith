@@ -126,7 +126,7 @@ function SessionRow({
    simultaneous: boolean;
 }) {
    const [confirm, ask] = useState(false);
-   const { name, started, canDisconnect, summary } = session;
+   const { name, started, canDisconnect, workspace, summary } = session;
    const label = name === 'codex-mcp-client' ? 'Codex' : name;
    const time =
       simultaneous && started
@@ -136,9 +136,9 @@ function SessionRow({
       <li className="row">
          <div className="grow">
             <strong dir="auto">{summary ?? label}</strong>
-            {(summary || time) && (
+            {(summary || workspace || time) && (
                <small className="muted">
-                  {[summary && label, time].filter(Boolean).join(' · ')}
+                  {[summary && label, workspace, time].filter(Boolean).join(' · ')}
                </small>
             )}
          </div>

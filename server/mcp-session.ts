@@ -11,10 +11,15 @@ export const sessionIdle = 60000;
 
 /** Track visible work on one reusable stdio connection.
  * @param client Reported client name from the MCP handshake.
+ * @param workspace Callback without arguments returning the current project label.
  * @param disconnect Close this connection's stdio transport without arguments.
  * @returns Methods to advertise active calls, retire the indicator and close the lease.
  */
-export function announce(client: string, disconnect: () => Promise<void>) {
+export function announce(
+   client: string,
+   disconnect: () => Promise<void>,
+   workspace: () => string | undefined
+) {
    const id = randomUUID();
    const file = join(sessionFolder, id + '.json');
    const stop = join(sessionFolder, id + '.stop');
@@ -81,6 +86,7 @@ export function announce(client: string, disconnect: () => Promise<void>) {
                name,
                version: mcpBuild,
                started,
+               workspace: workspace(),
                summary,
                active: true,
                canDisconnect: true,

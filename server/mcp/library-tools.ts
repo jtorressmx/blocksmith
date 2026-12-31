@@ -167,7 +167,7 @@ export function registerLibrary(server: McpServer): void {
       'list_projects',
       {
          description:
-            'Find projects with saved blocks or terrain by name, UUID or edition. Results include UUIDs and revisions in recency order. Follow nextOffset within the same filters.',
+            'Find constructions in this workspace (legacy requires saved blocks or terrain) by name, UUID or edition. Results include UUIDs and revisions in recency order. Follow nextOffset within the same filters.',
          annotations: query,
          inputSchema: {
             offset,
@@ -201,7 +201,7 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start a construction inside the assigned workspace as a Java or Bedrock project using a version ID from list_versions. Keep its ID. Empty workspaces without terrain appear in the library after their first block save and expire after an hour of inactivity. To abandon one use finish_activity with discardEmpty:true. Optionally include terrain or a complete user-provided .bsmap. For terrain see guide topic worlds. For existing projects use inspect_project.',
+            'Start a construction inside the assigned workspace as a Java or Bedrock project using a version ID from list_versions. Keep its ID. Versioned workspaces keep empty constructions. In legacy only, builds without terrain appear in the library after their first block save and expire after an hour of inactivity. To abandon one use finish_activity with discardEmpty:true. Optionally include terrain or a complete user-provided .bsmap. For terrain see guide topic worlds. For existing projects use inspect_project.',
          annotations: addition,
          inputSchema: {
             name,

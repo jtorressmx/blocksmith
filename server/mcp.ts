@@ -136,7 +136,8 @@ function createHost({ era }: McpRequestContext): McpServer {
             record(client) && typeof client.name === 'string'
                ? client.name
                : (host.server.getClientVersion()?.name ?? 'Cliente MCP'),
-            () => connection.close()
+            () => connection.close(),
+            () => assigned?.name ?? (assigned === null ? 'Biblioteca anterior' : undefined)
          );
       }
       if (

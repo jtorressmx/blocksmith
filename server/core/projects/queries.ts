@@ -8,7 +8,7 @@ import { minecraftVersion } from '../../../shared/versions.ts';
 import { installations } from '../../game/resources/installations.ts';
 import { discover } from '../../live/registry.ts';
 import { chunkList } from '../../world/storage.ts';
-import { database } from './database.ts';
+import { currentSpace, database } from './database.ts';
 import type { Blueprint } from '../geometry.ts';
 import { Grid } from '../grid.ts';
 import { UserError } from '../limits.ts';
@@ -76,6 +76,7 @@ const emptyLifetime = 60 * 60_000;
  * @returns Nothing. Recent viewer and MCP activity extend a workspace's lifetime.
  */
 function collectEmpty(open?: string): void {
+   if (currentSpace()) return;
    const now = Date.now();
    const candidates = database
       .prepare(
@@ -120,9 +121,9 @@ export function list(open?: string): Project[] {
    collectEmpty(open);
    return database
       .prepare(
-         `SELECT ${columns} ${latest} WHERE s.count>0 OR p.id=? OR EXISTS (SELECT 1 FROM overworlds WHERE id=p.id) ORDER BY p.updated DESC,p.rowid DESC`
+         `SELECT ${columns} ${latest} WHERE ? OR s.count>0 OR p.id=? OR EXISTS (SELECT 1 FROM overworlds WHERE id=p.id) ORDER BY p.updated DESC,p.rowid DESC`
       )
-      .all(open ?? null)
+      .all(currentSpace() ? 1 : 0, open ?? null)
       .map(summary);
 }
 

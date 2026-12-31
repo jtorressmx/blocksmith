@@ -298,6 +298,13 @@ async function sessions(): Promise<McpSession[]> {
                version: z.string(),
                started: z.int().positive().optional(),
                active: z.boolean().optional(),
+               workspace: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(80)
+                  .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+                  .optional(),
                summary: z
                   .string()
                   .trim()
@@ -328,6 +335,7 @@ async function sessions(): Promise<McpSession[]> {
             active.push({
                id,
                name: info.name,
+               workspace: info.workspace,
                summary: info.summary,
                started: info.started,
                canDisconnect: info.canDisconnect,

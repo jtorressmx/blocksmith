@@ -41,7 +41,7 @@ function publish(
 ) {
    if (dataDir === ':memory:')
       throw new UserError('La biblioteca temporal no admite exportaciones a disco.');
-   const directory = join(dataDir, 'exports');
+   const directory = join(dataDir, 'exports', currentSpace()?.id ?? '');
    const path = join(directory, id + '-' + randomUUID() + extension);
    mkdirSync(directory, { recursive: true });
    writeFileSync(path, bytes, { flag: 'wx' });
