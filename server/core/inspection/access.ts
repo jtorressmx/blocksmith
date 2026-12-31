@@ -2,7 +2,9 @@ import { cellKey as key } from '../../../shared/map.ts';
 import type { Build, Point } from '../../../shared/types.ts';
 import type { Space } from '../../../src/scene/space.ts';
 import { normals } from '../../game/models/faces.ts';
+import { sturdy } from '../../game/states/neighbors.ts';
 import type { State } from '../../game/states/state.ts';
+import { groundFor } from '../../world/storage.ts';
 import { direction } from '../editing/placement.ts';
 
 export type Route = { entrance: Point; destinations: Point[] };
@@ -257,7 +259,7 @@ function interiors(
  * @param space Shared spatial lookup for this build.
  * @param states Installed palette states.
  * @param furniture Flags for furnishings in palette order.
- * @param route Optional explicit accessibility checks.
+ * @param route Optional explicit checks including the exposed ground of authored biome maps.
  * @param route.entrance Standing position on the approach.
  * @param route.destinations Standing positions in rooms, on landings or beside furniture.
  * @returns Walkable cells, distinct steps on shortest paths to reachable stops, reachability lookup, candidate empty rooms and a bounded route report.
@@ -269,6 +271,7 @@ export function access(
    furniture: boolean[],
    route?: Route
 ) {
+   const ground = route && build.world?.biomeMap ? groundFor(build) : undefined;
    const cells = new Map<number, Cell>();
    const roofs = new Map<number, number>();
    const pass = states.map(passable);
@@ -279,7 +282,7 @@ export function access(
       low = 0;
 
    /**
-    * Test a single body cell against the snapshot and passable states.
+    * Test a single body cell against effective blocks and any exposed map terrain.
     * @param x East coordinate.
     * @param y Body cell elevation.
     * @param z South coordinate.
@@ -287,7 +290,24 @@ export function access(
     */
    function clear(x: number, y: number, z: number) {
       const id = space.at(x, y, z);
-      return id < 0 || pass[id];
+      return id < 0 ? !ground?.at(x, y, z) : pass[id];
+   }
+
+   /** Extend an explicit walking route onto solid terrain without treating the landscape as rooms.
+    * @param at Candidate feet position.
+    * @returns Existing model cell, newly reached terrain cell or undefined when blocked.
+    */
+   function standing(at: Point) {
+      const index = key(...at);
+      const known = cells.get(index);
+      if (known || !ground) return known;
+      const [x, y, z] = at;
+      if (space.at(x, y - 1, z) >= 0 || !clear(x, y, z) || !clear(x, y + 1, z)) return;
+      const base = ground.state(x, y - 1, z);
+      if (!base || !sturdy(base, 'up')) return;
+      const cell: Cell = { at, distance: -1, seen: true, floor: false };
+      cells.set(index, cell);
+      return cell;
    }
 
    /**
@@ -362,7 +382,7 @@ export function access(
       areas.find((area) => area.covered >= 9)?.at ??
       areas[0]?.at ??
       cells.values().next().value?.at;
-   const start = origin && cells.get(key(...origin));
+   const start = origin && standing(origin);
    const queue: Cell[] = [];
    if (start) {
       start.distance = 0;
@@ -372,7 +392,7 @@ export function access(
       const [x, y, z] = cell.at;
       for (const [dx, , dz] of directions) {
          for (let h = y - 1; h <= y + 1; h++) {
-            const next = cells.get(key(x + dx, h, z + dz));
+            const next = standing([x + dx, h, z + dz]);
             if (!next || next.distance >= 0 || !connected(cell.at, next.at, states, space, clear))
                continue;
             next.distance = cell.distance + 1;
@@ -402,7 +422,7 @@ export function access(
 
    const paths = new Set<Point>();
    const destinations = route?.destinations.map((at) => {
-      const target = cells.get(key(...at));
+      const target = standing(at);
       const steps = target?.distance;
       const status = !start
          ? 'invalidEntrance'

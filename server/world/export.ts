@@ -66,5 +66,10 @@ export async function exportWorld(
       type: layout.type,
       spawn: layout.spawn,
       offsetY: layout.shift,
+      ...(build.world?.biomeMap && {
+         biome: build.world.biomeMap.biome,
+         mode: 'adventure',
+         boundary: { block: 'minecraft:barrier', minY: -64, maxY: 319, outside: 'void' },
+      }),
    };
 }

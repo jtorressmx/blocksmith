@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { biomeDesign } from '../../shared/biome-schema.ts';
 import { emptyMap } from '../../shared/map.ts';
 import { maxModelProjectBytes, modelProjectExtension } from '../../shared/model-project.ts';
 import { assetId } from '../../shared/sound-schema.ts';
@@ -48,7 +49,14 @@ import { bytes, json, payload } from './http.ts';
 import { observe } from '../live/observers.ts';
 import { projectActivity } from '../live/registry.ts';
 import { starters } from './starters.ts';
-import { prepareArea, prepareInput, previewArea, previewInput } from '../world/preview.ts';
+import {
+   prepareArea,
+   prepareInput,
+   previewArea,
+   previewBiome,
+   previewInput,
+} from '../world/preview.ts';
+import { landscape } from '../world/biome.ts';
 import { importWorld } from '../world/archive.ts';
 import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
@@ -62,7 +70,7 @@ const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) 
 /** Dispatch same-origin library and rendering requests.
  * @param req Local browser request.
  * @param url Parsed path and query.
- * @returns Published static model families, project data, bounded live reads or a binary asset.
+ * @returns Model families, project data, terrain previews, bounded live reads or a binary asset.
  */
 export async function api(req: Request, url: URL): Promise<Response> {
    const { pathname, searchParams: q } = url;
@@ -121,6 +129,15 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(await prepareArea(prepareInput.parse(await payload(req)), req.signal));
       case 'POST /api/world-area':
          return json(await previewArea(previewInput.parse(await payload(req)), req.signal));
+      case 'POST /api/biome-area': {
+         const input = z.strictObject({ version, design: biomeDesign }).parse(await payload(req));
+         const site = landscape(input.version, input.design);
+         return json({
+            image: previewBiome(site),
+            columns: site.world.biomeMap.columns,
+            spawn: site.spawn,
+         });
+      }
       case 'POST /api/world-import':
          if (!req.body) throw new UserError('Selecciona una partida.');
          return json(await importWorld(req.body, req.signal));

@@ -25,6 +25,7 @@ export const instructions = [
    'Before project or model work use select_workspace with the project ID supplied by the player. If given a project name, resolve it with list_workspaces. Ask if the intended project is ambiguous. There is no default. Use legacy only when the player wants the previous library. Only create_workspace when explicitly asked for a new project. Selection lasts for this connection. A workspace contains multiple builds (list_projects, create_project), models and media. Respect its version for builds and target for mods. Legacy is the previous shared library.',
    'For project or model work, call set_session_task once with a brief public summary in the player’s language. Update it when switching work. Activity clears after publish_model, commit_preview or finish_activity; otherwise use title:null when done. Reuse the connection and any required preview IDs for follow-ups.',
    'For builds reuse the project ID and revision, or select a version ID from list_versions. Load get_design_guide once for design work unless the skill is already in context. Use guide:false on create_project if already loaded.',
+   'For a playable biome map load topic worlds and use create_biome_map, then edit_blocks for landmarks and export_world for delivery. edit_map and .bsmap manage places only.',
    'Keep the latest previewId and base revision in one connection. Inspect targeted cells or views. Review the final draft before committing. After an uncertain write inspect saved state before retrying.',
    'Reuse publications in this workspace via list_models and inspect_model. For Minecraft blocks made of one solid 16³ cube, edit_blocks accepts state:{id,revision,selection?,rotate?} and the same format in replace. Use selection:{variantId?,stateId?} for appearances. After saving blocks, set_entities accepts {model:{id,revision,selection?},position,yaw} alongside native species. Preserve unrelated entries. The build pins the rest appearance. Native world and structure exports cannot include local workshop appearances.',
    'For large scripted Bedrock scenery, export_world with type void accepts an export-only landscape behind saved blocks. Check its absolute coordinates, materials and spawn in the exported world. It is not part of the editable project or its review. See get_mod_catalog with view composition on bedrock:1.26.70 for flight, custom item and projectile examples.',
@@ -35,7 +36,7 @@ export const instructions = [
 ].join(' ');
 
 /**
- * Offer focused Markdown guides to resource and tool clients and an explicit build prompt.
+ * Offer focused guides to resource and tool clients and a build or playable map prompt.
  * @param server Host for the guides and the prompt accepting the player brief.
  * @returns Nothing.
  */
@@ -64,7 +65,7 @@ export function registerPrompt(server: McpServer): void {
       'design_build',
       {
          description:
-            'Design and review a Minecraft Java or Bedrock build in Blocksmith from a natural language request.',
+            'Design and review a Minecraft Java or Bedrock build or playable biome map from a natural language request.',
          argsSchema: z.object({
             brief: z
                .string()

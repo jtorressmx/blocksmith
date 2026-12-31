@@ -1,4 +1,5 @@
 import { MAX_COORD, MIN_COORD } from '../../shared/map.ts';
+import { cellIndex, type Overworld } from '../../shared/overworld.ts';
 import type { Point } from '../../shared/types.ts';
 import type { Neighbor } from '../game/states/neighbors.ts';
 import type { State } from '../game/states/state.ts';
@@ -8,6 +9,23 @@ export class UserError extends Error {}
 export const MAX_BLOCKS = 250_000;
 export const MAX_VOLUME = 16_777_216;
 export { MAX_COORD, MIN_COORD };
+
+/** Protect authored boundaries and the unbreakable floor, including fractional entity positions.
+ * @param world Project base, absent for ordinary plans.
+ * @param x East coordinate.
+ * @param y Block or feet elevation.
+ * @param z South coordinate.
+ * @returns Nothing. Rejects writes outside the playable area.
+ */
+export function checkMapCell(world: Overworld | undefined, x: number, y: number, z: number) {
+   if (!world?.biomeMap) return;
+   if (y < -63 || y > 319 || cellIndex(world, Math.floor(x), Math.floor(y), Math.floor(z)) < 0)
+      throw new UserError(
+         'La posición [' +
+            [x, y, z].join(', ') +
+            '] sale del mapa. Usa el interior del contorno entre Y −63 y 319.'
+      );
+}
 
 /**
  * Scope sparse lookups to a block, treating neighbors outside the signed range as air.

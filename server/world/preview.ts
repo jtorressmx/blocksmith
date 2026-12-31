@@ -1,6 +1,7 @@
 import { PNG } from 'pngjs';
 import { z } from 'zod';
 
+import { perimeter, playable } from '../../shared/biome.ts';
 import {
    bedrockWorldVersion,
    worldVersion,
@@ -9,6 +10,7 @@ import {
    type WorldPreview,
 } from '../../shared/overworld.ts';
 import { bounds, readArea } from './area.ts';
+import type { landscape } from './biome.ts';
 import { generate } from './generate.ts';
 import { resolveSave } from './saves.ts';
 import { chunkList, worldInput } from './storage.ts';
@@ -54,6 +56,51 @@ function material(state: string) {
    if (/oak|planks|log|wood|spruce|chest/.test(name)) return 0xb9945f;
    if (/deepslate|coal|obsidian|black/.test(name)) return 0x555360;
    return 0x979896;
+}
+
+/** Draw a north-up relief map with the precise exterior barrier and spawn column.
+ * @param site Validated ground plan before any construction or persistent writes.
+ * @returns Base64 PNG at an integer number of pixels per block.
+ */
+export function previewBiome(site: ReturnType<typeof landscape>) {
+   const { width, mask, heights, materials, waterY, spawn, range } = site;
+   const scale = Math.ceil(384 / width);
+   const side = width * scale;
+   const image = new PNG({ width: side, height: side });
+   for (let i = 0; i < mask.length; i++) {
+      const x = i % width,
+         z = Math.floor(i / width);
+      let color = mask[i] === perimeter ? 0xf3b855 : 0x202328;
+      if (mask[i] === playable) {
+         const y = heights[i];
+         const north = mask[i - width] === playable ? heights[i - width] : y;
+         const west = mask[i - 1] === playable ? heights[i - 1] : y;
+         const water = waterY !== undefined && waterY > y;
+         const rgb = material(water ? 'water' : materials[i]);
+         const height = (y - range[0]) / Math.max(1, range[1] - range[0]);
+         const shade = water
+            ? -3 * (waterY - y)
+            : Math.max(-65, Math.min(34, (2 * y - north - west) * 9 + height * 30 - 15));
+         color = 0;
+         for (const shift of [16, 8, 0])
+            color |= Math.max(0, Math.min(255, ((rgb >> shift) & 255) + shade)) << shift;
+      }
+      for (let j = 0; j < scale; j++)
+         for (let k = 0; k < scale; k++)
+            image.data.writeUInt32BE(
+               color * 256 + 255,
+               4 * ((z * scale + j) * side + x * scale + k)
+            );
+   }
+   const cx = Math.floor((spawn[0] + width / 2 + 0.5) * scale);
+   const cz = Math.floor((spawn[2] + width / 2 + 0.5) * scale);
+   for (let z = Math.max(0, cz - 6); z <= Math.min(side - 1, cz + 6); z++)
+      for (let x = Math.max(0, cx - 6); x <= Math.min(side - 1, cx + 6); x++) {
+         const distance = (x - cx) ** 2 + (z - cz) ** 2;
+         if (distance <= 36)
+            image.data.writeUInt32BE(distance <= 16 ? 0xeb2855ff : 0xffffffff, 4 * (z * side + x));
+      }
+   return PNG.sync.write(image).toString('base64');
 }
 
 /** Sample the requested local columns without opening a generator or modifying the save.

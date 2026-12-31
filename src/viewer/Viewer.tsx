@@ -47,6 +47,7 @@ import { useLive } from './useLive.ts';
 import { ViewerNavigation } from './ViewerNavigation.tsx';
 import { type SidebarLayout, Viewport } from './Viewport.tsx';
 import {
+   biomeNames,
    blockLocale,
    constructionStatus,
    projectLink,
@@ -156,7 +157,7 @@ function onPlan(build: Build, [x, , z]: Point) {
    return x >= left && x < left + width && z >= north && z < north + depth;
 }
 
-/** Show the saved scene before subscribing to drafts and keep the guide on saved data.
+/** Show the saved scene and terrain source before subscribing to drafts and keep the guide on saved data.
  * @param props Viewer context.
  * @param props.app Library, active display mode and notification callbacks.
  * @param props.project Edition, project revision and current MCP activity.
@@ -256,7 +257,9 @@ export function Viewer({
       return { ...scene, build: { ...scene.build, world: undefined, excavated: undefined } };
    }, [scene, modelOnly, zone]);
    const site = project.world && buildTarget(project.world);
-   const source = project.world && (project.world.save ?? 'Semilla ' + project.world.seed);
+   const source = project.world?.biomeMap
+      ? biomeNames[project.world.biomeMap.biome] + ' · Aparición'
+      : project.world && (project.world.save ?? 'Semilla ' + project.world.seed);
    const plan = useMemo(
       () => (guide && build && zone ? crop(build, zone) : view),
       [guide, build, zone, view]

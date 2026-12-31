@@ -2,7 +2,6 @@ import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { box } from '../../shared/map.ts';
-import { composeTerrain } from '../../shared/overworld.ts';
 import type { Build } from '../../shared/types.ts';
 import { presence, progress } from '../live/session.ts';
 import { terrainData } from '../world/storage.ts';
@@ -27,13 +26,23 @@ import { tourCameras } from '../core/inspection/viewpoints.ts';
 
 /** Render the original world together with edits, without affecting construction statistics.
  * @param build Saved or provisional project.
- * @param cut Whether clipping may expose a normally buried surface.
- * @returns A combined scene for terrain projects or the original build.
+ * @param throughY Optional top visible layer.
+ * @param area Optional inclusive inspection region.
+ * @returns Combined geometry with buried terrain packed even when cut.
  */
-function scene(build: Build, cut = false) {
-   if (!build.world) return build;
-   const data = terrainData(build);
-   return cut ? composeTerrain(build, data) : terrainScene(build, data);
+function scene(build: Build, throughY?: number, area?: ReturnType<typeof box>) {
+   if (!build.world) return section(build, throughY, area);
+   const selection = section(build, throughY, area);
+   const clip =
+      area ??
+      (throughY !== undefined
+         ? box([MIN_COORD, -64, MIN_COORD], [MAX_COORD, 319, MAX_COORD])
+         : undefined);
+   return terrainScene(
+      { ...build, ...selection },
+      terrainData(build),
+      clip && { ...clip, y1: Math.min(clip.y1, throughY ?? Infinity) }
+   );
 }
 
 const stop = z.union([point, placeId]);
@@ -250,7 +259,7 @@ function reviewResult(
             [focus[0] - radius, focus[1] - 2, focus[2] - radius],
             [focus[0] + radius, cut, focus[2] + radius]
          );
-      const data = render(section(scene(build, true), cut, area), build.version, 'top');
+      const data = render(scene(build, cut, area), build.version, 'top');
       if (previewId && area) recordInspection(previewId, area, true);
       result.content.push(
          {
@@ -282,7 +291,7 @@ export function registerInspection(server: McpServer): void {
       'review_project',
       {
          description:
-            'Review the complete draft before commit_preview. Check routes, materials, openings, rotations, motifs, clearance, pairs, supports and furnishings. Includes player views and a cutaway. Inspect designChecks. Explicit routes add lighting.paths for reachable walks including outdoors. Geometry and block light are estimates.',
+            'Review the complete draft before commit_preview. Check routes, materials, openings, rotations, motifs, clearance, pairs, supports and furnishings. Includes player views and a cutaway. Inspect designChecks. Explicit routes can cross solid biome map terrain without jumping. lighting.paths reports steps outside the model light field as unchecked. Geometry and block light are estimates.',
          annotations: query,
          inputSchema: z.strictObject({
             id,
@@ -520,10 +529,7 @@ export function registerInspection(server: McpServer): void {
                entities: selection.entities?.length ?? 0,
                ...bounds(selection.blocks),
             };
-            const visible =
-               build.world && !modelOnly
-                  ? section(scene(build, throughY !== undefined || !!scope), throughY, scope)
-                  : selection;
+            const visible = build.world && !modelOnly ? scene(build, throughY, scope) : selection;
             const data = render(visible, build.version, angle, climate);
             if (previewId) {
                if (scope || throughY !== undefined) {

@@ -2,14 +2,22 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { bedrockLinks } from '../../shared/api.ts';
+import { biomeDesign } from '../../shared/biome-schema.ts';
 import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
 import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
-import { prepareArea, prepareInput, previewArea, previewInput } from '../world/preview.ts';
+import {
+   prepareArea,
+   prepareInput,
+   previewArea,
+   previewBiome,
+   previewInput,
+} from '../world/preview.ts';
 import { openWorld } from '../world/archive.ts';
 import { currentSpace } from '../core/projects/database.ts';
 import { modArchives } from '../mcp-build.ts';
 import { probeJava } from '../world/regions.ts';
+import { biomeTerrain, landscape } from '../world/biome.ts';
 import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
 import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
@@ -54,7 +62,7 @@ async function areaReply(operation: ReturnType<typeof previewArea>) {
 
 /**
  * Register library tools, preserving MCP place ownership and reporting presence on creation.
- * @param server Host for project, template and local save requests with optional terrain, map and paging.
+ * @param server Host for projects, authored biome maps, templates and local saves.
  * @returns Nothing.
  */
 export function registerLibrary(server: McpServer): void {
@@ -234,6 +242,64 @@ export function registerLibrary(server: McpServer): void {
                nextOffset: end < projects.length ? end : undefined,
             };
          })
+   );
+   server.registerTool(
+      'create_biome_map',
+      {
+         description:
+            'Design a bounded playable Java or Bedrock map by hand. See guide topic worlds. Requires list_versions.biomeMap. Preview with dryRun:true, then repeat the design with dryRun:false to create one terrain project. North is up, gold marks automatic barriers and red marks spawn. Add buildings and vegetation with edit_blocks, then export_world. No seed or server needed.',
+         annotations: addition,
+         inputSchema: z.strictObject({
+            name,
+            version,
+            edition,
+            design: biomeDesign,
+            dryRun: z
+               .boolean()
+               .default(true)
+               .describe('Preview only by default. False creates a new project each time.'),
+         }),
+      },
+      ({ name, version, edition, design, dryRun }, { mcpReq: { signal } }) => {
+         try {
+            const selected = targetVersion(version, edition);
+            const site = landscape(selected, design);
+            const image = previewBiome(site);
+            const terrain = dryRun ? undefined : biomeTerrain(site);
+            signal.throwIfAborted();
+            const project = terrain && create(name, selected, undefined, 'mcp', terrain);
+            const info = {
+               ...project,
+               saved: !!project,
+               version: selected,
+               biome: design.biome,
+               originXZ: [site.world.x, site.world.z],
+               width: site.width,
+               groundRange: site.range,
+               waterY: site.waterY,
+               spawn: site.spawn,
+               playableColumns: site.world.biomeMap.columns,
+               boundary: {
+                  block: 'minecraft:barrier',
+                  columns: site.barriers,
+                  minY: -64,
+                  maxY: 319,
+                  outside: 'void',
+               },
+               next: project
+                  ? 'Keep spawn open to the sky. Survey with inspect_terrain. Add landmarks, paths and vegetation inside the polygon with edit_blocks. Review a route from spawn, commit the draft and export_world with terrain in Adventure mode.'
+                  : 'Inspect the relief and arrival. Revise the design or repeat it with dryRun:false to save the terrain once.',
+            };
+            return {
+               content: [
+                  { type: 'text' as const, text: JSON.stringify(info) },
+                  { type: 'image' as const, mimeType: 'image/png', data: image },
+               ],
+            };
+         } catch (error) {
+            return failure(error);
+         }
+      }
    );
    server.registerTool(
       'create_project',

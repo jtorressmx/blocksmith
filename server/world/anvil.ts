@@ -146,7 +146,7 @@ function generation({ layers, type: mode, seed, site }: WorldPlan): Compound {
    };
 }
 
-/** Serialize a standalone Creative level without a pre-existing player identity.
+/** Serialize a standalone level in Adventure for bounded maps or Creative otherwise.
  * @param plan World name, spawn and saved generation information.
  * @param version Installed Java world data version.
  * @param modern Whether to use separate generation and game-rule documents.
@@ -160,8 +160,8 @@ function level(plan: WorldPlan, version: number, modern: boolean) {
       version: 19133,
       Version: { Id: version, Name: build.release, Series: 'main', Snapshot: false },
       LevelName: build.name,
-      GameType: 1,
-      allowCommands: true,
+      GameType: build.world?.biomeMap ? 2 : 1,
+      allowCommands: !build.world?.biomeMap,
       initialized: true,
       Time: 1000n,
       LastPlayed: BigInt(Date.now()),

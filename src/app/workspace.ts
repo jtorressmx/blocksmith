@@ -1,9 +1,28 @@
 import type { McpStatus, Setup } from '@shared/api.ts';
+import type { Biome } from '@shared/biome.ts';
 import type { WorldType } from '@shared/overworld.ts';
 import type { Project } from '@shared/types.ts';
 import { pageSpace } from '@/api/space.ts';
 import type { DisplayMode, DisplayStyle } from '@/scene/display.ts';
 
+export const biomeNames: Record<Biome, string> = {
+   snowy_plains: 'Llanura nevada',
+   ice_spikes: 'Picos de hielo',
+   frozen_peaks: 'Cumbres heladas',
+   snowy_taiga: 'Taiga nevada',
+   plains: 'Llanura',
+   forest: 'Bosque',
+   taiga: 'Taiga',
+   birch_forest: 'Abedular',
+   jungle: 'Jungla',
+   meadow: 'Pradera',
+   savanna: 'Sabana',
+   swamp: 'Pantano',
+   desert: 'Desierto',
+   badlands: 'Tierras baldías',
+   stony_peaks: 'Cumbres rocosas',
+   mushroom_fields: 'Campo de hongos',
+};
 export const worldLabels: Record<WorldType, string> = {
    terrain: 'Mundo con terreno',
    flat: 'Mundo plano',

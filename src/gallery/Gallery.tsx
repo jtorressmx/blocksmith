@@ -19,7 +19,7 @@ import { SearchBox, Select } from '@/components/Controls.tsx';
 import { Header } from '@/app/Header.tsx';
 import { Preview } from './Preview.tsx';
 import { ProjectActions } from './ProjectActions.tsx';
-import { fold, number, projectLink, type Workspace } from '@/app/workspace.ts';
+import { biomeNames, fold, number, projectLink, type Workspace } from '@/app/workspace.ts';
 import './gallery.css';
 
 const pageSize = 12;
@@ -50,7 +50,7 @@ function saved() {
    return new Set<string>();
 }
 
-/** Present a sortable local gallery searchable by name, edition or release.
+/** Present a sortable local gallery searchable by name, biome, edition or release.
  * @param props Current library.
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries with current MCP activity in recent-first order.
@@ -77,7 +77,13 @@ export function Gallery({
    const filtered = items.filter(
       (p) =>
          (!favorites || stars.has(p.id)) &&
-         fold(p.name + ' ' + versionLabel(p.version)).includes(term)
+         fold(
+            [
+               p.name,
+               versionLabel(p.version),
+               p.world?.biomeMap && biomeNames[p.world.biomeMap.biome],
+            ].join(' ')
+         ).includes(term)
    );
    if (order === 'name') filtered.sort((a, b) => a.name.localeCompare(b.name, 'es'));
    if (order === 'blocks') filtered.sort((a, b) => b.count - a.count);
@@ -230,7 +236,13 @@ export function Gallery({
                {visible.map((p) => {
                   const favorite = stars.has(p.id);
                   const chunks = terrainChunks(p.world);
-                  const terrain = chunks === 1 ? '1 chunk' : number(chunks) + ' chunks';
+                  const map = p.world?.biomeMap;
+                  const source = map ? biomeNames[map.biome] : 'Mundo precargado';
+                  const terrain = map
+                     ? number(map.columns) + ' m²'
+                     : chunks === 1
+                       ? '1 chunk'
+                       : number(chunks) + ' chunks';
                   const available = app.config.versions.some((v) => v.id === p.version);
                   return (
                      <article
@@ -253,12 +265,9 @@ export function Gallery({
                               display={app.renderMode}
                            />
                            {p.world && (
-                              <span
-                                 className="world-preload"
-                                 title={'Mundo precargado · ' + terrain}
-                              >
+                              <span className="world-preload" title={source + ' · ' + terrain}>
                                  <MapIcon size={16} aria-hidden="true" />
-                                 <span>Mundo precargado</span>
+                                 <span>{source}</span>
                               </span>
                            )}
                            <button

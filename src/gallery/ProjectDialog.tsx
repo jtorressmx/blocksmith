@@ -1,13 +1,14 @@
-import { FileUp, FolderOpen, Info, ScanEye, Sprout } from 'lucide-react';
+import { FileUp, FolderOpen, Info, Mountain, ScanEye, Sprout } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { manualProjectCreation } from '@shared/api.ts';
 import { mapRequirement } from '@shared/map.ts';
-import { defaultRadius, validSeed, type WorldInfo } from '@shared/overworld.ts';
+import { defaultRadius, validSeed, worldFormat, type WorldInfo } from '@shared/overworld.ts';
 import type { Project } from '@shared/types.ts';
 import { type Edition, editionNames, versionLabel } from '@shared/versions.ts';
 import { openWorld, closeWorld, command, message, savedWorlds, upload } from '@/api/client.ts';
 import { Dialog, EditionTabs, HelpTip, Select } from '@/components/Controls.tsx';
+import { BiomeArea, BiomeFields, useBiomeArea } from './BiomeArea.tsx';
 import { useWorldArea } from './useWorldArea.ts';
 import { Radius, WorldArea } from './WorldArea.tsx';
 import { type Panel, projectLink, type Workspace } from '@/app/workspace.ts';
@@ -19,7 +20,7 @@ const labels = {
    remove: ['Eliminar construcción', 'Eliminar'],
 };
 
-/** Handle project creation, file selection and confirmed changes.
+/** Handle project and biome creation, file selection and confirmed changes.
  * @param props Dialog context.
  * @param props.app Active workspace.
  * @param props.items Library projects available as map destinations.
@@ -42,10 +43,14 @@ export function ProjectDialog({
       panel.kind === 'create' && !app.config.space && !manualProjectCreation.enabled;
    const { templates } = app.config;
    const versions = worldsOnly
-      ? app.config.versions.filter((v) => app.config.terrain[v.id])
+      ? app.config.versions.filter((v) => app.config.terrain[v.id] || worldFormat(v.id))
       : app.config.versions;
-   const [edition, chooseEdition] = useState<Edition>(versions[0]?.edition ?? 'java');
-   const [selection, select] = useState('');
+   const initial =
+      worldsOnly && panel.saved ? versions.find((v) => app.config.terrain[v.id]) : undefined;
+   const [edition, chooseEdition] = useState<Edition>(
+      initial?.edition ?? versions[0]?.edition ?? 'java'
+   );
+   const [selection, select] = useState(initial?.id ?? '');
    const [template, chooseTemplate] = useState('');
    const [source, setSource] = useState(panel.kind === 'create' && panel.saved ? 'saved' : '');
    const [saves, setSaves] = useState<WorldInfo[]>();
@@ -75,9 +80,15 @@ export function ProjectDialog({
    const { kind } = panel;
    const [title, action] = labels[kind];
    const terrain = kind === 'create' ? app.config.terrain[version] : undefined;
+   const canDesign = kind === 'create' && !!worldFormat(version);
    const landscape =
-      source || (worldsOnly ? (terrain?.sources.includes('seed') ? 'world' : 'saved') : 'flat');
-   const overworld = terrain && landscape !== 'flat';
+      worldsOnly && !terrain && canDesign
+         ? 'biome'
+         : source ||
+           (worldsOnly ? (terrain?.sources.includes('seed') ? 'world' : 'saved') : 'flat');
+   const designing = canDesign && landscape === 'biome';
+   const biome = useBiomeArea(designing ? version : undefined);
+   const overworld = terrain && landscape !== 'flat' && !designing;
    const saved = overworld && landscape === 'saved';
    const invalidSeed = overworld && !saved && !!seed.trim() && !validSeed(seed.trim());
    const selected = saved ? saves?.find((info) => info.save === worldName) : undefined;
@@ -224,9 +235,9 @@ export function ProjectDialog({
       app.show(null);
    }
    const creating = kind === 'create' || (kind === 'import' && !!file && !target);
-   const creationDisabled = worldsOnly && !overworld;
+   const creationDisabled = designing ? !biome.preview : worldsOnly && !overworld;
 
-   /** Execute the available command with the selected release and refresh the library. No inputs.
+   /** Create the previewed map or apply the selected library operation. No inputs.
     * @returns Completion after the dialog closes or validation fails.
     */
    async function submit() {
@@ -263,26 +274,28 @@ export function ProjectDialog({
             case 'create':
                pending.current = new AbortController();
                created = await command(
-                  {
-                     action: 'create',
-                     name: name.trim(),
-                     version,
-                     template: !overworld && plans.includes(template) ? template : '',
-                     world: overworld
-                        ? {
-                             ...(saved
-                                ? {
-                                     save: worldName,
-                                     chunks: result.chunks,
-                                     savedOnly: result.generate === 0 && result.prepared === 0,
-                                  }
-                                : { seed: seed.trim() || undefined }),
-                             radius,
-                             x: Number(x),
-                             z: Number(z),
-                          }
-                        : undefined,
-                  },
+                  designing
+                     ? { action: 'create-biome', version, name: name.trim(), design: biome.design }
+                     : {
+                          action: 'create',
+                          name: name.trim(),
+                          version,
+                          template: !overworld && plans.includes(template) ? template : '',
+                          world: overworld
+                             ? {
+                                  ...(saved
+                                     ? {
+                                          save: worldName,
+                                          chunks: result.chunks,
+                                          savedOnly: result.generate === 0 && result.prepared === 0,
+                                       }
+                                     : { seed: seed.trim() || undefined }),
+                                  radius,
+                                  x: Number(x),
+                                  z: Number(z),
+                               }
+                             : undefined,
+                       },
                   pending.current.signal
                );
                if (pending.current.signal.aborted) return;
@@ -308,9 +321,24 @@ export function ProjectDialog({
       }
    }
    return (
-      <Dialog title={saved ? 'Abrir mundo' : worldsOnly ? 'Nuevo mundo' : title} close={close}>
+      <Dialog
+         title={
+            designing
+               ? 'Nuevo mapa de bioma'
+               : saved
+                 ? 'Abrir mundo'
+                 : worldsOnly
+                   ? 'Nuevo mundo'
+                   : title
+         }
+         close={close}
+      >
          <form
-            className={worldsOnly ? 'stack world-form' + (selected ? ' with-area' : '') : 'stack'}
+            className={
+               worldsOnly
+                  ? 'stack world-form' + (selected || designing ? ' with-area' : '')
+                  : 'stack'
+            }
             onSubmit={(e) => {
                e.preventDefault();
                void submit();
@@ -324,7 +352,7 @@ export function ProjectDialog({
                      selectEdition={(choice) => {
                         if (choice === edition) return;
                         chooseEdition(choice);
-                        selectTerrain(saved ? 'saved' : '');
+                        selectTerrain(designing ? 'biome' : saved ? 'saved' : '');
                         select('');
                      }}
                   />
@@ -451,7 +479,7 @@ export function ProjectDialog({
                               value={version}
                               change={(id) => {
                                  select(id);
-                                 selectTerrain('');
+                                 selectTerrain(designing && worldFormat(id) ? 'biome' : '');
                               }}
                            >
                               {choices.map((v) => (
@@ -470,52 +498,72 @@ export function ProjectDialog({
                      </div>
                   )
                )}
-               {terrain && worldsOnly && (
-                  <div className="world-sources" role="group" aria-label="Origen del terreno">
+               {worldsOnly && (terrain || canDesign) && (
+                  <div
+                     className="world-sources terrain-choice"
+                     role="group"
+                     aria-label="Origen del terreno"
+                  >
                      <button
                         type="button"
                         className="btn"
-                        aria-pressed={!saved}
-                        disabled={!terrain.sources.includes('seed')}
+                        aria-pressed={landscape === 'world'}
+                        disabled={!terrain?.sources.includes('seed')}
                         onClick={() => {
-                           if (saved) selectTerrain('world');
+                           if (landscape !== 'world') selectTerrain('world');
                         }}
                      >
                         <Sprout size={18} />
-                        Por semilla
+                        Semilla
                      </button>
                      <button
                         type="button"
                         className="btn"
                         aria-pressed={!!saved}
+                        disabled={!terrain}
                         onClick={() => {
                            if (!saved) selectTerrain('saved');
                         }}
                      >
                         <FolderOpen size={18} />
-                        Mundo guardado
+                        Partida
+                     </button>
+                     <button
+                        type="button"
+                        className="btn"
+                        aria-pressed={designing}
+                        disabled={!canDesign}
+                        onClick={() => selectTerrain('biome')}
+                     >
+                        <Mountain size={18} />
+                        Bioma
                      </button>
                   </div>
                )}
-               {terrain && !worldsOnly && (
+               {(terrain || canDesign) && !worldsOnly && (
                   <label>
                      Terreno
                      <Select label="Terreno" value={landscape} change={selectTerrain}>
                         <option value="flat">Plano</option>
-                        {terrain.sources.includes('seed') && (
+                        {terrain?.sources.includes('seed') && (
                            <option value="world">Overworld por semilla</option>
                         )}
-                        <option value="saved">Overworld de un mundo guardado</option>
+                        {terrain && <option value="saved">Overworld de un mundo guardado</option>}
+                        {canDesign && <option value="biome">Mapa de bioma</option>}
                      </Select>
                   </label>
                )}
-               {!saved && terrain?.bedrockServer && !terrain.sources.includes('seed') && (
-                  <p className="muted">
-                     Para generar por semilla necesitas Bedrock Dedicated Server{' '}
-                     {terrain.bedrockServer}. Instálalo en Ajustes → Librería → Minecraft Bedrock o
-                     copia una zona de un mundo guardado.
-                  </p>
-               )}
+               {designing && <BiomeFields area={biome} />}
+               {!saved &&
+                  !designing &&
+                  terrain?.bedrockServer &&
+                  !terrain.sources.includes('seed') && (
+                     <p className="muted">
+                        Para generar por semilla necesitas Bedrock Dedicated Server{' '}
+                        {terrain.bedrockServer}. Instálalo en Ajustes → Librería → Minecraft Bedrock
+                        o copia una zona de un mundo guardado.
+                     </p>
+                  )}
                {terrain && overworld && (
                   <div className="stack">
                      {saved ? (
@@ -641,23 +689,27 @@ export function ProjectDialog({
                      )}
                   </div>
                )}
-               {kind === 'create' && !worldsOnly && !overworld && plans.length > 0 && (
-                  <label>
-                     Plantilla
-                     <Select
-                        label="Plantilla"
-                        value={plans.includes(template) ? template : ''}
-                        change={chooseTemplate}
-                     >
-                        <option value="">Construcción vacía</option>
-                        {plans.map((plan) => (
-                           <option key={plan} value={plan}>
-                              {plan}
-                           </option>
-                        ))}
-                     </Select>
-                  </label>
-               )}
+               {kind === 'create' &&
+                  !worldsOnly &&
+                  !overworld &&
+                  !designing &&
+                  plans.length > 0 && (
+                     <label>
+                        Plantilla
+                        <Select
+                           label="Plantilla"
+                           value={plans.includes(template) ? template : ''}
+                           change={chooseTemplate}
+                        >
+                           <option value="">Construcción vacía</option>
+                           {plans.map((plan) => (
+                              <option key={plan} value={plan}>
+                                 {plan}
+                              </option>
+                           ))}
+                        </Select>
+                     </label>
+                  )}
                {panel.kind === 'remove' && (
                   <p>
                      Se eliminarán <strong>{panel.project.name}</strong> y su historial. Esta acción
@@ -670,6 +722,7 @@ export function ProjectDialog({
                   <WorldArea info={selected} target={areaTarget} result={result} move={move} />
                </div>
             )}
+            {designing && <BiomeArea area={biome} />}
             {opening && <p role="status">Analizando la partida…</p>}
             {error && (
                <div role="alert" className="error">
@@ -720,21 +773,25 @@ export function ProjectDialog({
                      (creating && !version)
                   }
                >
-                  {saved
+                  {designing
                      ? busy
-                        ? 'Cargando…'
-                        : !result.ready || !result.chunks.length
-                          ? 'Cargar zona'
-                          : result.chunks.length === 1
-                            ? 'Cargar 1 chunk'
-                            : 'Cargar ' + result.chunks.length + ' chunks'
-                     : overworld
+                        ? 'Creando…'
+                        : 'Crear mapa'
+                     : saved
                        ? busy
-                          ? 'Generando…'
-                          : 'Generar terreno'
-                       : target
-                         ? 'Reemplazar mapa'
-                         : action}
+                          ? 'Cargando…'
+                          : !result.ready || !result.chunks.length
+                            ? 'Cargar zona'
+                            : result.chunks.length === 1
+                              ? 'Cargar 1 chunk'
+                              : 'Cargar ' + result.chunks.length + ' chunks'
+                       : overworld
+                         ? busy
+                            ? 'Generando…'
+                            : 'Generar terreno'
+                         : target
+                           ? 'Reemplazar mapa'
+                           : action}
                </button>
             </div>
          </form>

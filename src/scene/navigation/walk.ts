@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three';
 
-import { buildTarget, terrainWidth } from '../../../shared/overworld.ts';
+import { buildTarget, cellIndex, terrainWidth } from '../../../shared/overworld.ts';
 import type { Point } from '../../../shared/types.ts';
 import type { Footstep } from '../environment/footsteps.ts';
 import { gait } from './gait.ts';
@@ -19,7 +19,7 @@ const pistonOverhang = 0.25;
 const barrierHeight = 1.5;
 
 /**
- * Move a first-person camera with posture-dependent collisions and column-specific safety floors.
+ * Move a first-person camera with posture-dependent collisions, perimeter and safety floors.
  * @param position Camera eye position updated in place.
  * @param space Indexed project volume.
  * @param shapes Palette entries with their state-specific collision geometry.
@@ -54,7 +54,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Test the full footprint against virtual terrain and placed collision boxes, including overhangs.
+    * Test the full footprint against protected terrain and block collision boxes, including overhangs.
     * @param x Body center on X.
     * @param y Feet height.
     * @param z Body center on Z.
@@ -71,6 +71,11 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       surface?: { id: number }
    ) {
       let top: number | undefined;
+      const world = space.buried?.world;
+      if (world?.biomeMap && y < 320)
+         for (let cx = Math.floor(x - radius); cx < x + radius; cx++)
+            for (let cz = Math.floor(z - radius); cz < z + radius; cz++)
+               if (cellIndex(world, cx, 0, cz) < 0) return 320;
       if (y < terrain.level(ceiling) - 0.0001) {
          for (let cx = Math.floor(x - radius); cx < x + radius; cx++) {
             for (let cz = Math.floor(z - radius); cz < z + radius; cz++) {
@@ -136,7 +141,7 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
    }
 
    /**
-    * Start at a requested column, the nearest entrance to the build site or an empty-site overlook.
+    * Start at an interior waypoint, the fixed biome spawn or the nearest regular entrance.
     * @param grounded Whether to search for a walkable entrance.
     * @param at Optional target voxel in absolute coordinates.
     * @returns Nothing.
@@ -147,7 +152,8 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
       const start = ground > max.y ? min.y : Math.min(max.y - 1, Math.max(min.y, ground));
       const center = (min.x + max.x) / 2;
       position.set(center, ground + standing.eye, max.z + 3);
-      if (at) {
+      const map = space.buried?.world;
+      if (at && (!map?.biomeMap || cellIndex(map, at[0], 0, at[2]) >= 0)) {
          const [x, y, z] = at;
          let top = y;
          let obstruction = contact(x + 0.5, top, z + 0.5, standing.height);
@@ -164,6 +170,16 @@ export function walker(position: Vector3, space: Space, shapes: Shape[], onStep:
          const width = terrainWidth(world);
          const [cx, cz] = buildTarget(world);
          const highest = Math.min(max.y - 1, ceiling);
+         if (
+            grounded &&
+            world.biomeMap &&
+            world.biomeMap.spawnY <= highest + 1 &&
+            !blocked(cx + 0.5, world.biomeMap.spawnY, cz + 0.5)
+         ) {
+            position.set(cx + 0.5, world.biomeMap.spawnY + standing.eye, cz + 0.5);
+            stand();
+            return;
+         }
          position.set(cx + 0.5, highest + 8 + standing.eye, cz + 0.5);
          if (grounded) {
             let best = Infinity;

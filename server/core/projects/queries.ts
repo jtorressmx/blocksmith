@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { biomeSource } from '../../../shared/biome-schema.ts';
 import { worldLayers } from '../../../shared/layers.ts';
 import { maxRadius } from '../../../shared/overworld.ts';
 import { emptyMap } from '../../../shared/map.ts';
@@ -30,7 +31,10 @@ const origin = {
 const fragment = z.union([
    z.strictObject({ seed: z.string(), ...origin }),
    z.strictObject({ save: z.string(), ...origin }),
-   z.strictObject({ ...origin, radius: z.int().positive().optional(), biomeMap: z.json() }),
+   biomeSource,
+   z
+      .strictObject({ ...origin, radius: z.int().positive().optional(), biomeMap: z.json() })
+      .transform(() => undefined),
 ]);
 const row = z.object({
    settings: z.string().nullable(),
@@ -64,8 +68,7 @@ const columns = `p.*, (SELECT settings FROM overworlds WHERE id=p.id) AS setting
 function summary(record: unknown): Project {
    if (!record) throw new UserError('El proyecto no existe.');
    const { x, y, z: depth, settings, ...project } = row.parse(record);
-   const terrain = settings ? fragment.parse(JSON.parse(settings)) : undefined;
-   const world = terrain && !('biomeMap' in terrain) ? terrain : undefined;
+   const world = settings ? fragment.parse(JSON.parse(settings)) : undefined;
    return { ...project, world, ...minecraftVersion(project.version), size: [x, y, depth] };
 }
 

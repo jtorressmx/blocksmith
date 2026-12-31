@@ -9,6 +9,7 @@ import type {
 import { apiUrl, navigateLibrary } from './space.ts';
 import type { AgentId, AgentStatus, McpSession } from '@shared/agents.ts';
 import type { LibraryProject, Setup } from '@shared/api.ts';
+import type { BiomeInput } from '@shared/biome-schema.ts';
 import { exportName } from '@shared/filename.ts';
 import type { LiveCursor, LiveEvent } from '@shared/live.ts';
 import { serializeMap } from '@shared/map.ts';
@@ -26,11 +27,12 @@ import {
    type WorldOptions,
    type WorldType,
 } from '@shared/overworld.ts';
-import type { Build, Project, ProjectMap } from '@shared/types.ts';
+import type { Build, Point, Project, ProjectMap } from '@shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '@shared/versions.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
 
 type Command =
+   | { action: 'create-biome'; version: string; name: string; design: BiomeInput }
    | { action: 'language'; locale: string }
    | { action: 'create'; version: string; name: string; template: string; world?: WorldOptions }
    | { action: 'rename'; id: string; name: string }
@@ -454,6 +456,27 @@ export async function command(op: Command, signal?: AbortSignal): Promise<Projec
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
          body: JSON.stringify(op),
+         signal,
+      })
+   ).json();
+}
+
+/** Preview the same validated landscape the world creation command will store.
+ * @param version Selected Minecraft edition and release.
+ * @param design Biome, contour and height strokes.
+ * @param signal Cancellation after another selection or dismissal.
+ * @returns The relief image, playable column count and player feet coordinates.
+ */
+export async function biomeArea(
+   version: string,
+   design: BiomeInput,
+   signal: AbortSignal
+): Promise<{ image: string; columns: number; spawn: Point }> {
+   return (
+      await request('biome-area', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ version, design }),
          signal,
       })
    ).json();

@@ -221,7 +221,7 @@ export function registerExport(server: McpServer): void {
       'export_world',
       {
          description:
-            'Export a reviewed project as a new world, Creative by default. Java returns a ZIP with one folder for saves. Bedrock returns an importable .mcworld. Includes saved blocks and figures. Defaults to the saved terrain with edits when present, otherwise flat. For Bedrock void exports on absolute layers without saved terrain, scripts can supply a landscape and game mode up to 1024 combined chunks. The reviewed blocks take precedence. The landscape only exists in the archive. Other chunks generate on play. Does not copy player data, notes, live physics or the rest of a source save. Returns the path, spawn and vertical offset for the project.',
+            'Export a reviewed project as a Java ZIP or importable Bedrock .mcworld. Biome maps retain their terrain, fixed spawn, Adventure mode and full-height barriers. Other projects default to Creative with saved terrain or flat. Bedrock void exports with absolute layers can supply a landscape and game mode. Includes saved blocks and figures. Returns the path, spawn and vertical offset.',
          annotations: addition,
          inputSchema: {
             id,
@@ -231,7 +231,7 @@ export function registerExport(server: McpServer): void {
                .enum(worldTypes)
                .optional()
                .describe(
-                  'Use terrain for the saved fragment including cuts, flat for grass with four base layers plus underground depth, or void for no ground.'
+                  'Use terrain for saved ground with cuts. Required for biome maps if specified. Other projects also allow flat grass or void.'
                ),
          },
       },

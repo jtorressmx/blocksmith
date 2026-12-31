@@ -111,7 +111,7 @@ function layer(values: Buffer[]) {
    return storage(cells, [...indices.keys()]);
 }
 
-/** Encode the local header and the generator used beyond the saved columns.
+/** Encode the local header, playable mode and generator beyond the saved columns.
  * @param plan Reviewed project, absolute spawn and original seed when available.
  * @returns Versioned level.dat with a little-endian NBT payload.
  */
