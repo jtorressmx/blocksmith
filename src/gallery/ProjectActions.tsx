@@ -36,7 +36,7 @@ export function CopyProjectId({
    );
 }
 
-/** Show project actions including world, structure and map downloads.
+/** Show compatible world, structure and place downloads, retaining biome boundaries.
  * @param props Action context.
  * @param props.app Workspace callbacks.
  * @param props.project Entry targeted by all commands.
@@ -148,7 +148,11 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
                {world &&
                   (project.count > 0 || project.world) &&
                   worldTypes
-                     .filter((type) => (type === 'terrain' ? project.world : project.count > 0))
+                     .filter((type) =>
+                        type === 'terrain'
+                           ? project.world
+                           : !project.world?.biomeMap && project.count > 0
+                     )
                      .map((type) => (
                         <button
                            key={type}
@@ -157,7 +161,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
                            }
                         >
                            <Earth size={16} />
-                           {worldLabels[type]} .{world}
+                           {project.world?.biomeMap ? 'Mapa jugable' : worldLabels[type]} .{world}
                         </button>
                      ))}
                <button
