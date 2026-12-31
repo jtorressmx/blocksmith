@@ -18,7 +18,7 @@ import {
    worldVersion,
 } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { gamePath } from '../game/path.ts';
+import { gamePath } from '../game/resources/path.ts';
 import { packaged } from '../runtime.ts';
 import {
    type Area,

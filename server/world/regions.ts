@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 import { caveAir, type Overworld, terrainWidth, voidAir } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { readRegionNbt } from '../core/reader.ts';
-import { formatState } from '../game/state-key.ts';
+import { readRegionNbt } from '../core/schematics/reader.ts';
+import { formatState } from '../game/states/state-key.ts';
 
 const name = z.string().regex(/^minecraft:[a-z0-9_]+$/);
 const properties = z.record(z.string().regex(/^[a-z0-9_]+$/), z.string().regex(/^[a-z0-9_]+$/));

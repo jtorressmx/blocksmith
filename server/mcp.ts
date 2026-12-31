@@ -1,15 +1,15 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
-import { registerCatalog } from './core/catalog-tools.ts';
-import { registerEdits } from './core/edit-tools.ts';
-import { registerExport } from './core/export-tool.ts';
-import { registerInspection } from './core/inspection-tools.ts';
-import { registerLibrary } from './core/library-tools.ts';
-import { registerMaps } from './core/map-tools.ts';
-import { registerModels } from './core/model-tools.ts';
-import { instructions, registerPrompt } from './core/prompt.ts';
-import { registerReferences } from './core/reference-tools.ts';
+import { registerCatalog } from './mcp/catalog-tools.ts';
+import { registerEdits } from './mcp/edit-tools.ts';
+import { registerExport } from './mcp/export-tool.ts';
+import { registerInspection } from './mcp/inspection-tools.ts';
+import { registerLibrary } from './mcp/library-tools.ts';
+import { registerMaps } from './mcp/map-tools.ts';
+import { registerModels } from './mcp/model-tools.ts';
+import { instructions, registerPrompt } from './mcp/prompt.ts';
+import { registerReferences } from './mcp/reference-tools.ts';
 import { mcpBuild } from './mcp-build.ts';
 import { announce } from './mcp-session.ts';
 

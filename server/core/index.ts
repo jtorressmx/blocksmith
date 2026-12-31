@@ -2,25 +2,25 @@ import { type Layers, worldLayers } from '../../shared/layers.ts';
 import { crop } from '../../shared/map.ts';
 import type { Overworld } from '../../shared/overworld.ts';
 import type { Project } from '../../shared/types.ts';
-import { installation } from '../game/installations.ts';
-import { insert } from './create.ts';
+import { installation } from '../game/resources/installations.ts';
+import { insert } from './projects/create.ts';
 import type { Blueprint } from './geometry.ts';
 import { Grid } from './grid.ts';
-import { parseSchematic } from './import.ts';
+import { parseSchematic } from './schematics/import.ts';
 import { UserError } from './limits.ts';
-import { findZone, mapHeightWarnings, parseMap } from './map-schema.ts';
-import { agentPlaceIds } from './maps.ts';
-import { read } from './queries.ts';
-import { resolveBuild } from './resolve.ts';
-import { schematic } from './schematic.ts';
-import { structure } from './structure.ts';
-import { parseStructure } from './structure-import.ts';
-import { initial } from './write.ts';
+import { findZone, mapHeightWarnings, parseMap } from './editing/map-schema.ts';
+import { agentPlaceIds } from './editing/maps.ts';
+import { read } from './projects/queries.ts';
+import { resolveBuild } from './editing/resolve.ts';
+import { schematic } from './schematics/schematic.ts';
+import { structure } from './schematics/structure.ts';
+import { parseStructure } from './schematics/structure-import.ts';
+import { initial } from './projects/write.ts';
 
-export { undo } from './history.ts';
-export { duplicate, remove, rename } from './library.ts';
+export { undo } from './projects/history.ts';
+export { duplicate, remove, rename } from './projects/library.ts';
 export { UserError } from './limits.ts';
-export { list, read } from './queries.ts';
+export { list, read } from './projects/queries.ts';
 
 /**
  * Restrict Litematica exchange to Java projects.

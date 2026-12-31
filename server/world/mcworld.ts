@@ -1,10 +1,10 @@
 import type { Entity } from '../../shared/types.ts';
 import { UserError } from '../core/limits.ts';
-import { type Compound, nbt } from '../core/nbt.ts';
-import { paletteEntry } from '../core/schematic.ts';
-import { bedrockMaterial, paletteTag, structureCatalog } from '../core/structure.ts';
-import { nativeState } from '../game/bedrock.ts';
-import { formatState } from '../game/state-key.ts';
+import { type Compound, nbt } from '../core/schematics/nbt.ts';
+import { paletteEntry } from '../core/schematics/schematic.ts';
+import { bedrockMaterial, paletteTag, structureCatalog } from '../core/schematics/structure.ts';
+import { nativeState } from '../game/resources/bedrock.ts';
+import { formatState } from '../game/states/state-key.ts';
 import { databaseFiles } from './journal.ts';
 import type { WorldPlan } from './plan.ts';
 

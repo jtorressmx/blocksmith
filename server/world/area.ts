@@ -8,8 +8,8 @@ import {
    voidAir,
 } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { bedrock, fromBedrock } from '../game/bedrock.ts';
-import { formatState } from '../game/state-key.ts';
+import { bedrock, fromBedrock } from '../game/resources/bedrock.ts';
+import { formatState } from '../game/states/state-key.ts';
 import { bedrockArea } from './bedrock.ts';
 import { javaArea } from './regions.ts';
 import type { Save } from './saves.ts';

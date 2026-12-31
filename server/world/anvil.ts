@@ -3,8 +3,8 @@ import { deflateSync, gzipSync } from 'node:zlib';
 
 import { terrainWidth, worldVersion } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { type Compound, nbt } from '../core/nbt.ts';
-import { paletteEntry } from '../core/schematic.ts';
+import { type Compound, nbt } from '../core/schematics/nbt.ts';
+import { paletteEntry } from '../core/schematics/schematic.ts';
 import { type Column, type WorldPlan } from './plan.ts';
 
 const tiles = new Set([

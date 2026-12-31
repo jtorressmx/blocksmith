@@ -10,9 +10,9 @@ import {
    worldVersion,
 } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { readNbt } from '../core/reader.ts';
-import { record } from '../game/json.ts';
-import { gamePath } from '../game/path.ts';
+import { readNbt } from '../core/schematics/reader.ts';
+import { record } from '../game/resources/json.ts';
+import { gamePath } from '../game/resources/path.ts';
 import { bedrockHeader, bedrockSaves } from './bedrock.ts';
 import { bedrockStatus } from './bedrock-server.ts';
 

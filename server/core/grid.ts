@@ -1,8 +1,8 @@
 import type { Layers } from '../../shared/layers.ts';
 import { box, inside } from '../../shared/map.ts';
 import type { Zone } from '../../shared/types.ts';
-import { resources } from '../game/resources.ts';
-import { formatState, parse } from '../game/state.ts';
+import { resources } from '../game/resources/resources.ts';
+import { formatState, parse } from '../game/states/state.ts';
 import type { groundFor } from '../world/storage.ts';
 import type { Blueprint } from './geometry.ts';
 import { MAX_BLOCKS, position, UserError } from './limits.ts';

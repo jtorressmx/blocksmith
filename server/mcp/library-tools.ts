@@ -1,0 +1,288 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+
+import { bedrockLinks } from '../../shared/api.ts';
+import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
+import { plan, templates } from '../design/index.ts';
+import { progress } from '../live/session.ts';
+import { prepareArea, prepareInput, previewArea, previewInput } from '../world/preview.ts';
+import { openWorld } from '../world/archive.ts';
+import { descriptions, releaseWorld } from '../world/saves.ts';
+import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
+import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
+import { chunkList, worldInput } from '../world/storage.ts';
+import { creationGuide } from './design.ts';
+import { create, duplicate, list, rename } from '../core/index.ts';
+import { loadSavedChunks } from '../core/projects/library.ts';
+import { UserError } from '../core/limits.ts';
+import { mapInput } from '../core/editing/map-schema.ts';
+import {
+   addition,
+   edition,
+   failure,
+   id,
+   modification,
+   name,
+   offset,
+   query,
+   reply,
+   revision,
+   targetVersion,
+   version,
+} from './protocol.ts';
+
+/** Share the map response between read-only inspection and explicit generation.
+ * @param operation Preview or preparation promise with image and coverage data.
+ * @returns MCP text and PNG, or a controlled tool failure.
+ */
+async function areaReply(operation: ReturnType<typeof previewArea>) {
+   try {
+      const { image, ...info } = await operation;
+      return {
+         content: [
+            { type: 'text' as const, text: JSON.stringify(info) },
+            { type: 'image' as const, mimeType: 'image/png', data: image },
+         ],
+      };
+   } catch (error) {
+      return failure(error);
+   }
+}
+
+/**
+ * Register library tools, preserving MCP place ownership and reporting presence on creation.
+ * @param server Host for project, template and local save requests with optional terrain, map and paging.
+ * @returns Nothing.
+ */
+export function registerLibrary(server: McpServer): void {
+   server.registerTool(
+      'manage_bedrock_server',
+      {
+         description:
+            'Check status, install or remove the optional official Windows x64 Bedrock Dedicated Server for seed generation. Saves and export work without it. Before install show the license and privacy links from status and require explicit user consent to both and the download. Remove only after explicit user confirmation. Never manages external installations.',
+         annotations: { ...modification, openWorldHint: true },
+         inputSchema: {
+            action: z.enum(['status', 'install', 'remove']),
+            acceptedTerms: z.literal(true).optional(),
+            confirmRemoval: z.literal(true).optional(),
+         },
+      },
+      async (input, { signal }) => {
+         try {
+            const request = dependencyRequest.safeParse(input);
+            if (!request.success)
+               throw new UserError(
+                  'Para instalar confirma acceptedTerms. Para eliminar confirma confirmRemoval. Usa status sin opciones para consultar los requisitos.'
+               );
+            const status = await manageBedrock(request.data, signal);
+            return reply(() => ({ ...status, ...bedrockLinks }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'open_world',
+      {
+         description:
+            'Open a local Minecraft folder, .zip or .mcworld explicitly selected by the user. Returns temporary save label, edition, original version, seed and spawn. Use save with inspect_world_area and create_project in this session. Never modifies the source. Close with close_world when finished.',
+         inputSchema: { path: z.string().min(1).max(4096) },
+         annotations: addition,
+      },
+      async ({ path }, { signal }) => {
+         try {
+            const info = await openWorld(path, signal);
+            return reply(() => ({
+               ...info,
+               version: info.edition === 'bedrock' ? bedrockWorldVersion : worldVersion,
+            }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'inspect_world_area',
+      {
+         description:
+            'Preview a Java or Bedrock save without generating anything. Use version and save from open_world or list_saved_worlds. North is up. The PNG stripes mark missing chunks. Reports northwest block coordinates, side length in blocks, saved count, missing chunk coordinates, surface Y at target and elevation range. Margin adds context around the radius for this preview only. Use the same save, x, z, radius in create_project.world.',
+         inputSchema: previewInput.shape,
+         annotations: query,
+      },
+      (input, { signal }) => areaReply(previewArea(input, signal))
+   );
+   server.registerTool(
+      'prepare_world_area',
+      {
+         description:
+            'Generate missing chunks for a preview before creating a project. Only use when requested. Uses the selected save and optional absolute chunk pairs. May start a local Minecraft engine. Returns a PNG and prepared chunk coordinates. The last generated area is reusable in this session. Does not edit the save or create a project.',
+         inputSchema: prepareInput.shape,
+         annotations: addition,
+      },
+      (input, { signal }) => areaReply(prepareArea(input, signal))
+   );
+   server.registerTool(
+      'close_world',
+      {
+         description:
+            'Release a temporary open_world selection and its private extraction. Does not remove any project or original world.',
+         inputSchema: { save: z.string().max(255) },
+         annotations: modification,
+      },
+      ({ save }) =>
+         reply(() => {
+            releaseWorld(save);
+            return { closed: true };
+         })
+   );
+   server.registerTool(
+      'list_saved_worlds',
+      {
+         description:
+            'List local Java or Bedrock Overworld saves by edition or version from list_versions. Defaults to Java. Use the exact label as create_project.world.save with the same version. Ask the player to save and close the world first. No paths or player data are returned.',
+         annotations: query,
+         inputSchema: { offset, edition, version: version.optional() },
+      },
+      ({ offset = 0, edition, version }) =>
+         reply(() => {
+            const selected = version
+               ? targetVersion(version, edition)
+               : edition === 'bedrock'
+                 ? bedrockWorldVersion
+                 : worldVersion;
+            if (!terrainSupport(selected))
+               throw new UserError('Selecciona una versión con terreno en list_versions.');
+            const saves = savedWorlds(selected);
+            return {
+               version: selected,
+               width,
+               total: saves.length,
+               worlds: descriptions(selected, saves.slice(offset, offset + 100)),
+               saves: saves.slice(offset, offset + 100),
+               nextOffset: offset + 100 < saves.length ? offset + 100 : undefined,
+            };
+         })
+   );
+   server.registerTool(
+      'list_projects',
+      {
+         description:
+            'List up to 100 projects with saved blocks or terrain by recency with UUIDs, names, editions, versions, dimensions and revisions.',
+         annotations: query,
+         inputSchema: { offset, edition },
+      },
+      ({ offset = 0, edition }) =>
+         reply(() => {
+            const projects = list().filter((project) => !edition || project.edition === edition);
+            return { total: projects.length, projects: projects.slice(offset, offset + 100) };
+         })
+   );
+   server.registerTool(
+      'create_project',
+      {
+         description:
+            'Start a Java or Bedrock project using a version ID from list_versions. Keep the returned ID. Workspaces without terrain appear in the library after their first block save and expire after an hour of inactivity while empty. To abandon an empty workspace call finish_activity with discardEmpty:true. Optionally generate an Overworld fragment or import a complete user-provided .bsmap as map. These places are read-only in the app. Returns edition, release, layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
+         annotations: addition,
+         inputSchema: {
+            name,
+            version,
+            edition,
+            map: mapInput.optional(),
+            template: z
+               .string()
+               .min(1)
+               .max(80)
+               .optional()
+               .describe(
+                  'Exact built-in plan from list_versions.templates for a flat project. For an existing terrain example use duplicate_project.'
+               ),
+            world: worldInput
+               .optional()
+               .describe(
+                  'Use a variable-radius full-height Overworld as context. Check list_versions.terrain.sources for the exact edition. Pass {} for random, seed as signed decimal text for vanilla terrain or save from list_saved_worlds or open_world for a closed world. Preview first with inspect_world_area. Radius 1 to 4 selects 32 to 128 blocks per side. Optionally pass chunks as absolute chunk pairs to choose a subset, or savedOnly:true to skip missing chunks. Otherwise missing chunks use the current engine or the saved flat layers. Bedrock seeds use the local official server. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
+               ),
+            guide: z
+               .boolean()
+               .optional()
+               .describe(
+                  'Set false if minecraft-architect is already loaded to skip the duplicate guide. Defaults to true.'
+               ),
+         },
+      },
+      async ({ name, version, edition, map, world, template, guide = true }, { signal }) => {
+         try {
+            const selected = targetVersion(version, edition);
+            if (template && (world || !templates(selected).includes(template)))
+               throw new UserError('Elige una plantilla compatible para un proyecto sin terreno.');
+            const project = create(
+               name,
+               selected,
+               { ...(plan(template) ?? { palette: [], blocks: [] }), map },
+               'mcp',
+               world && (await generate(selected, world, signal))
+            );
+            return reply(() => ({
+               ...project,
+               live: progress(
+                  project.id,
+                  project.revision,
+                  'Proyecto creado. La construcción empieza con el trazado del plano.',
+                  'planning'
+               ),
+               next:
+                  [
+                     map && 'Check get_map for imported places.',
+                     world &&
+                        'Use inspect_terrain at the target and foundation columns before designing. Use read_region for exact blocks.',
+                     guide && creationGuide,
+                  ]
+                     .filter(Boolean)
+                     .join('\n') || 'Use these layers and revision for the new project.',
+            }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'load_saved_chunks',
+      {
+         description:
+            'Add saved chunks inside a partial project without generating terrain or replacing existing blocks. Specify absolute [chunkX,chunkZ] pairs, or omit chunks to include every saved gap, including previously excluded chunks. Optionally pass a reopened save label from open_world. Returns project coverage and revision.',
+         annotations: modification,
+         inputSchema: {
+            id,
+            revision,
+            chunks: chunkList.optional(),
+            save: z.string().min(1).max(255).optional(),
+         },
+      },
+      async ({ id, revision, chunks, save }, { signal }) => {
+         try {
+            const updated = await loadSavedChunks(id, revision, signal, chunks, save);
+            return reply(() => updated);
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'duplicate_project',
+      {
+         description:
+            'Create an independent copy of the current build without copying its undo history.',
+         annotations: addition,
+         inputSchema: { id },
+      },
+      ({ id }) => reply(() => duplicate(id))
+   );
+   server.registerTool(
+      'rename_project',
+      {
+         description: 'Update a project display name. Returns the new revision.',
+         annotations: modification,
+         inputSchema: { id, name },
+      },
+      ({ id, name }) => reply(() => rename(id, name))
+   );
+}

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { type LiveCursor, type LiveEvent, sameDraft } from '../../shared/live.ts';
 import { UserError } from '../core/limits.ts';
-import { project } from '../core/queries.ts';
+import { project } from '../core/projects/queries.ts';
 import { subscribe } from './channel.ts';
 import { cursor } from './events.ts';
 

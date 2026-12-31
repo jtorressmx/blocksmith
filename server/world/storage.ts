@@ -20,11 +20,11 @@ import {
    width,
 } from '../../shared/overworld.ts';
 import type { Build } from '../../shared/types.ts';
-import { database } from '../core/database.ts';
+import { database } from '../core/projects/database.ts';
 import { UserError } from '../core/limits.ts';
-import { index } from '../game/catalog.ts';
-import { resources } from '../game/resources.ts';
-import { formatState, parse, type State } from '../game/state.ts';
+import { index } from '../game/resources/catalog.ts';
+import { resources } from '../game/resources/resources.ts';
+import { formatState, parse, type State } from '../game/states/state.ts';
 
 const coordinate = z
    .int()

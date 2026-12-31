@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { cellKey, type LiveEvent, type LiveSegment, phases } from '../../shared/live.ts';
 import { extent } from '../../shared/map.ts';
 import { maxVolume } from '../../shared/overworld.ts';
-import { entities } from '../core/entity-schema.ts';
+import { entities } from '../core/editing/entity-schema.ts';
 import { MAX_BLOCKS, MAX_COORD, MAX_VOLUME, MIN_COORD } from '../core/limits.ts';
-import { placeId } from '../core/map-schema.ts';
+import { placeId } from '../core/editing/map-schema.ts';
 
 const message = z
    .string()

@@ -1,4 +1,4 @@
-import { local } from '../server/http.ts';
+import { local } from '../server/web/http.ts';
 
 /** Require the focused application and a non-simple header on native writes.
  * Electron can omit Origin on same-origin custom protocol requests.

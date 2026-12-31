@@ -10,11 +10,11 @@ import {
    voidAir,
 } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
-import { readBedrockPalette, readStructure } from '../core/reader.ts';
-import { bedrockFields, fromBedrock } from '../game/bedrock.ts';
-import { record } from '../game/json.ts';
-import { resources } from '../game/resources.ts';
-import { formatState, parse } from '../game/state.ts';
+import { readBedrockPalette, readStructure } from '../core/schematics/reader.ts';
+import { bedrockFields, fromBedrock } from '../game/resources/bedrock.ts';
+import { record } from '../game/resources/json.ts';
+import { resources } from '../game/resources/resources.ts';
+import { formatState, parse } from '../game/states/state.ts';
 import { readKeys } from './leveldb.ts';
 
 const block = z.object({

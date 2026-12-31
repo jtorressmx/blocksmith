@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, Menu, protocol, session, shell } from 'elec
 import { runtime } from '../server/runtime.ts';
 import { bedrockLinks } from '../shared/api.ts';
 import { projectLinks } from '../shared/github.ts';
-import { agentRequest, updateConfiguredAgents } from './agents.ts';
+import { agentRequest, updateConfiguredAgents } from './agents/index.ts';
 import { appId, productName } from './brand.ts';
 import { nativeAction } from './guard.ts';
 
@@ -41,7 +41,7 @@ async function launch() {
    await app.whenReady();
    Menu.setApplicationMenu(null);
    const agentUpdates = development ? undefined : updateConfiguredAgents(runtime);
-   const { handle } = await import('../server/handler.ts');
+   const { handle } = await import('../server/web/handler.ts');
    const windows = process.platform === 'win32';
    const window = new BrowserWindow({
       title: productName,

@@ -10,7 +10,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { appId, productName } from './brand.ts';
 import { bundle } from './bundle.ts';
 import { icon } from './icon.ts';
-import { registryFiles } from './registry-files.ts';
+import { registryFiles } from './agents/registry-files.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const work = join(root, '.desktop');

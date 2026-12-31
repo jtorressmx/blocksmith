@@ -5,8 +5,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { z } from 'zod';
 
 import { development } from './development.ts';
-import { handle, isolation } from './handler.ts';
-import { local } from './http.ts';
+import { handle, isolation } from './web/handler.ts';
+import { local } from './web/http.ts';
 
 const dev = process.argv.includes('--dev');
 const desktop = dev && process.argv.includes('--desktop');

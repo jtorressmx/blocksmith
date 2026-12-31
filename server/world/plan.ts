@@ -10,9 +10,9 @@ import {
 import type { Build, Entity, Point } from '../../shared/types.ts';
 import { bounds } from '../core/geometry.ts';
 import { UserError } from '../core/limits.ts';
-import { sturdy } from '../game/neighbors.ts';
-import { resources } from '../game/resources.ts';
-import { normalize, parse } from '../game/state.ts';
+import { sturdy } from '../game/states/neighbors.ts';
+import { resources } from '../game/resources/resources.ts';
+import { normalize, parse } from '../game/states/state.ts';
 import { terrainData } from './storage.ts';
 
 const flatSurface = -64 + 4;

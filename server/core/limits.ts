@@ -1,7 +1,7 @@
 import { MAX_COORD, MIN_COORD } from '../../shared/map.ts';
 import type { Point } from '../../shared/types.ts';
-import type { Neighbor } from '../game/neighbors.ts';
-import type { State } from '../game/state.ts';
+import type { Neighbor } from '../game/states/neighbors.ts';
+import type { State } from '../game/states/state.ts';
 
 export class UserError extends Error {}
 

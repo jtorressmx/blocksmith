@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
 import { minecraftVersion } from '../../shared/versions.ts';
-import { emission } from '../game/light.ts';
-import { resources } from '../game/resources.ts';
-import { parse } from '../game/state.ts';
-import { swatch } from './swatch.ts';
+import { emission } from '../game/models/light.ts';
+import { resources } from '../game/resources/resources.ts';
+import { parse } from '../game/states/state.ts';
+import { swatch } from './inspection/swatch.ts';
 
 export const family = z.enum([
    'masonry',
