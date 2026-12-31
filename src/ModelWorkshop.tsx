@@ -38,6 +38,7 @@ import { modelStyles } from '../shared/voxels.ts';
 import { Select } from './Controls.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
+import { ModelResources } from './ModelResources.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
 import { ModelStructure, ModelEvents } from './ModelStructure.tsx';
 import { type DisplayPose, modelView } from './scene/modelView.ts';
@@ -249,7 +250,7 @@ function ModelViewport({
 /** Explore the style and contents of one published family without changing its design.
  * @param props Workshop inputs.
  * @param props.model One published revision, remounted on replacement.
- * @param props.copy Copy a model ID with the workspace clipboard fallback.
+ * @param props.copy Copy a model ID or resource reference with the workspace clipboard fallback.
  * @returns A rotatable object with optional variants, states and purpose.
  */
 export function ModelWorkshop({
@@ -326,7 +327,11 @@ export function ModelWorkshop({
       { name: 'Efectos', icon: Sparkles, resources: model.visuals?.effects },
       { name: 'Info', icon: Info, available: true },
    ].filter((entry) => entry.available || entry.resources?.length);
-   const details = tabs.length > 1 || !!purpose?.category || !!model.pixelsPerBlock;
+   const details =
+      tabs.length > 1 ||
+      !!purpose?.category ||
+      !!model.pixelsPerBlock ||
+      !!model.minecraftResources;
    const tab = requestedTab === 'Modelo' && !overview ? tabs[0].name : requestedTab;
    const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
 
@@ -592,6 +597,7 @@ export function ModelWorkshop({
                         <>
                            {purpose?.category && <ModelMetadata category={purpose.category} />}
                            <Dimensions size={design.size} scale={model.pixelsPerBlock} />
+                           <ModelResources model={model} copy={copy} />
                         </>
                      )}
                   </div>

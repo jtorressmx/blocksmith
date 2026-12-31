@@ -36,6 +36,18 @@
 .sound-takes {
    margin-top: 14px;
 }
+.sound-source,
+.sound-layers {
+   display: flex;
+   align-items: center;
+   gap: 4px;
+}
+.sound-layers {
+   flex-wrap: wrap;
+   column-gap: 12px;
+   font-size: 13px;
+   color: var(--muted);
+}
 .sound-takes .cue-row {
    padding-block: 6px;
 }

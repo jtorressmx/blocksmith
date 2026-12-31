@@ -12,6 +12,7 @@ import {
 import { availableSounds } from '../shared/sound-engine.ts';
 import type { Recording, SoundDefinition } from '../shared/sound-schema.ts';
 import { Select } from './Controls.tsx';
+import { ResourceTip } from './ModelResources.tsx';
 import type { WorkshopAudio } from './scene/workshopAudio.ts';
 import './model-sounds.css';
 
@@ -284,7 +285,14 @@ export function ModelSounds({
                   const action = active ? (playing ? 'Pausar' : 'Reanudar') : 'Reproducir';
                   return (
                      <div className="row cue-row" key={take.assetId + index}>
-                        <span className="grow">Toma {index + 1}</span>
+                        <span className="grow sound-source">
+                           Toma {index + 1}
+                           <ResourceTip
+                              model={model}
+                              assetId={take.assetId}
+                              label={'Toma ' + (index + 1)}
+                           />
+                        </span>
                         {active && (
                            <button
                               className="icon"
@@ -307,6 +315,20 @@ export function ModelSounds({
                   );
                })}
             </div>
+            {!!sound.layers?.length && (
+               <div className="sound-layers">
+                  {sound.layers.map((layer, index) => (
+                     <span className="sound-source" key={layer.assetId + index}>
+                        Capa {index + 1}
+                        <ResourceTip
+                           model={model}
+                           assetId={layer.assetId}
+                           label={'Capa ' + (index + 1)}
+                        />
+                     </span>
+                  ))}
+               </div>
+            )}
             {wave?.id === asset &&
                (wave.pcm ? (
                   <Waveform

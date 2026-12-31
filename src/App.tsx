@@ -83,7 +83,7 @@ export function App() {
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
-   const [manualId, setManualId] = useState<string>();
+   const [manualId, setManualId] = useState<{ value: string; kind: 'id' | 'resource' }>();
    const current = useRef(0);
    const loading = !config && !error;
    useEffect(() => {
@@ -268,15 +268,20 @@ export function App() {
       saveLanguage(code);
    }
    /** Copy a stable identifier independently of its name or revision.
-    * @param id Exact project, model or library ID.
+    * @param id Exact project, model or library ID, or a serialized game reference.
+    * @param kind Clipboard content for the confirmation and manual fallback.
     * @returns Completion after notifying the player or offering manual selection.
     */
-   async function copyId(id: string) {
+   async function copyId(id: string, kind: 'id' | 'resource' = 'id') {
       try {
          await navigator.clipboard.writeText(id);
-         notify('ID copiado');
+         notify(
+            kind === 'resource'
+               ? 'Referencia copiada. Pégala en tu mensaje al agente.'
+               : 'ID copiado'
+         );
       } catch {
-         setManualId(id);
+         setManualId({ value: id, kind });
       }
    }
    const app: Workspace = {
@@ -333,12 +338,17 @@ export function App() {
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {manualId && (
-            <Dialog title="Copiar ID" close={() => setManualId(undefined)}>
+            <Dialog
+               title={manualId.kind === 'resource' ? 'Copiar referencia' : 'Copiar ID'}
+               close={() => setManualId(undefined)}
+            >
                <label>
-                  No se pudo copiar el ID. Selecciónalo y cópialo manualmente.
+                  {manualId.kind === 'resource'
+                     ? 'Selecciona la referencia y cópiala manualmente.'
+                     : 'No se pudo copiar el ID. Selecciónalo y cópialo manualmente.'}
                   <input
                      readOnly
-                     value={manualId}
+                     value={manualId.value}
                      onFocus={(event) => event.currentTarget.select()}
                   />
                </label>

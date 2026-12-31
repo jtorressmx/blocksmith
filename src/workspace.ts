@@ -23,7 +23,7 @@ export type Workspace = {
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;
-   copyId: (id: string) => Promise<void>;
+   copyId: (id: string, kind?: 'id' | 'resource') => Promise<void>;
 };
 
 export const workingTitle = 'Construyendo con MCP';

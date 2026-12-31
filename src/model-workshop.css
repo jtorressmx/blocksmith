@@ -333,6 +333,45 @@
    color: var(--ink);
    font-weight: 550;
 }
+.model-inspector .model-resources ul {
+   margin-top: 12px;
+   padding: 0;
+   list-style: none;
+}
+.model-resources li + li {
+   border-top: 1px solid var(--line);
+   padding-top: 10px;
+}
+.model-resources strong {
+   min-width: 0;
+   color: var(--ink);
+   font-weight: 600;
+}
+.model-inspector .help-tip [role='tooltip'] {
+   position-area: left span-all;
+   position-try-fallbacks:
+      flip-inline,
+      top span-all,
+      bottom span-all;
+   place-self: anchor-center;
+   width: min(254px, 92vw);
+   padding: 9px 12px;
+   font-size: 13px;
+   line-height: 1.4;
+   overflow-wrap: anywhere;
+   user-select: text;
+}
+.model-inspector .help-tip [role='tooltip'] > * {
+   display: block;
+}
+.model-inspector .help-tip [role='tooltip'] > :not(:first-child) {
+   margin-top: 3px;
+   color: var(--muted);
+}
+.model-inspector .help-tip:has(:popover-open) .icon {
+   color: var(--green);
+   background: var(--accent-surface);
+}
 .model-inspector .model-dimensions dl {
    margin-top: 14px;
 }
