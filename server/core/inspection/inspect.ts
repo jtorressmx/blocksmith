@@ -93,7 +93,14 @@ export function terrainColumns(
 export function inspect(id: string, offset: number, previewId?: string, zoneId?: string) {
    const build = inspectBuild(id, previewId);
    const zone = zoneId === undefined ? undefined : findZone(build.map, zoneId);
-   const { blocks, palette, entities = [], map, ...details } = zone ? crop(build, zone) : build;
+   const {
+      blocks,
+      palette,
+      entities = [],
+      map,
+      workshop,
+      ...details
+   } = zone ? crop(build, zone) : build;
    delete details.agentPlaces;
    delete details.excavated;
    const counts = new Uint32Array(palette.length);
@@ -103,7 +110,15 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
       heights?.add(y);
    }
    const materials = palette
-      .map((state, i) => ({ state, count: counts[i], items: counts[i] * quantity(state) }))
+      .map((state, i) => {
+         const asset = workshop?.[state.split('[')[0]];
+         return {
+            state,
+            count: counts[i],
+            items: counts[i] * quantity(state),
+            ...(asset && { name: asset.name, model: asset.model }),
+         };
+      })
       .sort((a, b) => b.count - a.count);
    return {
       ...details,

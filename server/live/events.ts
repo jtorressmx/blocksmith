@@ -6,6 +6,7 @@ import { maxVolume } from '../../shared/overworld.ts';
 import { entities } from '../core/editing/entity-schema.ts';
 import { MAX_BLOCKS, MAX_COORD, MAX_VOLUME, MIN_COORD } from '../core/limits.ts';
 import { placeId } from '../core/editing/map-schema.ts';
+import { workshopPalette } from '../core/editing/workshop.ts';
 
 const message = z
    .string()
@@ -71,6 +72,7 @@ function validPositions(value: unknown, width: 3 | 4): boolean {
 }
 
 const cells = {
+   workshop: workshopPalette.optional(),
    excavated: z.array(z.int().min(0).lt(maxVolume)).max(maxVolume).optional(),
    size: z.tuple([length, length, length]),
    palette: z.array(state).max(MAX_BLOCKS),

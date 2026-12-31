@@ -3,6 +3,7 @@ import { type Box3, Scene, Vector3, WebGLRenderer } from 'three';
 import { composeTerrain, terrainChunks, terrainMask } from '../../shared/overworld.ts';
 import type { Build, Model, Point, Zone } from '../../shared/types.ts';
 import { complete, schedule } from '../../shared/work.ts';
+import { figureKey, workshopShape } from '../../shared/workshop-placement.ts';
 import { type Atlas, loadAtlas } from './rendering/atlas.ts';
 import { type chunkGroup, chunkSteps } from './rendering/chunks.ts';
 import type { DisplayMode } from './display.ts';
@@ -75,7 +76,7 @@ async function preparePalette(build: Build, signal?: AbortSignal, previous?: Ass
       if (next && !indices.has(next)) indices.set(next, palette.push(next) - 1);
    }
    for (const entity of build.entities ?? []) {
-      const key = 'entity:' + entity.id;
+      const key = figureKey(entity);
       if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
    }
    if (
@@ -92,11 +93,15 @@ async function preparePalette(build: Build, signal?: AbortSignal, previous?: Ass
    }
    const { version } = build;
    const known = new Map(previous?.states.map((state, i) => [state, previous.models[i]]));
+   for (const state of palette) {
+      const asset = build.workshop?.[state.split('[')[0]];
+      if (asset && !known.has(state)) known.set(state, workshopShape(state, asset));
+   }
    const missing = palette.filter((state) => !known.has(state));
    const added = await loadModels({ version, palette: missing }, signal);
    let index = 0;
    const models = palette.map((state) => known.get(state) ?? added[index++]);
-   const atlas = await loadAtlas(version, models, signal, previous?.atlas);
+   const atlas = await loadAtlas(version, models, signal, previous?.atlas, build.workshop);
    const previews = bakePalette(models, atlas, palette);
    const shapes =
       palette.length === build.palette.length ? previews : previews.slice(0, build.palette.length);
@@ -223,12 +228,12 @@ export async function loadWorld(
    const shapes = previews.slice();
    const states = palette.slice();
    const figures: Block[] = [];
-   for (const {
-      id,
-      position: [x, y, z],
-      yaw,
-   } of build.entities ?? []) {
-      const key = 'entity:' + id;
+   for (const figure of build.entities ?? []) {
+      const {
+         position: [x, y, z],
+         yaw,
+      } = figure;
+      const key = figureKey(figure);
       const model = indices.get(key);
       if (model === undefined) continue;
       const shape = pose(previews[model], yaw);

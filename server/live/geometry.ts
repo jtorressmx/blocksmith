@@ -9,7 +9,16 @@ type Cells = Pick<Build, 'blocks' | 'palette' | 'excavated'>;
  */
 export function geometry(build: Build): LiveGeometry {
    const { blocks, palette, size, layers, entities, snapshot } = build;
-   return { blocks, palette, size, layers, entities, snapshot, excavated: build.excavated };
+   return {
+      blocks,
+      palette,
+      size,
+      layers,
+      entities,
+      snapshot,
+      workshop: build.workshop,
+      excavated: build.excavated,
+   };
 }
 
 /** Compare effective states across independent palettes, indexing only displaced cells.
@@ -20,7 +29,7 @@ export function geometry(build: Build): LiveGeometry {
 export function difference(
    previous: Cells,
    next: Build
-): Pick<LiveSegment, 'blocks' | 'palette' | 'removed' | 'size' | 'excavated'> {
+): Pick<LiveSegment, 'blocks' | 'palette' | 'removed' | 'size' | 'excavated' | 'workshop'> {
    const before = new Map<number, Build['blocks'][number]>();
    for (let i = 0; i < previous.blocks.length; i++) {
       const cell = previous.blocks[i];
@@ -50,6 +59,7 @@ export function difference(
       palette: [...states.keys()],
       removed,
       size: next.size,
+      workshop: next.workshop,
       excavated: next.excavated ?? (previous.excavated?.length ? [] : undefined),
    };
 }

@@ -305,7 +305,14 @@ export function Viewer({
    function startRetry() {
       setRestarting(true);
    }
-   const [titles, setTitles] = useState(new Map<string, string>());
+   const [translations, setTitles] = useState(new Map<string, string>());
+   const workshop = scene?.build.workshop;
+   const titles = useMemo(() => {
+      if (!workshop) return translations;
+      const names = new Map(translations);
+      for (const [key, asset] of Object.entries(workshop)) names.set(key, asset.name);
+      return names;
+   }, [translations, workshop]);
    const locale = blockLocale(app.config.languages[project.version] ?? [], app.locale);
    useEffect(() => {
       if (!guidePage || hidden) return;

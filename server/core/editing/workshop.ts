@@ -2,8 +2,10 @@ import { z } from 'zod';
 
 import { blockProblem } from '../../../shared/block-mod.ts';
 import { sides } from '../../../shared/faces.ts';
+import type { Build, Entity } from '../../../shared/types.ts';
 import { minecraftVersion, versionLabel } from '../../../shared/versions.ts';
 import {
+   figureKey,
    type ModelReference,
    type WorkshopPalette,
    workshopKey,
@@ -108,4 +110,45 @@ export function pinModel(
       );
    palette[key] = result.data;
    return key;
+}
+
+/** Keep only referenced textures and geometry, checking every key before saving or loading.
+ * @param palette Effective or authored states of the selected build.
+ * @param entities Current decorative population.
+ * @param assets Available appearances, including any staged in this batch.
+ * @returns The minimal snapshot table, absent for native-only projects.
+ */
+export function usedWorkshop(
+   palette: string[],
+   entities: Build['entities'],
+   assets?: WorkshopPalette
+) {
+   const used: WorkshopPalette = {};
+   const keys = new Set(
+      palette.filter((state) => state.startsWith('workshop:')).map((state) => state.split('[')[0])
+   );
+   for (const entity of entities ?? []) if ('model' in entity) keys.add(figureKey(entity));
+   if (!keys.size) return;
+   for (const key of keys) {
+      const entry = assets?.[key];
+      if (!entry) throw new UserError('Falta una apariencia del taller en la construcción.');
+      used[key] = entry;
+   }
+   return used;
+}
+
+/** Prevent native formats from silently dropping or misidentifying unregistered materials.
+ * @param build Effective export selection, after cropping any requested zone.
+ * @returns Native species after validating both the block and entity palettes.
+ */
+export function requireNative(build: Build): Entity[] {
+   const figures = build.entities ?? [];
+   if (
+      build.palette.some((state) => state.startsWith('workshop:')) ||
+      !figures.every((figure) => 'id' in figure)
+   )
+      throw new UserError(
+         'Minecraft no reconoce los modelos locales del taller. Exporta una zona sin ellos o reemplázalos antes de exportar.'
+      );
+   return figures;
 }

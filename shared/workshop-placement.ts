@@ -1,6 +1,6 @@
 import { corners, normals, sides, type Side } from './faces.ts';
 import type { Appearance } from './model-family.ts';
-import type { Model, Point } from './types.ts';
+import type { Figure, Model, Point } from './types.ts';
 
 export type ModelReference = { id: string; revision: number; selection?: Appearance };
 type Region = { u: number; v: number; width: number; height: number };
@@ -29,6 +29,14 @@ export function workshopKey(model: ModelReference, entity: boolean) {
       [id, revision, selection?.variantId ?? '', selection?.stateId ?? ''].join('/') +
       '/'
    );
+}
+
+/** Resolve the shared palette key of a decorative figure.
+ * @param figure Native species or a pinned workshop appearance.
+ * @returns The key used for rendering and selection.
+ */
+export function figureKey(figure: Figure) {
+   return 'model' in figure ? workshopKey(figure.model, true) : 'entity:' + figure.id;
 }
 
 /** Read the turn component of a validated workshop block key.

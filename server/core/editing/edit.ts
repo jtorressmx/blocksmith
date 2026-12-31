@@ -223,6 +223,7 @@ function matchesSaved(draft: Build, revision: number): boolean {
          isDeepStrictEqual(saved.excavated, draft.excavated) &&
          JSON.stringify(saved.map) === JSON.stringify(draft.map) &&
          JSON.stringify(saved.entities) === JSON.stringify(draft.entities) &&
+         isDeepStrictEqual(saved.workshop, draft.workshop) &&
          saved.blocks.length === draft.blocks.length &&
          saved.blocks.every(([x, y, z, state], i) => {
             const [a, b, c, index] = draft.blocks[i];
@@ -354,6 +355,7 @@ export function edit(
       inputs,
       layers,
       entities,
+      workshop,
       guideRevision,
       map,
       agentPlaces,
@@ -378,7 +380,16 @@ export function edit(
    const { min, size } = bounds(updated.blocks);
    const builtWithMcp = writes ? mcpBuild : info.builtWithMcp;
    const excavated = ground?.excavated.size ? [...ground.excavated] : undefined;
-   const seed = { ...updated, entities, layers, map, agentPlaces, builtWithMcp, excavated };
+   const seed = {
+      ...updated,
+      workshop,
+      entities,
+      layers,
+      map,
+      agentPlaces,
+      builtWithMcp,
+      excavated,
+   };
    const proposed = { ...info, builtWithMcp, layers, count: updated.blocks.length, size };
    const effective =
       new Set(updated.palette).size === updated.palette.length
@@ -387,6 +398,7 @@ export function edit(
    const build = {
       ...proposed,
       ...effective,
+      workshop,
       entities,
       map,
       excavated,

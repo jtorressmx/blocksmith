@@ -140,6 +140,7 @@ function section(build: Blueprint, throughY?: number, area?: ReturnType<typeof b
       ? { blocks, palette: build.palette }
       : new Grid({ blocks, palette: build.palette }).compact();
    selected.entities = build.entities?.filter(({ position }) => visible(position));
+   selected.workshop = build.workshop;
    return selected;
 }
 

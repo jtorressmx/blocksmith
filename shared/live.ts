@@ -26,11 +26,11 @@ export type LiveCursor = {
 
 export type LiveGeometry = Pick<
    Build,
-   'blocks' | 'palette' | 'size' | 'layers' | 'entities' | 'snapshot' | 'excavated'
+   'blocks' | 'palette' | 'size' | 'layers' | 'entities' | 'snapshot' | 'excavated' | 'workshop'
 >;
 
 export type LiveSegment = LiveCursor &
-   Pick<LiveGeometry, 'blocks' | 'palette' | 'size' | 'excavated'> & {
+   Pick<LiveGeometry, 'blocks' | 'palette' | 'size' | 'excavated' | 'workshop'> & {
       type: 'segment';
       removed: Point[];
       zone?: string;
@@ -124,6 +124,7 @@ export function applySegment(geometry: LiveGeometry, segment: LiveSegment): Live
       blocks,
       palette,
       size: segment.size,
+      workshop: segment.workshop,
       layers,
       entities,
       snapshot,

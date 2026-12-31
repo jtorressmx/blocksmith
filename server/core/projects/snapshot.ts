@@ -8,6 +8,7 @@ import { entities } from '../editing/entity-schema.ts';
 import { type Blueprint, bounds } from '../geometry.ts';
 import { MAX_BLOCKS, MAX_COORD, MIN_COORD, UserError } from '../limits.ts';
 import { mapFile, placeId } from '../editing/map-schema.ts';
+import { usedWorkshop, workshopPalette } from '../editing/workshop.ts';
 
 const recordSize = 10;
 const maxBytes = 32 * 1024 * 1024;
@@ -27,6 +28,7 @@ const palettes = z.union([
             })
             .optional(),
          entities: entities.optional(),
+         workshop: workshopPalette.optional(),
          map: mapFile.optional(),
          agentPlaces: z.array(placeId).max(384).optional(),
          guideRevision: z.int().positive().optional(),
@@ -43,7 +45,13 @@ const palettes = z.union([
 export function encode(build: Blueprint): Buffer {
    const { palette: states, inputs, layers, entities, guideRevision, map, agentPlaces } = build;
    const table =
-      inputs || layers || entities?.length || guideRevision || map || build.builtWithMcp
+      inputs ||
+      layers ||
+      entities?.length ||
+      guideRevision ||
+      map ||
+      build.builtWithMcp ||
+      build.workshop
          ? {
               excavated: build.excavated,
               builtWithMcp: build.builtWithMcp,
@@ -51,6 +59,7 @@ export function encode(build: Blueprint): Buffer {
               inputs: inputs ?? states,
               layers,
               entities,
+              workshop: build.workshop,
               guideRevision,
               map,
               agentPlaces,
@@ -89,6 +98,7 @@ export function snapshotHeader(data: Uint8Array, count: number) {
    const tables: Omit<Blueprint, 'blocks'> = Array.isArray(dataSet)
       ? { palette: dataSet }
       : dataSet;
+   tables.workshop = usedWorkshop(tables.palette, tables.entities, tables.workshop);
    return { bytes, offset, tables };
 }
 

@@ -505,6 +505,7 @@ export async function mountScene(
          ([x, y, z, index]) =>
             world.states[index] !== 'entity:armor_stand' &&
             world.states[index] !== 'entity:minecart' &&
+            !world.states[index].startsWith('entity:workshop:') &&
             (maxY >= world.space.bounds.max.y - 1 || Math.floor(y) <= maxY) &&
             Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z) < 24
       );

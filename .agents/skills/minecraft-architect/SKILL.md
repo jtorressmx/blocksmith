@@ -35,6 +35,8 @@ Use the tool parameters advertised by the connected server. If it lacks guide to
 
 ## Review, save and hand off
 
+- To place a workshop figure after saving the blocks, use `list_models` and `inspect_model` in the selected workspace. In `set_entities` use `{model:{id,revision,selection?},position,yaw}` instead of a native species ID. It freezes the rest pose with optional variant and state. Native structures and worlds cannot include workshop appearances.
+
 - Review the latest draft with `review_project`. Use `walkthrough:"tour"` for a representative building review and add routes or material checks when they can verify the brief. Use `read_region.positions` for up to 64 exact cells, including air. Use targeted renders for missing visual evidence. For `designChecks`, retained routes, light or review failures, consult [Review a draft](references/review.md) or call `get_design_guide` with `topic:"review"`.
 - Resolve the reported issues, review refinements and use `commit_preview` with the base revision and `compact:true`. Reuse reviewed evidence when `verified:true`. After a timeout, stale token, revision conflict or unconfirmed save, inspect the saved state before sending another write.
 - For decorative entities, `set_entities` replaces the whole saved population. Read `inspect_project` without a zone, preserve unrelated entries and save outside the block draft. Report checked access and what was approximate. Give the player the project name and relevant places. Export requested maps with `export_map`, Java geometry with `export_litematic` and Bedrock geometry with `export_mcstructure`.

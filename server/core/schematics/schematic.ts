@@ -3,6 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { JAVA_118 } from '../../../shared/layers.ts';
 import type { Build, Point } from '../../../shared/types.ts';
 import { UserError, volume } from '../limits.ts';
+import { requireNative } from '../editing/workshop.ts';
 import { nbt } from './nbt.ts';
 import { pack } from './packing.ts';
 
@@ -39,6 +40,7 @@ export function paletteEntry(state: string) {
  * @returns A gzip-compressed Java schematic.
  */
 export function schematic(build: Build, dataVersion: number): Buffer {
+   const figures = requireNative(build);
    if (!build.count) throw new UserError('Añade bloques antes de exportar.');
    const { min, size, words } = pack(build);
    const originY = build.layers?.seaLevel ?? 0;
@@ -67,7 +69,7 @@ export function schematic(build: Build, dataVersion: number): Buffer {
                BlockStatePalette: ['minecraft:air', ...build.palette].map(paletteEntry),
                BlockStates: words,
                TileEntities: [],
-               Entities: (build.entities ?? []).map(({ id, position, yaw }) => ({
+               Entities: figures.map(({ id, position, yaw }) => ({
                   id: 'minecraft:' + id,
                   Pos: new Float64Array(position.map((value, axis) => value - min[axis])),
                   Rotation: new Float32Array([yaw, 0]),

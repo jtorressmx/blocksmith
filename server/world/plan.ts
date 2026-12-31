@@ -10,6 +10,7 @@ import {
 import type { Build, Entity, Point } from '../../shared/types.ts';
 import { bounds } from '../core/geometry.ts';
 import { UserError } from '../core/limits.ts';
+import { requireNative } from '../core/editing/workshop.ts';
 import { sturdy } from '../game/states/neighbors.ts';
 import { resources } from '../game/resources/resources.ts';
 import { normalize, parse } from '../game/states/state.ts';
@@ -39,6 +40,7 @@ export function plan(
    type: WorldType = build.world ? 'terrain' : 'flat',
    landscape?: Landscape
 ) {
+   const figures = requireNative(build);
    if (
       landscape &&
       (type !== 'void' || build.edition !== 'bedrock' || !build.layers || build.world)
@@ -61,7 +63,7 @@ export function plan(
    let surface = SEA_LEVEL;
    if (type === 'flat') {
       let bottom = Math.min(ground.surface, min[1]);
-      for (const entity of build.entities ?? [])
+      for (const entity of figures)
          bottom = Math.min(bottom, Math.floor(entity.position[1]));
       shift = Math.min(shift, flatSurface - bottom);
       surface = Math.max(flatSurface, ground.surface + shift);
@@ -127,7 +129,7 @@ export function plan(
       id,
       position: [x, y, z],
       yaw,
-   } of build.entities ?? []) {
+   } of figures) {
       if (y + shift < -64 || y + shift > 320)
          throw new UserError('Una entidad queda fuera de la altura del mundo.');
       column(x, z).entities.push({ id, position: [x, y + shift, z], yaw });
