@@ -142,6 +142,25 @@ async function localVersion(file: string): Promise<McpIdentity | undefined> {
    const direct = serverVersion(source);
    const development = !file.toLowerCase().includes('\\resources\\agent\\');
    if (direct) return identify(direct, source, development);
+   const pinned =
+      /^await import\(new URL\("\.\.\/\.\.\/\.\.\/([\w.+-]+)\/([a-f0-9]{16})\/([\w.+-]+)\/agent\/mcp\.mjs", import\.meta\.url\)\.href\);\r?\n$/.exec(
+         source
+      );
+   if (
+      pinned &&
+      /^[a-f0-9]{16}$/.test(basename(dirname(parent))) &&
+      basename(dirname(dirname(parent))) === 'development' &&
+      isAppVersion(pinned[1]) &&
+      isAppVersion(pinned[3])
+   ) {
+      const target = await readProfile(
+         join(parent, '..', '..', '..', pinned[1], pinned[2], pinned[3], 'agent', 'mcp.mjs'),
+         bundleLimit
+      );
+      const body = target?.toString('utf8');
+      if (body && serverVersion(body) === pinned[3]) return identify(pinned[3], body, true);
+      return;
+   }
    const modern = /^\/\/ mcp\.json\r?\nvar ([$\w]+) = \{\s*version: "([^"\r\n]+)"/m.exec(source);
    const launcher =
       modern && isAppVersion(modern[2])

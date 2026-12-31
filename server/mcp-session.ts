@@ -26,6 +26,7 @@ export function announce(client: string, disconnect: () => Promise<void>) {
    let written = 0;
    let closed = false;
    let finishing = false;
+   let summary: string | undefined;
 
    /** Withdraw the indicator while leaving the connection and its drafts available. No inputs.
     * @returns Nothing.
@@ -40,6 +41,7 @@ export function announce(client: string, disconnect: () => Promise<void>) {
       clearInterval(timer);
       timer = undefined;
       written = 0;
+      summary = undefined;
       if (dataDir === ':memory:') return;
       try {
          unlinkSync(file);
@@ -66,7 +68,7 @@ export function announce(client: string, disconnect: () => Promise<void>) {
       }
    }
 
-   /** Refresh the active lease without exposing task titles or tool names. No inputs.
+   /** Refresh the active lease with its optional public summary. No inputs.
     * @returns Whether the update was visible to the desktop app.
     */
    function save() {
@@ -79,6 +81,7 @@ export function announce(client: string, disconnect: () => Promise<void>) {
                name,
                version: mcpBuild,
                started,
+               summary,
                active: true,
                canDisconnect: true,
             }),
@@ -114,6 +117,18 @@ export function announce(client: string, disconnect: () => Promise<void>) {
       return visible;
    }
 
+   /** Set the brief public summary for the current project or model.
+    * @param text Localized description supplied by the agent.
+    * @returns Whether the activity is visible in Blocksmith.
+    */
+   function describe(text: string): boolean {
+      if (summary === text) return activate();
+      summary = text;
+      const active = timer !== undefined;
+      const visible = activate();
+      return active ? save() : visible;
+   }
+
    /** End the task indicator once all currently running tools return. No inputs.
     * @returns Whether work is still visible while outstanding calls complete.
     */
@@ -140,5 +155,5 @@ export function announce(client: string, disconnect: () => Promise<void>) {
    }
 
    if (dataDir !== ':memory:') process.once('exit', close);
-   return { close, activate, finish, run };
+   return { close, describe, finish, run };
 }

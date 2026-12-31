@@ -44,7 +44,7 @@ function createHost({ era }: McpRequestContext): McpServer {
       {
          title: 'Blocksmith activity',
          description:
-            'Clear the activity indicator with title:null after the last tool call for a task. The connection and private drafts remain available. A short title string still activates the indicator for older clients.',
+            'Show one short public summary per project or model, such as “Ampliando el pingüino”. Update when switching work. Use title:null when done. Keep private details and tool names out of the title. The connection and private drafts remain available.',
          annotations: addition,
          inputSchema: {
             title: z
@@ -59,7 +59,7 @@ function createHost({ era }: McpRequestContext): McpServer {
       ({ title }) =>
          reply(() => ({
             task: title,
-            visible: (title === null ? session?.finish() : session?.activate()) ?? false,
+            visible: (title === null ? session?.finish() : session?.describe(title)) ?? false,
          }))
    );
    host.server.onclose = () => {

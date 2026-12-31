@@ -126,7 +126,7 @@ function SessionRow({
    simultaneous: boolean;
 }) {
    const [confirm, ask] = useState(false);
-   const { name, started, canDisconnect } = session;
+   const { name, started, canDisconnect, summary } = session;
    const label = name === 'codex-mcp-client' ? 'Codex' : name;
    const time =
       simultaneous && started
@@ -135,8 +135,12 @@ function SessionRow({
    return (
       <li className="row">
          <div className="grow">
-            <strong>{label}</strong>
-            {time && <small className="muted">{time}</small>}
+            <strong dir="auto">{summary ?? label}</strong>
+            {(summary || time) && (
+               <small className="muted">
+                  {[summary && label, time].filter(Boolean).join(' · ')}
+               </small>
+            )}
          </div>
          {!canDisconnect ? (
             <small className="muted">Reinicia el cliente para habilitar la desconexión.</small>

@@ -14,7 +14,7 @@ const titles = {
 
 export const instructions = [
    'Blocksmith is a local Minecraft Java and Bedrock planner and 3D model workshop.',
-   'Activity clears after a successful publish_model, commit_preview or finish_activity. For other tasks clear it with set_session_task using title:null at the end. Reuse the connection and any required preview IDs for follow-ups.',
+   'For project or model work, call set_session_task once with a brief public summary in the player’s language. Update it when switching work. Activity clears after publish_model, commit_preview or finish_activity; otherwise use title:null when done. Reuse the connection and any required preview IDs for follow-ups.',
    'For builds reuse the project ID and revision, or select a version ID from list_versions. Load get_design_guide once for design work unless the skill is already in context. Use guide:false on create_project if already loaded.',
    'Keep the latest previewId and base revision in one connection. Inspect targeted cells or views. Review the final draft before committing. After an uncertain write inspect saved state before retrying.',
    'For models use list_model_libraries and list_models to find published families, then inspect_model by model UUID. Get topic workshop for creating, editing or reviewing models and media. Start with a useful preview_model as soon as you have geometry. Its name and thumbnail appear in the local gallery. Refine with the latest previewId. Only publish_model saves a model.',

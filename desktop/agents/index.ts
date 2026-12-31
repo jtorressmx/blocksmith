@@ -149,7 +149,10 @@ async function refreshOnStartup(
    if (!script) return false;
    if (script.toLowerCase() === server.mcp.toLowerCase())
       return missing || olderBuild || installed?.version === mcpBuild;
-   return olderBuild && (await pinnedForCheckout(script, server.checkout.root));
+   return (
+      (olderBuild || installed?.version === mcpBuild) &&
+      (await pinnedForCheckout(script, server.checkout.root))
+   );
 }
 
 /** Inspect a profile, connect a new client, or refresh a recognized Blocksmith registration.
@@ -265,6 +268,13 @@ async function scanProfiles(
 export async function updateConfiguredAgents(server: typeof runtime): Promise<AgentStatus[]> {
    if (!server.desktop) return [];
    await setImmediate();
+   if (server.checkout && existsSync(destination(server).mcp)) {
+      try {
+         await pinServer(server);
+      } catch {
+         // Keep the last valid launcher if the new bundle could not be published.
+      }
+   }
    return scanProfiles(server, 'upgrade');
 }
 
@@ -288,6 +298,13 @@ async function sessions(): Promise<McpSession[]> {
                version: z.string(),
                started: z.int().positive().optional(),
                active: z.boolean().optional(),
+               summary: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .max(80)
+                  .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+                  .optional(),
                tool: z
                   .string()
                   .regex(/^[a-z0-9_]{1,64}$/)
@@ -311,6 +328,7 @@ async function sessions(): Promise<McpSession[]> {
             active.push({
                id,
                name: info.name,
+               summary: info.summary,
                started: info.started,
                canDisconnect: info.canDisconnect,
             });
