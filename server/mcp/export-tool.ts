@@ -13,7 +13,14 @@ import { exportWorld } from '../world/export.ts';
 import { dataDir } from '../core/projects/database.ts';
 import { litematic, mcstructure, UserError } from '../core/index.ts';
 import { appVersion, placeId } from '../core/editing/map-schema.ts';
-import { blockRequest, exportBlock, modTargets } from '../core/workshop/block-mod.ts';
+import { modKind } from '../../shared/mod-rules.ts';
+import { describeRules, modTargets, ruleQuery } from '../game/mods/rules.ts';
+import {
+   blockRequest,
+   exportBlock,
+   modelModRequest,
+   exportModelMod,
+} from '../core/workshop/block-mod.ts';
 import { modelArchive } from '../core/workshop/model-export.ts';
 import { modelId, modelRevision, selection } from '../core/workshop/model-schema.ts';
 import { readModel } from '../core/workshop/models.ts';
@@ -40,6 +47,36 @@ function publish(
    return { id, path, bytes: bytes.length };
 }
 
+const dryRun = z
+   .boolean()
+   .optional()
+   .describe('Compile and check the package without saving an export.');
+
+/** Share the managed file boundary between the versioned tool and the legacy block tool.
+ * @param request Parsed family revision with explicit settings or a saved pin.
+ * @param checkOnly Whether to stop after assembling and checking the archive.
+ * @returns Package metadata, test commands and, on a real export, a unique path.
+ */
+async function packageMod(
+   request: z.infer<typeof modelModRequest> | z.infer<typeof blockRequest>,
+   checkOnly = false
+) {
+   try {
+      const { bytes, ...info } = await ('target' in request
+         ? exportBlock(request)
+         : exportModelMod(request));
+      return reply(() => ({
+         ...info,
+         dryRun: checkOnly,
+         ...(checkOnly
+            ? { id: request.id, bytes: bytes.length }
+            : publish(request.id, `.${info.format}`, bytes)),
+      }));
+   } catch (error) {
+      return failure(error);
+   }
+}
+
 /**
  * Register game targets and edition-specific block, model, world, schematic and map exports.
  * @param server Host for discovery and handlers receiving an ID, appearance, block settings, edition, zone, revision or map requirement.
@@ -59,39 +96,41 @@ export function registerExport(server: McpServer): void {
       'list_mod_targets',
       {
          description:
-            'List installed supported Fabric profiles and supported offline Bedrock catalogs for block export. Java compilation requires javac from JDK 21+. The fabricApi field is the runtime minimum, not an installation check.',
+            'List static Minecraft export profiles. Each pins a game release, supported kinds and rulesVersion independently of installed libraries. Use get_mod_rules for the required fields.',
          annotations: query,
-         inputSchema: z.strictObject({}),
+         inputSchema: z.strictObject({ kind: modKind.optional() }),
       },
-      () => reply(modTargets)
+      ({ kind }) => reply(() => modTargets(kind))
+   );
+   server.registerTool(
+      'get_mod_rules',
+      {
+         description:
+            'Read the exact spec JSON Schema, geometry, action bindings, units, dependencies and example for a target, rulesVersion and kind from list_mod_targets. Use the example shape in preview_model.mod and replace its identifiers.',
+         annotations: query,
+         inputSchema: ruleQuery,
+      },
+      (query) => reply(() => describeRules(query))
+   );
+   server.registerTool(
+      'export_model_mod',
+      {
+         description:
+            'Build one published block or passive entity as a Fabric JAR or Bedrock MCADDON. Omit mod to use its saved target, rulesVersion and spec. An explicit mod must be complete and respect any pin. dryRun compiles without publishing a file. Returns requirements and test commands. Never installs or edits worlds.',
+         annotations: addition,
+         inputSchema: modelModRequest.extend({ dryRun }),
+      },
+      ({ dryRun, ...request }) => packageMod(request, dryRun)
    );
    server.registerTool(
       'export_block_mod',
       {
          description:
-            'Build a new installable Fabric JAR or Bedrock MCADDON for one published Minecraft block appearance. Requires a solid 16³ cuboid and a unique namespace per mod. Includes native material sounds, item, drops and an opt-in test function. Workshop media and animations are excluded. Returns the managed path and commands. Never installs or edits a save.',
+            'Compatibility tool for one published solid 16³ block using rules v1 and an explicit spec. Uses the same builder as export_model_mod. Use the latter for saved settings or entities.',
          annotations: addition,
-         inputSchema: blockRequest.extend({
-            dryRun: z
-               .boolean()
-               .optional()
-               .describe('Compile and check the package without saving an export.'),
-         }),
+         inputSchema: blockRequest.extend({ dryRun }),
       },
-      async ({ dryRun = false, ...request }) => {
-         try {
-            const { bytes, ...info } = await exportBlock(request);
-            return reply(() => ({
-               ...info,
-               dryRun,
-               ...(dryRun
-                  ? { id: request.id, bytes: bytes.length }
-                  : publish(request.id, `.${info.format}`, bytes)),
-            }));
-         } catch (error) {
-            return failure(error);
-         }
-      }
+      ({ dryRun, ...request }) => packageMod(request, dryRun)
    );
    server.registerTool(
       'export_model',

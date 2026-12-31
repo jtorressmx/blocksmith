@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
+import { modConfiguration } from '../../shared/mod-rules.ts';
+import { modStatus } from '../game/mods/rules.ts';
 import { animations } from '../../shared/animation-schema.ts';
 import { type Appearance, AppearanceError } from '../../shared/model-family.ts';
 import { libraryId } from '../../shared/model-libraries.ts';
@@ -114,6 +116,8 @@ function review(
       style: draft.style,
       cuboidCount: 'cuboids' in design ? design.cuboids.length : undefined,
       purpose: draft.purpose,
+      mod: draft.mod,
+      modStatus: modStatus(draft, design),
       ...resourceInfo(draft, bank),
       bytes: Buffer.byteLength(candidate.document),
       warnings: candidate.warnings,
@@ -301,17 +305,21 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'inspect_model',
       {
          description:
-            'Read a published family, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model.',
+            'Read a published family, saved mod and modStatus, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model.',
          annotations: query,
          inputSchema: { id: modelId },
       },
-      ({ id }) => reply(() => readModel(id))
+      ({ id }) =>
+         reply(() => {
+            const model = readModel(id);
+            return { ...model, modStatus: modStatus(model) };
+         })
    );
    server.registerTool(
       'preview_model',
       {
          description:
-            'Create a private draft with name and design. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+            'Create a private draft with name and design. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: listedInput(
             z.strictObject({
@@ -325,6 +333,12 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
                style: modelStyle.optional(),
                design: modelDesign.optional(),
                purpose: purpose.nullable().optional(),
+               mod: modConfiguration
+                  .nullable()
+                  .optional()
+                  .describe(
+                     'Pin target, rulesVersion and kind from get_mod_rules with spec (possibly empty). Repeat the same key to merge only changed fields. A different key starts a fresh spec. Null clears the pin.'
+                  ),
                variants: variants.optional(),
                states: states.optional(),
                pixelsPerBlock: pixelsPerBlock.nullable().optional(),
@@ -445,7 +459,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'review_model',
       {
          description:
-            'Review the private family, a compatible variant and state, or isolate partId. Pass pose to test permitted offsets and inherited movement. Omit pose for exact rest. Returns PNG, contacts, world pivots, anchors, voxel counts and column-major model-space transforms. Does not publish or consume the preview.',
+            'Review the selected modStatus and saved settings if pinned. Review the private family, a compatible variant and state, or isolate partId. Pass pose to test permitted offsets and inherited movement. Omit pose for exact rest. Returns PNG, contacts, world pivots, anchors, voxel counts and column-major model-space transforms. Does not publish or consume the preview.',
          annotations: query,
          inputSchema: z.strictObject({
             previewId,

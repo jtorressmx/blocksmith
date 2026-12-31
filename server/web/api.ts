@@ -10,7 +10,13 @@ import { schedule } from '../../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from '../core/index.ts';
-import { blockRequest, exportBlock, modTargets } from '../core/workshop/block-mod.ts';
+import {
+   blockRequest,
+   exportBlock,
+   exportModelMod,
+   modelModRequest,
+} from '../core/workshop/block-mod.ts';
+import { describeRules, modTargets, ruleQuery } from '../game/mods/rules.ts';
 import {
    changeModelCard,
    changeModelLibrary,
@@ -104,8 +110,22 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(q.has('id') ? workshopModel(z.uuid().parse(q.get('id'))) : listModels());
       case 'GET /api/mod-targets':
          return json(modTargets());
+      case 'GET /api/mod-rules':
+         return json(
+            describeRules(
+               ruleQuery.parse({
+                  ...Object.fromEntries(q),
+                  rulesVersion: Number(q.get('rulesVersion')),
+               })
+            )
+         );
+      case 'POST /api/model-mod':
       case 'POST /api/block-mod': {
-         const { bytes, filename } = await exportBlock(blockRequest.parse(await payload(req)));
+         const body = await payload(req);
+         const { bytes, filename } =
+            pathname === '/api/block-mod'
+               ? await exportBlock(blockRequest.parse(body))
+               : await exportModelMod(modelModRequest.parse(body));
          return new Response(new Uint8Array(bytes), {
             headers: {
                'Content-Type': 'application/octet-stream',
