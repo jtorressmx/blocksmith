@@ -6,6 +6,7 @@ import { blockSpec } from '../../../shared/block-mod.ts';
 import { fabric1_21_1 } from '../../../shared/mod-releases.ts';
 import { blockFiles, entityFiles, manifest } from '../../game/mods/fabric.ts';
 import { entityEntrypoints, speciesPaths } from '../../game/mods/fabric-entity.ts';
+import { gameTest, type Probe } from '../../game/mods/fabric-gametest.ts';
 import { hostileSpec } from '../../game/mods/fabric-hostile.ts';
 import { oreSpec } from '../../game/mods/fabric-ores.ts';
 import { entrypoint } from '../../game/mods/fabric-runtime.ts';
@@ -19,6 +20,12 @@ import { readModelSnapshot } from './models.ts';
 
 export const projectRequest = setRequest.extend({
    namespace: blockSpec.shape.namespace,
+   gameTest: z
+      .boolean()
+      .optional()
+      .describe(
+         'Run isolated server GameTests offline before returning. Requires cached Gradle 9.9.2, Loom 1.15.5, Yarn and Fabric for 1.21.1, JDK 21. Allow several minutes.'
+      ),
    blocks: setRequest.shape.blocks.optional(),
    ores: z.array(oreSpec).min(1).max(16).optional(),
    entities: z
@@ -63,9 +70,11 @@ function prepareTool(input: NonNullable<Request['tools']>[number]) {
  * @param request.ores Optional placement definitions referencing selected full cubes.
  * @param request.entities Optional published creatures with independent renderer and behavior.
  * @param request.tools Optional native tool registrations and sprites.
+ * @param request.gameTest Whether to run the generated server test suite.
+ * @param signal MCP cancellation signal.
  * @returns JAR, requirements and commands, after rechecking every revision.
  */
-export async function exportModProject(request: Request) {
+export async function exportModProject(request: Request, signal: AbortSignal) {
    const { namespace, name, revision, blocks = [], tools = [], entities = [] } = request;
    const { entries, space, requirements } = prepareBlocks(blocks);
    const ores = request.ores ?? [];
@@ -106,17 +115,34 @@ export async function exportModProject(request: Request) {
    const main: string[] = [],
       client: string[] = [];
    const files: Record<string, Uint8Array> = {};
+   const probes: Probe[] = [];
    if (entries.length) {
+      for (const entry of entries) {
+         const top =
+            entry.shape === 'cuboids'
+               ? Math.max(...entry.design.cuboids.map((b) => b.at[1] + b.size[1]))
+               : 16;
+         probes.push({ kind: 'block', path: entry.spec.path, light: entry.spec.light, top });
+      }
+      for (const ore of ores) probes.push({ kind: 'ore', path: ore.block });
       main.push(entrypoint(namespace));
       if (entries.some((e) => e.shape === 'glass')) client.push(entrypoint(namespace) + '$Client');
       Object.assign(files, await blockFiles(entries, fabric1_21_1, ores));
    }
    if (items.length) {
+      for (const { spec } of items) probes.push({ kind: 'item', path: spec.path, tier: spec.tier });
       const generated = await toolFiles(namespace, items);
       main.push(generated.main);
       Object.assign(files, generated.files);
    }
    for (const { spec, mesh, hostile } of creatures) {
+      signal.throwIfAborted();
+      probes.push({
+         kind: 'entity',
+         path: spec.path,
+         health: spec.health,
+         damage: hostile?.damage,
+      });
       const { key } = speciesPaths(spec, true);
       const init = entityEntrypoints(key);
       main.push(...init.main);
@@ -132,6 +158,9 @@ export async function exportModProject(request: Request) {
          ...files,
       })
    );
+   signal.throwIfAborted();
+   const tests = request.gameTest ? await gameTest(bytes, namespace, probes, signal) : undefined;
+   signal.throwIfAborted();
    for (const ref of members) readModelSnapshot(ref.id, ref.revision);
    return {
       bytes,
@@ -149,6 +178,7 @@ export async function exportModProject(request: Request) {
             ':' +
             member.spec.path,
       })),
-      verification: 'compiled',
+      verification: tests ? 'server-gametest' : 'compiled',
+      tests,
    };
 }

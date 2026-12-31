@@ -335,6 +335,8 @@ export function describeRules(query: Query) {
          query.target === 'fabric:1.21.1'
             ? {
                  tool: 'export_mod_project',
+                 gameTest:
+                    'Optional offline server verification with JDK 21, cached Gradle 9.9.2 and Loom 1.15.5. Checks registrations, block light and collision height, item durability, entity health, hostile melee and plains ore inclusion. Does not test client rendering.',
                  ores: 'Up to 16 distinct selected cubes as Overworld ore veins in new chunks only. Inclusive uniform heights, minY ≤ maxY.',
                  oreSpec: z.toJSONSchema(oreSpec, { io: 'input' }),
                  entities:

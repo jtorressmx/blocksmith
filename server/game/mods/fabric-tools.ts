@@ -35,6 +35,7 @@ export const toolSpec = blockSpec.pick({ path: true, name: true }).extend({
       .describe('Attack speed modifier added to the player base of 4.'),
 });
 type Tool = z.infer<typeof toolSpec>;
+export type ToolTier = Tool['tier'];
 
 /** Generate a native tool with the tier's durability, mining rules and repair material.
  * @param namespace Validated registry owner.

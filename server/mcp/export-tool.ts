@@ -143,13 +143,13 @@ export function registerExport(server: McpServer): void {
       'export_mod_project',
       {
          description:
-            'Compile selected Fabric 1.21.1 publications into one JAR. Use one namespace and distinct paths. Supply blocks as in export_block_set, ores for veins of those cubes in new Overworld chunks, tools as 16×16×1 Minecraft items plus spec, or entities with published v1–3 pins. Only v1 entities accept hostile (player targeting, melee, XP, optional boss bar, hit sound and particles). Native tool tiers set durability and repair. Settings apply to this export only. dryRun compiles without saving. No installation.',
+            'Compile selected Fabric 1.21.1 publications into one JAR. Use one namespace and distinct paths. Supply blocks as in export_block_set, ores for veins of those cubes in new Overworld chunks, tools as 16×16×1 Minecraft items plus spec, or entities with published v1–3 pins. Only v1 entities accept hostile (player targeting, melee, XP, optional boss bar, hit sound and particles). Native tool tiers set durability and repair. Settings apply to this export only. dryRun skips file output. Optional gameTest runs the generated JAR in a temporary offline server before returning, including on dryRun. No client rendering or installation.',
          annotations: addition,
          inputSchema: projectRequest.extend({ dryRun }),
       },
-      async ({ dryRun = false, ...input }) => {
+      async ({ dryRun = false, ...input }, { mcpReq: { signal } }) => {
          try {
-            const { bytes, ...info } = await exportModProject(input);
+            const { bytes, ...info } = await exportModProject(input, signal);
             return reply(() => ({
                ...info,
                dryRun,
