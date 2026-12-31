@@ -88,7 +88,7 @@ function identify(
    };
 }
 
-/** Read the MCP version from a known source or compiled entry point.
+/** Read the MCP identity from a known entry point, including delegated tool registrations.
  * @param file Normalized local path to the registered script.
  * @returns Version verified from the server code or package manifest.
  */
@@ -106,7 +106,13 @@ async function localVersion(file: string): Promise<McpIdentity | undefined> {
       for (const fileName of files) {
          const module = await readProfile(join(parent, 'core', fileName), 512 * 1024);
          if (!module) return;
-         modules.push(module.toString('utf8'));
+         const text = module.toString('utf8');
+         modules.push(text);
+         // A registrar can delegate to a sibling module, such as the workshop's sound tools.
+         for (const [, sibling] of text.matchAll(/from ['"]\.\/([a-z-]+-tools\.ts)['"]/g)) {
+            files.add(sibling);
+            if (files.size > 32) return;
+         }
       }
       const tools = modules.join('\n');
       if (source?.includes("name: 'blocksmith', version: mcpBuild")) {

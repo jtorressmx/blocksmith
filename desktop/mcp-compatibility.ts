@@ -40,6 +40,26 @@ const activity = [...materials, 'finish_activity'];
 const bedrock = [...activity, 'export_mcstructure'];
 const terrain = [...bedrock, 'inspect_terrain', 'list_saved_worlds'];
 const worlds = [...bedrock, 'export_world'];
+const workshop = [
+   [
+      'modelos 3D',
+      [
+         'list_model_libraries',
+         'list_models',
+         'inspect_model',
+         'preview_model',
+         'review_model',
+         'publish_model',
+         'export_model',
+      ],
+   ],
+   ['animaciones', ['edit_animation', 'review_animation']],
+   ['sonidos', ['list_sound_assets', 'import_sound', 'edit_sound', 'review_sound']],
+   [
+      'efectos visuales',
+      ['list_effect_assets', 'import_effect_asset', 'edit_effect', 'review_effect'],
+   ],
+] as const;
 const current = [
    ...worlds,
    'inspect_terrain',
@@ -50,6 +70,7 @@ const current = [
    'prepare_world_area',
    'close_world',
    'load_saved_chunks',
+   ...workshop.flatMap(([, names]) => [...names]),
 ];
 
 const history = new Map<string, string[]>();
@@ -112,6 +133,9 @@ export function compatibility(
          !tools.has('export_world') && 'exportación de mundos',
          !tools.has('inspect_terrain') && 'terreno',
          !tools.has('load_saved_chunks') && 'carga de chunks',
+         ...workshop
+            .filter(([, names]) => names.some((name) => !tools.has(name)))
+            .map(([label]) => label),
       ].filter(Boolean);
       return {
          version,
