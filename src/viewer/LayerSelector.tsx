@@ -4,10 +4,10 @@ import { type CSSProperties, type KeyboardEvent, useId, useState } from 'react';
 import { number } from '@/app/workspace.ts';
 import './layer-selector.css';
 
-/** Navigate occupied layers from the base with a one-based field and a slider.
+/** Navigate selectable layers from the base with a one-based field and a slider.
  * @param props Layer controls for the guide or the 3D viewer.
- * @param props.index Zero-based position in ascending occupied heights.
- * @param props.total Number of occupied heights, at least one.
+ * @param props.index Zero-based position in ascending selectable heights.
+ * @param props.total Number of selectable heights, at least one.
  * @param props.worldY Display coordinate after applying the project placement.
  * @param props.sea Optional world reference for the height tooltip.
  * @param props.seaIndex Selectable index at sea level, when the range includes that height.
@@ -41,7 +41,7 @@ export function LayerSelector({
    const track: CSSProperties & { '--level': string } = {
       '--level': (index * 100) / Math.max(1, total - 1) + '%',
    };
-   /** Step a single occupied height even when a field or the slider owns focus.
+   /** Step to the next selectable height even when a field or the slider owns focus.
     * @param event Keyboard input inside either layer control.
     * @returns Nothing. A pending edit is discarded when stepping.
     */

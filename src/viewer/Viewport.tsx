@@ -269,12 +269,28 @@ export function Viewport({
       mode !== 'orbit' && locationSettings?.value
          ? placementOffset(locationSettings.bounds, locationSettings.value)
          : noOffset;
+   const sea = build.layers?.seaLevel;
+   const seaY = sea === undefined ? undefined : sea - offset[1];
    const heights = useMemo(() => {
       const occupied = new Set<number>();
       if (build.world && !zone) for (let y = -64; y <= 319; y++) occupied.add(y);
       for (const block of build.blocks) occupied.add(block[1]);
-      return [...occupied].sort((a, b) => a - b);
-   }, [build.blocks, build.world, zone]);
+      const ordered = [...occupied].sort((a, b) => a - b);
+      if (
+         seaY !== undefined &&
+         ordered.length > 1 &&
+         ordered[0] < seaY &&
+         seaY < ordered[ordered.length - 1] &&
+         !occupied.has(seaY)
+      ) {
+         ordered.splice(
+            ordered.findIndex((y) => y > seaY),
+            0,
+            seaY
+         );
+      }
+      return ordered;
+   }, [build.blocks, build.world, seaY, zone]);
    const last = heights.length - 1;
    const index =
       cut === undefined || last < 0
@@ -288,7 +304,7 @@ export function Viewport({
       scene?.layer(ceiling, build);
    }, [scene, ceiling, build]);
    /** Keep all layers visible at the top, including new blocks in a live draft.
-    * @param next Zero-based index among the occupied layers of the current view.
+    * @param next Zero-based index among the available cut heights of the current view.
     * @returns Nothing. Out-of-range steps leave the cut unchanged.
     */
    function go(next: number) {
@@ -585,8 +601,8 @@ export function Viewport({
                index={index}
                total={heights.length}
                worldY={heights[index] + offset[1]}
-               sea={build.layers?.seaLevel}
-               seaIndex={build.layers && heights.indexOf(build.layers.seaLevel - offset[1])}
+               sea={sea}
+               seaIndex={seaY === undefined ? undefined : heights.indexOf(seaY)}
                name="Capa superior visible"
                go={go}
             />
