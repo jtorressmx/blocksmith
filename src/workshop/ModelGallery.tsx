@@ -1,5 +1,4 @@
 import {
-   ArrowRight,
    Box,
    Copy,
    Folder,
@@ -23,44 +22,6 @@ import { ModelImportDialog } from './ModelImportDialog.tsx';
 import { ModelLibraryDialog } from './ModelLibraryDialog.tsx';
 import { fold, settingsLink, type Workspace } from '@/app/workspace.ts';
 import './model-gallery.css';
-
-/** Surface recent workshop publications on the main projects panel.
- * @param props Gallery data.
- * @param props.items Recent activity followed by published models.
- * @param props.libraries Groups across the model gallery.
- * @param props.app Workspace actions for the cards.
- * @returns Up to six cards and a shortcut to the complete gallery.
- */
-export function RecentModels({
-   items,
-   libraries,
-   app,
-}: {
-   items: ModelSummary[];
-   libraries: ModelLibrary[];
-   app: Workspace;
-}) {
-   return (
-      <section className="recent-models" aria-label="Modelos recientes">
-         <div className="row">
-            <h2 className="grow">Mis modelos 3D</h2>
-            <a href="#modelos" className="library-filter">
-               Ver todos <ArrowRight size={16} />
-            </a>
-         </div>
-         <div className="cards model-grid">
-            {items.slice(0, 6).map((item) => (
-               <ModelCard
-                  key={item.id + item.revision}
-                  item={item}
-                  libraries={libraries}
-                  app={app}
-               />
-            ))}
-         </div>
-      </section>
-   );
-}
 
 /** Load Three.js and the workshop only for an open model. No inputs.
  * @returns The family viewer or a localized loading failure.
@@ -183,7 +144,7 @@ export function ModelGallery({
                   <h1>Galería de modelos</h1>
                   <div className="row model-heading-actions">
                      <button className="btn" onClick={() => setImporting(true)}>
-                        <Upload size={18} /> Importar proyecto
+                        <Upload size={18} /> Importar modelo
                      </button>
                      <button className="btn primary" onClick={() => edit('new')}>
                         <FolderPlus size={18} /> Nueva librería

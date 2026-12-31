@@ -48,7 +48,7 @@ export function ModelImportDialog({
    }
 
    return (
-      <Dialog title="Importar proyecto de taller" close={dismiss}>
+      <Dialog title="Importar modelo de taller" close={dismiss}>
          <form
             className="stack"
             onSubmit={(event) => {
@@ -80,7 +80,7 @@ export function ModelImportDialog({
                   Cancelar
                </button>
                <button className="btn primary" disabled={!file || busy}>
-                  <Upload size={16} /> {busy ? 'Importando…' : 'Importar proyecto'}
+                  <Upload size={16} /> {busy ? 'Importando…' : 'Importar modelo'}
                </button>
             </div>
          </form>

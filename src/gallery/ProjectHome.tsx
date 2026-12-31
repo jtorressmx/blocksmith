@@ -1,5 +1,5 @@
 import { ArrowRight, Bot, Check, Copy, Folder, FolderOpen, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { LibraryProject } from '@shared/api.ts';
 import type { SpaceDirectory } from '@shared/spaces.ts';
@@ -8,6 +8,7 @@ import { message, openSpace } from '@/api/client.ts';
 import { CreateSpaceDialog, releaseLabel } from '@/app/CreateSpaceDialog.tsx';
 import { Header } from '@/app/Header.tsx';
 import type { Workspace } from '@/app/workspace.ts';
+import { ProjectGrid } from './ProjectGrid.tsx';
 import './banner.css';
 import './project-home.css';
 
@@ -32,6 +33,7 @@ export function ProjectHome({
 }) {
    const [creating, create] = useState(false);
    const [busy, pending] = useState(false);
+   const otherProjects = useRef<HTMLElement>(null);
    const active = app.config.space;
    const id = active?.id ?? 'legacy';
    const others = [
@@ -61,10 +63,25 @@ export function ProjectHome({
          <main className="wrap gallery project-home">
             <section className="banner">
                <h1>Mis proyectos</h1>
-               <button className="btn primary" onClick={() => create(true)}>
-                  <Plus size={20} />
-                  Nuevo proyecto
-               </button>
+               <div className="row">
+                  <button className="btn primary" onClick={() => create(true)}>
+                     <Plus size={20} />
+                     Nuevo proyecto
+                  </button>
+                  {others.length > 0 && (
+                     <button
+                        className="btn import"
+                        onClick={() => {
+                           const target = otherProjects.current;
+                           target?.scrollIntoView({ block: 'start' });
+                           target?.querySelector('button')?.focus({ preventScroll: true });
+                        }}
+                     >
+                        <FolderOpen size={17} />
+                        Cambiar proyecto
+                     </button>
+                  )}
+               </div>
             </section>
             <section className="workspace-card" aria-labelledby="workspace-title">
                <div className="workspace-heading row">
@@ -103,17 +120,10 @@ export function ProjectHome({
                      )}
                   </div>
                </div>
-               <div className="row workspace-links">
-                  <a className="library-filter" href="#construcciones">
-                     Construcciones ({builds.length}) <ArrowRight size={16} />
-                  </a>
-                  <a className="library-filter" href="#modelos">
-                     Modelos 3D ({models.length}) <ArrowRight size={16} />
-                  </a>
-               </div>
+               <ProjectGrid app={app} builds={builds} models={models} />
             </section>
             {others.length > 0 && (
-               <section aria-label="Otros proyectos" className="other-spaces">
+               <section ref={otherProjects} aria-label="Otros proyectos" className="other-spaces">
                   {others.map((other) => (
                      <button
                         className="workspace-row"

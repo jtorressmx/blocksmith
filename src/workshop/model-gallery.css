@@ -168,20 +168,6 @@
 .member-list p {
    padding: 12px;
 }
-.recent-models {
-   margin-top: 36px;
-   padding-top: var(--gap);
-   border-top: 1px solid var(--line);
-}
-.recent-models > .row {
-   margin-bottom: 16px;
-}
-.recent-models > .row h2 {
-   font-size: clamp(22px, 2.4vw, 28px);
-}
-.recent-models .library-filter {
-   gap: 8px;
-}
 @media (max-width: 1060px) {
    .model-gallery .library-bar .search,
    .model-gallery .library-options {

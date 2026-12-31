@@ -100,6 +100,8 @@ export async function openSpace(
       id = created.id;
    }
    sessionStorage.setItem('blocksmith.space', id);
+   document.getElementById('root')?.scrollTo(0, 0);
+   window.scrollTo(0, 0);
    location.hash = '';
    location.reload();
 }

@@ -146,7 +146,15 @@ export function App() {
          }
          if (sequence !== current.current) return;
          if (info) configure(info);
-         if (index) setDirectory(index);
+         if (index)
+            setDirectory((previous) =>
+               previous &&
+               previous.assigned === index.assigned &&
+               previous.spaces.length === index.spaces.length &&
+               index.spaces.every((space, i) => space.id === previous.spaces[i].id)
+                  ? previous
+                  : index
+            );
          if (published && typeof published !== 'string') {
             const { models, libraries } = published;
             setLibraries((previous) =>
@@ -342,13 +350,7 @@ export function App() {
          ) : !section && directory ? (
             <ProjectHome app={app} directory={directory} builds={items} models={objects} />
          ) : (
-            <Gallery
-               favorites={page === 'favoritos'}
-               items={items}
-               models={objects}
-               libraries={libraries}
-               app={app}
-            />
+            <Gallery favorites={page === 'favoritos'} items={items} app={app} />
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {manualId && (
