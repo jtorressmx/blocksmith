@@ -21,6 +21,7 @@ import { entityMesh } from '../../game/mods/entity-mesh.ts';
 import { gameMotion } from '../../game/mods/entity-motion.ts';
 import { fabricEntity, fabricMod } from '../../game/mods/fabric.ts';
 import { contract, modStatus } from '../../game/mods/rules.ts';
+import { requireTarget } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
 import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
 import { readModelSnapshot } from './models.ts';
@@ -132,6 +133,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       throw new UserError(
          'El perfil no coincide con el guardado. Publica una revisión con las nuevas reglas.'
       );
+   requireTarget(mod.target);
    const { target, adapter, requirements, rules } = contract(mod);
    const resolved = selectModel(family, { variantId, stateId });
    const { design, variant, state, structure } = resolved;

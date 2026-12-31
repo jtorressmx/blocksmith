@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { api } from './api.ts';
+import { findSpace, inSpace } from '../core/projects/database.ts';
 import { UserError } from '../core/limits.ts';
 import { json, local } from './http.ts';
 import { serve } from '../static.ts';
@@ -19,7 +20,11 @@ async function dispatch(request: Request): Promise<Response> {
    try {
       const url = new URL(request.url);
       if (!local(request, url)) return new Response(null, { status: 403 });
-      if (url.pathname.startsWith('/api/')) return await api(request, url);
+      if (url.pathname.startsWith('/api/')) {
+         const id = url.searchParams.get('workspace') ?? 'legacy';
+         url.searchParams.delete('workspace');
+         return await inSpace(findSpace(id), () => api(request, url));
+      }
       if (request.method !== 'GET') return new Response(null, { status: 405 });
       return await serve(url.pathname);
    } catch (error) {

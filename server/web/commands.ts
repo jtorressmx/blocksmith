@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { manualProjectCreation } from '../../shared/api.ts';
-import { setBlockLanguage } from '../core/projects/database.ts';
+import { currentSpace, setBlockLanguage } from '../core/projects/database.ts';
 import { create, duplicate, remove, rename, undo, UserError } from '../core/index.ts';
 import { loadSavedChunks } from '../core/projects/library.ts';
 import { placeId } from '../core/editing/map-schema.ts';
@@ -56,7 +56,7 @@ export async function command(data: unknown, signal?: AbortSignal) {
    const op = schema.parse(data);
    switch (op.action) {
       case 'create':
-         if (!op.world && !manualProjectCreation.enabled)
+         if (!op.world && !currentSpace() && !manualProjectCreation.enabled)
             throw new UserError(manualProjectCreation.disabledMessage);
          if (op.world && op.template)
             throw new UserError('Crea el terreno sin plantilla para conservar el relieve.');

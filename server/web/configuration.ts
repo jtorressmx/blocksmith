@@ -1,6 +1,6 @@
 import pkg from '../../package.json' with { type: 'json' };
 import type { Setup } from '../../shared/api.ts';
-import { blockLanguage } from '../core/projects/database.ts';
+import { blockLanguage, currentSpace } from '../core/projects/database.ts';
 import { templates } from '../design/index.ts';
 import { gamePath, installations, languages } from '../game/index.ts';
 import { mcpBuild } from '../mcp-build.ts';
@@ -12,10 +12,12 @@ import { terrainSupport } from '../world/generate.ts';
  * @returns Startup data without credentials, game binaries or local MCP launch paths.
  */
 export function configuration(): Setup {
-   const versions = installations();
+   const space = currentSpace();
+   const versions = installations().filter((v) => !space || space.version === v.id);
    const available: Setup['templates'] = {};
    for (const { id } of versions) available[id] = templates(id);
    return {
+      space,
       versions,
       locale: blockLanguage(),
       languages: languages(),

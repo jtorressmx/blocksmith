@@ -1,20 +1,27 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { z } from 'zod';
+
+import { modCatalogs } from '../../../shared/mod-releases.ts';
+import type { ProjectSpace } from '../../../shared/spaces.ts';
+import { UserError } from '../limits.ts';
 import { dataDir } from '../../storage.ts';
 
 export { dataDir };
 
 /**
  * Open shared local storage, honoring the isolated in-memory test target.
- * No inputs.
+ * @param file Internal profile filename.
  * @returns A database with foreign keys and a bounded wait for concurrent writers.
  */
-function connect(): DatabaseSync {
+function connect(file = 'projects.sqlite'): DatabaseSync {
    const memory = dataDir === ':memory:';
    if (!memory) mkdirSync(dataDir, { recursive: true });
-   const connection = new DatabaseSync(memory ? ':memory:' : resolve(dataDir, 'projects.sqlite'), {
+   const connection = new DatabaseSync(memory ? ':memory:' : resolve(dataDir, file), {
       timeout: 5000,
    });
    connection.exec(`
@@ -106,13 +113,166 @@ function connect(): DatabaseSync {
    return connection;
 }
 
-export const database = connect();
+const profile = connect();
+profile.exec(
+   'CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,target TEXT NOT NULL) STRICT'
+);
+const scope = new AsyncLocalStorage<ProjectSpace | null>();
+const connections = new Map<string, DatabaseSync>();
+export const spaceInput = z.object({
+   name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .regex(/^[^\p{Cc}\p{Cf}]+$/u),
+   target: z.enum(modCatalogs.map((item) => item.id)),
+});
+const entry = spaceInput
+   .extend({ id: z.uuid() })
+   .transform((row) => ({ ...row, version: row.target.replace(/^fabric:/, '') }));
+
+/** Resolve a project without trusting raw paths.
+ * @param id Registered UUID or legacy.
+ * @returns Validated metadata or null for the previous library.
+ */
+export function findSpace(id: string): ProjectSpace | null {
+   if (id === 'legacy') return null;
+   const row = profile.prepare('SELECT * FROM spaces WHERE id=?').get(id);
+   if (!row) throw new UserError('El proyecto seleccionado no existe.');
+   return entry.parse(row);
+}
+
+/** Read the default for new agents. No inputs.
+ * @returns Assigned project ID or legacy.
+ */
+export function defaultSpace() {
+   return String(
+      profile.prepare("SELECT value FROM preferences WHERE key='agent-space'").get()?.value ??
+         'legacy'
+   );
+}
+
+/** List projects and supported releases. No inputs.
+ * @returns Project directory and agent default.
+ */
+export function spaceDirectory() {
+   return {
+      spaces: profile
+         .prepare('SELECT * FROM spaces ORDER BY rowid DESC')
+         .all()
+         .map((row) => entry.parse(row)),
+      assigned: defaultSpace(),
+      targets: modCatalogs.map((item) => item.id),
+   };
+}
+
+/** Select the default for future connections.
+ * @param id Project ID or legacy.
+ * @returns Selected ID.
+ */
+export function assignSpace(id: string) {
+   findSpace(id);
+   profile.prepare("INSERT OR REPLACE INTO preferences VALUES ('agent-space',?)").run(id);
+   return id;
+}
+
+/** Create a versioned project and assign new agents atomically.
+ * @param input Project details.
+ * @param input.name Unique single-line label.
+ * @param input.target Exact release.
+ * @returns Registered project.
+ */
+export function createSpace(input: z.infer<typeof spaceInput>) {
+   const space = entry.parse({ ...input, id: randomUUID() });
+   profile.exec('BEGIN IMMEDIATE');
+   try {
+      if (
+         !profile
+            .prepare('INSERT OR IGNORE INTO spaces VALUES(?,?,?)')
+            .run(space.id, space.name, space.target).changes
+      )
+         throw new UserError('Ya existe un proyecto con ese nombre.');
+      assignSpace(space.id);
+      profile.exec('COMMIT');
+      return space;
+   } catch (error) {
+      profile.exec('ROLLBACK');
+      throw error;
+   }
+}
+
+/** Bind asynchronous operations to a single project.
+ * @param space Validated metadata or legacy library.
+ * @param action Callback without arguments.
+ * @returns Callback result.
+ */
+export function inSpace<T>(space: ProjectSpace | null, action: () => T): T {
+   return scope.run(space, action);
+}
+
+/** Read this request's project. No inputs.
+ * @returns Current metadata or null for legacy operations.
+ */
+export function currentSpace() {
+   return scope.getStore() ?? null;
+}
+
+/** Enforce the project's mod release.
+ * @param target Requested release ID.
+ * @returns Nothing when compatible.
+ */
+export function requireTarget(target: string) {
+   const space = currentSpace();
+   if (space && space.target !== target)
+      throw new UserError('Este proyecto requiere ' + space.target + '.');
+}
+
+/** Resolve synchronous storage and bound idle disk connections. No inputs.
+ * @returns Active project database.
+ */
+function activeDatabase() {
+   const space = currentSpace();
+   if (!space) return profile;
+   const id = space.id;
+   let db = connections.get(id);
+   if (db) connections.delete(id);
+   else {
+      db = connect('space-' + id + '.sqlite');
+      if (dataDir !== ':memory:' && connections.size >= 12) {
+         for (const [key, other] of connections) {
+            if (other.isTransaction) continue;
+            other.close();
+            connections.delete(key);
+            break;
+         }
+      }
+   }
+   connections.set(id, db);
+   return db;
+}
+export const database = {
+   /** Compile a scoped query.
+    * @param sql Trusted SQL.
+    * @returns Native statement.
+    */
+   prepare(sql: string) {
+      return activeDatabase().prepare(sql);
+   },
+   /** Execute scoped transaction commands.
+    * @param sql Trusted SQL.
+    * @returns Nothing.
+    */
+   exec(sql: string) {
+      activeDatabase().exec(sql);
+   },
+};
 
 /** Read the latest block language across desktop, browser and MCP processes. No inputs.
  * @returns Saved Minecraft locale, or null before the first selection.
  */
 export function blockLanguage(): string | null {
-   const value = database
+   const value = profile
       .prepare("SELECT value FROM preferences WHERE key = 'block-language'")
       .get()?.value;
    return typeof value === 'string' ? value : null;
@@ -123,7 +283,7 @@ export function blockLanguage(): string | null {
  * @returns Nothing.
  */
 export function setBlockLanguage(locale: string): void {
-   database
+   profile
       .prepare(
          "INSERT INTO preferences (key, value) VALUES ('block-language', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
       )

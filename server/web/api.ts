@@ -25,6 +25,13 @@ import {
 import { galleryModels } from '../core/workshop/activity.ts';
 import { exportModelProject, importModelProject } from '../core/workshop/model-project.ts';
 import { listModels, modelCover, workshopModel } from '../core/workshop/models.ts';
+import {
+   assignSpace,
+   createSpace,
+   currentSpace,
+   spaceDirectory,
+   spaceInput,
+} from '../core/projects/database.ts';
 import { stored } from '../core/projects/queries.ts';
 import { assetWave } from '../core/workshop/sound-assets.ts';
 import { supportSteps } from '../core/inspection/support.ts';
@@ -59,9 +66,15 @@ export async function api(req: Request, url: URL): Promise<Response> {
    if (pathname === '/api/litematic' || pathname === '/api/mcstructure')
       return exchange(req, q, pathname === '/api/mcstructure');
    switch (req.method + ' ' + pathname) {
+      case 'GET /api/spaces':
+         return json(spaceDirectory());
+      case 'POST /api/spaces':
+         return json(createSpace(spaceInput.parse(await payload(req))));
+      case 'POST /api/assignment':
+         return json(assignSpace(z.object({ id: z.string() }).parse(await payload(req)).id));
       case 'GET /api/setup': {
          const setup = configuration();
-         starters(setup);
+         if (!currentSpace()) starters(setup);
          return json(setup);
       }
       case 'GET /api/projects': {
@@ -109,7 +122,9 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'GET /api/voxel-models':
          return json(q.has('id') ? workshopModel(z.uuid().parse(q.get('id'))) : listModels());
       case 'GET /api/mod-targets':
-         return json(modTargets());
+         return json(
+            modTargets().filter((t) => !currentSpace() || t.id === currentSpace()?.target)
+         );
       case 'GET /api/mod-rules':
          return json(
             describeRules(

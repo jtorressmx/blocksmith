@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Overworld } from '../../../shared/overworld.ts';
 import type { Project } from '../../../shared/types.ts';
-import { database, transaction } from './database.ts';
+import { currentSpace, database, transaction } from './database.ts';
 import { checkEntityHeights } from '../editing/entity-schema.ts';
 import { type Blueprint, bounds } from '../geometry.ts';
 import { UserError } from '../limits.ts';
@@ -46,6 +46,9 @@ export function insert(
    seed: Blueprint,
    terrain?: { world: Overworld; data: Uint8Array }
 ): Project {
+   const space = currentSpace();
+   if (space && space.version !== version)
+      throw new UserError('Este proyecto requiere ' + space.target + '.');
    const id = randomUUID();
    const label = projectName(name);
    checkEntityHeights(seed.entities, seed.layers);

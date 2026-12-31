@@ -15,6 +15,7 @@ import {
 import { cuboidOwners, unique } from '../../../shared/model-parts.ts';
 import { bindRig, modelPose } from '../../../shared/model-pose.ts';
 import type { Origin } from '../../../shared/sound-schema.ts';
+import { requireTarget } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
 import { validateModFamily } from '../../game/mods/rules.ts';
 import { checkDesign, selectModel, storedFamily } from './model-schema.ts';
@@ -467,6 +468,7 @@ export function validateFamily(input: unknown, mode?: 'read' | 'import') {
    const { format, ...family } = result.data;
    if ((format === 8) !== Boolean(family.mod))
       throw new UserError('La configuración del mod requiere el formato 8.');
+   if (family.mod) requireTarget(family.mod.target);
    if (family.mod) validateModFamily(family, family.mod);
    if (family.style === 'minecraft') checkMinecraft(family);
    const document = encodeFamily(family, format);

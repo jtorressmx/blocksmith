@@ -1,4 +1,5 @@
 import type { TerrainSupport } from './overworld.ts';
+import type { ProjectSpace } from './spaces.ts';
 import type { Installation, Project } from './types.ts';
 
 export type McpStatus = 'connected' | 'planning' | 'drafting';
@@ -15,6 +16,7 @@ export const bedrockLinks = {
 };
 
 export type Setup = {
+   space: ProjectSpace | null;
    locale: string | null;
    versions: Installation[];
    languages: Record<string, { code: string; label: string }[]>;
