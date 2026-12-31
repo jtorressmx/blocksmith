@@ -48,11 +48,28 @@ export function pressure(state: string) {
 
 /** Describe a use gesture without altering the authored placement or neighboring circuits.
  * @param state Complete canonical Java state including default properties.
+ * @param slot Optional compartment targeted on the front of a chiseled bookshelf.
  * @returns A local state transition or a material tap for passive blocks.
  */
-export function action(state: string): Action {
+export function action(state: string, slot?: number): Action {
    if (state.startsWith('entity:')) return { event: `entity.${state.slice(7)}.ambient` };
    const id = state.split('[')[0].replace(/^minecraft:/, '');
+   if (id === 'chiseled_bookshelf' && slot !== undefined) {
+      const key = 'slot_' + slot + '_occupied=';
+      const occupied = state.includes(key + 'true');
+      return {
+         next: state.replace(key + occupied, key + !occupied),
+         event: occupied ? 'block.chiseled_bookshelf.pickup' : 'block.chiseled_bookshelf.insert',
+      };
+   }
+   if (id.endsWith('_shelf') && state.includes('powered=')) {
+      const active = state.includes('powered=true');
+      return {
+         next: state.replace('powered=' + active, 'powered=' + !active),
+         event: active ? 'block.shelf.deactivate' : 'block.shelf.activate',
+      };
+   }
+
    const kind = /_(door|trapdoor|fence_gate)$/.exec(id)?.[1];
    if (kind && !id.startsWith('iron_') && state.includes('open=')) {
       const closed = state.includes('open=false');
@@ -179,9 +196,10 @@ export function interactions(
    /** Apply a variant and synchronize the matching half of a door across layer cuts.
     * @param block Current hit tuple.
     * @param fits Optional check receiving each proposed cell and its new collision shape.
+    * @param slot Hit compartment on a chiseled bookshelf, when present.
     * @returns Nothing.
     */
-   function interact(block: Block, fits?: (block: Block) => boolean) {
+   function interact(block: Block, fits?: (block: Block) => boolean, slot?: number) {
       const [x, y, z, index] = block;
       const state = states[index];
       if (state.startsWith('entity:workshop:')) return;
@@ -193,7 +211,7 @@ export function interactions(
       }
       const key = [x, y, z].join(',');
       if (pending.has(key)) return;
-      const { next, event, passive, pitch, release } = action(state);
+      const { next, event, passive, pitch, release } = action(state, slot);
       const id = next && indices.get(next);
       if (typeof id === 'number') {
          const changes: Block[] = [[x, y, z, id]];

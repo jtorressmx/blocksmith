@@ -30,7 +30,7 @@ export type Inspect = (block: Inspection | null) => void;
  * @param navigation Camera control state.
  * @param onInspect Receives the identified state and position, or null on leaving the model.
  * @param inspect Schedules a selection check without arguments.
- * @param interact Receives the visible block chosen by a click, tap or interaction key.
+ * @param interact Receives the selected block and optional bookshelf slot.
  * @param select Receives an orbit click's voxel and returns whether it was used for map placement.
  * @returns A per-frame picker and cleanup function.
  */
@@ -42,7 +42,7 @@ export function inspection(
    navigation: ReturnType<typeof controls>,
    onInspect: Inspect,
    inspect: () => void,
-   interact: (block: Block) => void,
+   interact: (block: Block, slot?: number) => void,
    select: (at: Point) => boolean
 ) {
    const ray = new Raycaster();
@@ -67,6 +67,7 @@ export function inspection(
    let inside = false;
    let press: PointerEvent | undefined;
    let pulse = 0;
+   let slot: number | undefined;
    let current: Block | undefined;
 
    /** Check for a drag even if the pointer later returns to its starting position.
@@ -111,6 +112,7 @@ export function inspection(
     * @returns The surface owner of the first visible texel intersecting the ray.
     */
    function pick() {
+      slot = undefined;
       const orbit = navigation.orbit.enabled;
       if (orbit ? !inside : navigation.orbitWeight() > 0) return;
       ray.setFromCamera(orbit ? pointer : center, camera);
@@ -121,8 +123,11 @@ export function inspection(
          if (!(hit.object instanceof ChunkMesh) || hit.faceIndex == null || !hit.uv) continue;
          const column = Math.floor(hit.uv.x * width);
          const row = Math.floor(hit.uv.y * height);
-         if (!rgba[(row * width + column) * 4 + 3]) continue;
-         return hit.object.surfaces.owners[Math.floor(hit.faceIndex / 2)];
+         const face = Math.floor(hit.faceIndex / 2);
+         const owner = hit.object.surfaces.owners[face];
+         if (!world.shapes[owner[3]].glass && !rgba[(row * width + column) * 4 + 3]) continue;
+         slot = hit.object.surfaces.faces[face].slot;
+         return owner;
       }
    }
 
@@ -154,7 +159,7 @@ export function inspection(
    function activate(target = pick()) {
       if (!target) return;
       pulse = 0.2;
-      interact(target);
+      interact(target, slot);
       return target;
    }
 
@@ -197,11 +202,12 @@ export function inspection(
     */
    function update() {
       const selected = pick();
+      if (navigation.orbit.enabled)
+         canvas.style.cursor =
+            selected && !action(states[selected[3]], slot).passive ? 'pointer' : 'grab';
       if (current === selected) return false;
       current = selected;
       edges.visible = !!current;
-      if (navigation.orbit.enabled)
-         canvas.style.cursor = current && !action(states[current[3]]).passive ? 'pointer' : 'grab';
       if (!current) {
          onInspect(null);
          return true;

@@ -11,6 +11,10 @@ import { resources } from './resources.ts';
 type Sample = { asset: unknown; file: string; pitch: number; volume: number };
 const allowed = new Set<string>([
    ...Object.values(effects),
+   'block.chiseled_bookshelf.insert',
+   'block.chiseled_bookshelf.pickup',
+   'block.shelf.activate',
+   'block.shelf.deactivate',
    ...frames.flatMap((id) =>
       ['rotate_item', 'add_item', 'remove_item'].map((action) => 'entity.' + id + '.' + action)
    ),

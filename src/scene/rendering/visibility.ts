@@ -35,6 +35,23 @@ function cornerHeight(
    return weights ? sum / weights : 0;
 }
 
+/** Match the adjoining glass surface, including individual arms of stacked panes.
+ * @param face Boundary quad with a neighbor in its culling direction.
+ * @param adjacent Neighbor of the same glass material.
+ * @returns Whether the opposite side covers the same cross section.
+ */
+function joinsGlass(face: Quad, adjacent: Shape) {
+   if (!adjacent.glass?.endsWith('_pane')) return true;
+   const [a, , b] = face.corners;
+   for (const other of adjacent.faces) {
+      if (!other.flush || other.side !== (face.side ^ 1)) continue;
+      if (face.side !== 2 && face.side !== 3) return true;
+      const [c, , d] = other.corners;
+      if (a[0] + b[0] === c[0] + d[0] && a[2] + b[2] === c[2] + d[2]) return true;
+   }
+   return false;
+}
+
 /** Test a point against the rendered water surface, including stacked and clipped columns.
  * @param space Indexed cells of the current build.
  * @param shapes Rendered states and fluid faces.
@@ -90,7 +107,7 @@ export function visibleSurfaces(region: Region, space: Space, shapes: Shape[], m
    for (const cell of layerCells(region, space, maxY)) {
       const [x, y, z, id] = cell;
       if (y > maxY) continue;
-      const { faces, liquid } = shapes[id];
+      const { faces, glass, liquid } = shapes[id];
 
       const submerged =
          liquid && y < maxY && shapes[space.at(x, y + 1, z)]?.liquid?.type === liquid.type;
@@ -102,7 +119,11 @@ export function visibleSurfaces(region: Region, space: Space, shapes: Shape[], m
             if (
                other >= 0 &&
                (shapes[other].opaque ||
-                  (other === id && face.translucent) ||
+                  (glass &&
+                     !face.fluid &&
+                     glass === shapes[other].glass &&
+                     joinsGlass(face, shapes[other])) ||
+                  (!glass && other === id && face.translucent) ||
                   (face.fluid && shapes[other].liquid?.type === face.fluid))
             )
                continue;

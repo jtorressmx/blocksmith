@@ -9,6 +9,7 @@ export type Quad = {
    uv: number[];
    tint: number;
    moving?: boolean;
+   slot?: number;
    shade: number;
    smooth: boolean;
    light: number;
@@ -21,6 +22,7 @@ export type Quad = {
 
 export type Shape = Omit<Model, 'faces'> & {
    entity?: boolean;
+   glass?: string;
    offset?: ReturnType<typeof offsetType>;
    faces: Quad[];
    liquid?: {
@@ -69,6 +71,8 @@ export function bakePalette(models: Model[], atlas: Pick<Atlas, 'tiles'>, states
    const origin = new Vector3();
    const normal = new Vector3();
    for (const [index, model] of models.entries()) {
+      const id = states[index].split('[')[0].replace(/^minecraft:/, '');
+      const glass = /(?:^|_)glass(?:_pane)?$/.test(id) ? id : undefined;
       const faces: Quad[] = [];
       const water: Quad[] = [];
       let liquid: Shape['liquid'];
@@ -97,10 +101,14 @@ export function bakePalette(models: Model[], atlas: Pick<Atlas, 'tiles'>, states
             uv,
             tint: face.tint ?? 0xffffff,
             moving: face.moving,
+            slot: /^chiseled_bookshelf_(?:occupied|empty)$/.test(face.texture)
+               ? Math.round(face.uv[0][0] * 3) + (face.uv[0][1] >= 0.5 ? 3 : 0)
+               : undefined,
             shade: face.shade === false ? 1 : shade,
             smooth: side >= 0 && face.ambientOcclusion !== false && !model.emission,
             light: Math.max(model.emission, face.light ?? 0),
-            cull: face.cull,
+            cull:
+               face.cull ?? (glass && flush && (side === 2 || side === 3) ? [0, y, 0] : undefined),
             translucent: tile.translucent,
             fluid: face.fluid === 'waterlogged' ? 'water' : face.fluid,
          });
@@ -120,6 +128,7 @@ export function bakePalette(models: Model[], atlas: Pick<Atlas, 'tiles'>, states
       shapes.push({
          ...model,
          entity: states[index].startsWith('entity:'),
+         glass,
          offset,
          collision,
          faces: faces.length ? faces : water,

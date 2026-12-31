@@ -50,6 +50,18 @@ const palettes = new WeakMap<
    }
 >();
 
+/** Set the six bookshelf properties from a bit mask, preserving the facing.
+ * @param state Canonical chiseled bookshelf state.
+ * @param mask Occupied slots in reading order, starting with the low bit.
+ * @returns A state key suitable for the viewer palette.
+ */
+function books(state: string, mask: number) {
+   return state.replace(
+      /(slot_([0-5])_occupied=)\w+/g,
+      (_, key: string, slot: string) => key + Boolean(mask & (1 << Number(slot)))
+   );
+}
+
 /** Resolve new variants while retaining installed models for states already on screen.
  * @param build Immutable project snapshot.
  * @param signal Cancels pending model and texture reads for a superseded draft.
@@ -59,8 +71,11 @@ const palettes = new WeakMap<
 async function preparePalette(build: Build, signal?: AbortSignal, previous?: Assets) {
    const palette = build.palette.slice();
    const indices = new Map<string, number>();
+   const shelves = new Set<string>();
    for (const [index, state] of build.palette.entries()) {
       const id = state.split('[')[0];
+      if (id === 'minecraft:chiseled_bookshelf' && state.includes('slot_0_occupied='))
+         shelves.add(books(state, 0));
       let preview = index;
       if (/(?:^|:|_)chest$/.test(id)) {
          const single = state
@@ -77,6 +92,9 @@ async function preparePalette(build: Build, signal?: AbortSignal, previous?: Ass
       const { next } = pressure(state) ?? action(state);
       if (next && !indices.has(next)) indices.set(next, palette.push(next) - 1);
    }
+   for (const shelf of shelves)
+      for (const key of [shelf, books(shelf, 63)])
+         if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
    for (const entity of build.entities ?? []) {
       const key = figureKey(entity);
       if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
@@ -98,7 +116,7 @@ async function preparePalette(build: Build, signal?: AbortSignal, previous?: Ass
       }
    }
    const { version } = build;
-   const known = new Map(previous?.states.map((state, i) => [state, previous.models[i]]));
+   const known = new Map(previous?.models.map((model, i) => [previous.states[i], model]));
    for (const state of palette) {
       const asset = build.workshop?.[state.split('[')[0]];
       if (asset && !known.has(state)) known.set(state, workshopShape(state, asset));
@@ -109,6 +127,22 @@ async function preparePalette(build: Build, signal?: AbortSignal, previous?: Ass
    const models = palette.map((state) => known.get(state) ?? added[index++]);
    const atlas = await loadAtlas(version, models, signal, previous?.atlas, build.workshop);
    const previews = bakePalette(models, atlas, palette);
+   for (const shelf of shelves) {
+      const empty = previews[palette.indexOf(shelf)];
+      const full = previews[palette.indexOf(books(shelf, 63))];
+      const filled = new Map(full.faces.map((face) => [face.slot, face]));
+      for (let mask = 1; mask < 63; mask++) {
+         const key = books(shelf, mask);
+         if (indices.has(key)) continue;
+         const faces = empty.faces.map((face) =>
+            face.slot !== undefined && mask & (1 << face.slot)
+               ? (filled.get(face.slot) ?? face)
+               : face
+         );
+         indices.set(key, palette.push(key) - 1);
+         previews.push({ ...empty, faces });
+      }
+   }
    const shapes =
       palette.length === build.palette.length ? previews : previews.slice(0, build.palette.length);
    return { version, models, atlas, shapes, previews, indices, states: palette, users: 0 };

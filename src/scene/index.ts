@@ -304,9 +304,9 @@ export async function mountScene(
       navigation,
       onInspect,
       frames.inspect,
-      (block) => {
+      (block, slot) => {
          if (navigation.paused) return;
-         actions.interact(block, navigation.walking()?.fits);
+         actions.interact(block, navigation.walking()?.fits, slot);
          if (!reduced.matches) motion.start(block);
       },
       onSelect
