@@ -98,7 +98,17 @@ export const species = [
    'rabbit',
    'fox',
 ] as const;
-export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
+export type Mob = { id: (typeof species)[number]; position: Point; yaw: number };
+export const frames = ['item_frame', 'glow_item_frame'] as const;
+export const facings = ['down', 'up', 'north', 'south', 'west', 'east'] as const;
+export type Frame = {
+   id: (typeof frames)[number];
+   position: Point;
+   facing: (typeof facings)[number];
+   item?: string;
+   rotation?: number;
+};
+export type Entity = Mob | Frame;
 export type Figure = Entity | { model: ModelReference; position: Point; yaw: number };
 
 export type Build = Project & {

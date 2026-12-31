@@ -5,7 +5,7 @@ import { emptyMap } from '../../shared/map.ts';
 import { maxModelProjectBytes, modelProjectExtension } from '../../shared/model-project.ts';
 import { assetId } from '../../shared/sound-schema.ts';
 import { worldTypes } from '../../shared/overworld.ts';
-import { species } from '../../shared/types.ts';
+import { frames, species } from '../../shared/types.ts';
 import { visualAssetId } from '../../shared/visual-schema.ts';
 import { schedule } from '../../shared/work.ts';
 import { command, locale } from './commands.ts';
@@ -276,11 +276,13 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'POST /api/models': {
          const data = batch.parse(await payload(req));
          return json(
-            data.states.map((state) =>
-               state.startsWith('entity:')
-                  ? entityModel(data.version, z.enum(species).parse(state.slice(7)))
-                  : model(data.version, state)
-            )
+            data.states.map((state) => {
+               if (!state.startsWith('entity:')) return model(data.version, state);
+               const figures = z.enum([...species, ...frames]);
+               const key = /^entity:([a-z_]+)(?:\[item=([a-z0-9_]{1,80})\])?$/.exec(state);
+               if (!key) throw new UserError('La figura contiene un identificador inválido.');
+               return entityModel(data.version, figures.parse(key[1]), key[2]);
+            })
          );
       }
       case 'GET /api/workshop-texture': {

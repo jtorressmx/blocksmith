@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { overworld, SEA_LEVEL } from '../../../shared/layers.ts';
-import type { Point } from '../../../shared/types.ts';
+import { facings, type Point } from '../../../shared/types.ts';
 import { record } from '../../game/resources/json.ts';
 import { entities } from '../editing/entity-schema.ts';
 import type { Blueprint } from '../geometry.ts';
@@ -26,6 +26,21 @@ const figure = z.object({
    id: z.string().regex(/^minecraft:[a-z0-9_]+$/),
    Pos: z.tuple([z.number(), z.number(), z.number()]),
    Rotation: z.tuple([z.number(), z.number()]).optional(),
+   Facing: z.int().min(0).max(5).optional(),
+   Item: z.unknown().optional(),
+   ItemRotation: z.int().min(0).max(7).optional(),
+   TileX: z.int().optional(),
+   TileY: z.int().optional(),
+   TileZ: z.int().optional(),
+   block_pos: z
+      .instanceof(Int32Array)
+      .refine((tuple) => tuple.length === 3)
+      .optional(),
+});
+const displayed = z.strictObject({
+   id: z.string().regex(/^minecraft:[a-z0-9_]+$/),
+   count: z.literal(1).optional(),
+   Count: z.literal(1).optional(),
 });
 const region = z.object({
    Position: vector,
@@ -90,14 +105,38 @@ export function parseSchematic(bytes: Buffer, dataVersion: number): Blueprint {
          );
       }
       const y = Position.y + (build.layers?.seaLevel ?? 0);
-      for (const { id, Pos, Rotation } of Entities ?? []) {
+      for (const {
+         id,
+         Pos,
+         Rotation,
+         Facing,
+         Item,
+         ItemRotation,
+         TileX,
+         TileY,
+         TileZ,
+         block_pos,
+      } of Entities ?? []) {
          if (placements.length >= 128)
             throw new UserError('Cada proyecto admite hasta 128 entidades.');
-         placements.push({
-            id: id.slice('minecraft:'.length),
-            position: [Position.x + Pos[0], y + Pos[1], Position.z + Pos[2]],
-            yaw: (Rotation?.[0] ?? 0) % 360,
-         });
+         const name = id.slice('minecraft:'.length);
+         const position = [Position.x + Pos[0], y + Pos[1], Position.z + Pos[2]];
+         if (name === 'item_frame' || name === 'glow_item_frame') {
+            const contents = displayed.optional().safeParse(Item);
+            if (!contents.success)
+               throw new UserError('El marco contiene datos de objeto no compatibles.');
+            placements.push({
+               id: name,
+               position: block_pos
+                  ? [Position.x + block_pos[0], y + block_pos[1], Position.z + block_pos[2]]
+                  : TileX !== undefined && TileY !== undefined && TileZ !== undefined
+                    ? [Position.x + TileX, y + TileY, Position.z + TileZ]
+                    : position.map(Math.floor),
+               facing: facings[Facing ?? 3],
+               ...(contents.data && { item: contents.data.id }),
+               ...(ItemRotation !== undefined && { rotation: ItemRotation }),
+            });
+         } else placements.push({ id: name, position, yaw: (Rotation?.[0] ?? 0) % 360 });
       }
       const size: Point = [Size.x, Size.y, Size.z];
       total += volume([Math.abs(Size.x), Math.abs(Size.y), Math.abs(Size.z)]);

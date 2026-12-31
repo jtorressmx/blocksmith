@@ -88,6 +88,8 @@ export function bedrockMaterial(catalog: BedrockCatalog, state: string) {
  */
 export function structure(build: Build): Buffer {
    const figures = requireNative(build);
+   if (!figures.every((figure) => 'yaw' in figure))
+      throw new UserError('Los marcos de entidad solo se exportan a Java.');
    const catalog = structureCatalog(build.version);
    if (!build.blocks.length) throw new UserError('Añade bloques antes de exportar.');
    const { min, size } = bounds(build.blocks);

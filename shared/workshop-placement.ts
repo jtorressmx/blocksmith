@@ -36,7 +36,9 @@ export function workshopKey(model: ModelReference, entity: boolean) {
  * @returns The key used for rendering and selection.
  */
 export function figureKey(figure: Figure) {
-   return 'model' in figure ? workshopKey(figure.model, true) : 'entity:' + figure.id;
+   if ('model' in figure) return workshopKey(figure.model, true);
+   const contents = 'item' in figure && figure.item ? '[item=' + figure.item + ']' : '';
+   return 'entity:' + figure.id + contents;
 }
 
 /** Read the turn component of a validated workshop block key.

@@ -152,7 +152,7 @@ export function registerEdits(server: McpServer): void {
       'set_entities',
       {
          description:
-            'Replace all static decorative entities across the saved project. Use id for native species or model:{id,revision,selection?} from list_models for a published workshop figure. Read inspect_project without zone and preserve all entries to keep. Pass [] only to clear. No inventories or gameplay. Maximum 128 placements. Saving changes invalidates block drafts. Native structures and world exports require selections without workshop figures.',
+            'Replace all static decorative entities across the saved project. Use id for native species or model:{id,revision,selection?} from list_models for a published workshop figure. For Java item_frame and glow_item_frame use integer position in the cell in front of its support, outward facing, optional item and rotation 0–7. Read inspect_project without zone and preserve all entries to keep. Pass [] only to clear. Maximum 128 placements. Saving changes invalidates block drafts. Native structures and world exports require selections without workshop figures.',
          annotations: modification,
          inputSchema: z.strictObject({ id, revision, entities, dryRun: z.boolean().optional() }),
       },

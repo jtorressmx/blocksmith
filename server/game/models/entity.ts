@@ -1,18 +1,50 @@
 import type { Entity, Model, Point } from '../../../shared/types.ts';
-import { corners } from './faces.ts';
+import { UserError } from '../../core/limits.ts';
+import { corners, mapping } from './faces.ts';
 import { resources } from '../resources/resources.ts';
-import { sides, type Side } from './shapes.ts';
+import { displayedItem } from './items.ts';
+import { shape, sides, type Side } from './shapes.ts';
 import { skins, villagerLayer, woolLayers } from '../resources/skins.ts';
-import { pixels } from '../resources/texture.ts';
+import { pixels, resolveKey } from '../resources/texture.ts';
 
 /** Build a stationary, south-facing figure in block units using the local skin layout.
  * @param version Java or Bedrock project release selecting local artwork and stand arms.
- * @param id Supported decorative species.
+ * @param id Supported decorative species or Java frame.
+ * @param item Bare identifier of the item displayed in a frame.
  * @returns Textured parts relative to the feet, without voxel occupancy.
  */
-export function entityModel(version: string, id: Entity['id']): Model {
+export function entityModel(version: string, id: Entity['id'], item?: string): Model {
    const assets = resources(version);
    const model: Model = { faces: [], collision: [], opaque: false, emission: 0, filter: 0 };
+   if (id === 'item_frame' || id === 'glow_item_frame') {
+      if (assets.bedrock) throw new UserError('Los marcos de entidad requieren la edición Java.');
+      const source = shape(assets, 'block/' + id);
+      for (const element of source.elements) {
+         for (const side of sides) {
+            const surface = element.faces[side];
+            if (!surface) continue;
+            const sprite = resolveKey(assets, source.textures, surface.texture);
+            if (!sprite) continue;
+            const points = corners(side, element.from, element.to);
+            model.faces.push({
+               vertices: points.map(([x, y, z]): Point => [
+                  (8 - x) / 16,
+                  (y - 8) / 16,
+                  (15.5 - z) / 16,
+               ]),
+               uv: mapping(surface, side, points).map(([u, v]) => [u / 16, v / 16]),
+               texture: sprite,
+               ambientOcclusion: false,
+               light: id === 'glow_item_frame' ? 15 : 0,
+            });
+         }
+      }
+      if (!model.faces.length) throw new UserError('El marco no está disponible en esta versión.');
+      if (item) model.faces.push(...displayedItem(assets, item, id === 'glow_item_frame'));
+      return model;
+   }
+   if (item) throw new UserError('Solo puedes mostrar objetos en marcos.');
+
    const skin = skins[id].map((name) => 'entity/' + name).find((name) => pixels(assets, name));
    const sheet = skin && pixels(assets, skin);
    const header =

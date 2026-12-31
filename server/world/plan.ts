@@ -133,15 +133,12 @@ export function plan(
       checkMapCell(world, cell[0], cell[1], cell[2]);
       column(cell[0], cell[2]).blocks.push(cell);
    }
-   for (const {
-      id,
-      position: [x, y, z],
-      yaw,
-   } of figures) {
+   for (const figure of figures) {
+      const [x, y, z] = figure.position;
       checkMapCell(world, x, y, z);
       if (y + shift < -64 || y + shift > 320)
          throw new UserError('Una entidad queda fuera de la altura del mundo.');
-      column(x, z).entities.push({ id, position: [x, y + shift, z], yaw });
+      column(x, z).entities.push({ ...figure, position: [x, y + shift, z] });
    }
 
    if (world && [...columns.values()].some((chunk) => chunk.site === undefined))

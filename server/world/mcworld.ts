@@ -1,4 +1,4 @@
-import type { Entity } from '../../shared/types.ts';
+import type { Entity, Mob } from '../../shared/types.ts';
 import { UserError } from '../core/limits.ts';
 import { type Compound, nbt } from '../core/schematics/nbt.ts';
 import { paletteEntry } from '../core/schematics/schematic.ts';
@@ -165,7 +165,7 @@ function level({ build, spawn, layers, seed, type, site, mode }: WorldPlan) {
    return Buffer.concat([header, tags]);
 }
 
-const behaviors: Record<Entity['id'], string[]> = {
+const behaviors: Record<Mob['id'], string[]> = {
    cow: ['minecraft:cow_adult'],
    pig: ['minecraft:pig_adult', 'minecraft:pig_unsaddled'],
    sheep: [
@@ -212,7 +212,9 @@ const behaviors: Record<Entity['id'], string[]> = {
  * @param index Unique zero-based actor number within this new world.
  * @returns Digest bytes and a little-endian actor document.
  */
-function actor({ id, position, yaw }: Entity, index: number) {
+function actor(entity: Entity, index: number) {
+   if ('facing' in entity) throw new UserError('Los marcos de entidad solo se exportan a Java.');
+   const { id, position, yaw } = entity;
    const number = 1 + (index % 100) + Math.floor(index / 100) * 256;
    const key = Buffer.alloc(8);
    key.writeUInt32BE(1);

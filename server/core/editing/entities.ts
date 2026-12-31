@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import { checkEntityHeights, entities } from './entity-schema.ts';
+import { checkEntityHeights, checkFrames, entities } from './entity-schema.ts';
 import { save } from '../projects/history.ts';
 import { checkMapCell, UserError } from '../limits.ts';
 import { stored } from '../projects/queries.ts';
@@ -38,6 +38,7 @@ export function setEntities(
    if (next.length && !blocks.length && !project.world?.biomeMap)
       throw new UserError('Añade bloques antes de colocar entidades.');
    checkEntityHeights(next, layers);
+   checkFrames(project.version, next);
    const assets = { ...workshop };
    for (const figure of next)
       if ('model' in figure) pinModel(assets, project.version, figure.model, true);

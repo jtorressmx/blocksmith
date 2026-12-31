@@ -1,8 +1,9 @@
 import { type Box3, Scene, Vector3, WebGLRenderer } from 'three';
 
 import { composeTerrain, terrainChunks, terrainMask } from '../../shared/overworld.ts';
-import type { Build, Model, Point, Zone } from '../../shared/types.ts';
+import type { Build, Figure, Model, Point, Zone } from '../../shared/types.ts';
 import { complete, schedule } from '../../shared/work.ts';
+import { placement } from '../../shared/frames.ts';
 import { figureKey, workshopShape } from '../../shared/workshop-placement.ts';
 import { type Atlas, loadAtlas } from './rendering/atlas.ts';
 import { type chunkGroup, chunkSteps } from './rendering/chunks.ts';
@@ -152,22 +153,31 @@ export function createRenderer(antialias = true) {
    }
 }
 
-/** Rotate a decorative model around its feet without changing its shared swatch.
- * @param shape South-facing species model.
- * @param yaw Clockwise placement angle in degrees.
- * @returns A pose with local corners ready for the chunk and inspection buffers.
+/** Rotate a resident figure around its feet or the center of its mounted frame.
+ * @param shape South-facing decorative geometry.
+ * @param figure Project position and rotation, including the mounted item turn.
+ * @returns The rendered anchor and transformed local geometry.
  */
-export function pose(shape: Shape, yaw: number): Shape {
+export function pose(shape: Shape, figure: Figure) {
+   const { position, yaw, pitch } = placement(figure);
+   const turn = 'facing' in figure ? ((figure.rotation ?? 0) * Math.PI) / 4 : 0;
+   const cos = Math.cos(turn),
+      sin = Math.sin(turn);
    const radians = (yaw * Math.PI) / 180;
    const c = Math.cos(radians),
       s = Math.sin(radians);
-   return {
+   const posed: Shape = {
       ...shape,
       faces: shape.faces.map((face) => ({
          ...face,
-         corners: face.corners.map(([x, y, z]): Point => [x * c - z * s, y, z * c + x * s]),
+         corners: face.corners.map(([x, y, z]): Point => {
+            if (turn && face.moving) [x, y] = [x * cos + y * sin, y * cos - x * sin];
+            if (pitch) return [x, -Math.sign(pitch) * z, Math.sign(pitch) * y];
+            return [x * c - z * s, y, z * c + x * s];
+         }),
       })),
    };
+   return { position, posed };
 }
 
 /** Check state meanings and texture coordinates before borrowing visible surface buffers.
@@ -230,15 +240,11 @@ export async function loadWorld(
    const states = palette.slice();
    const figures: Block[] = [];
    for (const figure of build.entities ?? []) {
-      const {
-         position: [x, y, z],
-         yaw,
-      } = figure;
       const key = figureKey(figure);
       const model = indices.get(key);
       if (model === undefined) continue;
-      const shape = pose(previews[model], yaw);
-      figures.push([x, y, z, shapes.push(shape) - 1]);
+      const { position, posed } = pose(previews[model], figure);
+      figures.push([...position, shapes.push(posed) - 1]);
       states.push(key);
    }
    const mask =

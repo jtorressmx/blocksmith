@@ -4,6 +4,7 @@ import { deflateSync, gzipSync } from 'node:zlib';
 import { terrainWidth, worldVersion } from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
 import { type Compound, nbt } from '../core/schematics/nbt.ts';
+import { javaFigure } from '../core/schematics/java-figure.ts';
 import { paletteEntry } from '../core/schematics/schematic.ts';
 import { type Column, type WorldPlan } from './plan.ts';
 
@@ -320,11 +321,9 @@ export function* anvil(plan: WorldPlan, version: number) {
          append(regions, root + 'entities', chunk, {
             DataVersion: version,
             Position: new Uint32Array([x, z]),
-            Entities: entities.map(({ id, position, yaw }) => ({
-               id: 'minecraft:' + id,
+            Entities: entities.map((figure) => ({
+               ...javaFigure(figure, [0, 0, 0], version),
                UUID: randomFillSync(new Uint32Array(4)),
-               Pos: new Float64Array(position),
-               Rotation: new Float32Array([yaw, 0]),
                Motion: new Float64Array(3),
                PersistenceRequired: true,
             })),

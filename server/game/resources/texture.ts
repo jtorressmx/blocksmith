@@ -6,12 +6,12 @@ import { resources, type Resources } from './resources.ts';
 /**
  * Check permitted sprites and synthesize missing Bedrock material swatches.
  * @param assets Local assets.
- * @param key Block-relative name or entity sprite path, without extension.
+ * @param key Block-relative name, entity sprite path or item sprite path, without extension.
  * @returns PNG bytes or undefined if unavailable or outside this namespace.
  */
 export function pixels(assets: Resources, key: string): Uint8Array | undefined {
    if (!/^[a-z0-9_/-]+$/.test(key)) return;
-   const path = key.startsWith('entity/') ? key : 'block/' + key;
+   const path = /^(?:entity|item)\//.test(key) ? key : 'block/' + key;
    const data = assets.files.get('assets/minecraft/textures/' + path + '.png');
    const material = key === 'bone_block_side' ? 'bone_block' : key;
    return data ?? (assets.bedrock?.dictionary.has(material) ? previewTexture(material) : undefined);

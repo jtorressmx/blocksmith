@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Overworld } from '../../../shared/overworld.ts';
 import type { Project } from '../../../shared/types.ts';
 import { currentSpace, database, transaction } from './database.ts';
-import { checkEntityHeights } from '../editing/entity-schema.ts';
+import { checkEntityHeights, checkFrames } from '../editing/entity-schema.ts';
 import { type Blueprint, bounds } from '../geometry.ts';
 import { UserError } from '../limits.ts';
 import { project } from './queries.ts';
@@ -52,6 +52,7 @@ export function insert(
    const id = randomUUID();
    const label = projectName(name);
    checkEntityHeights(seed.entities, seed.layers);
+   checkFrames(version, seed.entities);
    const data = snapshot(seed);
    return transaction(() => {
       const now = Date.now();

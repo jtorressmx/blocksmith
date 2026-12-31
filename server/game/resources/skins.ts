@@ -1,6 +1,6 @@
-import type { Entity } from '../../../shared/types.ts';
+import type { Mob } from '../../../shared/types.ts';
 
-export const skins: Record<Entity['id'], string[]> = {
+export const skins: Record<Mob['id'], string[]> = {
    cow: ['cow/cow_temperate', 'cow/temperate_cow', 'cow/cow'],
    pig: ['pig/pig_temperate', 'pig/temperate_pig', 'pig/pig'],
    chicken: ['chicken/chicken_temperate', 'chicken/temperate_chicken', 'chicken'],

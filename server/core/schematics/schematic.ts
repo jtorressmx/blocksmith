@@ -4,6 +4,7 @@ import { JAVA_118 } from '../../../shared/layers.ts';
 import type { Build, Point } from '../../../shared/types.ts';
 import { UserError, volume } from '../limits.ts';
 import { requireNative } from '../editing/workshop.ts';
+import { javaFigure } from './java-figure.ts';
 import { nbt } from './nbt.ts';
 import { pack } from './packing.ts';
 
@@ -69,11 +70,7 @@ export function schematic(build: Build, dataVersion: number): Buffer {
                BlockStatePalette: ['minecraft:air', ...build.palette].map(paletteEntry),
                BlockStates: words,
                TileEntities: [],
-               Entities: figures.map(({ id, position, yaw }) => ({
-                  id: 'minecraft:' + id,
-                  Pos: new Float64Array(position.map((value, axis) => value - min[axis])),
-                  Rotation: new Float32Array([yaw, 0]),
-               })),
+               Entities: figures.map((figure) => javaFigure(figure, min, dataVersion)),
                PendingBlockTicks: [],
                PendingFluidTicks: [],
             },

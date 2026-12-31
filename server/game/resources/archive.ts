@@ -6,7 +6,8 @@ import { skins, villagerLayer, woolLayers } from './skins.ts';
 
 const block = /^assets\/minecraft\/blockstates\/([a-z0-9_]+)\.json$/;
 const tag = /^data\/minecraft\/tags\/blocks?\/[\w/-]+\.json$/;
-const art = /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/block\/[\w/-]+\.png)$/;
+const art =
+   /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/(?:block|item)\/[\w/-]+\.png)$/;
 const furniture = /^assets\/minecraft\/textures\/entity\/(?:chest|bed)\/[a-z0-9_]+\.png$/;
 const skin = new Set(
    [...Object.values(skins).flat(), ...woolLayers, villagerLayer].map(

@@ -243,7 +243,8 @@ function prepare(build: Blueprint & { modelCount?: number; buried?: Buried }, ve
       const key = figureKey(figure);
       states.push(key);
       const asset = build.workshop?.[key];
-      if ('id' in figure) models.push(entityModel(version, figure.id));
+      if ('id' in figure)
+         models.push(entityModel(version, figure.id, 'facing' in figure ? figure.item : undefined));
       else if (asset) models.push(workshopShape(key, asset));
       else throw new UserError('Falta la figura del taller en la construcción.');
    }
@@ -253,9 +254,10 @@ function prepare(build: Blueprint & { modelCount?: number; buried?: Buried }, ve
    const regions = space.regions.slice();
    if (entities.length) {
       const cells: Block[] = [];
-      for (const [i, { position, yaw }] of entities.entries()) {
+      for (const [i, figure] of entities.entries()) {
          const index = build.palette.length + i;
-         shapes[index] = pose(shapes[index], yaw);
+         const { position, posed } = pose(shapes[index], figure);
+         shapes[index] = posed;
          cells.push([...position, index]);
       }
       regions.push({ cells, bottom: -Infinity, top: Infinity });
