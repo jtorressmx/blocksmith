@@ -1,11 +1,42 @@
 import { PNG } from 'pngjs';
 
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
-import type { Side } from '../../../shared/faces.ts';
+import { type Side, sides } from '../../../shared/faces.ts';
 import type { Point } from '../../../shared/types.ts';
 import type { GameMotion } from './entity-motion.ts';
 
 type Rect = { u: number; v: number; width: number; height: number };
+type Element = { at: Point; size: Point; regions: Partial<Record<Side, Rect>> };
+
+/** Convert a painted prism to Java block model coordinates and normalized atlas UVs.
+ * @param box Prism with visible face rectangles.
+ * @param canvas Workshop canvas centered on X and Z.
+ * @param atlas Square atlas dimension in pixels.
+ * @param scale Uniform multiplier for static exports larger than one block.
+ * @returns Block model element referencing the palette texture.
+ */
+export function javaElement(box: Element, canvas: Point, atlas: number, scale = 1) {
+   const [x, y, z] = box.at;
+   const [w, h, d] = box.size;
+   const left = x - canvas[0] / 2,
+      back = z - canvas[2] / 2;
+   const unit = 16 / atlas;
+   const faces: Partial<Record<Side, { texture: string; uv: number[] }>> = {};
+   for (const side of sides) {
+      const rect = box.regions[side];
+      if (!rect) continue;
+      const { u, v, width, height } = rect;
+      faces[side] = {
+         texture: '#palette',
+         uv: [u * unit, v * unit, (u + width) * unit, (v + height) * unit],
+      };
+   }
+   return {
+      from: [8 + left * scale, y * scale, 8 + back * scale],
+      to: [8 + (left + w) * scale, (y + h) * scale, 8 + (back + d) * scale],
+      faces,
+   };
+}
 export type EntityMesh = {
    size: Point;
    atlas: number;

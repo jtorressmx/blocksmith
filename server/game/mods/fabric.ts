@@ -5,7 +5,7 @@ import { type Side, sides } from '../../../shared/faces.ts';
 import { fabric1_21_1, fabric1_21_11, type FabricRelease } from '../../../shared/mod-releases.ts';
 import type { EntitySpec } from '../../../shared/mod-rules.ts';
 import { UserError } from '../../core/limits.ts';
-import type { EntityMesh } from './entity-mesh.ts';
+import { type EntityMesh, javaElement, paintedTexture } from './entity-mesh.ts';
 import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
 import { motionBytes } from './fabric-motion.ts';
@@ -116,9 +116,11 @@ export async function fabricMod(
    return fabricSet(spec.name, [{ spec, textures }], revision, version);
 }
 
-type Material = Registration & { textures: Record<Side, Uint8Array> };
+type Material =
+   | Extract<Registration, { shape: 'cuboids' }>
+   | (Exclude<Registration, { shape: 'cuboids' }> & { textures: Record<Side, Uint8Array> });
 
-/** Package multiple published full blocks under one namespace and one initializer.
+/** Package multiple published blocks under one namespace and one initializer.
  * @param name Localized mod title.
  * @param entries Nonempty bounded registrations sharing one namespace.
  * @param revision Package release number.
@@ -147,13 +149,32 @@ export async function fabricSet(
       ...(await fabricClasses(entries, keyed)),
    };
    const tools = new Map<string, string[]>();
-   for (const { spec, textures, shape } of entries) {
+   for (const entry of entries) {
+      const { spec, shape } = entry;
       const { namespace, path, sound } = spec;
       const id = namespace + ':' + path;
       const model = namespace + ':block/' + path;
       const assets = 'assets/' + namespace + '/';
       const data = 'data/' + namespace + '/';
-      const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
+      const modelPath = assets + 'models/block/' + path + '.json';
+      if (entry.shape === 'cuboids') {
+         const { cuboids, palette, size } = entry.design;
+         const atlas = paintedTexture(cuboids, palette);
+         files[modelPath] = json({
+            parent: 'minecraft:block/block',
+            textures: { palette: model, particle: model },
+            elements: atlas.elements.map((box) => javaElement(box, size, atlas.size)),
+         });
+         files[assets + 'textures/block/' + path + '.png'] = atlas.png;
+      } else {
+         const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
+         files[modelPath] = json({
+            parent: 'minecraft:block/cube',
+            textures: { ...faces, particle: faces.up },
+         });
+         for (const side of sides)
+            files[assets + 'textures/block/' + path + '_' + side + '.png'] = entry.textures[side];
+      }
 
       const variants =
          shape === 'pillar'
@@ -161,10 +182,6 @@ export async function fabricSet(
             : { '': { model } };
       Object.assign(files, {
          [assets + 'blockstates/' + path + '.json']: json({ variants }),
-         [assets + 'models/block/' + path + '.json']: json({
-            parent: 'minecraft:block/cube',
-            textures: { ...faces, particle: faces.up },
-         }),
          [assets + 'models/item/' + path + '.json']: json({ parent: model }),
          [data + 'loot_table/blocks/' + path + '.json']: json({
             type: 'minecraft:block',
@@ -185,8 +202,6 @@ export async function fabricSet(
          files[assets + 'items/' + path + '.json'] = json({
             model: { type: 'minecraft:model', model: namespace + ':item/' + path },
          });
-      for (const side of sides)
-         files[assets + 'textures/block/' + path + '_' + side + '.png'] = textures[side];
       const tool = sound === 'wood' ? 'axe' : sound === 'stone' ? 'pickaxe' : 'shovel';
 
       const values = tools.get(tool) ?? [];

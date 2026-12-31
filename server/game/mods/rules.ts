@@ -337,10 +337,10 @@ export function describeRules(query: Query) {
                  slippery: 0.98,
                  shapes:
                     resolved.target.version === '1.21.1'
-                       ? ['cube', 'pillar', 'glass']
+                       ? ['cube', 'pillar', 'glass', 'cuboids']
                        : ['cube', 'pillar'],
                  placement:
-                    'Export-only choices per block. Pillars orient up/down along the placement axis. Glass keeps full collision with uniform alpha 1–254.',
+                    'Export-only choices per block. Pillars orient up/down along the placement axis. Glass keeps full collision with uniform alpha 1–254. For Fabric 1.21.1 cuboids, publish 1–32 painted boxes on a 16³ block canvas with a complete v1 spec. The single-block modStatus cube restriction applies only to ordinary exports. Fixed orientation, outline and collision match the boxes.',
               }
             : undefined,
       reservedNamespaces,

@@ -69,10 +69,10 @@ export const setRequest = z.strictObject({
       .array(
          appearance.extend({
             shape: z
-               .enum(['cube', 'pillar', 'glass'])
+               .enum(['cube', 'pillar', 'glass', 'cuboids'])
                .optional()
                .describe(
-                  'Default cube. Pillar rotates end grain with the placement axis. Glass requires Fabric 1.21.1.'
+                  'Default cube. Pillar rotates with placement. Glass and cuboids require Fabric 1.21.1. Cuboids uses 1–32 painted boxes for static geometry and collision.'
                ),
             opacity: z.int().min(1).max(254).optional().describe('Glass alpha, 1–254. Default 96.'),
             slippery: z.boolean().optional().describe('Use 0.98 slipperiness for ice.'),
@@ -112,11 +112,19 @@ export async function exportBlockSet(request: z.infer<typeof setRequest>) {
          const parsed = blockSpec.safeParse(family.mod.spec);
          if (!parsed.success) throw new UserError('Completa la ficha de bloque de ' + id + '.');
          const { design } = selectModel(family, { variantId, stateId });
-         const problem = blockProblem(family, design);
-         if (problem || !('cuboids' in design))
-            throw new UserError(problem ?? 'Falta la geometría del bloque.');
          if (opacity !== undefined && shape !== 'glass')
             throw new UserError('La opacidad requiere la forma glass.');
+         if (!('cuboids' in design)) throw new UserError('Falta la geometría del bloque.');
+         if (shape === 'cuboids') {
+            if (space.target !== fabric1211.id || design.cuboids.length > 32)
+               throw new UserError(
+                  'Usa Fabric 1.21.1 y hasta 32 prismas para una forma personalizada.'
+               );
+            checkDesign(design);
+            return { spec: parsed.data, shape, slippery, design };
+         }
+         const problem = blockProblem(family, design);
+         if (problem) throw new UserError(problem);
          const textures = blockTextures(
             design.cuboids[0],
             design.palette,

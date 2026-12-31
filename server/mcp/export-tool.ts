@@ -142,7 +142,7 @@ export function registerExport(server: McpServer): void {
       'export_block_set',
       {
          description:
-            'Compile 1–64 published v1 Fabric blocks of this project into one JAR using their saved specs. Requires one shared namespace and distinct paths. Optional export-only pillar axes, glass (1.21.1 only) and ice friction. See get_mod_rules.blockSet. Full collision. Does not include entities, custom sounds or world generation. dryRun compiles in temporary storage.',
+            'Compile 1–64 published v1 Fabric blocks of this project into one JAR using their saved specs. Requires one shared namespace and distinct paths. Optional export-only pillar axes, ice friction and, for 1.21.1, glass or static cuboids with matching collision. See get_mod_rules.blockSet. Does not include entities, custom sounds or world generation. dryRun compiles in temporary storage.',
          annotations: addition,
          inputSchema: setRequest.extend({ dryRun }),
       },

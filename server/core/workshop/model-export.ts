@@ -1,7 +1,7 @@
 import { zipSync } from 'fflate';
 import { PNG } from 'pngjs';
 
-import { paintedTexture } from '../../game/mods/entity-mesh.ts';
+import { javaElement, paintedTexture } from '../../game/mods/entity-mesh.ts';
 import { normals, type Side, sides } from '../../../shared/faces.ts';
 import type { Appearance, PublishedModel } from '../../../shared/model-family.ts';
 import type { Point } from '../../../shared/types.ts';
@@ -120,32 +120,26 @@ export function modelArchive(model: PublishedModel, edition: Edition, selection?
       ? 'assets/blocksmith/textures/block/' + key + '.png'
       : 'textures/entity/' + key + '.png';
    const elements = [];
-   for (const {
-      at: [x, y, z],
-      size,
-      regions,
-   } of boxes) {
-      const faces: Partial<Record<Side, { uv: number[]; texture?: string; uv_size?: number[] }>> =
-         {};
+   for (const box of boxes) {
+      if (java) {
+         elements.push(javaElement(box, frame.size, atlas, scale));
+         continue;
+      }
+      const {
+         at: [x, y, z],
+         size,
+         regions,
+      } = box;
+      const faces: Partial<Record<Side, { uv: number[]; uv_size: number[] }>> = {};
       for (const side of sides) {
          const rect = regions[side];
          if (!rect) continue;
          const { u, v, width: w, height: h } = rect;
-         const unit = 16 / atlas;
-         faces[side] = java
-            ? { texture: '#palette', uv: [u * unit, v * unit, (u + w) * unit, (v + h) * unit] }
-            : { uv: [u, v], uv_size: [w, h] };
+         faces[side] = { uv: [u, v], uv_size: [w, h] };
       }
       const left = x - width / 2,
          back = z - depth / 2;
-      if (java) {
-         const [w, h, d] = size;
-         elements.push({
-            from: [8 + left * scale, y * scale, 8 + back * scale],
-            to: [8 + (left + w) * scale, (y + h) * scale, 8 + (back + d) * scale],
-            faces,
-         });
-      } else elements.push({ origin: [left, y, back], size, uv: faces });
+      elements.push({ origin: [left, y, back], size, uv: faces });
    }
    const geometry = java
       ? { textures: { palette: resource, particle: resource }, elements }

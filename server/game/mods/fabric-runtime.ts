@@ -1,4 +1,5 @@
 import { type BlockSpec, blockSpec } from '../../../shared/block-mod.ts';
+import type { VoxelDesign } from '../../../shared/voxels.ts';
 import { UserError } from '../../core/limits.ts';
 import { compileFabric } from './fabric-compiler.ts';
 
@@ -25,7 +26,19 @@ function blockDeclarations(keyed: boolean) {
       public native class_4970$class_2251 method_22488();
       public native class_4970$class_2251 method_9631(java.util.function.ToIntFunction<Object> light);
    }`,
-      class_2248: 'class class_2248 { public class_2248(class_4970$class_2251 settings) {} }',
+      class_2248: `class class_2248 {
+         public class_2248(class_4970$class_2251 settings) {}
+         public static native class_265 method_9541(double x,double y,double z,double u,double v,double w);
+         protected native class_265 method_9530(class_2680 state,class_1922 world,class_2338 pos,class_3726 context);
+         protected native class_265 method_9549(class_2680 state,class_1922 world,class_2338 pos,class_3726 context);
+      }`,
+      class_265: 'class class_265 {}',
+      class_259:
+         'class class_259 { public static native class_265 method_1084(class_265 first,class_265 next); }',
+      class_2680: 'class class_2680 {}',
+      class_1922: 'interface class_1922 {}',
+      class_2338: 'class class_2338 {}',
+      class_3726: 'interface class_3726 {}',
       class_2465:
          'class class_2465 extends class_2248 { public class_2465(class_4970$class_2251 settings){super(settings);} }',
       class_8923:
@@ -81,32 +94,71 @@ export function entrypoint(namespace: string): string {
 
 export type Registration = {
    spec: BlockSpec;
-   shape?: 'cube' | 'pillar' | 'glass';
    slippery?: boolean;
-};
+} & (
+   | { shape?: 'cube' | 'pillar' | 'glass' }
+   | { shape: 'cuboids'; design: Extract<VoxelDesign, { cuboids: unknown }> }
+);
+
+/** Bake one immutable outline and collision shape per custom block.
+ * @param entry Validated registration with bounded pixel boxes.
+ * @param index Numeric class suffix within this initializer.
+ * @returns Nested block declaration or an empty string for built-in shapes.
+ */
+function customBlock(entry: Registration, index: number) {
+   if (entry.shape !== 'cuboids') return '';
+   const boxes = entry.design.cuboids.map(({ at, size }) => {
+      const coords = [...at, ...at.map((n, i) => n + size[i])];
+      if (!coords.every((n) => Number.isInteger(n) && n >= 0 && n <= 16))
+         throw new UserError('Los prismas deben estar dentro del bloque.');
+      return 'method_9541(' + coords.join(',') + ')';
+   });
+   const union = boxes.reduce((a, b) => 'class_259.method_1084(' + a + ',' + b + ')');
+   return `private static final class Shape${index} extends class_2248 {
+      private static final class_265 SHAPE = ${union};
+      /** Construct the block. @param settings Material settings. */
+      Shape${index}(class_4970$class_2251 settings) { super(settings); }
+      ${['method_9530', 'method_9549']
+         .map(
+            (method) => `
+      /** Use the painted volume for selection and collision.
+       * @param state Placed state.
+       * @param world Block view.
+       * @param pos Block position.
+       * @param context Querying entity context.
+       * @return Union of all solid prisms.
+       */
+      @Override protected class_265 ${method}(class_2680 state,class_1922 world,class_2338 pos,class_3726 context) { return SHAPE; }`
+         )
+         .join('')}
+   }`;
+}
 
 /** Generate a block registration in its own lexical scope.
  * @param entry Validated material and placement choices.
  * @param keyed Whether this engine requires registry keys before construction.
+ * @param index Numeric suffix for a custom shape.
  * @returns One registration statement group without user-defined source.
  */
-function registration(entry: Registration, keyed: boolean) {
+function registration(entry: Registration, keyed: boolean, index: number) {
    const checked = blockSpec.safeParse(entry.spec);
    if (!checked.success)
       throw new UserError('Revisa las propiedades del bloque antes de compilarlo.');
    const { namespace, path, sound, hardness, light } = checked.data;
    const type =
-      entry.shape === 'pillar'
-         ? 'class_2465'
-         : entry.shape === 'glass'
-           ? 'PaneBlock'
-           : 'class_2248';
+      entry.shape === 'cuboids'
+         ? 'Shape' + index
+         : entry.shape === 'pillar'
+           ? 'class_2465'
+           : entry.shape === 'glass'
+             ? 'PaneBlock'
+             : 'class_2248';
    return `{
       var id = class_2960.method_60655("${namespace}", "${path}");
       var settings = class_4970$class_2251.method_9637()
          ${keyed ? '.method_63500(class_5321.method_29179(class_7924.field_41254, id))' : ''}
          .method_9626(class_2498.${soundGroups[sound]})
-         ${entry.shape === 'glass' ? '.method_22488()' : ''}
+         ${entry.shape === 'glass' || entry.shape === 'cuboids' ? '.method_22488()' : ''}
          ${entry.slippery ? '.method_9628(0.98f)' : ''}
          .method_9632(${hardness}f)
          .method_9631(state -> ${light});
@@ -131,7 +183,7 @@ export async function fabricClasses(
    entries: Registration[],
    keyed: boolean
 ): Promise<Record<string, Uint8Array>> {
-   const blocks = entries.map((entry) => registration(entry, keyed)).join('\n');
+   const blocks = entries.map((entry, i) => registration(entry, keyed, i)).join('\n');
    const name = entrypoint(entries[0].spec.namespace);
    const className = name.slice(name.lastIndexOf('.') + 1);
    const glass = entries.some((e) => e.shape === 'glass');
@@ -158,6 +210,7 @@ import net.minecraft.*;
 
 public final class ${className} implements ModInitializer {
    ${client}
+   ${entries.map(customBlock).join('\n')}
    /** Register blocks and their inventory items. No inputs or return value. */
    @Override public void onInitialize(){
       ${blocks}
