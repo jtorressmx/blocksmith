@@ -1,14 +1,20 @@
 import { z } from 'zod';
 
 import { emptyMap } from '../shared/map.ts';
+import { assetId } from '../shared/sound-schema.ts';
 import { worldTypes } from '../shared/overworld.ts';
 import { species } from '../shared/types.ts';
+import { visualAssetId } from '../shared/visual-schema.ts';
 import { schedule } from '../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from './core/index.ts';
+import { changeModelCard, changeModelLibrary, modelLibraries } from './core/model-libraries.ts';
+import { listModels, modelCover, workshopModel } from './core/models.ts';
 import { stored } from './core/queries.ts';
+import { assetWave } from './core/sound-assets.ts';
 import { supportSteps } from './core/support.ts';
+import { textureAsset } from './core/visual-assets.ts';
 import { exchange } from './exchange.ts';
 import { bedrock, nativeState } from './game/bedrock.ts';
 import { entityModel } from './game/entity.ts';
@@ -32,7 +38,7 @@ const batch = z.object({ version, states: z.array(z.string().max(512)).max(512) 
 /** Dispatch same-origin library and rendering requests.
  * @param req Local browser request.
  * @param url Parsed path and query.
- * @returns A JSON response with edition-specific inventory data, bounded live reads, or a binary asset.
+ * @returns Published static model families, project data, bounded live reads or a binary asset.
  */
 export async function api(req: Request, url: URL): Promise<Response> {
    const { pathname, searchParams: q } = url;
@@ -79,6 +85,24 @@ export async function api(req: Request, url: URL): Promise<Response> {
                'Cache-Control': 'private, max-age=3600',
             },
          });
+      case 'GET /api/model-gallery':
+         return json({ models: listModels(), libraries: modelLibraries() });
+      case 'POST /api/model-gallery':
+         changeModelCard(await payload(req));
+         return json(null);
+      case 'POST /api/model-libraries':
+         return json({ id: changeModelLibrary(await payload(req)) });
+      case 'GET /api/voxel-models':
+         return json(q.has('id') ? workshopModel(z.uuid().parse(q.get('id'))) : listModels());
+      case 'GET /api/voxel-cover': {
+         const cover = modelCover(
+            z.uuid().parse(q.get('id')),
+            z.coerce.number().int().positive().parse(q.get('revision'))
+         );
+         return new Response(new Uint8Array(cover), {
+            headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
+         });
+      }
       case 'GET /api/world': {
          if (q.has('zone'))
             throw new UserError(
@@ -138,6 +162,18 @@ export async function api(req: Request, url: URL): Promise<Response> {
                   : model(data.version, state)
             )
          );
+      }
+      case 'GET /api/workshop-texture': {
+         const { png } = textureAsset(visualAssetId.parse(q.get('id')));
+         return new Response(new Uint8Array(png), {
+            headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' },
+         });
+      }
+      case 'GET /api/workshop-sound': {
+         const data = await assetWave(assetId.parse(q.get('id')));
+         return new Response(new Uint8Array(data), {
+            headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'private, no-store' },
+         });
       }
       case 'GET /api/sound': {
          const clip = await sound(

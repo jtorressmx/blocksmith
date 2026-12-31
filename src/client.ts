@@ -1,8 +1,10 @@
 import type { AgentId, AgentStatus, McpSession } from '../shared/agents.ts';
 import type { LibraryProject, Setup } from '../shared/api.ts';
-import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { exportName } from '../shared/filename.ts';
+import type { LiveCursor, LiveEvent } from '../shared/live.ts';
 import { serializeMap } from '../shared/map.ts';
+import type { WorkshopModel } from '../shared/model-family.ts';
+import type { LibraryChange, ModelCardChange, ModelLibrary } from '../shared/model-libraries.ts';
 import {
    worldFormat,
    type ChunkPosition,
@@ -14,6 +16,7 @@ import {
 } from '../shared/overworld.ts';
 import type { Build, Project, ProjectMap } from '../shared/types.ts';
 import { formats, maxStructureBytes, minecraftVersion } from '../shared/versions.ts';
+import type { ModelSummary } from '../shared/voxels.ts';
 
 type Command =
    | { action: 'language'; locale: string }
@@ -185,6 +188,51 @@ export async function selectFolder(): Promise<string | null> {
  */
 export async function projects(open?: string): Promise<LibraryProject[]> {
    return (await request(open ? 'projects?open=' + encodeURIComponent(open) : 'projects')).json();
+}
+
+/** Read the local workshop gallery without transferring full designs. No inputs.
+ * @returns Recent publications and their gallery groups.
+ */
+export async function modelGallery(): Promise<{
+   models: ModelSummary[];
+   libraries: ModelLibrary[];
+}> {
+   return (await request('model-gallery')).json();
+}
+
+/** Apply an action to a published model.
+ * @param change The confirmed move or removal.
+ * @returns Completion after the server saves the action.
+ */
+export async function updateModelCard(change: ModelCardChange): Promise<void> {
+   await request('model-gallery', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change),
+   });
+}
+
+/** Update a gallery group without changing its models.
+ * @param change New group or revision-bound edit or removal.
+ * @returns ID to select after refreshing, or null for the full gallery.
+ */
+export async function saveLibrary(change: LibraryChange): Promise<{ id: string | null }> {
+   return (
+      await request('model-libraries', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(change),
+      })
+   ).json();
+}
+
+/** Load the published family on entry or on receiving a new revision.
+ * @param id Published model identifier.
+ * @param signal Cancellation when the selected revision changes.
+ * @returns A complete snapshot with purpose, final grids and local appearance references.
+ */
+export async function readModel(id: string, signal: AbortSignal): Promise<WorkshopModel> {
+   return (await request('voxel-models?' + new URLSearchParams({ id }), { signal })).json();
 }
 
 /** Read a revision.

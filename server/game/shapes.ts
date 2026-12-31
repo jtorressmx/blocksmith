@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
+import { sides } from '../../shared/faces.ts';
 import { json, record } from './json.ts';
 import type { Resources } from './resources.ts';
 
-export const sides = ['north', 'south', 'up', 'down', 'east', 'west'] as const;
+export { sides } from '../../shared/faces.ts';
 const side = z.enum(sides);
 const point = z.tuple([z.number(), z.number(), z.number()]);
 const surface = z.object({

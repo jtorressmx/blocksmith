@@ -23,35 +23,41 @@ export function SettingsLink({ projectId }: { projectId?: string }) {
 
 /** Present library navigation.
  * @param props Current gallery view.
- * @param props.favorites Whether only favorite projects are visible.
- * @param props.onHome Returns the gallery to its first page without arguments.
- * @returns The brand, project navigation and settings shortcut.
+ * @param props.section Active library section, including its filters and detail views.
+ * @param props.onHome Optional callback returning projects to the first page without arguments.
+ * @returns The brand, construction and workshop links and settings shortcut.
  */
-export function Header({ favorites, onHome }: { favorites: boolean; onHome: () => void }) {
+export function Header({
+   section,
+   onHome,
+}: {
+   section: 'projects' | 'models';
+   onHome?: () => void;
+}) {
    return (
       <header className="top">
          <div className="wrap row">
             <a
                className="brand"
                href="#"
+               aria-label="Blocksmith"
                onClick={(event) => {
                   if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
-                     onHome();
+                     onHome?.();
                }}
             >
                <img src="/block.svg" width="36" height="40" alt="" />
-               Blocksmith
+               <span>Blocksmith</span>
             </a>
             <nav aria-label="Principal">
-               <a
-                  className="library-projects"
-                  href="#"
-                  aria-current={favorites ? undefined : 'page'}
-               >
-                  Mis proyectos
+               <a href="#" aria-current={section === 'projects' ? 'page' : undefined}>
+                  Construcciones
                </a>
-               <SettingsLink />
+               <a href="#modelos" aria-current={section === 'models' ? 'page' : undefined}>
+                  Modelos 3D
+               </a>
             </nav>
+            <SettingsLink />
          </div>
       </header>
    );

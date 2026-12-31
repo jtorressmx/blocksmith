@@ -2,11 +2,14 @@ import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { LibraryProject, Setup } from '../shared/api.ts';
+import type { ModelLibrary } from '../shared/model-libraries.ts';
+import type { ModelSummary } from '../shared/voxels.ts';
 import './theme.css';
 import './controls.css';
-import { command, message, projects, setup } from './client.ts';
+import { command, message, modelGallery, projects, setup } from './client.ts';
 import { Dialog } from './Controls.tsx';
 import { Gallery } from './Gallery.tsx';
+import { ModelGallery } from './ModelGallery.tsx';
 import { ProjectDialog } from './ProjectDialog.tsx';
 import { defaultBrightness, type DisplayStyle, displayStyles } from './scene/display.ts';
 import { Settings } from './Settings.tsx';
@@ -63,14 +66,16 @@ function legacyLocale() {
    }
 }
 
-/** Keep project summaries in sync with MCP, retaining the active zone across edits. No inputs.
+/** Keep project and published model summaries in sync with MCP. No inputs.
  * The document provides the initial loading screen.
- * @returns The library, settings with an optional suspended viewer, a project or a startup error.
+ * @returns The library, model workshop, settings, a project or a startup error.
  */
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
    const [config, configure] = useState<Setup>();
    const [items, set] = useState<LibraryProject[]>([]);
+   const [objects, setObjects] = useState<ModelSummary[]>([]);
+   const [libraries, setLibraries] = useState<ModelLibrary[]>([]);
    const [display, setMode] = useState(savedDisplay);
    const [dynamicLight, setEmission] = useState(savedDynamicLight);
    const [brightness, setLevel] = useState(savedBrightness);
@@ -78,7 +83,7 @@ export function App() {
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
-   const [manualId, setManualId] = useState<string>();
+   const [manualId, setManualId] = useState<{ value: string; kind: 'id' | 'resource' }>();
    const current = useRef(0);
    const loading = !config && !error;
    useEffect(() => {
@@ -108,7 +113,7 @@ export function App() {
    }, []);
    /** Reload the library and optionally restore shared preferences.
     * @param settings Whether to fetch the installation and language settings.
-    * @returns Completion after the latest project list has been applied.
+    * @returns Completion after applying the latest project list and visible model library.
     */
    const refresh = useCallback(
       async (settings = false) => {
@@ -116,13 +121,39 @@ export function App() {
          if (settings) await languageWrites.current;
          const info = settings ? await setup() : undefined;
          const open = /^#proyecto\/([0-9a-f-]{36})(?:\/|$)/i.exec(location.hash)?.[1];
-         const next = await projects(open);
+         const [next, published] = await Promise.all([
+            projects(open),
+            !location.hash || location.hash.startsWith('#modelos')
+               ? modelGallery().catch(message)
+               : undefined,
+         ]);
          if (info && !info.locale) {
             info.locale = legacyLocale();
             if (info.locale) saveLanguage(info.locale);
          }
          if (info) configure(info);
          if (sequence !== current.current) return;
+         if (published && typeof published !== 'string') {
+            const { models, libraries } = published;
+            setLibraries((previous) =>
+               previous.length === libraries.length &&
+               libraries.every(
+                  (group, i) =>
+                     group.id === previous[i].id && group.revision === previous[i].revision
+               )
+                  ? previous
+                  : libraries
+            );
+            setObjects((previous) =>
+               previous.length === models.length &&
+               models.every(
+                  (model, i) =>
+                     model.id === previous[i].id && model.revision === previous[i].revision
+               )
+                  ? previous
+                  : models
+            );
+         }
          set((prev) =>
             prev.length === next.length &&
             next.every(
@@ -134,7 +165,7 @@ export function App() {
                ? prev
                : next
          );
-         fail('');
+         fail(typeof published === 'string' ? published : '');
       },
       [saveLanguage]
    );
@@ -236,16 +267,21 @@ export function App() {
       configure((previous) => previous && { ...previous, locale: code });
       saveLanguage(code);
    }
-   /** Copy a stable project identifier independently of its name or revision.
-    * @param id Exact UUID of the selected project.
+   /** Copy a stable identifier independently of its name or revision.
+    * @param id Exact project, model or library ID, or a serialized game reference.
+    * @param kind Clipboard content for the confirmation and manual fallback.
     * @returns Completion after notifying the player or offering manual selection.
     */
-   async function copyId(id: string) {
+   async function copyId(id: string, kind: 'id' | 'resource' = 'id') {
       try {
          await navigator.clipboard.writeText(id);
-         notify('ID copiado. Pégalo en tu mensaje al agente.');
+         notify(
+            kind === 'resource'
+               ? 'Referencia copiada. Pégala en tu mensaje al agente.'
+               : 'ID copiado'
+         );
       } catch {
-         setManualId(id);
+         setManualId({ value: id, kind });
       }
    }
    const app: Workspace = {
@@ -280,6 +316,8 @@ export function App() {
          )}
          {settings ? (
             <Settings app={app} projectId={project?.id} category={(id ? category : target) ?? ''} />
+         ) : section === 'modelos' ? (
+            <ModelGallery items={objects} libraries={libraries} app={app} id={target} />
          ) : id ? (
             !project && (
                <div className="center">
@@ -290,16 +328,27 @@ export function App() {
                </div>
             )
          ) : (
-            <Gallery favorites={page === 'favoritos'} items={items} app={app} />
+            <Gallery
+               favorites={page === 'favoritos'}
+               items={items}
+               models={objects}
+               libraries={libraries}
+               app={app}
+            />
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {manualId && (
-            <Dialog title="Copiar ID del proyecto" close={() => setManualId(undefined)}>
+            <Dialog
+               title={manualId.kind === 'resource' ? 'Copiar referencia' : 'Copiar ID'}
+               close={() => setManualId(undefined)}
+            >
                <label>
-                  No se pudo copiar el ID. Selecciónalo y cópialo manualmente.
+                  {manualId.kind === 'resource'
+                     ? 'Selecciona la referencia y cópiala manualmente.'
+                     : 'No se pudo copiar el ID. Selecciónalo y cópialo manualmente.'}
                   <input
                      readOnly
-                     value={manualId}
+                     value={manualId.value}
                      onFocus={(event) => event.currentTarget.select()}
                   />
                </label>

@@ -7,7 +7,7 @@ import { defaultRadius, validSeed, type WorldInfo } from '../shared/overworld.ts
 import type { Project } from '../shared/types.ts';
 import { type Edition, editionNames, versionLabel } from '../shared/versions.ts';
 import { openWorld, closeWorld, command, message, savedWorlds, upload } from './client.ts';
-import { Dialog, EditionTabs, Select } from './Controls.tsx';
+import { Dialog, EditionTabs, HelpTip, Select } from './Controls.tsx';
 import { useWorldArea } from './useWorldArea.ts';
 import { Radius, WorldArea } from './WorldArea.tsx';
 import { type Panel, projectLink, type Workspace } from './workspace.ts';
@@ -18,42 +18,6 @@ const labels = {
    rename: ['Renombrar proyecto', 'Guardar'],
    remove: ['Eliminar proyecto', 'Eliminar'],
 };
-
-/** Explain where the release choices come from. No inputs.
- * @returns A focusable help button and a dismissible tooltip.
- */
-function VersionHelp() {
-   const id = useId();
-   const tip = useRef<HTMLSpanElement>(null);
-   return (
-      <span
-         className="version-help"
-         onPointerLeave={(event) => {
-            if (!event.currentTarget.matches(':focus-within')) tip.current?.hidePopover();
-         }}
-      >
-         <button
-            type="button"
-            className="icon"
-            aria-label="Cómo usar otra versión"
-            aria-describedby={id}
-            popoverTarget={id}
-            popoverTargetAction="show"
-            onFocus={() => tip.current?.showPopover()}
-            onBlur={() => tip.current?.hidePopover()}
-            onPointerEnter={(event) => {
-               if (event.pointerType === 'mouse') tip.current?.showPopover();
-            }}
-         >
-            <Info size={16} />
-         </button>
-         <span ref={tip} id={id} role="tooltip" popover="auto">
-            Blocksmith incluye los catálogos de Bedrock. Para añadir una versión Java, iníciala al
-            menos una vez desde Minecraft Launcher.
-         </span>
-      </span>
-   );
-}
 
 /** Handle project creation, file selection and confirmed changes.
  * @param props Dialog context.
@@ -467,7 +431,10 @@ export function ProjectDialog({
                            <label htmlFor={versionId}>
                               Versión de Minecraft {editionNames[active]}
                            </label>
-                           <VersionHelp />
+                           <HelpTip label="Cómo usar otra versión" icon={<Info size={16} />}>
+                              Blocksmith incluye los catálogos de Bedrock. Para añadir una versión
+                              Java, iníciala al menos una vez desde Minecraft Launcher.
+                           </HelpTip>
                         </div>
                         {choices.length ? (
                            <Select

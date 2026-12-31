@@ -37,6 +37,10 @@
    opacity: 1;
 }
 .banner .btn {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   gap: 9px;
    height: 44px;
    padding-inline: 19px;
    text-decoration: none;
@@ -66,6 +70,8 @@
 }
 @media (max-width: 560px) {
    .banner {
+      height: auto;
+      min-height: 190px;
       padding: 22px 18px;
       align-content: end;
       gap: 18px;

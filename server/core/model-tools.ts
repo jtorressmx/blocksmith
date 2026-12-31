@@ -1,0 +1,452 @@
+import { randomUUID } from 'node:crypto';
+
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+
+import { animations } from '../../shared/animation-schema.ts';
+import { type Appearance, AppearanceError } from '../../shared/model-family.ts';
+import { libraryId } from '../../shared/model-libraries.ts';
+import type { Pose } from '../../shared/model-parts.ts';
+import { soundLinks, sounds } from '../../shared/sound-schema.ts';
+import { visualEdit, visuals } from '../../shared/visual-schema.ts';
+import { animationEdit } from './animation-edit.ts';
+import { effectOptions, reviewAnimation, reviewOptions } from './animation-review.ts';
+import { UserError } from './limits.ts';
+import { modelLibraries } from './model-libraries.ts';
+import { modelPreview } from './model-preview.ts';
+import {
+   checkDesign,
+   editParts,
+   events,
+   modelDesign,
+   modelId,
+   modelStage,
+   modelStyle,
+   modelTarget,
+   partId,
+   pixelsPerBlock,
+   pose,
+   purpose,
+   selection,
+   selectModel,
+   states,
+   structure,
+   variants,
+} from './model-schema.ts';
+import { listModels, prepareModel, publishModel, readModel, resourceInfo } from './models.ts';
+import { addition, failure, modification, name, offset, query, reply } from './protocol.ts';
+import { assetWave, referencedAssets, type SoundBank } from './sound-assets.ts';
+import { registerSounds } from './sound-tools.ts';
+import {
+   importTexture,
+   sprites,
+   textureCatalogue,
+   textureImport,
+   type TextureBank,
+} from './visual-assets.ts';
+import { editVisuals } from './visual-validation.ts';
+
+type Candidate = ReturnType<typeof prepareModel>;
+const previewId = z.uuid().describe('Private preview_model ID from this session.');
+
+/** Review one static appearance alongside its family structure without serializing brush data.
+ * @param id Private draft ID to retain for further edits or publication.
+ * @param candidate Fully validated draft and base thumbnail.
+ * @param bank Session audio metadata for unpublished references.
+ * @param selected Optional local variant or state, defaulting to the base.
+ * @param offsets Temporary joint offsets, omitted for rest.
+ * @param isolated Optional part to frame on its own.
+ * @returns A labeled PNG plus purpose, relationships and the revision bound to this preview.
+ */
+function review(
+   id: string,
+   candidate: Candidate,
+   bank: SoundBank,
+   selected?: Appearance,
+   offsets: Pose = [],
+   isolated?: string
+): CallToolResult {
+   const { draft, count, cover } = candidate;
+   const { design, variant, state, source, structure } = selectModel(draft, selected);
+   const frame = selected || offsets.length || isolated ? checkDesign(design) : undefined;
+   const { image, parts, contactFaces } = frame
+      ? modelPreview(frame, structure, offsets, isolated)
+      : cover;
+   const details = {
+      previewId: id,
+      replace: draft.replace,
+      name: draft.name,
+      style: draft.style,
+      cuboidCount: 'cuboids' in design ? design.cuboids.length : undefined,
+      purpose: draft.purpose,
+      ...resourceInfo(draft, bank),
+      bytes: Buffer.byteLength(candidate.document),
+      warnings: candidate.warnings,
+      visualCost: candidate.cost,
+      visuals: draft.visuals,
+      sounds: draft.sounds,
+      soundLinks: draft.soundLinks,
+      animations: draft.animations?.map(
+         ({ id, name, durationMs, mode, eventIds, variantIds, stateIds, tracks }) => ({
+            id,
+            name,
+            durationMs,
+            mode,
+            eventIds,
+            variantIds,
+            stateIds,
+            tracks: tracks.length,
+         })
+      ),
+      pixelsPerBlock: draft.pixelsPerBlock,
+      modelId: source?.id ?? 'base',
+      parts,
+      contactFaces,
+      isolated,
+      events: draft.events,
+      variants: draft.variants.map((entry) =>
+         !('colors' in entry)
+            ? {
+                 id: entry.id,
+                 name: entry.name,
+                 description: entry.description,
+                 size: 'design' in entry ? entry.design.size : draft.design.size,
+              }
+            : entry
+      ),
+      states: draft.states,
+      variantId: variant?.id ?? 'base',
+      stateId: state?.id,
+      size: design.size,
+      count: frame?.count ?? count,
+   };
+   return {
+      content: [
+         { type: 'text', text: JSON.stringify(details) },
+         { type: 'image', mimeType: 'image/png', data: image.toString('base64') },
+      ],
+   };
+}
+
+/** Attach the model workshop to a single MCP host, keeping unpublished families in memory.
+ * @param server Host for listing, inspection, private editing and review, and explicit publication.
+ * @returns Nothing. Only published families cross the session boundary.
+ */
+export function registerModels(server: McpServer): void {
+   const previews = new Map<string, Candidate>();
+   const textures: TextureBank = new Map();
+   const bank: SoundBank = new Map();
+
+   /** Locate an unconsumed preview in this session only.
+    * @param id Opaque candidate identifier.
+    * @returns The complete private candidate or a recoverable expiry error.
+    */
+   function find(id: string) {
+      const candidate = previews.get(id);
+      if (!candidate)
+         throw new UserError(
+            'Vista previa no disponible. Vuelve a generar el modelo en esta sesión.'
+         );
+      return candidate;
+   }
+
+   /** Retain a candidate only after successful validation and preview generation.
+    * @param candidate Fully prepared private family.
+    * @returns Family preview including the ID of this immutable draft.
+    */
+   function retain(candidate: Candidate) {
+      referencedAssets(candidate.draft, bank);
+      sprites(candidate.draft, textures);
+      const id = randomUUID();
+      const result = review(id, candidate, bank);
+      const oldest = previews.keys().next();
+      if (previews.size >= 4 && !oldest.done) previews.delete(oldest.value);
+      previews.set(id, candidate);
+      return result;
+   }
+
+   server.registerTool(
+      'list_effect_assets',
+      {
+         description:
+            'List installed Java releases, exact local particle references for version, private and published textures. Pass previewId to inspect a private visual library and estimates.',
+         annotations: query,
+         inputSchema: {
+            previewId: previewId.optional(),
+            version: z.string().max(80).optional(),
+            offset,
+         },
+      },
+      ({ previewId, version, offset }) =>
+         reply(() => ({
+            ...textureCatalogue(textures, version, offset),
+            visuals: previewId ? find(previewId).draft.visuals : undefined,
+            cost: previewId ? find(previewId).cost : undefined,
+         }))
+   );
+   server.registerTool(
+      'import_effect_asset',
+      {
+         description:
+            'Stage one user PNG or installed Java texture in this session. Reuse assetId and local (if present) in textures. No paths. Only referenced imports are published.',
+         annotations: addition,
+         inputSchema: { source: textureImport },
+      },
+      ({ source }) => reply(() => importTexture(textures, source))
+   );
+   server.registerTool(
+      'edit_effect',
+      {
+         description:
+            'Patch private visuals by ID. Upsert only changed fields. Nested values and arrays replace those fields. Remove then upsert to reset. Validate all dependencies together. Use the returned previewId for the next operation. Model pixels, milliseconds, RGB hex. Limit 512 KiB visual definitions, 32 textures, 64 effects. Review before explicit publication.',
+         annotations: addition,
+         inputSchema: { previewId, edit: visualEdit },
+      },
+      ({ previewId, edit }) => {
+         try {
+            const { draft } = find(previewId);
+            return retain(prepareModel({ visuals: editVisuals(draft.visuals, edit) }, draft));
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   registerSounds(server, bank, textures, find, retain, (id) =>
+      [...previews.values()].some(({ draft }) =>
+         draft.sounds?.some((s) =>
+            [...s.samples, ...(s.layers ?? [])].some((v) => v.assetId === id)
+         )
+      )
+   );
+   server.registerTool(
+      'list_model_libraries',
+      {
+         description:
+            'List up to 100 gallery groups with IDs, names and model counts. Use the group ID as libraryId in list_models.',
+         annotations: query,
+         inputSchema: { offset },
+      },
+      ({ offset = 0 }) =>
+         reply(() => {
+            const groups = modelLibraries();
+            const libraries = groups.slice(offset, offset + 100).map(({ id, name, modelIds }) => ({
+               id,
+               name,
+               count: modelIds.length,
+            }));
+            return { total: groups.length, libraries };
+         })
+   );
+   server.registerTool(
+      'list_models',
+      {
+         description:
+            'List up to 100 gallery models by recency. Filter by style and/or libraryId from the gallery or list_model_libraries before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery.',
+         annotations: query,
+         inputSchema: { offset, style: modelStyle.optional(), libraryId: libraryId.optional() },
+      },
+      ({ offset = 0, style, libraryId }) =>
+         reply(() => {
+            const members = libraryId ? new Set(modelLibraries(libraryId)[0].modelIds) : undefined;
+            const models = listModels().filter(
+               (m) => (!style || m.style === style) && (!members || members.has(m.id))
+            );
+            return { total: models.length, models: models.slice(offset, offset + 100) };
+         })
+   );
+   server.registerTool(
+      'inspect_model',
+      {
+         description:
+            'Read a published family, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model.',
+         annotations: query,
+         inputSchema: { id: modelId },
+      },
+      ({ id }) => reply(() => readModel(id))
+   );
+   server.registerTool(
+      'preview_model',
+      {
+         description:
+            'Privately create with name and design, edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+         annotations: addition,
+         inputSchema: z.strictObject({
+            replace: modelTarget
+               .optional()
+               .describe(
+                  'Bind this preview to the inspected family and revision. Mutually exclusive with previewId.'
+               ),
+            previewId: previewId.optional(),
+            name: name.optional(),
+            style: modelStyle.optional(),
+            design: modelDesign.optional(),
+            purpose: purpose.nullable().optional(),
+            variants: variants.optional(),
+            states: states.optional(),
+            pixelsPerBlock: pixelsPerBlock.nullable().optional(),
+            structure: structure.nullable().optional(),
+            editParts: editParts.optional(),
+            events: events.optional(),
+            visuals: visuals
+               .optional()
+               .describe(
+                  'Replace the whole visual library. Use edit_effect for incremental changes.'
+               ),
+            sounds: sounds
+               .optional()
+               .describe('Full replacement definitions. Use edit_sound for incremental changes.'),
+            soundLinks: soundLinks
+               .optional()
+               .describe('Full replacement audio triggers. Use stable marker IDs.'),
+            animations: animations
+               .optional()
+               .describe(
+                  'Replace the entire library atomically, including related clips or a structure change. Use edit_animation for individual updates.'
+               ),
+         }),
+      },
+      ({ replace, previewId, ...changes }) => {
+         try {
+            if (replace && previewId)
+               throw new UserError('Elige una revisión publicada o una vista previa como origen.');
+            return retain(prepareModel(changes, previewId ? find(previewId).draft : replace));
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'edit_animation',
+      {
+         description:
+            'Create or refine one private clip by stable ID. Provide either previewId or replace from inspect_model. Milliseconds, rest pixels, local XYZ degrees, positive scale. Use tracks to upsert channels, setKeys/removeKeys for individual keys. Other clips and geometry are preserved. Returns a new previewId and seam warnings. Review before publishing the family.',
+         annotations: addition,
+         inputSchema: z.strictObject({
+            previewId: previewId.optional(),
+            replace: modelTarget.optional(),
+            edit: animationEdit,
+         }),
+      },
+      ({ previewId, replace, edit }) => {
+         try {
+            if (Boolean(previewId) === Boolean(replace))
+               throw new UserError('Elige una vista previa o una revisión publicada.');
+            return retain(
+               prepareModel({ editAnimation: edit }, previewId ? find(previewId).draft : replace)
+            );
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'review_effect',
+      {
+         description:
+            'Render deterministic effects at timeMs or as sheet, sequence, seam or transition with animationId. Use effectIds for direct auditions, omit to follow eventId, state and marker links. isolate a component, compareEffects for identical poses off/on. Inspect origins, budgets, timing, visible particles and quads. comparePreviewId returns a previous draft first under identical sample settings. Use review_sound visual:true for aligned WAV and PNGs.',
+         annotations: query,
+         inputSchema: z.strictObject({
+            previewId,
+            comparePreviewId: previewId.optional(),
+            ...effectOptions.shape,
+         }),
+      },
+      ({ previewId, comparePreviewId, ...options }) => {
+         try {
+            const current = reviewAnimation(find(previewId).draft, options, textures);
+            if (!comparePreviewId) return current;
+            const reference = reviewAnimation(find(comparePreviewId).draft, options, textures);
+            return { content: [...reference.content, ...current.content] };
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'review_animation',
+      {
+         description:
+            'Inspect a private clip, sample poses directly at elapsed milliseconds, compare rest, check a loop seam or interrupt declared transitions. Stable framing across 2–12 frames, max 560×400 for one. Returns ordered images or a sheet plus local offsets, model-space column-major matrices, pivots, anchors and up to 2048 chronological primary and active layer marker crossings per interval (crossingsTruncated indicates overflow). Use review_sound with visual:true for synchronized WAV. Does not save playback. Include the clip definition with inspect:true.',
+         annotations: query,
+         inputSchema: z.strictObject({
+            previewId,
+            ...reviewOptions.shape,
+            inspect: z.boolean().optional(),
+         }),
+      },
+      ({ previewId, inspect, ...options }) => {
+         try {
+            const { draft } = find(previewId);
+            const result = reviewAnimation(draft, options, textures);
+            if (inspect)
+               result.content.push({
+                  type: 'text',
+                  text: JSON.stringify(draft.animations?.find((c) => c.id === options.animationId)),
+               });
+            return result;
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'review_model',
+      {
+         description:
+            'Review the private family, a compatible variant and state, or isolate partId. Pass pose to test permitted offsets and inherited movement. Omit pose for exact rest. Returns PNG, contacts, world pivots, anchors, voxel counts and column-major model-space transforms. Does not publish or consume the preview.',
+         annotations: query,
+         inputSchema: z.strictObject({
+            previewId,
+            selection: selection.optional(),
+            pose: pose.optional(),
+            partId: partId.optional(),
+         }),
+      },
+      ({ previewId, selection, pose, partId }) => {
+         try {
+            return review(previewId, find(previewId), bank, selection, pose, partId);
+         } catch (error) {
+            return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'publish_model',
+      {
+         description:
+            'Explicitly publish the entire reviewed family with its referenced audio and visual assets in one atomic write. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
+         annotations: modification,
+         inputSchema: z.strictObject({
+            previewId,
+            stage: modelStage,
+            replace: modelTarget
+               .optional()
+               .describe(
+                  'Optional assertion. Must match the target already bound in preview_model.'
+               ),
+         }),
+      },
+      async ({ previewId, stage, replace }) => {
+         try {
+            const candidate = find(previewId);
+            const target = candidate.draft.replace;
+            if (replace && (replace.id !== target?.id || replace.revision !== target.revision))
+               throw new UserError(
+                  'La revisión no coincide con el origen. Usa replace al crear la vista previa.'
+               );
+            const ids = referencedAssets(candidate.draft, bank);
+            for (const id of ids) await assetWave(id, bank);
+            if (find(previewId) !== candidate) throw new UserError('La vista previa ha cambiado.');
+            const published = publishModel(candidate, stage, bank, textures);
+            for (const t of candidate.draft.visuals?.textures ?? [])
+               if (t.assetId) textures.delete(t.assetId);
+            for (const id of ids) bank.delete(id);
+            previews.delete(previewId);
+            return reply(() => published);
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+}

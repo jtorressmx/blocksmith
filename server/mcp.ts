@@ -7,6 +7,7 @@ import { registerExport } from './core/export-tool.ts';
 import { registerInspection } from './core/inspection-tools.ts';
 import { registerLibrary } from './core/library-tools.ts';
 import { registerMaps } from './core/map-tools.ts';
+import { registerModels } from './core/model-tools.ts';
 import { instructions, registerPrompt } from './core/prompt.ts';
 import { registerReferences } from './core/reference-tools.ts';
 import { mcpBuild } from './mcp-build.ts';
@@ -16,6 +17,7 @@ const host = new McpServer({ name: 'blocksmith', version: mcpBuild }, { instruct
 registerCatalog(host);
 registerReferences(host);
 registerLibrary(host);
+registerModels(host);
 registerMaps(host);
 registerInspection(host);
 registerEdits(host);

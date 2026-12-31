@@ -23,6 +23,43 @@ function connect(): DatabaseSync {
          key TEXT PRIMARY KEY,
          value TEXT NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS voxel_models (
+         id TEXT PRIMARY KEY,
+         revision INTEGER NOT NULL,
+         updated INTEGER NOT NULL,
+         name TEXT NOT NULL,
+         stage TEXT NOT NULL CHECK(stage IN ('sketch','final')),
+         count INTEGER NOT NULL,
+         stepCount INTEGER NOT NULL,
+         size TEXT NOT NULL,
+         design TEXT NOT NULL,
+         cover BLOB NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS model_libraries (
+         id TEXT PRIMARY KEY,
+         name TEXT NOT NULL,
+         revision INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS model_memberships (
+         library TEXT NOT NULL REFERENCES model_libraries(id) ON DELETE CASCADE,
+         model TEXT NOT NULL REFERENCES voxel_models(id) ON DELETE CASCADE,
+         PRIMARY KEY (library, model)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS visual_assets (
+         id TEXT PRIMARY KEY,
+         local TEXT,
+         png BLOB,
+         CHECK ((local IS NULL) <> (png IS NULL))
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS sound_assets (
+         id TEXT PRIMARY KEY,
+         info TEXT NOT NULL,
+         pcm BLOB
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS sound_files (
+         id TEXT PRIMARY KEY REFERENCES sound_assets(id) ON DELETE CASCADE,
+         file TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS projects (
          id TEXT PRIMARY KEY,
          name TEXT NOT NULL,

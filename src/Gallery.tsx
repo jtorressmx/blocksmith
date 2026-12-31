@@ -12,11 +12,14 @@ import {
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { type LibraryProject, manualProjectCreation } from '../shared/api.ts';
+import type { ModelLibrary } from '../shared/model-libraries.ts';
 import { terrainChunks } from '../shared/overworld.ts';
 import { versionLabel } from '../shared/versions.ts';
+import type { ModelSummary } from '../shared/voxels.ts';
 import { Banner } from './Banner.tsx';
 import { SearchBox, Select } from './Controls.tsx';
 import { Header } from './Header.tsx';
+import { RecentModels } from './ModelGallery.tsx';
 import { Preview } from './Preview.tsx';
 import { ProjectActions } from './ProjectActions.tsx';
 import { fold, number, projectLink, type Workspace } from './workspace.ts';
@@ -54,16 +57,22 @@ function saved() {
  * @param props Current library.
  * @param props.app Workspace integrations and active thumbnail lighting mode.
  * @param props.items Entries with current MCP activity in recent-first order.
+ * @param props.models Public workshop entries, newest first.
+ * @param props.libraries Groups for the recent models.
  * @param props.favorites Whether the current route shows only favorite projects.
- * @returns Gallery controls, empty states and cards distinguishing loaded terrain from authored blocks.
+ * @returns Project navigation, terrain-aware gallery cards and recent workshop models.
  */
 export function Gallery({
    app,
    items,
+   models,
+   libraries,
    favorites,
 }: {
    app: Workspace;
    items: LibraryProject[];
+   models: ModelSummary[];
+   libraries: ModelLibrary[];
    favorites: boolean;
 }) {
    const [query, search] = useState('');
@@ -202,7 +211,9 @@ export function Gallery({
                      ? 'Sin resultados'
                      : favorites
                        ? 'Sin favoritos'
-                       : 'Tu biblioteca está vacía'}
+                       : models.length
+                         ? 'Aún no hay construcciones'
+                         : 'Tu biblioteca está vacía'}
                </h2>
                <p>
                   {query
@@ -344,11 +355,14 @@ export function Gallery({
                </div>
             </nav>
          )}
+         {!favorites && !term && models.length > 0 && (
+            <RecentModels items={models} libraries={libraries} app={app} />
+         )}
       </main>
    );
    return (
       <>
-         <Header favorites={favorites} onHome={() => goToPage(1)} />
+         <Header section="projects" onHome={() => goToPage(1)} />
          {content}
       </>
    );
