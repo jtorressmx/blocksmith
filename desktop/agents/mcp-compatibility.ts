@@ -9,7 +9,7 @@ export type McpIdentity = {
    development: boolean;
 };
 
-const supportedContracts = new Set([1, 2, 3, 4, 5]);
+const supportedContracts = new Set([1, 2, 3, 4, 5, 6]);
 const base = [
    'create_project',
    'duplicate_project',
@@ -165,14 +165,18 @@ export function compatibility(
       'commit_preview',
    ];
    const unsupported = !knownStorage(installed);
-   if (unsupported || required.some((name) => !tools.has(name)))
+   const expectedContract = Number(/\+c(\d+)\./.exec(bundled)?.[1]);
+   const differentContract = expectedContract >= 6 && installed.contract !== expectedContract;
+   if (unsupported || differentContract || required.some((name) => !tools.has(name)))
       return {
          version,
          state: 'outdated',
          compatibility: 'incompatible',
          detail: unsupported
             ? 'No se reconoce el formato de proyectos de este MCP.'
-            : 'Faltan herramientas para inspeccionar, editar o guardar proyectos.',
+            : differentContract
+              ? 'Actualiza el MCP y vuelve a conectar el agente para usar el formato de proyectos actual.'
+              : 'Faltan herramientas para inspeccionar, editar o guardar proyectos.',
       };
    const missing = current.filter((name) => !tools.has(name));
    if (missing.length) {
