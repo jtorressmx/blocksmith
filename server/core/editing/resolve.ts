@@ -2,6 +2,7 @@ import { distance } from '../../game/states/distance.ts';
 import { fixture, orientFixture } from '../../game/models/fixtures.ts';
 import { joins, stairShape } from '../../game/states/joins.ts';
 import type { Neighbor } from '../../game/states/neighbors.ts';
+import { directional, orientation } from '../../game/states/orientation.ts';
 import { resources } from '../../game/resources/resources.ts';
 import { formatState, parse, type State } from '../../game/states/state.ts';
 import { surfaceIds, surfaces } from '../../game/models/surfaces.ts';
@@ -90,6 +91,7 @@ export function resolveBuild(
    const states = source.map((key) => parse(assets, key, seed.workshop));
    const caches = states.map(() => new Map<string, State>());
    const world = new Map<number, State>();
+   const fronts: Block[] = [];
    const stairs: Block[] = [];
    const rails: Block[] = [];
    const wires: Block[] = [];
@@ -102,6 +104,7 @@ export function resolveBuild(
       const [x, y, z, index] = block;
       const state = states[index];
       world.set(position(x, y, z), state);
+      if (directional(state)) fronts.push(block);
       if (state.id.endsWith('_stairs')) stairs.push(block);
       else if (state.id === 'rail' || state.id.endsWith('_rail')) rails.push(block);
       else if (['redstone_wire', 'tripwire', 'tripwire_hook'].includes(state.id)) wires.push(block);
@@ -122,9 +125,10 @@ export function resolveBuild(
       let changed = false;
       for (const [x, y, z, index] of cells) {
          const state = states[index];
-         const next = rule(state, neighbors(world, x, y, z, ground?.state));
-         const result = derive(state, next, caches[index]);
          const key = position(x, y, z);
+         const current = world.get(key) ?? state;
+         const next = rule(current, neighbors(world, x, y, z, ground?.state));
+         const result = derive(state, { ...current.fields, ...next }, caches[index]);
          if (world.get(key) === result) continue;
          world.set(key, result);
          changed = true;
@@ -132,6 +136,7 @@ export function resolveBuild(
       return changed;
    }
 
+   update(fronts, orientation);
    update(stairs, (state, near) => ({ shape: stairShape(state, near) }));
    update(
       fixtures.sort((a, b) => a[1] - b[1] || a[0] - b[0] || a[2] - b[2]),
