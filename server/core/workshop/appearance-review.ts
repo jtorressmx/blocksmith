@@ -40,7 +40,7 @@ export function spriteDesign(art: Sketch): VoxelDesign {
  * @param design Effective colored geometry for this selection.
  * @returns Native orthographic images plus occupied bounds and floor offset.
  */
-function projections(design: VoxelDesign) {
+export function projections(design: VoxelDesign) {
    const frame = checkDesign(design);
    const [w, h, d] = frame.size;
    const front = new PNG({ width: w, height: h }),

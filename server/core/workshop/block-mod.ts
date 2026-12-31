@@ -47,7 +47,7 @@ const builders = {
    }
 >;
 
-const appearance = modelTarget.extend({
+export const appearance = modelTarget.extend({
    variantId: localId.optional(),
    stateId: localId.optional(),
 });
@@ -82,14 +82,11 @@ export const setRequest = z.strictObject({
       .max(64),
 });
 
-/** Compile only confirmed publications, preserving their block settings and version.
- * @param request Workspace batch including appearance selections and export-only settings.
- * @param request.name Package display name.
- * @param request.revision Mod release counter.
- * @param request.blocks Revision-checked blocks from one namespace.
- * @returns Package bytes, requirements and a per-model audit manifest.
+/** Resolve a batch of revision-bound block appearances.
+ * @param blocks Workshop selections and export-only placement settings.
+ * @returns Registrations and the selected workspace's Fabric contract.
  */
-export async function exportBlockSet(request: z.infer<typeof setRequest>) {
+export function prepareBlocks(blocks: z.infer<typeof setRequest>['blocks']) {
    const space = currentSpace();
    if (!space?.target.startsWith('fabric:'))
       throw new UserError('Selecciona un proyecto de Fabric.');
@@ -98,41 +95,51 @@ export async function exportBlockSet(request: z.infer<typeof setRequest>) {
       kind: 'block',
       rulesVersion: 1,
    });
-   const entries = request.blocks.map(
-      ({ id, revision, variantId, stateId, shape, opacity, slippery }) => {
-         const { family } = readModelSnapshot(id, revision);
-         if (
-            family.mod?.kind !== 'block' ||
-            family.mod.target !== space.target ||
-            family.mod.rulesVersion !== 1
-         )
-            throw new UserError(
-               'Cada modelo debe tener un perfil de bloque v1 publicado en este proyecto.'
-            );
-         const parsed = blockSpec.safeParse(family.mod.spec);
-         if (!parsed.success) throw new UserError('Completa la ficha de bloque de ' + id + '.');
-         const { design } = selectModel(family, { variantId, stateId });
-         if (opacity !== undefined && shape !== 'glass')
-            throw new UserError('La opacidad requiere la forma glass.');
-         if (!('cuboids' in design)) throw new UserError('Falta la geometría del bloque.');
-         if (shape === 'cuboids') {
-            if (space.target !== fabric1211.id || design.cuboids.length > 32)
-               throw new UserError(
-                  'Usa Fabric 1.21.1 y hasta 32 prismas para una forma personalizada.'
-               );
-            checkDesign(design);
-            return { spec: parsed.data, shape, slippery, design };
-         }
-         const problem = blockProblem(family, design);
-         if (problem) throw new UserError(problem);
-         const textures = blockTextures(
-            design.cuboids[0],
-            design.palette,
-            shape === 'glass' ? (opacity ?? 96) : 255
+   const entries = blocks.map(({ id, revision, variantId, stateId, shape, opacity, slippery }) => {
+      const { family } = readModelSnapshot(id, revision);
+      if (
+         family.mod?.kind !== 'block' ||
+         family.mod.target !== space.target ||
+         family.mod.rulesVersion !== 1
+      )
+         throw new UserError(
+            'Cada modelo debe tener un perfil de bloque v1 publicado en este proyecto.'
          );
-         return { spec: parsed.data, shape, slippery, textures };
+      const parsed = blockSpec.safeParse(family.mod.spec);
+      if (!parsed.success) throw new UserError('Completa la ficha de bloque de ' + id + '.');
+      const { design } = selectModel(family, { variantId, stateId });
+      if (opacity !== undefined && shape !== 'glass')
+         throw new UserError('La opacidad requiere la forma glass.');
+      if (!('cuboids' in design)) throw new UserError('Falta la geometría del bloque.');
+      if (shape === 'cuboids') {
+         if (space.target !== fabric1211.id || design.cuboids.length > 32)
+            throw new UserError(
+               'Usa Fabric 1.21.1 y hasta 32 prismas para una forma personalizada.'
+            );
+         checkDesign(design);
+         return { spec: parsed.data, shape, slippery, design };
       }
-   );
+      const problem = blockProblem(family, design);
+      if (problem) throw new UserError(problem);
+      const textures = blockTextures(
+         design.cuboids[0],
+         design.palette,
+         shape === 'glass' ? (opacity ?? 96) : 255
+      );
+      return { spec: parsed.data, shape, slippery, textures };
+   });
+   return { entries, space, target, requirements };
+}
+
+/** Compile only confirmed publications, preserving their block settings and version.
+ * @param request Workspace batch including appearance selections and export-only settings.
+ * @param request.name Package display name.
+ * @param request.revision Mod release counter.
+ * @param request.blocks Revision-checked blocks from one namespace.
+ * @returns Package bytes, requirements and a per-model audit manifest.
+ */
+export async function exportBlockSet(request: z.infer<typeof setRequest>) {
+   const { entries, space, target, requirements } = prepareBlocks(request.blocks);
    const bytes = await fabricSet(request.name, entries, request.revision, target.version);
    const blocks = request.blocks.map((input, i) => {
       readModelSnapshot(input.id, input.revision);

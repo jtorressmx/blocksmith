@@ -30,6 +30,7 @@ import {
 } from '../../../shared/mod-rules.ts';
 import { appearance, type ModelFamily } from '../../../shared/model-family.ts';
 import { UserError } from '../../core/limits.ts';
+import { toolSpec } from './fabric-tools.ts';
 
 export const ruleQuery = rulesKey.extend({ kind: modKind });
 type Query = z.infer<typeof ruleQuery>;
@@ -328,6 +329,14 @@ export function describeRules(query: Query) {
       rulesVersion: query.rulesVersion,
       geometry: { style: 'minecraft', pixelsPerBlock: 16, ...geometry },
       spec: z.toJSONSchema(schema, { io: 'input' }),
+      project:
+         query.target === 'fabric:1.21.1'
+            ? {
+                 tool: 'export_mod_project',
+                 tools: 'Published Minecraft items at 16×16×1. Pass id, revision, optional variantId and stateId, and spec per tool. Use one shared namespace with the published blocks. All paths must be distinct.',
+                 toolSpec: z.toJSONSchema(toolSpec, { io: 'input' }),
+              }
+            : undefined,
       blockSet:
          query.kind === 'block' && resolved.target.edition === 'java'
             ? {

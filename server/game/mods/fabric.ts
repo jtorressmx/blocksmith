@@ -27,7 +27,6 @@ function metadata(
 ): Record<string, Uint8Array> {
    const { namespace, path, name } = spec;
    const block = 'sound' in spec;
-   const assets = 'assets/' + namespace + '/lang/';
    const language = json(
       materials
          ? Object.fromEntries(
@@ -36,8 +35,39 @@ function metadata(
          : { [(block ? 'block.' : 'entity.') + namespace + '.' + path]: name }
    );
    const translucent = materials?.some((m) => m.shape === 'glass');
-   const { loader, fabricApi, version, java, id } = release;
    const rulesVersion = 'bindings' in spec ? 3 : 'panic' in spec ? 2 : 1;
+   const entrypoints = block
+      ? {
+           main: [entrypoint(namespace)],
+           client: translucent ? [entrypoint(namespace) + '$Client'] : undefined,
+        }
+      : entityEntrypoints(namespace);
+   return manifest({ namespace, name }, revision, release, entrypoints, language, {
+      rulesVersion,
+      kind: block ? 'block' : 'entity',
+   });
+}
+
+/** Share a version-locked manifest and language assets across all Fabric packages.
+ * @param identity Validated mod identifier and display name.
+ * @param revision Package release number.
+ * @param release Exact Fabric and game requirements.
+ * @param entrypoints Common and optional client initializers.
+ * @param language Encoded translations.
+ * @param rules Export contract metadata.
+ * @returns Manifest and localized entries keyed by archive path.
+ */
+export function manifest(
+   identity: Pick<BlockSpec, 'namespace' | 'name'>,
+   revision: number,
+   release: FabricRelease,
+   entrypoints: { main: string[]; client?: string[] },
+   language: Buffer,
+   rules: object
+) {
+   const { namespace, name } = identity;
+   const assets = 'assets/' + namespace + '/lang/';
+   const { loader, fabricApi, version, java, id } = release;
    return {
       'fabric.mod.json': json({
          schemaVersion: 1,
@@ -45,12 +75,7 @@ function metadata(
          version: '1.0.' + revision,
          name,
          environment: '*',
-         entrypoints: block
-            ? {
-                 main: [entrypoint(namespace)],
-                 client: translucent ? [entrypoint(namespace) + '$Client'] : undefined,
-              }
-            : entityEntrypoints(namespace),
+         entrypoints,
          depends: {
             fabricloader: '>=' + loader,
             'fabric-api': '>=' + fabricApi,
@@ -58,7 +83,7 @@ function metadata(
             java: '>=' + java,
          },
          custom: {
-            'blocksmith:rules': { target: id, rulesVersion, kind: block ? 'block' : 'entity' },
+            'blocksmith:rules': { target: id, ...rules },
          },
       }),
       [assets + 'en_us.json']: language,
@@ -142,10 +167,22 @@ export async function fabricSet(
       throw new UserError('Usa el mismo namespace y un path distinto para cada bloque.');
    const release = [fabric1_21_1, fabric1_21_11].find((item) => item.version === version);
    if (!release) throw new UserError('Versión de Fabric sin exportador de bloques.');
-   const keyed = release.id === fabric1_21_11.id;
+   return Buffer.from(
+      zipSync({
+         ...metadata({ ...first, name }, revision, release, entries),
+         ...(await blockFiles(entries, release)),
+      })
+   );
+}
 
+/** Generate block classes and resources without writing a package manifest.
+ * @param entries Checked blocks with distinct IDs in one namespace.
+ * @param release Engine contract for item registration.
+ * @returns Archive entries including the native item models, loot and tools.
+ */
+export async function blockFiles(entries: Material[], release: FabricRelease) {
+   const keyed = release.id === fabric1_21_11.id;
    const files: Record<string, Uint8Array> = {
-      ...metadata({ ...first, name }, revision, release, entries),
       ...(await fabricClasses(entries, keyed)),
    };
    const tools = new Map<string, string[]>();
@@ -213,5 +250,5 @@ export async function fabricSet(
          replace: false,
          values,
       });
-   return Buffer.from(zipSync(files));
+   return files;
 }

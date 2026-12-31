@@ -25,6 +25,7 @@ import {
    setRequest,
 } from '../core/workshop/block-mod.ts';
 import { modelArchive } from '../core/workshop/model-export.ts';
+import { exportModProject, projectRequest } from '../core/workshop/mod-project.ts';
 import { modelId, modelRevision, selection } from '../core/workshop/model-schema.ts';
 import { readModel } from '../core/workshop/models.ts';
 import { addition, failure, id, query, reply, revision } from './protocol.ts';
@@ -137,6 +138,27 @@ export function registerExport(server: McpServer): void {
          inputSchema: modelModRequest.extend({ dryRun }),
       },
       ({ dryRun, ...request }) => packageMod(request, dryRun)
+   );
+   server.registerTool(
+      'export_mod_project',
+      {
+         description:
+            'Compile selected Fabric 1.21.1 publications into one JAR. Use one namespace and distinct paths. Supply blocks as in export_block_set and/or tools as 16×16×1 Minecraft items plus spec. Native tiers set durability and repair. Settings apply to this export only. dryRun compiles without saving. No installation.',
+         annotations: addition,
+         inputSchema: projectRequest.extend({ dryRun }),
+      },
+      async ({ dryRun = false, ...input }) => {
+         try {
+            const { bytes, ...info } = await exportModProject(input);
+            return reply(() => ({
+               ...info,
+               dryRun,
+               ...(dryRun ? { bytes: bytes.length } : publish(info.workspace, '.jar', bytes)),
+            }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
    );
    server.registerTool(
       'export_block_set',

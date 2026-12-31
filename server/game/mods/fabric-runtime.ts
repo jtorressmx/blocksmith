@@ -64,7 +64,7 @@ function blockDeclarations(keyed: boolean) {
    };
 }
 
-const signatures = {
+export const signatures = {
    'net.fabricmc.fabric.api.blockrenderlayer.v1': {
       BlockRenderLayerMap:
          'interface BlockRenderLayerMap { BlockRenderLayerMap INSTANCE=null; void putBlock(net.minecraft.class_2248 block,net.minecraft.class_1921 layer); }',
