@@ -1,4 +1,5 @@
-import { fabric1211, type ModKind } from '../../../../shared/mod-rules.ts';
+import type { FabricTarget } from '../../../../shared/mod-releases.ts';
+import type { ModKind } from '../../../../shared/mod-rules.ts';
 import { contract, modTargets } from '../rules.ts';
 import type { Declaration, Member } from './schema.ts';
 
@@ -30,12 +31,13 @@ const selected: Record<string, string[]> = {
 };
 
 /** Return direct export bindings for a specific contract, including the data-only loot table.
+ * @param target Fabric release for the adapter.
  * @param kind Registry requested by the author.
  * @param rulesVersion Exact exporter revision, independent of the API release.
  * @returns Contract fields paired with the native members or data files used by that adapter.
  */
-export function exportBindings(kind: ModKind, rulesVersion: number) {
-   const { rules } = contract({ target: fabric1211.id, kind, rulesVersion });
+export function exportBindings(target: FabricTarget, kind: ModKind, rulesVersion: number) {
+   const { rules } = contract({ target, kind, rulesVersion });
    return Object.entries(rules.bindings).map(([field, binding]) => {
       const paths =
          field === 'wander'
@@ -56,16 +58,17 @@ export function exportBindings(kind: ModKind, rulesVersion: number) {
 }
 
 /** Link each action to exactly one declaration per referenced overload.
+ * @param target Exact Fabric release.
  * @param types Named class inventory of the pinned release.
  * @returns Direct spec bindings, excluding incidental implementation calls.
  */
-export function bindExports(types: Map<string, Declaration>) {
+export function bindExports(target: FabricTarget, types: Map<string, Declaration>) {
    const links = new Map<Member, Binding[]>();
    for (const profile of modTargets()) {
-      if (profile.id !== fabric1211.id) continue;
+      if (profile.id !== target) continue;
       const { rulesVersion } = profile;
       for (const kind of profile.kinds) {
-         for (const { field, members } of exportBindings(kind, rulesVersion)) {
+         for (const { field, members } of exportBindings(target, kind, rulesVersion)) {
             for (const key of members) {
                const [owner, selector] = key.split('#');
                const [name, arity] = selector.split('/');

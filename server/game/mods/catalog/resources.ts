@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,7 +8,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
 import type { Resource } from './schema.ts';
-import { fabricTags, minecraft, serverJar } from './sources.ts';
+import { fabricTags, minecraft, pin, serverJar } from './sources.ts';
 
 const dictionary = z.record(z.string(), z.record(z.string(), z.unknown()));
 const registryDump = z.record(z.string(), z.object({ entries: dictionary }));
@@ -99,17 +99,24 @@ function reports(): Resource[] {
    }
 }
 
-/** Read only version 17's Mexican Spanish resource from the local Java installation. No inputs.
+/** Read only the selected release's Mexican Spanish resource from the local Java installation. No inputs.
  * @returns The verified translation dictionary.
  */
 function spanishNames() {
-   const hash = '39447210560c56d6f2aea728bcf6fe94e7da7b9a';
+   const hash = pin.spanish;
    const folder = process.env.APPDATA
       ? join(process.env.APPDATA, '.minecraft')
       : join(homedir(), '.minecraft');
-   const bytes = readFileSync(join(folder, 'assets', 'objects', hash.slice(0, 2), hash));
+   const asset = join('assets', 'objects', hash.slice(0, 2), hash);
+   const cache = join(
+      process.env.GRADLE_USER_HOME ?? join(homedir(), '.gradle'),
+      'caches',
+      'fabric-loom',
+      asset
+   );
+   const bytes = readFileSync(existsSync(cache) ? cache : join(folder, asset));
    if (createHash('sha1').update(bytes).digest('hex') !== hash)
-      throw new Error('Expected es_mx asset index 17');
+      throw new Error('Expected es_mx asset index ' + pin.assetIndex);
    return language.parse(JSON.parse(bytes.toString('utf8')));
 }
 

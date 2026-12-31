@@ -14,7 +14,7 @@ import { dataDir } from '../core/projects/database.ts';
 import { litematic, mcstructure, UserError } from '../core/index.ts';
 import { appVersion, placeId } from '../core/editing/map-schema.ts';
 import { modKind } from '../../shared/mod-rules.ts';
-import { describeRules, modTargets, ruleQuery } from '../game/mods/rules.ts';
+import { describeRules, modReleases, modTargets, ruleQuery } from '../game/mods/rules.ts';
 import {
    blockRequest,
    exportBlock,
@@ -96,11 +96,19 @@ export function registerExport(server: McpServer): void {
       'list_mod_targets',
       {
          description:
-            'List static Minecraft export profiles. Each pins a game release, supported kinds and rulesVersion independently of installed libraries. Use get_mod_rules for the required fields and get_mod_catalog for the Java Fabric 1.21.1 API inventory.',
+            'List static Minecraft export profiles by default. Use view releases to group catalog availability and export contracts by exact Java Fabric or Bedrock release. kind filters export capabilities only. Use catalog-enabled IDs for API searches and a listed export revision for get_mod_rules.',
          annotations: query,
-         inputSchema: z.strictObject({ kind: modKind.optional() }),
+         inputSchema: z.strictObject({
+            kind: modKind.optional(),
+            view: z
+               .enum(['profiles', 'releases'])
+               .optional()
+               .describe(
+                  'Default profiles preserves the flat export list. Releases lists all game versions with catalog and export capabilities.'
+               ),
+         }),
       },
-      ({ kind }) => reply(() => modTargets(kind))
+      ({ kind, view }) => reply(() => (view === 'releases' ? modReleases(kind) : modTargets(kind)))
    );
    server.registerTool(
       'get_mod_rules',

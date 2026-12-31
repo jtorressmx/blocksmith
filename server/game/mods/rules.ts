@@ -13,13 +13,13 @@ import {
    repeating,
    rigProblem,
 } from '../../../shared/entity-motion.ts';
+import { bedrockReleases, fabricCatalogs } from '../../../shared/mod-releases.ts';
 import {
    animatedSpec,
    animalSpec,
    defaultEntity,
    entityProblem,
    entitySpec,
-   fabric1211,
    modKind,
    modProfile,
    modProfiles,
@@ -214,6 +214,28 @@ export function modTargets(kind?: ModKind) {
    return modProfiles.filter((profile) => !kind || profile.kinds.includes(kind));
 }
 
+/** Group discovery and export capabilities by engine, without loading class inventories.
+ * @param kind Optional restriction on export profiles. Catalog access is independent of kind.
+ * @returns One row per exact release, including those without a Java API index.
+ */
+export function modReleases(kind?: ModKind) {
+   const profiles = modTargets(kind);
+   return [
+      ...fabricCatalogs,
+      ...bedrockReleases.map((version) => ({
+         edition: 'bedrock' as const,
+         id: 'bedrock:' + version,
+         version,
+      })),
+   ].map((release) => ({
+      ...release,
+      catalog: release.edition === 'java',
+      exports: profiles
+         .filter((p) => p.id === release.id)
+         .map(({ rulesVersion, kinds }) => ({ rulesVersion, kinds: kind ? [kind] : kinds })),
+   }));
+}
+
 /** Bind an exact catalog entry to a supported adapter, without falling forward to a newer revision.
  * @param query Pinned target, rule version and registry.
  * @returns The resolved profile, native field bindings and build/runtime dependencies.
@@ -263,15 +285,14 @@ export function describeRules(query: Query) {
    const exampleBinding = { trigger: 'walk', eventId: 'walking', animationId: 'stride' };
    return {
       ...resolved,
-      catalog:
-         resolved.target.id === fabric1211.id
-            ? {
-                 tool: 'get_mod_catalog',
-                 target: query.target,
-                 view: 'bindings',
-                 profile: { kind: query.kind, rulesVersion: query.rulesVersion },
-              }
-            : undefined,
+      catalog: fabricCatalogs.some((item) => item.id === resolved.target.id)
+         ? {
+              tool: 'get_mod_catalog',
+              target: query.target,
+              view: 'bindings',
+              profile: { kind: query.kind, rulesVersion: query.rulesVersion },
+           }
+         : undefined,
       animation: animated
          ? {
               priority: motionTriggers,

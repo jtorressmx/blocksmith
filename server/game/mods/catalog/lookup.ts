@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { type Catalog, label, normalize, page, pageQuery } from './library.ts';
+import { type Catalog, label, normalize, page, pageQuery, validateProfile } from './library.ts';
 import type { Resource } from './schema.ts';
 import { topics } from './topics.ts';
 
@@ -48,6 +48,7 @@ function expand(catalog: Catalog, tag: Resource) {
  * @returns Matching resources with optional localized names, component data and tag membership.
  */
 export function searchResources(catalog: Catalog, request: z.infer<typeof resourceQuery>) {
+   validateProfile(catalog, request.target);
    const { registry, id, query, source, references, topic, detail } = request;
    const words = query ? normalize(query).split(/\s+/) : [];
    const matches = catalog.resources.filter((row) => {

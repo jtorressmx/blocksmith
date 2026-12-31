@@ -7,14 +7,20 @@ import { delimiter, join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { z } from 'zod';
 
-import { fabric1211 } from '../../../../shared/mod-rules.ts';
+import { fabricCatalogs } from '../../../../shared/mod-releases.ts';
+import { pins } from './pins.ts';
 import { artifact, declaration, type Artifact } from './schema.ts';
 
-const { version, fabricApi, loader } = fabric1211;
-export const yarn = version + '+build.3';
+const [requested = 'fabric:1.21.1', ...extra] = process.argv.slice(2);
+const selected = fabricCatalogs.find((item) => item.id === requested);
+if (!selected || extra.length)
+   throw new Error('Choose one target: ' + fabricCatalogs.map((item) => item.id).join(', '));
+export const release = selected;
+export const pin = pins[release.id];
+const { version, fabricApi, loader, yarn } = release;
 const caches = join(process.env.GRADLE_USER_HOME ?? join(homedir(), '.gradle'), 'caches');
 const loom = join(caches, 'fabric-loom');
-const mappings = 'net.fabricmc.yarn.1_21_1.' + yarn + '-v2';
+const mappings = 'net.fabricmc.yarn.' + version.replaceAll('.', '_') + '.' + yarn + '-v2';
 const modules = join(caches, 'modules-2', 'files-2.1');
 const asm = '9.10.1';
 const asmModules = ['asm', 'asm-tree', 'asm-commons', 'asm-analysis', 'asm-util'];
@@ -49,13 +55,9 @@ function identify(id: string, path: string, expected?: string) {
 export const serverJar = identify(
    'minecraft-server',
    join(loom, version, 'minecraft-server.jar'),
-   'e3bc55693e93cda0188f2e60aea28113fc647c5e85a15fa3d1b347349231b4bb'
+   pin.server
 );
-export const tiny = identify(
-   'yarn',
-   join(loom, version, mappings, 'mappings.tiny'),
-   'abf653bbc2cf9b6424f7f474e72cd78f210871990f47d76a07380393971aa8cc'
-);
+export const tiny = identify('yarn', join(loom, version, mappings, 'mappings.tiny'), pin.mappings);
 
 /** Locate exactly one cached Maven artifact and record its checksum.
  * @param group Maven group ID.
@@ -104,8 +106,10 @@ function register(files: Record<string, Uint8Array>, origin: Artifact['origin'])
    const info = envelope.parse(data);
    const meta = artifact.omit({ origin: true }).parse(data);
    artifacts.push({ ...meta, origin, lifecycle: info.custom?.['fabric-api:module-lifecycle'] });
-   for (const [owner, types] of Object.entries(info.custom?.['loom:injected_interfaces'] ?? {}))
-      injections.set(owner, [...(injections.get(owner) ?? []), ...types]);
+   for (const [owner, types] of Object.entries(info.custom?.['loom:injected_interfaces'] ?? {})) {
+      const id = pin.injectionOwners[owner] ?? owner;
+      injections.set(id, [...(injections.get(id) ?? []), ...types]);
+   }
    if (info.accessWidener) {
       const lines = strFromU8(files[info.accessWidener]).trim().split(/\r?\n/);
       if (!/^accessWidener\s+v[12]\s+intermediary$/.test(lines.shift() ?? ''))
@@ -128,15 +132,7 @@ for (const [id, group, release, origin] of [
    ['fabric-api', 'net.fabricmc.fabric-api', fabricApi + '+' + version, 'fabric-api'],
    ['fabric-loader', 'net.fabricmc', loader, 'loader'],
 ] as const) {
-   const file = dependency(
-      group,
-      id,
-      release,
-      '',
-      origin === 'loader'
-         ? '73eed8c34bbad0320a2a3cba5346351e822f74f82b3f3c060574068474132958'
-         : 'adaa7d67d7b5a9dd2d19f3e2139bf3e63480e09c005c77ada014067443741863'
-   );
+   const file = dependency(group, id, release, '', origin === 'loader' ? pin.loader : pin.api);
    const contents = unzipSync(readFileSync(file));
    const root = register(contents, origin);
    if (root.version !== release) throw new Error(id);
@@ -159,26 +155,21 @@ for (const [id, group, release, origin] of [
       });
    }
 }
-const testing = 'fabric-gametest-api-v1';
-const testingVersion = '2.0.5+6fc22b9919';
-const testingFile = dependency('net.fabricmc.fabric-api', testing, testingVersion);
-const testingModule = register(unzipSync(readFileSync(testingFile)), 'fabric-api');
-if (testingModule.id !== testing || testingModule.version !== testingVersion)
-   throw new Error(testing);
-archives.push({
-   id: testing,
-   file: testingFile,
-   source: dependency('net.fabricmc.fabric-api', testing, testingVersion, '-sources'),
-});
+for (const [id, version] of Object.entries(pin.development)) {
+   const file = dependency('net.fabricmc.fabric-api', id, version);
+   const mod = register(unzipSync(readFileSync(file)), 'fabric-api');
+   if (mod.id !== id || mod.version !== version || mod.jars.length) throw new Error(id);
+   archives.push({
+      id,
+      file,
+      source: dependency('net.fabricmc.fabric-api', id, version, '-sources'),
+   });
+}
 for (const [group, id, release, origin] of [
-   ['net.fabricmc', 'sponge-mixin', '0.17.3+mixin.0.8.7', 'mixin'],
-   ['com.mojang', 'authlib', '6.0.54', 'mojang'],
-   ['com.mojang', 'blocklist', '1.0.10', 'mojang'],
-   ['com.mojang', 'brigadier', '1.3.10', 'mojang'],
-   ['com.mojang', 'datafixerupper', '8.0.16', 'mojang'],
-   ['com.mojang', 'logging', '1.2.7', 'mojang'],
-   ['com.mojang', 'patchy', '2.2.10', 'mojang'],
-   ['com.mojang', 'text2speech', '1.17.9', 'mojang'],
+   ['net.fabricmc', 'sponge-mixin', pin.mixin, 'mixin'],
+   ...Object.entries(pin.mojang).map(
+      ([id, version]) => ['com.mojang', id, version, 'mojang'] as const
+   ),
    ...asmModules.map((id) => ['org.ow2.asm', id, asm, 'asm'] as const),
 ] as const) {
    archives.push({ id, file: dependency(group, id, release) });

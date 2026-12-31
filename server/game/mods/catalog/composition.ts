@@ -1,3 +1,4 @@
+import type { FabricTarget } from '../../../../shared/mod-releases.ts';
 import type { Catalog } from './library.ts';
 import { symbol } from './symbols.ts';
 import type { topics } from './topics.ts';
@@ -13,7 +14,12 @@ type Step = {
 };
 
 const events = 'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents#';
-const steps: Step[] = [
+const recipeBuilders: Record<FabricTarget, string> = {
+   'fabric:1.21.1': 'data/server/recipe/ShapelessRecipeJsonBuilder#',
+   'fabric:1.21.11': 'data/recipe/ShapelessRecipeJsonBuilder#',
+};
+
+const commonSteps: Step[] = [
    {
       topic: 'spawning',
       when: 'Registrar una especie propia en los biomas elegidos.',
@@ -109,18 +115,26 @@ const steps: Step[] = [
       negative:
          'Si un tótem evita la muerte no hay risa, retirada ni botín. Repetir la notificación no duplica la cubeta.',
    },
-   {
+];
+
+/** Select the recipe package for the requested mapping release.
+ * @param target Catalog identifier, required even when method IDs match.
+ * @returns Crafting step with release-specific lookup keys.
+ */
+function crafting(target: FabricTarget): Step {
+   const recipe = recipeBuilders[target];
+   return {
       topic: 'progression',
       when: 'Cargar las recetas del mod.',
       guard: 'Decidir si se admite cualquier cubeta de leche. Para restringir el origen, usar un objeto distinto o un ingrediente que valide componentes.',
       action:
          'Generar una receta sin forma en data/<namespace>/recipe y desbloquearla al obtener leche. Una cubeta de leche produce el huevo generador de vaca de Minecraft. Comprobar el recipiente restante.',
       api: [
-         'data/server/recipe/ShapelessRecipeJsonBuilder#method_10447',
-         'data/server/recipe/ShapelessRecipeJsonBuilder#method_10454',
+         recipe + 'method_10447',
+         recipe + 'method_10454',
          'advancement/criterion/InventoryChangedCriterion$Conditions#method_8959',
-         'data/server/recipe/ShapelessRecipeJsonBuilder#method_10442',
-         'data/server/recipe/ShapelessRecipeJsonBuilder#method_17972',
+         recipe + 'method_10442',
+         recipe + 'method_17972',
          'item/Items#field_8433',
       ],
       resources: [
@@ -130,8 +144,8 @@ const steps: Step[] = [
       ],
       negative:
          'Una cubeta vacía no satisface la receta. El huevo de Minecraft genera una vaca normal.',
-   },
-];
+   };
+}
 
 /** Resolve a reusable server-side reaction chain against actual jar declarations and registry IDs.
  * @param catalog Exact release including Fabric extension points.
@@ -142,7 +156,7 @@ export function composition(catalog: Catalog) {
       status: 'discovered',
       exportable: false,
       verifiedInGame: false,
-      steps: steps.map(({ api, resources, ...step }) => ({
+      steps: [...commonSteps, crafting(catalog.target)].map(({ api, resources, ...step }) => ({
          ...step,
          symbols: api.map((key) => {
             const [owner, member] = key.split('#');

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { UserError } from '../../../core/limits.ts';
-import manifest from './fabric-1.21.1.json' with { type: 'json' };
 import {
    type Catalog,
    label,
@@ -267,7 +266,7 @@ function describe(catalog: Catalog, hit: Hit, request: Request) {
       javadoc:
          module.origin === 'minecraft'
             ? 'https://maven.fabricmc.net/docs/yarn-' +
-              manifest.yarn +
+              catalog.manifest.yarn +
               '/' +
               type.name.replaceAll('$', '.') +
               '.html'
@@ -300,7 +299,7 @@ function owners(catalog: Catalog, request: Request) {
  * @returns One stable page. Overloads and bridge methods retain their distinct descriptors.
  */
 export function searchApi(catalog: Catalog, request: Request) {
-   validateProfile(request.profile);
+   validateProfile(catalog, request.target, request.profile);
    const { topic, origin, kind, name, descriptor, visibility: access = 'exposed', query } = request;
    const words = query ? normalize(query).split(/\s+/) : [];
    const matches: Hit[] = [],

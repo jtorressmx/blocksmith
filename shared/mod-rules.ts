@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { animalBehavior } from './animal-behavior.ts';
 import { blockSpec, defaultBlock, type BlockSpec } from './block-mod.ts';
 import { motionBindings } from './entity-motion.ts';
+import { bedrockReleases, fabric1_21_1 } from './mod-releases.ts';
 import type { ModelFamily, StaticDesign } from './model-family.ts';
 import type { Point } from './types.ts';
 
@@ -62,13 +63,8 @@ export type ModelModRequest = z.infer<typeof rulesKey> & {
 } & ({ kind: 'block'; spec: BlockSpec } | { kind: 'entity'; spec: EntitySpec });
 
 export const fabric1211 = {
-   id: 'fabric:1.21.1',
+   ...fabric1_21_1,
    adapter: 'fabric-1.21.1-v1',
-   edition: 'java',
-   version: '1.21.1',
-   java: 21,
-   loader: '0.19.3',
-   fabricApi: '0.116.13',
    rulesVersion: 1,
    kinds: ['block', 'entity'],
 } satisfies ModTarget;
@@ -80,13 +76,11 @@ export const fabricAnimals = {
    kinds: ['entity'],
 } satisfies ModTarget;
 
-const bedrockV1 = ['1.26.70', '1.26.30', '1.21.80'];
-
 export const modProfiles: ModTarget[] = [
    fabric1211,
    fabricAnimals,
    { ...fabricAnimals, adapter: 'fabric-1.21.1-v3', rulesVersion: 3 },
-   ...bedrockV1.map((version): ModTarget => ({
+   ...bedrockReleases.map((version): ModTarget => ({
       id: 'bedrock:' + version,
       edition: 'bedrock',
       adapter: 'bedrock-v3',
@@ -94,7 +88,7 @@ export const modProfiles: ModTarget[] = [
       rulesVersion: 3,
       kinds: ['entity'],
    })),
-   ...bedrockV1.map((version): ModTarget => ({
+   ...bedrockReleases.map((version): ModTarget => ({
       id: 'bedrock:' + version,
       edition: 'bedrock',
       adapter: 'bedrock-v2',
@@ -102,7 +96,7 @@ export const modProfiles: ModTarget[] = [
       rulesVersion: 2,
       kinds: ['entity'],
    })),
-   ...bedrockV1.map((version): ModTarget => ({
+   ...bedrockReleases.map((version): ModTarget => ({
       id: 'bedrock:' + version,
       edition: 'bedrock',
       adapter: 'bedrock-v1',
@@ -117,7 +111,7 @@ export const modProfiles: ModTarget[] = [
  * @returns Whether the version is in the static support matrix.
  */
 export function supportsBedrock(version: string): boolean {
-   return bedrockV1.includes(version);
+   return bedrockReleases.includes(version);
 }
 
 /** Select the correct function separator for a species test.

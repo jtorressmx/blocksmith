@@ -4,6 +4,9 @@
    "loader": "0.19.3",
    "fabricApi": "0.116.13+1.21.1",
    "yarn": "1.21.1+build.3",
+   "formats": { "world": 3955, "protocol": 767, "dataPack": 48, "resourcePack": 34 },
+   "assetIndex": 17,
+   "development": ["fabric-gametest-api-v1"],
    "sha256": "623a803c6f9159a92b07249d7bbb0afb75f781e272edde84a7f0a170dfacc80b",
    "resources": 13353,
    "coverage": [

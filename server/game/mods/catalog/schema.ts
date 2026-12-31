@@ -40,6 +40,36 @@ export const resource = z.object({
    references: z.array(z.string()).optional(),
    details: z.record(z.string(), z.unknown()).optional(),
 });
+const count = z.int().nonnegative();
+export const catalogManifest = z.object({
+   target: z.string(),
+   java: z.int(),
+   loader: z.string(),
+   fabricApi: z.string(),
+   yarn: z.string(),
+   formats: z.object({
+      world: count,
+      protocol: count,
+      dataPack: count,
+      resourcePack: count,
+      dataPackMinor: count.optional(),
+      resourcePackMinor: count.optional(),
+   }),
+   assetIndex: count,
+   development: z.array(z.string()),
+   sha256: z.string().regex(/^[0-9a-f]{64}$/),
+   resources: count,
+   coverage: z.array(
+      artifact.pick({ id: true, version: true, origin: true }).extend({
+         classes: count,
+         methods: count,
+         constructors: count,
+         fields: count,
+         restricted: count,
+         widened: count,
+      })
+   ),
+});
 export const inventory = z.object({
    artifacts: z.array(artifact),
    classes: z.array(declaration),

@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { modTargets } from '../rules.ts';
 import { exportBindings } from './bindings.ts';
 import { composition } from './composition.ts';
-import manifest from './fabric-1.21.1.json' with { type: 'json' };
 import { type Catalog, page, pageQuery, profile, release, validateProfile } from './library.ts';
 import { symbol } from './symbols.ts';
 import { topics } from './topics.ts';
@@ -28,13 +27,14 @@ export const catalogQuery = pageQuery.pick({ offset: true, limit: true }).extend
  */
 export function describeCatalog(catalog: Catalog, request: z.infer<typeof catalogQuery>) {
    const { target, view, profile: pin } = request;
-   validateProfile(pin);
+   validateProfile(catalog, target, pin);
+   const { manifest } = catalog;
    if (view === 'composition') return { target, ...composition(catalog) };
    if (view === 'modules')
       return page(manifest.coverage, request, (row) => ({
          ...catalog.modules.get(row.id),
          ...row,
-         developmentOnly: row.id === 'fabric-gametest-api-v1' || undefined,
+         developmentOnly: manifest.development.includes(row.id) || undefined,
       }));
    if (view === 'registries') {
       const counts = new Map<string, number>();
@@ -60,12 +60,14 @@ export function describeCatalog(catalog: Catalog, request: z.infer<typeof catalo
          target,
          profiles: profiles.map((p) => ({
             ...p,
-            fields: exportBindings(p.kind, p.rulesVersion).map(({ field, binding, data }) => ({
-               field,
-               binding,
-               data,
-               symbols: symbols.get([p.kind, p.rulesVersion, field].join('/')),
-            })),
+            fields: exportBindings(target, p.kind, p.rulesVersion).map(
+               ({ field, binding, data }) => ({
+                  field,
+                  binding,
+                  data,
+                  symbols: symbols.get([p.kind, p.rulesVersion, field].join('/')),
+               })
+            ),
          })),
          lookup:
             'Use search_mod_api with status integrated and profile for resolved overloads. get_mod_rules defines accepted settings.',
@@ -92,7 +94,8 @@ export function describeCatalog(catalog: Catalog, request: z.infer<typeof catalo
       fabricApi,
       yarn,
       sha256,
-      formats: { dataPack: 48, resourcePack: 34, world: 3955, protocol: 767 },
+      formats: manifest.formats,
+      assetIndex: manifest.assetIndex,
       modules: manifest.coverage.length,
       resources,
       profiles,
