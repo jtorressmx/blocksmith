@@ -41,7 +41,14 @@ function createHost({ era }: McpRequestContext): McpServer {
          retire ??= announce(host.server.getClientVersion()?.name ?? 'Cliente MCP');
       };
    } else {
-      for (const method of ['tools/list', 'tools/call', 'prompts/list', 'prompts/get']) {
+      for (const method of [
+         'tools/list',
+         'tools/call',
+         'prompts/list',
+         'prompts/get',
+         'resources/list',
+         'resources/read',
+      ]) {
          host.server.use(method, (request, context, next) => {
             const envelope = context.mcpReq.envelope;
             const client = record(envelope) ? envelope[CLIENT_INFO_META_KEY] : undefined;

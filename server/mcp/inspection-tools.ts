@@ -6,7 +6,6 @@ import { composeTerrain } from '../../shared/overworld.ts';
 import type { Build } from '../../shared/types.ts';
 import { presence, progress } from '../live/session.ts';
 import { terrainData } from '../world/storage.ts';
-import { creationGuide } from './design.ts';
 import { inspectBuild, recordInspection, reviewProject } from '../core/editing/edit.ts';
 import { type Blueprint, bounds } from '../core/geometry.ts';
 import { Grid } from '../core/grid.ts';
@@ -340,7 +339,7 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Inspect a saved project or draft. Use zone for isolated materials and bounds, or omit it for support checks. Use get_map for place IDs. Returns revision, bounds, world layers (minY, seaLevel, maxY), entities, support, item quantities and up to 100 states per page. Without layers, keep local coordinates. Page one includes occupiedLayerCount, sorted occupiedY for up to 384 distinct block heights, flatSpans and the guide for an empty saved project.',
+            'Inspect a saved project or draft. Returns revision, bounds, layers, entities, support and up to 100 material states per page. Use zone for local bounds and materials. Use get_map for places, read_region for exact cells and get_design_guide for design work.',
          annotations: query,
          inputSchema: { id, offset, previewId: previewId.optional(), zone: zoneId },
       },
@@ -351,7 +350,7 @@ export function registerInspection(server: McpServer): void {
             if (offset || previewId || zone) return { ...summary, live };
             const guide = summary.count
                ? 'For requested edits, start with report_activity using this ID and revision. Update this project in place. For a substantial redesign read get_design_guide. Use review_project to check the current layout.'
-               : creationGuide;
+               : 'For design work load get_design_guide if needed. Keep this ID and revision.';
             const next =
                summary.map?.zones || summary.map?.points
                   ? 'Use get_map to match existing places before editing. Keep their IDs and project coordinates.\n' +

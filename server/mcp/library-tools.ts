@@ -11,7 +11,7 @@ import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
 import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
 import { chunkList, worldInput } from '../world/storage.ts';
-import { creationGuide } from './design.ts';
+import { guides } from './design.ts';
 import { create, duplicate, list, rename } from '../core/index.ts';
 import { loadSavedChunks } from '../core/projects/library.ts';
 import { UserError } from '../core/limits.ts';
@@ -181,7 +181,7 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start a Java or Bedrock project using a version ID from list_versions. Keep the returned ID. Workspaces without terrain appear in the library after their first block save and expire after an hour of inactivity while empty. To abandon an empty workspace call finish_activity with discardEmpty:true. Optionally generate an Overworld fragment or import a complete user-provided .bsmap as map. These places are read-only in the app. Returns edition, release, layers and the minecraft-architect skill in next. Use get_map before building from imported places. For existing projects use inspect_project.',
+            'Start a Java or Bedrock project using a version ID from list_versions. Keep its ID. Empty workspaces without terrain appear in the library after their first block save and expire after an hour of inactivity. To abandon one use finish_activity with discardEmpty:true. Optionally include terrain or a complete user-provided .bsmap. For terrain see guide topic worlds. For existing projects use inspect_project.',
          annotations: addition,
          inputSchema: {
             name,
@@ -199,13 +199,13 @@ export function registerLibrary(server: McpServer): void {
             world: worldInput
                .optional()
                .describe(
-                  'Use a variable-radius full-height Overworld as context. Check list_versions.terrain.sources for the exact edition. Pass {} for random, seed as signed decimal text for vanilla terrain or save from list_saved_worlds or open_world for a closed world. Preview first with inspect_world_area. Radius 1 to 4 selects 32 to 128 blocks per side. Optionally pass chunks as absolute chunk pairs to choose a subset, or savedOnly:true to skip missing chunks. Otherwise missing chunks use the current engine or the saved flat layers. Bedrock seeds use the local official server. Input x,z are the build location. Returned world.x,z are the northwest corner. Inspect terrain and read_region before building.'
+                  'Check list_versions.terrain.sources. Pass {} for random terrain, seed as signed decimal text, or save from list_saved_worlds or open_world. Radius 1–4 selects 32–128 blocks per side. x,z select the build location. Use savedOnly:true to keep missing chunks ungenerated.'
                ),
             guide: z
                .boolean()
                .optional()
                .describe(
-                  'Set false if minecraft-architect is already loaded to skip the duplicate guide. Defaults to true.'
+                  'Include the build guide in next. Defaults to true. Set false if already loaded or only creating a project.'
                ),
          },
       },
@@ -236,8 +236,8 @@ export function registerLibrary(server: McpServer): void {
                   [
                      map && 'Check get_map for imported places.',
                      world &&
-                        'Use inspect_terrain at the target and foundation columns before designing. Use read_region for exact blocks.',
-                     guide && creationGuide,
+                        'Survey the site with inspect_terrain. For terrain and world workflows use get_design_guide with topic worlds.',
+                     guide && guides.build,
                   ]
                      .filter(Boolean)
                      .join('\n') || 'Use these layers and revision for the new project.',

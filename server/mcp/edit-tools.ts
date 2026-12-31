@@ -11,7 +11,6 @@ import { discardEmpty } from '../core/projects/library.ts';
 import { UserError } from '../core/limits.ts';
 import { placeId } from '../core/editing/map-schema.ts';
 import { operations } from '../core/editing/operations.ts';
-import { liveGuidance } from './prompt.ts';
 import { addition, id, modification, previewId, reply, revision } from './protocol.ts';
 import { project } from '../core/projects/queries.ts';
 import { point } from '../core/selection.ts';
@@ -75,9 +74,7 @@ export function registerEdits(server: McpServer): void {
       'edit_blocks',
       {
          description:
-            'Apply 1–2048 ordered edits atomically. Choose materials with plan_palette. Use arches, barrel vaults, gables and domes. Stamp a local pattern across facades with automatic state rotation. Use inspect_project coordinates. Keep every copy and generated half within project.layers when present. Keep project.revision. Omit previewId to start from saved blocks. Check states with search_blocks. Omit dependent fields for automatic connections. Explicit and imported properties stay fixed. Omit part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Compatible pots, cakes and water combine on placement. Use snow[layers=1..8] or add snow with stack:true. Flow, smoke and falling leaves are viewer effects. No saved ticks or redstone simulation. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. ' +
-            'For terrain projects use terrain:clear or terrain:restore with from, optional to and optional only IDs to change the base without affecting the model. Placing air also erases authored blocks. ' +
-            liveGuidance,
+            'Apply 1–2048 ordered edits atomically. Use dryRun for design batches and carry the latest previewId until review_project and commit_preview. Stamp local patterns with automatic state rotation. Check version-specific states with search_blocks. Omit dependent fields for automatic connections, and part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. In terrain projects use terrain:clear or terrain:restore to edit the base independently of the model.',
          annotations: modification,
          inputSchema: z.strictObject({
             id,
