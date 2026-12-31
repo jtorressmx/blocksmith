@@ -3,11 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import type { LibraryProject, Setup } from '@shared/api.ts';
 import type { ModelLibrary } from '@shared/model-libraries.ts';
+import type { SpaceDirectory } from '@shared/spaces.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
-import { command, message, modelGallery, projects, setup } from '@/api/client.ts';
+import { command, message, modelGallery, projects, setup, spaces } from '@/api/client.ts';
 import { Dialog } from '@/components/Controls.tsx';
 import { Gallery } from '@/gallery/Gallery.tsx';
 import { ModelGallery } from '@/workshop/ModelGallery.tsx';
+import { ProjectHome } from '@/gallery/ProjectHome.tsx';
 import { ProjectDialog } from '@/gallery/ProjectDialog.tsx';
 import { defaultBrightness, type DisplayStyle, displayStyles } from '@/scene/display.ts';
 import { SessionProvider } from '@/settings/Sessions.tsx';
@@ -81,6 +83,7 @@ function legacyLocale() {
 export function App() {
    const [page, navigate] = useState(location.hash.slice(1));
    const [config, configure] = useState<Setup>();
+   const [directory, setDirectory] = useState<SpaceDirectory>();
    const [items, set] = useState<LibraryProject[]>([]);
    const [objects, setObjects] = useState<ModelSummary[]>([]);
    const [libraries, setLibraries] = useState<ModelLibrary[]>([]);
@@ -127,20 +130,23 @@ export function App() {
       async (settings = false) => {
          const sequence = ++current.current;
          if (settings) await languageWrites.current;
-         const info = settings ? await setup() : undefined;
+         const initial = settings ? await setup() : undefined;
+         const info = initial?.config;
          const open = /^#proyecto\/([0-9a-f-]{36})(?:\/|$)/i.exec(location.hash)?.[1];
-         const [next, published] = await Promise.all([
+         const [next, published, index] = await Promise.all([
             projects(open),
             !location.hash || location.hash.startsWith('#modelos')
                ? modelGallery().catch(message)
                : undefined,
+            initial?.directory ?? (!location.hash ? spaces() : undefined),
          ]);
          if (info && !info.locale) {
             info.locale = legacyLocale();
             if (info.locale) saveLanguage(info.locale);
          }
-         if (info) configure(info);
          if (sequence !== current.current) return;
+         if (info) configure(info);
+         if (index) setDirectory(index);
          if (published && typeof published !== 'string') {
             const { models, libraries } = published;
             setLibraries((previous) =>
@@ -328,11 +334,13 @@ export function App() {
             !project && (
                <div className="center">
                   <h2>Construcción no disponible</h2>
-                  <a className="btn" href="#">
+                  <a className="btn" href="#construcciones">
                      Volver a construcciones
                   </a>
                </div>
             )
+         ) : !section && directory ? (
+            <ProjectHome app={app} directory={directory} builds={items} models={objects} />
          ) : (
             <Gallery
                favorites={page === 'favoritos'}

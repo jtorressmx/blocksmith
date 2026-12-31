@@ -105,9 +105,9 @@ export async function openSpace(
 }
 
 /** Read the latest server configuration. No inputs.
- * @returns Installed clients, available plans and connection parameters.
+ * @returns Profile settings and the directory used to resolve the initial project.
  */
-export async function setup(): Promise<Setup> {
+export async function setup(): Promise<{ config: Setup; directory: SpaceDirectory }> {
    const directory = await spaces();
    const saved = sessionStorage.getItem('blocksmith.space');
    bindSpace(
@@ -115,7 +115,7 @@ export async function setup(): Promise<Setup> {
          ? saved
          : directory.assigned
    );
-   return (await request('setup')).json();
+   return { config: await (await request('setup')).json(), directory };
 }
 
 /** Install or remove the optional server after an explicit user decision.

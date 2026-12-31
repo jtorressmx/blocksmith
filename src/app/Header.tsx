@@ -1,7 +1,6 @@
-import { Settings } from 'lucide-react';
+import { FolderOpen, Settings } from 'lucide-react';
 
 import type { ProjectSpace } from '@shared/spaces.ts';
-import { SpacePicker } from './SpacePicker.tsx';
 import { SessionButton } from '@/settings/Sessions.tsx';
 import { settingsLink } from './workspace.ts';
 import './header.css';
@@ -31,7 +30,7 @@ export function SettingsLink({ projectId }: { projectId?: string }) {
  * @param props Current gallery view.
  * @param props.space Current project or previous library.
  * @param props.section Active library section, including its filters and detail views.
- * @param props.onHome Optional callback returning projects to the first page without arguments.
+ * @param props.onHome Optional callback returning constructions to the first page without arguments.
  * @returns The brand, construction and workshop links and settings shortcut.
  */
 export function Header({
@@ -40,33 +39,40 @@ export function Header({
    onHome,
 }: {
    space: ProjectSpace | null;
-   section: 'projects' | 'models';
+   section: 'projects' | 'builds' | 'models';
    onHome?: () => void;
 }) {
    return (
       <header className="top">
          <div className="wrap row">
-            <a
-               className="brand"
-               href="#"
-               aria-label="Blocksmith"
-               onClick={(event) => {
-                  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
-                     onHome?.();
-               }}
-            >
+            <a className="brand" href="#" aria-label="Blocksmith">
                <img src="/block.svg" width="36" height="40" alt="" />
                <span>Blocksmith</span>
             </a>
-            <SpacePicker space={space} />
             <nav aria-label="Principal">
                <a href="#" aria-current={section === 'projects' ? 'page' : undefined}>
+                  Proyectos
+               </a>
+               <a
+                  href="#construcciones"
+                  aria-current={section === 'builds' ? 'page' : undefined}
+                  onClick={(event) => {
+                     if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+                        onHome?.();
+                  }}
+               >
                   Construcciones
                </a>
                <a href="#modelos" aria-current={section === 'models' ? 'page' : undefined}>
                   Modelos 3D
                </a>
             </nav>
+            {section !== 'projects' && (
+               <a className="current-space" href="#" title="Cambiar de proyecto">
+                  <FolderOpen size={18} />
+                  <span className="ellipsis">{space?.name ?? 'Biblioteca anterior'}</span>
+               </a>
+            )}
             <SettingsLink />
          </div>
       </header>

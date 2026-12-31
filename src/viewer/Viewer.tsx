@@ -105,7 +105,7 @@ function ModelLoading({
       function leave(event: KeyboardEvent) {
          if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
          event.preventDefault();
-         window.location.hash = '';
+         window.location.hash = '#construcciones';
       }
       window.addEventListener('keydown', leave);
       const timer = window.setTimeout(() => setSlow(attempt), 30_000);

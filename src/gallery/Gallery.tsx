@@ -152,7 +152,7 @@ export function Gallery({
                />
                <a
                   className="library-filter"
-                  href={favorites ? '#' : '#favoritos'}
+                  href={favorites ? '#construcciones' : '#favoritos'}
                   aria-current={favorites ? 'page' : undefined}
                   title={favorites ? 'Mostrar todas las construcciones' : 'Solo favoritos'}
                >
@@ -364,7 +364,7 @@ export function Gallery({
    );
    return (
       <>
-         <Header space={app.config.space} section="projects" onHome={() => goToPage(1)} />
+         <Header space={app.config.space} section="builds" onHome={() => goToPage(1)} />
          {content}
       </>
    );

@@ -10,7 +10,7 @@ export function ProjectsLink({ variant }: { variant?: 'header' | 'loading' }) {
    const loading = variant === 'loading';
    return (
       <a
-         href="#"
+         href="#construcciones"
          className="projects-back"
          aria-label="Volver a Construcciones"
          title={loading ? undefined : 'Construcciones'}
