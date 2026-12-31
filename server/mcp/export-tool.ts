@@ -13,10 +13,11 @@ import { exportWorld } from '../world/export.ts';
 import { dataDir } from '../core/projects/database.ts';
 import { litematic, mcstructure, UserError } from '../core/index.ts';
 import { appVersion, placeId } from '../core/editing/map-schema.ts';
+import { blockRequest, exportBlock, modTargets } from '../core/workshop/block-mod.ts';
 import { modelArchive } from '../core/workshop/model-export.ts';
 import { modelId, modelRevision, selection } from '../core/workshop/model-schema.ts';
 import { readModel } from '../core/workshop/models.ts';
-import { addition, failure, id, reply, revision } from './protocol.ts';
+import { addition, failure, id, query, reply, revision } from './protocol.ts';
 import { stored } from '../core/projects/queries.ts';
 
 /** Write a new export in the managed directory without overwriting existing files.
@@ -27,7 +28,7 @@ import { stored } from '../core/projects/queries.ts';
  */
 function publish(
    id: string,
-   extension: '.bsmap' | '.litematic' | '.mcstructure' | '.zip' | '.mcworld',
+   extension: '.bsmap' | '.litematic' | '.mcstructure' | '.zip' | '.mcworld' | '.jar' | '.mcaddon',
    bytes: Buffer
 ) {
    if (dataDir === ':memory:')
@@ -40,8 +41,8 @@ function publish(
 }
 
 /**
- * Register edition-specific model, world, schematic and map exports.
- * @param server Host for handlers receiving an ID, appearance, edition, zone, revision or map requirement.
+ * Register game targets and edition-specific block, model, world, schematic and map exports.
+ * @param server Host for discovery and handlers receiving an ID, appearance, block settings, edition, zone, revision or map requirement.
  * @returns Nothing.
  */
 export function registerExport(server: McpServer): void {
@@ -54,6 +55,44 @@ export function registerExport(server: McpServer): void {
             'Required for terrain projects. Use the revision the player approved to prevent exporting subsequent edits.'
          ),
    };
+   server.registerTool(
+      'list_mod_targets',
+      {
+         description:
+            'List installed supported Fabric profiles and supported offline Bedrock catalogs for block export. Java compilation requires javac from JDK 21+. The fabricApi field is the runtime minimum, not an installation check.',
+         annotations: query,
+         inputSchema: z.strictObject({}),
+      },
+      () => reply(modTargets)
+   );
+   server.registerTool(
+      'export_block_mod',
+      {
+         description:
+            'Build a new installable Fabric JAR or Bedrock MCADDON for one published Minecraft block appearance. Requires a solid 16³ cuboid and a unique namespace per mod. Includes native material sounds, item, drops and an opt-in test function. Workshop media and animations are excluded. Returns the managed path and commands. Never installs or edits a save.',
+         annotations: addition,
+         inputSchema: blockRequest.extend({
+            dryRun: z
+               .boolean()
+               .optional()
+               .describe('Compile and check the package without saving an export.'),
+         }),
+      },
+      async ({ dryRun = false, ...request }) => {
+         try {
+            const { bytes, ...info } = await exportBlock(request);
+            return reply(() => ({
+               ...info,
+               dryRun,
+               ...(dryRun
+                  ? { id: request.id, bytes: bytes.length }
+                  : publish(request.id, `.${info.format}`, bytes)),
+            }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
    server.registerTool(
       'export_model',
       {

@@ -10,6 +10,7 @@ import { schedule } from '../../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from '../core/index.ts';
+import { blockRequest, exportBlock, modTargets } from '../core/workshop/block-mod.ts';
 import {
    changeModelCard,
    changeModelLibrary,
@@ -101,6 +102,18 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json({ id: changeModelLibrary(await payload(req)) });
       case 'GET /api/voxel-models':
          return json(q.has('id') ? workshopModel(z.uuid().parse(q.get('id'))) : listModels());
+      case 'GET /api/mod-targets':
+         return json(modTargets());
+      case 'POST /api/block-mod': {
+         const { bytes, filename } = await exportBlock(blockRequest.parse(await payload(req)));
+         return new Response(new Uint8Array(bytes), {
+            headers: {
+               'Content-Type': 'application/octet-stream',
+               'Content-Disposition': 'attachment; filename="' + filename + '"',
+               'Cache-Control': 'no-store',
+            },
+         });
+      }
       case 'GET /api/model-project': {
          const archive = exportModelProject(
             z.uuid().parse(q.get('id')),
