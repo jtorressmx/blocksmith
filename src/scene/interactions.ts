@@ -1,8 +1,8 @@
 import type { InteractionEvent } from '../../shared/sounds.ts';
-import type { createAudio } from './audio.ts';
-import { materialSound } from './footsteps.ts';
+import type { createAudio } from './environment/audio.ts';
+import { materialSound } from './environment/footsteps.ts';
 import type { Block } from './space.ts';
-import type { walker } from './walk.ts';
+import type { walker } from './navigation/walk.ts';
 import type { World } from './world.ts';
 
 type Action = {

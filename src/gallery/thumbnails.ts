@@ -113,7 +113,7 @@ export async function projectThumbnail(
          signal.throwIfAborted();
          const ready = images.get(key);
          if (ready) return ready;
-         const { thumbnail } = await import('@/scene/preview.ts');
+         const { thumbnail } = await import('@/scene/rendering/preview.ts');
          signal.throwIfAborted();
          const build = await read(id, false, signal);
          if (build.snapshot !== snapshot || terrainChunks(build.world) !== chunks)

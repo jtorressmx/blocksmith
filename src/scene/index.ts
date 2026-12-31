@@ -1,28 +1,28 @@
 import { PerspectiveCamera, Vector3, WebGLRenderTarget } from 'three';
 
 import type { Build, Point, Zone } from '../../shared/types.ts';
-import { createAudio } from './audio.ts';
-import { createClimate } from './climate.ts';
+import { createAudio } from './environment/audio.ts';
+import { createClimate } from './environment/climate.ts';
 import { ContextLostError } from './context.ts';
-import { controls } from './controls.ts';
+import { controls } from './navigation/controls.ts';
 import { defaultBrightness, type DisplayMode } from './display.ts';
-import { environment } from './environment.ts';
+import { environment } from './environment/environment.ts';
 import { frameScheduler } from './frames.ts';
-import type { OrbitTarget } from './framing.ts';
+import type { OrbitTarget } from './rendering/framing.ts';
 import { hinges } from './hinges.ts';
 import { type Inspect, inspection } from './inspection.ts';
 import { interactions } from './interactions.ts';
-import { type LightingWorker, lightingWorker } from './lighting.ts';
-import { daylight } from './lightmap.ts';
-import type { Mode } from './motion.ts';
-import { ambientParticles } from './particles.ts';
-import { precipitation } from './precipitation.ts';
+import { type LightingWorker, lightingWorker } from './rendering/lighting.ts';
+import { daylight } from './rendering/lightmap.ts';
+import type { Mode } from './navigation/motion.ts';
+import { ambientParticles } from './environment/particles.ts';
+import { precipitation } from './environment/precipitation.ts';
 import { assetSource, sameExterior } from './scope.ts';
-import { uploadTerrain } from './upload.ts';
-import { waterFlow } from './water.ts';
+import { uploadTerrain } from './rendering/upload.ts';
+import { waterFlow } from './environment/water.ts';
 import { createRenderer, loadWorld, type World } from './world.ts';
 
-export { thumbnail } from './preview.ts';
+export { thumbnail } from './rendering/preview.ts';
 export type Scene = Awaited<ReturnType<typeof mountScene>>;
 
 type Model = { build: Build; surroundings?: Build; zone?: Zone; draft: boolean; segment: boolean };

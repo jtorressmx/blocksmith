@@ -20,8 +20,8 @@ import { hierarchy, type Motion, type Structure } from '@shared/model-parts.ts';
 import { modelPose } from '@shared/model-pose.ts';
 import { availableSounds } from '@shared/sound-engine.ts';
 import { EventSound } from './ModelSounds.tsx';
-import type { DisplayPose } from '@/scene/modelView.ts';
-import type { WorkshopAudio } from '@/scene/workshopAudio.ts';
+import type { DisplayPose } from '@/scene/workshop/modelView.ts';
+import type { WorkshopAudio } from '@/scene/workshop/workshopAudio.ts';
 
 const channels = { rotation: 'Rotación', translation: 'Desplazamiento', scale: 'Escala' };
 const units = { rotation: '°', translation: ' px', scale: '×' };

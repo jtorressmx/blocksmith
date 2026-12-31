@@ -41,8 +41,8 @@ import { programCues } from '@shared/model-time.ts';
 import { availableSounds } from '@shared/sound-engine.ts';
 import type { VisualSegment } from '@shared/visual-engine.ts';
 import { Select } from '@/components/Controls.tsx';
-import type { modelView } from '@/scene/modelView.ts';
-import type { WorkshopAudio } from '@/scene/workshopAudio.ts';
+import type { modelView } from '@/scene/workshop/modelView.ts';
+import type { WorkshopAudio } from '@/scene/workshop/workshopAudio.ts';
 import './model-animations.css';
 
 export type SceneRef = RefObject<ReturnType<typeof modelView> | null>;

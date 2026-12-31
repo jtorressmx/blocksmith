@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 
-import { ChunkMesh } from './chunks.ts';
+import { ChunkMesh } from './rendering/chunks.ts';
 import type { Block } from './space.ts';
 import type { World } from './world.ts';
 

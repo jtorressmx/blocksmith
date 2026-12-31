@@ -15,7 +15,7 @@ import type { Structure } from '@shared/model-parts.ts';
 import { availableSounds } from '@shared/sound-engine.ts';
 import { Select } from '@/components/Controls.tsx';
 import type { SceneRef } from './ModelAnimations.tsx';
-import type { WorkshopAudio } from '@/scene/workshopAudio.ts';
+import type { WorkshopAudio } from '@/scene/workshop/workshopAudio.ts';
 
 /** Preview a temporary action sequence on the workshop clock.
  * @param props Current appearance and shared playback resources.

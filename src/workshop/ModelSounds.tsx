@@ -13,7 +13,7 @@ import { availableSounds } from '@shared/sound-engine.ts';
 import type { Recording, SoundDefinition } from '@shared/sound-schema.ts';
 import { Select } from '@/components/Controls.tsx';
 import { ResourceTip } from './ModelResources.tsx';
-import type { WorkshopAudio } from '@/scene/workshopAudio.ts';
+import type { WorkshopAudio } from '@/scene/workshop/workshopAudio.ts';
 import './model-sounds.css';
 
 /** Plot actual peak buckets of the selected take and its resampled playhead.

@@ -16,10 +16,10 @@ import { inScope, type ModelFamily, selectionFor } from '../../../shared/model-f
 import { hierarchy, partition, type Pose, type Structure } from '../../../shared/model-parts.ts';
 import { programCues } from '../../../shared/model-time.ts';
 import { modelPose } from '../../../shared/model-pose.ts';
-import { frameThumbnail } from '../../../src/scene/framing.ts';
-import { rasterize } from '../../../src/scene/raster.ts';
-import { visualScene, rasterEffects } from '../../../src/scene/visual-scene.ts';
-import { voxelMeshes, whitePixel } from '../../../src/scene/voxelMesh.ts';
+import { frameThumbnail } from '../../../src/scene/rendering/framing.ts';
+import { rasterize } from '../../../src/scene/rendering/raster.ts';
+import { visualScene, rasterEffects } from '../../../src/scene/workshop/visual-scene.ts';
+import { voxelMeshes, whitePixel } from '../../../src/scene/workshop/voxelMesh.ts';
 import { UserError } from '../limits.ts';
 import { checkDesign, partId, selection, selectModel } from './model-schema.ts';
 import { sprites, type TextureBank } from './visual-assets.ts';

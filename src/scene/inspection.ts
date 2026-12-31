@@ -11,10 +11,10 @@ import {
 } from 'three';
 
 import type { Point } from '../../shared/types.ts';
-import { ChunkMesh } from './chunks.ts';
-import type { controls } from './controls.ts';
+import { ChunkMesh } from './rendering/chunks.ts';
+import type { controls } from './navigation/controls.ts';
 import { action } from './interactions.ts';
-import { blockOffset } from './offset.ts';
+import { blockOffset } from './rendering/offset.ts';
 import type { Block } from './space.ts';
 import type { World } from './world.ts';
 

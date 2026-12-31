@@ -16,7 +16,7 @@ import { blockLabel, BlockNames } from '@/blocks/blockNames.ts';
 import { MaterialList } from '@/blocks/Materials.tsx';
 import type { Inspection } from '@/scene/inspection.ts';
 import { Swatch } from '@/blocks/Swatch.tsx';
-import { useBlockOption } from '@/useBlockOption.ts';
+import { useBlockOption } from '@/viewer/useBlockOption.ts';
 import './block-panel.css';
 
 export type SidebarSection = 'menu' | 'materials' | 'layers';

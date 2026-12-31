@@ -5,7 +5,7 @@ import { box, cellKey } from '../../shared/map.ts';
 import { type Buried, cellIndex } from '../../shared/overworld.ts';
 import type { Build, Corners } from '../../shared/types.ts';
 import { complete } from '../../shared/work.ts';
-import { lightGrid } from './lightGrid.ts';
+import { lightGrid } from './rendering/lightGrid.ts';
 
 export type Block = Build['blocks'][number];
 

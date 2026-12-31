@@ -44,8 +44,8 @@ import { ModelResources } from './ModelResources.tsx';
 import { ModelSequence } from './ModelSequence.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
 import { ModelStructure, ModelEvents } from './ModelStructure.tsx';
-import { type DisplayPose, modelView } from '@/scene/modelView.ts';
-import { workshopAudio } from '@/scene/workshopAudio.ts';
+import { type DisplayPose, modelView } from '@/scene/workshop/modelView.ts';
+import { workshopAudio } from '@/scene/workshop/workshopAudio.ts';
 import type { Workspace } from '@/app/workspace.ts';
 import './model-workshop.css';
 

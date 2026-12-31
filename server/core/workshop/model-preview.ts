@@ -5,9 +5,9 @@ import { AppearanceError } from '../../../shared/model-family.ts';
 import { partition, type Pose, type Structure } from '../../../shared/model-parts.ts';
 import { modelPose } from '../../../shared/model-pose.ts';
 import type { voxelFrame } from '../../../shared/voxels.ts';
-import { frameThumbnail } from '../../../src/scene/framing.ts';
-import { rasterize } from '../../../src/scene/raster.ts';
-import { voxelMeshes, whitePixel } from '../../../src/scene/voxelMesh.ts';
+import { frameThumbnail } from '../../../src/scene/rendering/framing.ts';
+import { rasterize } from '../../../src/scene/rendering/raster.ts';
+import { voxelMeshes, whitePixel } from '../../../src/scene/workshop/voxelMesh.ts';
 import { UserError } from '../limits.ts';
 
 /** Render a fitted static image of the model or one isolated part at a temporary pose.

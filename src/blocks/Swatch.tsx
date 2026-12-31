@@ -20,7 +20,7 @@ export function Swatch({ build, state }: { build: Build; state: string }) {
       const observer = new IntersectionObserver(([entry]) => {
          if (!entry.isIntersecting || !active) return;
          observer.disconnect();
-         void import('@/scene/blockPreview.ts')
+         void import('@/scene/rendering/blockPreview.ts')
             .then(({ blockPreview }) => (active ? blockPreview(build, state) : ''))
             .catch(() => '')
             .then((image) => {

@@ -13,7 +13,7 @@ import {
 import { useSyncExternalStore } from 'react';
 
 import { Percentage, Select } from '@/components/Controls.tsx';
-import { cycleSeconds, dayMinutes, skyColors } from '@/scene/climate.ts';
+import { cycleSeconds, dayMinutes, skyColors } from '@/scene/environment/climate.ts';
 import type { Scene } from '@/scene/index.ts';
 import './climate-controls.css';
 

@@ -41,7 +41,7 @@ import { ModelError } from '@/workshop/ModelError.tsx';
 import { CopyProjectId } from '@/gallery/ProjectActions.tsx';
 import { ProjectsLink } from '@/app/ProjectsLink.tsx';
 import { ContextLostError } from '@/scene/context.ts';
-import type { Mode } from '@/scene/motion.ts';
+import type { Mode } from '@/scene/navigation/motion.ts';
 import { splitView } from '@/scene/scope.ts';
 import { useLive } from './useLive.ts';
 import { ViewerNavigation } from './ViewerNavigation.tsx';
