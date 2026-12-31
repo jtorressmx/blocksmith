@@ -102,7 +102,7 @@ export function registerSounds(
    bank: SoundBank,
    textures: TextureBank,
    find: (id: string) => Candidate,
-   retain: (draft: Candidate) => CallToolResult,
+   retain: (draft: Candidate, parent?: string) => CallToolResult,
    used: (id: string) => boolean
 ) {
    server.registerTool(
@@ -170,7 +170,7 @@ export function registerSounds(
             if (!!previewId === !!replace)
                throw new UserError('Elige una vista previa o una revisión publicada.');
             const source = previewId ? find(previewId).draft : prepareModel({}, replace).draft;
-            return retain(prepareModel(update(source, changes), source));
+            return retain(prepareModel(update(source, changes), source), previewId);
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
          }

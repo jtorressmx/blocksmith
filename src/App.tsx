@@ -146,7 +146,9 @@ export function App() {
                previous.length === models.length &&
                models.every(
                   (model, i) =>
-                     model.id === previous[i].id && model.revision === previous[i].revision
+                     model.id === previous[i].id &&
+                     model.revision === previous[i].revision &&
+                     model.activity === previous[i].activity
                )
                   ? previous
                   : models

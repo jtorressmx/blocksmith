@@ -13,6 +13,7 @@ import type { ModelSummary, VoxelDesign } from '../../../shared/voxels.ts';
 import { type AnimationEdit, editAnimation } from './animation-edit.ts';
 import { database, transaction } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
+import { activityCover } from './activity.ts';
 import { modelPreview } from './model-preview.ts';
 import { checkDesign, modelSize, modelStage, modelStyle, selectModel } from './model-schema.ts';
 import { checkGeometry, validateFamily } from './model-validation.ts';
@@ -164,8 +165,9 @@ export function modelCover(id: string, revision: number) {
    const row = database
       .prepare('SELECT cover FROM voxel_models WHERE id=? AND revision=?')
       .get(id, revision);
-   if (!row) throw new UserError('La vista previa ya no está disponible.');
-   return z.instanceof(Uint8Array).parse(row.cover);
+   const cover = row?.cover ?? activityCover(id, revision);
+   if (!cover) throw new UserError('La vista previa ya no está disponible.');
+   return z.instanceof(Uint8Array).parse(cover);
 }
 
 /** Resolve a complete, revision-bound publication candidate outside the database.
@@ -270,13 +272,15 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
  * @param stage Visual maturity selected for this publication.
  * @param textures Private textures to commit with this revision.
  * @param bank Private imports for the reviewed revision.
+ * @param retire Remove the activity card in the same transaction, without arguments.
  * @returns Saved metadata with the next revision. A concurrent write leaves the row untouched.
  */
 export function publishModel(
    candidate: ReturnType<typeof prepareModel>,
    stage: ModelSummary['stage'],
    bank: SoundBank = new Map(),
-   textures: TextureBank = new Map()
+   textures: TextureBank = new Map(),
+   retire?: () => void
 ): ModelSummary {
    return transaction(() => {
       const { draft, document, count, cover } = candidate;
@@ -310,6 +314,7 @@ export function publishModel(
          throw new UserError(
             'El elemento ha cambiado o ya no existe. Consulta su revisión actual.'
          );
+      retire?.();
       return summary(row);
    });
 }

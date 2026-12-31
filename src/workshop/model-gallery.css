@@ -70,6 +70,27 @@
    color: color-mix(in srgb, var(--ink) 85%, transparent);
    font-size: 12px;
 }
+.model-card .model-activity {
+   position: absolute;
+   inset: 8px auto auto 8px;
+   z-index: 1;
+   display: inline-flex;
+   align-items: center;
+   gap: 5px;
+   padding: 5px 8px;
+   border-radius: var(--small);
+   background: var(--cover-control);
+   color: var(--ink);
+   font-size: 12px;
+   font-variant-numeric: tabular-nums;
+   pointer-events: none;
+}
+.model-activity svg {
+   color: var(--green);
+}
+.model-card.model-pending .preview {
+   cursor: default;
+}
 .model-actions {
    position: absolute;
    top: 7px;

@@ -9,6 +9,7 @@ import { libraryId } from '../../shared/model-libraries.ts';
 import type { Pose } from '../../shared/model-parts.ts';
 import { soundLinks, sounds } from '../../shared/sound-schema.ts';
 import { visualEdit, visuals } from '../../shared/visual-schema.ts';
+import { modelActivity } from '../core/workshop/activity.ts';
 import { animationEdit } from '../core/workshop/animation-edit.ts';
 import {
    effectOptions,
@@ -165,9 +166,10 @@ function review(
 /** Attach the model workshop to a single MCP host, keeping unpublished families in memory.
  * @param server Host for listing, inspection, private editing and review, and explicit publication.
  * @param schemaReferences Publish common input definitions by reference on modern connections.
- * @returns Nothing. Only published families cross the session boundary.
+ * @returns Cleanup for the temporary gallery cards owned by this connection.
  */
-export function registerModels(server: McpServer, schemaReferences: boolean): void {
+export function registerModels(server: McpServer, schemaReferences: boolean) {
+   const activity = modelActivity();
    const previews = new Map<string, Candidate>();
    const textures: TextureBank = new Map();
    const bank: SoundBank = new Map();
@@ -187,15 +189,18 @@ export function registerModels(server: McpServer, schemaReferences: boolean): vo
 
    /** Retain a candidate only after successful validation and preview generation.
     * @param candidate Fully prepared private family.
+    * @param parent Preview being refined, if any.
     * @returns Family preview including the ID of this immutable draft.
     */
-   function retain(candidate: Candidate) {
+   function retain(candidate: Candidate, parent?: string) {
       referencedAssets(candidate.draft, bank);
       sprites(candidate.draft, textures);
       const id = randomUUID();
       const result = review(id, candidate, bank);
       const oldest = previews.keys().next();
-      if (previews.size >= 4 && !oldest.done) previews.delete(oldest.value);
+      const evicted = previews.size >= 4 && !oldest.done ? oldest.value : undefined;
+      activity.record(id, candidate, parent, evicted);
+      if (evicted) previews.delete(evicted);
       previews.set(id, candidate);
       return result;
    }
@@ -240,7 +245,10 @@ export function registerModels(server: McpServer, schemaReferences: boolean): vo
       ({ previewId, edit }) => {
          try {
             const { draft } = find(previewId);
-            return retain(prepareModel({ visuals: editVisuals(draft.visuals, edit) }, draft));
+            return retain(
+               prepareModel({ visuals: editVisuals(draft.visuals, edit) }, draft),
+               previewId
+            );
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
          }
@@ -303,7 +311,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean): vo
       'preview_model',
       {
          description:
-            'Privately create with name and design, edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+            'Create a private draft with name and design. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: listedInput(
             z.strictObject({
@@ -349,7 +357,10 @@ export function registerModels(server: McpServer, schemaReferences: boolean): vo
          try {
             if (replace && previewId)
                throw new UserError('Elige una revisión publicada o una vista previa como origen.');
-            return retain(prepareModel(changes, previewId ? find(previewId).draft : replace));
+            return retain(
+               prepareModel(changes, previewId ? find(previewId).draft : replace),
+               previewId
+            );
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
          }
@@ -372,7 +383,8 @@ export function registerModels(server: McpServer, schemaReferences: boolean): vo
             if (Boolean(previewId) === Boolean(replace))
                throw new UserError('Elige una vista previa o una revisión publicada.');
             return retain(
-               prepareModel({ editAnimation: edit }, previewId ? find(previewId).draft : replace)
+               prepareModel({ editAnimation: edit }, previewId ? find(previewId).draft : replace),
+               previewId
             );
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
@@ -477,7 +489,9 @@ export function registerModels(server: McpServer, schemaReferences: boolean): vo
             const ids = referencedAssets(candidate.draft, bank);
             for (const id of ids) await assetWave(id, bank);
             if (find(previewId) !== candidate) throw new UserError('La vista previa ha cambiado.');
-            const published = publishModel(candidate, stage, bank, textures);
+            const published = publishModel(candidate, stage, bank, textures, () =>
+               activity.finish(previewId)
+            );
             for (const t of candidate.draft.visuals?.textures ?? [])
                if (t.assetId) textures.delete(t.assetId);
             for (const id of ids) bank.delete(id);
@@ -488,4 +502,5 @@ export function registerModels(server: McpServer, schemaReferences: boolean): vo
          }
       }
    );
+   return activity.close;
 }

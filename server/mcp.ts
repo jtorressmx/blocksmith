@@ -27,7 +27,7 @@ function createHost({ era }: McpRequestContext): McpServer {
    registerCatalog(host);
    registerReferences(host);
    registerLibrary(host);
-   registerModels(host, era === 'modern');
+   const closeModels = registerModels(host, era === 'modern');
    registerMaps(host);
    registerInspection(host);
    registerEdits(host);
@@ -35,7 +35,10 @@ function createHost({ era }: McpRequestContext): McpServer {
    registerPrompt(host);
 
    let retire: (() => void) | undefined;
-   host.server.onclose = () => retire?.();
+   host.server.onclose = () => {
+      retire?.();
+      closeModels();
+   };
    if (era === 'legacy') {
       host.server.oninitialized = () => {
          retire ??= announce(host.server.getClientVersion()?.name ?? 'Cliente MCP');

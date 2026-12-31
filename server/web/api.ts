@@ -14,6 +14,7 @@ import {
    changeModelLibrary,
    modelLibraries,
 } from '../core/workshop/model-libraries.ts';
+import { galleryModels } from '../core/workshop/activity.ts';
 import { listModels, modelCover, workshopModel } from '../core/workshop/models.ts';
 import { stored } from '../core/projects/queries.ts';
 import { assetWave } from '../core/workshop/sound-assets.ts';
@@ -90,7 +91,7 @@ export async function api(req: Request, url: URL): Promise<Response> {
             },
          });
       case 'GET /api/model-gallery':
-         return json({ models: listModels(), libraries: modelLibraries() });
+         return json({ models: galleryModels(listModels()), libraries: modelLibraries() });
       case 'POST /api/model-gallery':
          changeModelCard(await payload(req));
          return json(null);

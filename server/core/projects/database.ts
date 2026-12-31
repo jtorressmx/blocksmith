@@ -23,6 +23,18 @@ function connect(): DatabaseSync {
          key TEXT PRIMARY KEY,
          value TEXT NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS model_activity (
+         session TEXT NOT NULL,
+         id TEXT NOT NULL,
+         base INTEGER,
+         updated INTEGER NOT NULL,
+         name TEXT NOT NULL,
+         style TEXT NOT NULL,
+         size TEXT NOT NULL,
+         count INTEGER NOT NULL,
+         cover BLOB,
+         PRIMARY KEY (session,id)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS voxel_models (
          id TEXT PRIMARY KEY,
          revision INTEGER NOT NULL,

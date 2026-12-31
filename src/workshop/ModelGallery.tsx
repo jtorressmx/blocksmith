@@ -24,7 +24,7 @@ import './model-gallery.css';
 
 /** Surface recent workshop publications on the main projects panel.
  * @param props Gallery data.
- * @param props.items Public models sorted by recency.
+ * @param props.items Recent activity followed by published models.
  * @param props.libraries Groups across the model gallery.
  * @param props.app Workspace actions for the cards.
  * @returns Up to six cards and a shortcut to the complete gallery.
@@ -124,7 +124,7 @@ function OpenModel({ id, copy }: { id: string; copy: Workspace['copyId'] }) {
 
 /** Browse grouped models by name, ID, style and stage or open a published family.
  * @param props Current library and route.
- * @param props.items Published model summaries in most-recent-first order.
+ * @param props.items Activity cards and published model summaries in gallery order.
  * @param props.libraries Saved groups of publications.
  * @param props.app Shared clipboard, refresh and notification actions.
  * @param props.id Model selected in the URL, omitted for the full gallery.
@@ -278,7 +278,7 @@ export function ModelGallery({
                {editor && (
                   <ModelLibraryDialog
                      library={editor === 'new' ? undefined : editor}
-                     items={assigned ? items.filter((item) => !assigned.has(item.id)) : items}
+                     items={items.filter((item) => !item.temporary && !assigned?.has(item.id))}
                      close={() => edit(undefined)}
                      saved={(id) => {
                         edit(undefined);

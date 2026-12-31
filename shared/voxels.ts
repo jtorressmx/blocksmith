@@ -21,6 +21,8 @@ export type ModelSummary = {
    updated: number;
    size: Point;
    count: number;
+   activity?: number;
+   temporary?: boolean;
    animationCount?: number;
    soundCount?: number;
    effectCount?: number;

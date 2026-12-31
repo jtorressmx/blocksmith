@@ -1,4 +1,4 @@
-import { Box, Copy, Ellipsis, FolderInput, Trash2 } from 'lucide-react';
+import { Box, Copy, Ellipsis, FolderInput, Radio, Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
 import type { ModelLibrary } from '@shared/model-libraries.ts';
@@ -24,10 +24,10 @@ export function ModelIcon({ item }: { item: ModelSummary }) {
 
 /** Overlay the model name and groups on a thumbnail with gallery actions.
  * @param props Gallery data and workspace actions.
- * @param props.item Summary of a single publication.
+ * @param props.item A temporary activity card or published model summary.
  * @param props.libraries Available groups, including those containing this publication.
  * @param props.app Clipboard, gallery refresh and feedback callbacks.
- * @returns A model card with copy, move and removal actions.
+ * @returns A read-only draft or a published card with actions and optional activity.
  */
 export function ModelCard({
    item,
@@ -93,9 +93,34 @@ export function ModelCard({
       if (!busy) setAction(undefined);
    }
 
+   const status = !!item.activity && (
+      <span className="model-activity" aria-label="Última actividad del agente">
+         <Radio size={16} aria-hidden="true" />
+         {item.temporary ? 'En creación' : 'En edición'} ·{' '}
+         {new Date(item.activity).toLocaleTimeString('es-MX', { hour12: false })}
+      </span>
+   );
+   if (item.temporary)
+      return (
+         <article className="card model-card model-pending" aria-label={item.name + ' en creación'}>
+            <div className="cover">
+               <div className="preview">
+                  <div className="model-art">
+                     <ModelIcon item={item} />
+                  </div>
+                  <div className="model-caption">
+                     <span className="ellipsis model-name">{item.name}</span>
+                     <span className="model-groups">Borrador privado</span>
+                  </div>
+               </div>
+               {status}
+            </div>
+         </article>
+      );
    return (
       <article className="card model-card">
          <div className="cover">
+            {status}
             <a
                className="preview"
                href={'#modelos/' + item.id}
