@@ -5,6 +5,7 @@ import { PNG } from 'pngjs';
 
 import type { BlockSpec } from '../../../shared/block-mod.ts';
 import { type Side, sides } from '../../../shared/faces.ts';
+import { json, testFunction } from './pack.ts';
 import { UserError } from '../../core/limits.ts';
 
 /** Check the native releases with a known full-block texture orientation.
@@ -45,14 +46,6 @@ function legacyBottom(bytes: Uint8Array): Buffer {
    const pixels = new Uint32Array(image.data.buffer, image.data.byteOffset, image.data.length / 4);
    pixels.reverse();
    return PNG.sync.write(image);
-}
-
-/** Encode a pack descriptor without a byte order mark.
- * @param document JSON-compatible pack data.
- * @returns UTF-8 bytes for the archive entry.
- */
-function json(document: object): Buffer {
-   return Buffer.from(JSON.stringify(document));
 }
 
 /** Package a static full block and a manual demonstration function as two linked Bedrock packs.
@@ -148,9 +141,7 @@ export function bedrockAddon(
          },
       }),
       [loot]: json({ pools: [{ rolls: 1, entries: [{ type: 'item', name: identifier }] }] }),
-      ['functions/' + namespace + '/test.mcfunction']: Buffer.from(
-         'fill ~-2 ~-1 ~ ~2 ~-1 ~10 ' + identifier + '\nsetblock ~ ~ ~12 ' + identifier + ' keep\n'
-      ),
+      ['functions/' + namespace + '/test.mcfunction']: testFunction(identifier),
    });
    return Buffer.from(
       zipSync(

@@ -3,12 +3,22 @@ import { z } from 'zod';
 import type { PublishedModel, WorkshopModel } from './model-family.ts';
 import type { Edition } from './versions.ts';
 
-export type ModTarget = { id: string; edition: Edition; version: string; loader?: string };
+export type ModTarget = {
+   id: string;
+   edition: Edition;
+   version: string;
+   loader?: string;
+   fabricApi?: string;
+};
+
+const identifier = z
+   .string()
+   .regex(/^[a-z][a-z0-9_]{0,47}$/)
+   .refine((id) => !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(id));
 
 export const blockSpec = z.strictObject({
-   namespace: z
-      .string()
-      .regex(/^[a-z][a-z0-9_]{1,47}$/)
+   namespace: identifier
+      .min(2)
       .refine(
          (id) =>
             ![
@@ -22,10 +32,7 @@ export const blockSpec = z.strictObject({
             ].includes(id)
       )
       .describe('Unique mod ID per block. Keep it stable across updates.'),
-   path: z
-      .string()
-      .regex(/^[a-z][a-z0-9_]{0,47}$/)
-      .describe('Local block and item ID.'),
+   path: identifier.describe('Local block and item ID.'),
    name: z
       .string()
       .trim()
@@ -53,6 +60,18 @@ export type BlockRequest = {
    stateId?: string;
 };
 
+/** Produce commands for one installation using the correct function separator.
+ * @param spec Registered block identity and behavior.
+ * @param edition Selected game edition.
+ * @returns Player commands to obtain the item and build a test strip.
+ */
+export function blockCommands(spec: BlockSpec, edition: Edition) {
+   return {
+      give: '/give @s ' + spec.namespace + ':' + spec.path,
+      test: '/function ' + spec.namespace + (edition === 'java' ? ':test' : '/test'),
+   };
+}
+
 /** Suggest editable identifiers and soft ground settings for a published model.
  * @param name Display name from the gallery.
  * @returns Block settings with a portable ASCII identifier.
@@ -64,7 +83,8 @@ export function defaultBlock(name: string): BlockSpec {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '');
-   const path = (/^[a-z]/.test(stem) ? stem : 'block_' + stem).slice(0, 45).replace(/_+$/, '');
+   const slug = (/^[a-z]/.test(stem) ? stem : 'block_' + stem).slice(0, 45).replace(/_+$/, '');
+   const path = identifier.safeParse(slug).success ? slug : 'block_' + slug;
    return { namespace: 'bs_' + path, path, name, sound: 'moss', hardness: 0.6, light: 0 };
 }
 
