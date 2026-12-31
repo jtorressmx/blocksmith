@@ -60,7 +60,10 @@ export const modelModRequest = appearance.extend({
  * @param palette Effective colors including the selected variant and state.
  * @returns Six opaque unshaded PNGs in outward face order.
  */
-function blockTextures(box: Cuboid, palette: Record<string, string>): Record<Side, Uint8Array> {
+export function blockTextures(
+   box: Cuboid,
+   palette: Record<string, string>
+): Record<Side, Uint8Array> {
    const colors = new Map(
       Object.entries(palette).map(([key, hex]) => [key, Number.parseInt(hex.slice(1) + 'ff', 16)])
    );

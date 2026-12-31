@@ -50,6 +50,8 @@ const workshop = [
          'plan_model',
          'plan_project_style',
          'review_project_style',
+         'get_vanilla_reference',
+         'review_texture_tiling',
          'inspect_model_plan',
          'discard_model_plan',
          'preview_model',

@@ -4,6 +4,7 @@ import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { animations } from '../../shared/animation-schema.ts';
+import { sides } from '../../shared/faces.ts';
 import { modConfiguration } from '../../shared/mod-rules.ts';
 import { type Appearance, AppearanceError } from '../../shared/model-family.ts';
 import { libraryId } from '../../shared/model-libraries.ts';
@@ -15,7 +16,14 @@ import { UserError } from '../core/limits.ts';
 import { modelActivity } from '../core/workshop/activity.ts';
 import { animalEdit, configureAnimal } from '../core/workshop/animal-edit.ts';
 import { animationEdit } from '../core/workshop/animation-edit.ts';
-import { artFeedback, direction, planStyle, styleReview } from '../core/workshop/art-direction.ts';
+import {
+   artFeedback,
+   direction,
+   materialRole,
+   planStyle,
+   styleReview,
+} from '../core/workshop/art-direction.ts';
+import { tiling, vanillaReference } from '../core/workshop/material-review.ts';
 import {
    effectOptions,
    reviewAnimation,
@@ -204,6 +212,64 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
          );
       return candidate;
    }
+
+   const sample = z.union([
+      z.strictObject({ previewId, selection: selection.optional() }),
+      modelTarget.extend({ selection: selection.optional() }),
+   ]);
+   /** Resolve one private or revision-checked published sample in this connection.
+    * @param source Publication or preview, optionally selecting an appearance.
+    * @returns Name, family and effective design.
+    */
+   function resolveSample(source: z.infer<typeof sample>) {
+      const family =
+         'previewId' in source
+            ? find(source.previewId).draft
+            : readModel(source.id, source.revision);
+      return { name: family.name, family, design: selectModel(family, source.selection).design };
+   }
+   server.registerTool(
+      'get_vanilla_reference',
+      {
+         description:
+            'Measure local 16px Java texture references in this project’s exact release. Use unqualified texture names such as snow, spruce_log_top or iron_sword. Returns first-frame color count, coverage percent, mean luma, luma standard deviation, average RGB channel range, border and seam differences (0–255). No source pixels or files.',
+         annotations: query,
+         inputSchema: {
+            kind: z.enum(['block', 'item']),
+            ids: z
+               .array(z.string().regex(/^[a-z0-9_]{1,80}$/))
+               .min(1)
+               .max(16),
+         },
+      },
+      ({ kind, ids }) => reply(() => vanillaReference(kind, ids))
+   );
+   server.registerTool(
+      'review_texture_tiling',
+      {
+         description:
+            'Before repeating a full cube, compare its effective 8×8 wall or floor with a second face or a mix of up to three neighbors. Returns PNG, all six faces and advisory statistics as in get_vanilla_reference. Pass role to check placement against the plan. The first sample is primary. No publication.',
+         annotations: query,
+         inputSchema: {
+            samples: z.array(sample).min(1).max(4),
+            side: z.enum(sides),
+            role: materialRole.optional(),
+         },
+      },
+      ({ samples, side, role }) => {
+         try {
+            const { image, report } = tiling(samples.map(resolveSample), side, role);
+            return {
+               content: [
+                  { type: 'text', text: JSON.stringify(report) },
+                  { type: 'image', mimeType: 'image/png', data: image.toString('base64') },
+               ],
+            };
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
 
    /** Retain a candidate only after successful validation and preview generation.
     * @param candidate Fully prepared private family.
