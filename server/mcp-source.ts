@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 /** Identify the MCP from its local inputs without consulting Git, the app release or a client profile.
  * @param root Trusted Blocksmith checkout containing the server source.
- * @returns Independent SemVer build, guide texts and inputs to watch for rebuilds.
+ * @returns Independent SemVer build, guide texts, compressed Fabric inventory and watched inputs.
  */
 export function mcpSource(root: string) {
    const files = new Map<string, string>();
@@ -42,6 +42,9 @@ export function mcpSource(root: string) {
       .parse(JSON.parse(read('mcp.json')));
    read('server/mcp.ts');
    read('server/world/Overworld.java');
+   const inventory = 'server/game/mods/catalog/fabric-1.21.1.br';
+   const fabricArchive = readFileSync(join(root, inventory), 'base64');
+   files.set(inventory, fabricArchive);
    const skill = '.agents/skills/minecraft-architect/';
    const guideSources = {
       build: read(skill + 'SKILL.md'),
@@ -74,5 +77,10 @@ export function mcpSource(root: string) {
          .update('\0');
    const mcpBuild =
       release.version + '+c' + release.contract + '.' + hash.digest('hex').slice(0, 16);
-   return { mcpBuild, guideSources, watchFiles: [...files.keys()].map((path) => join(root, path)) };
+   return {
+      mcpBuild,
+      guideSources,
+      fabricArchive,
+      watchFiles: [...files.keys()].map((path) => join(root, path)),
+   };
 }

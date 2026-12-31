@@ -96,7 +96,7 @@ export function registerExport(server: McpServer): void {
       'list_mod_targets',
       {
          description:
-            'List static Minecraft export profiles. Each pins a game release, supported kinds and rulesVersion independently of installed libraries. Use get_mod_rules for the required fields.',
+            'List static Minecraft export profiles. Each pins a game release, supported kinds and rulesVersion independently of installed libraries. Use get_mod_rules for the required fields and get_mod_catalog for the Java Fabric 1.21.1 API inventory.',
          annotations: query,
          inputSchema: z.strictObject({ kind: modKind.optional() }),
       },
@@ -106,7 +106,7 @@ export function registerExport(server: McpServer): void {
       'get_mod_rules',
       {
          description:
-            'Read the exact spec JSON Schema, geometry, action bindings, units, dependencies, animal presets, v3 animation triggers, constraints and example for a target, rulesVersion and kind from list_mod_targets. Use the example shape in preview_model.mod and replace its identifiers.',
+            'Read the exact spec JSON Schema, geometry, action bindings, units, dependencies, animal presets, v3 animation triggers, constraints and example for a target, rulesVersion and kind from list_mod_targets. Use the example shape in preview_model.mod and replace its identifiers. For Fabric, catalog points to native overloads. Additional discoveries do not extend this contract.',
          annotations: query,
          inputSchema: ruleQuery,
       },

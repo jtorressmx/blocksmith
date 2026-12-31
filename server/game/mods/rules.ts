@@ -19,6 +19,7 @@ import {
    defaultEntity,
    entityProblem,
    entitySpec,
+   fabric1211,
    modKind,
    modProfile,
    modProfiles,
@@ -250,7 +251,7 @@ export function contract(query: Query) {
 
 /** Describe the actual validation schema, native bindings and automatic behavior for the selected adapter.
  * @param query Exact catalog key and element type requested by the agent.
- * @returns Machine-readable fields, constraints, defaults and action bindings.
+ * @returns Machine-readable fields, constraints, defaults, action bindings and available catalog lookup.
  */
 export function describeRules(query: Query) {
    const { rules, ...resolved } = contract(query);
@@ -262,6 +263,15 @@ export function describeRules(query: Query) {
    const exampleBinding = { trigger: 'walk', eventId: 'walking', animationId: 'stride' };
    return {
       ...resolved,
+      catalog:
+         resolved.target.id === fabric1211.id
+            ? {
+                 tool: 'get_mod_catalog',
+                 target: query.target,
+                 view: 'bindings',
+                 profile: { kind: query.kind, rulesVersion: query.rulesVersion },
+              }
+            : undefined,
       animation: animated
          ? {
               priority: motionTriggers,

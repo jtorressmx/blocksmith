@@ -8,13 +8,12 @@ import type { runtime } from '../../server/runtime.ts';
 import { dataDir } from '../../server/storage.ts';
 import { mcpSettings } from '../../shared/agents.ts';
 import { isAppVersion } from '../../shared/map.ts';
-import { registeredMcp } from './agent-version.ts';
+import { bundleLimit, registeredMcp } from './agent-version.ts';
 import { compatibility } from './mcp-compatibility.ts';
 import { readProfile } from './profiles.ts';
 import { registryFiles } from './registry-files.ts';
 
 const destinations = new WeakMap<typeof runtime, typeof runtime>();
-const bundleLimit = 4 * 1024 * 1024;
 
 /** Locate the stable development launcher for a checkout.
  * @param root Absolute checkout path.

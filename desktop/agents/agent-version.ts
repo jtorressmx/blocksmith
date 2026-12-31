@@ -13,7 +13,7 @@ export type AgentEntry = {
 };
 export type McpVersionCache = Map<string, Promise<McpIdentity | undefined>>;
 
-const bundleLimit = 4 * 1024 * 1024;
+export const bundleLimit = 8 * 1024 * 1024;
 
 /** Accept an absolute local Windows path without network, device or stream syntax.
  * @param value Path from an untrusted client profile.

@@ -59,6 +59,9 @@ const workshop = [
       [
          'list_mod_targets',
          'get_mod_rules',
+         'get_mod_catalog',
+         'search_mod_api',
+         'search_mod_resources',
          'configure_entity',
          'export_model_mod',
          'export_block_mod',

@@ -17,18 +17,20 @@ import { registerExport } from './mcp/export-tool.ts';
 import { registerInspection } from './mcp/inspection-tools.ts';
 import { registerLibrary } from './mcp/library-tools.ts';
 import { registerMaps } from './mcp/map-tools.ts';
+import { registerModCatalog } from './mcp/mod-tools.ts';
 import { registerModels } from './mcp/model-tools.ts';
 import { instructions, registerPrompt } from './mcp/prompt.ts';
 import { addition, agentAudience, reply } from './mcp/protocol.ts';
 import { registerReferences } from './mcp/reference-tools.ts';
 
-/** Register the same Blocksmith tools for both stdio protocol eras.
+/** Register the same Blocksmith tools, including mod discovery, for both stdio protocol eras.
  * @param context SDK context indicating which protocol era opened the connection.
  * @returns The host for this stdio connection.
  */
 function createHost({ era }: McpRequestContext): McpServer {
    const host = new McpServer({ name: 'blocksmith', version: mcpBuild }, { instructions });
    registerCatalog(host);
+   registerModCatalog(host);
    registerReferences(host);
    registerLibrary(host);
    const closeModels = registerModels(host, era === 'modern');

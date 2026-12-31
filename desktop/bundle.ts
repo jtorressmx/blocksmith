@@ -7,7 +7,7 @@ import { z } from 'zod';
 import manifest from '../mcp.json' with { type: 'json' };
 import { mcpSource } from '../server/mcp-source.ts';
 
-/** Bundle the native host and stdio entry with the architecture skill inside the server.
+/** Bundle the native host and stdio entry with the architecture skill and Fabric inventory.
  * @param root Absolute workspace root.
  * @param outdir Destination for the host, stable launcher and versioned MCP module.
  * @param port Loopback renderer port, present only during development.
@@ -42,19 +42,21 @@ export function bundle(root: string, outdir: string, port?: number): BuildOption
       plugins: [
          {
             name: 'blocksmith-mcp',
-            /** Embed current server metadata in both desktop and standalone bundles.
+            /** Embed the current server metadata and versioned catalog in both outputs.
              * @param build Active bundler lifecycle.
              * @returns Nothing.
              */
             setup(build) {
                build.onLoad({ filter: /[\\/]server[\\/]mcp-build\.ts$/ }, () => {
-                  const { mcpBuild, guideSources, watchFiles } = mcpSource(root);
+                  const { mcpBuild, guideSources, fabricArchive, watchFiles } = mcpSource(root);
                   return {
                      contents:
                         'export const mcpBuild = ' +
                         JSON.stringify(mcpBuild) +
                         '; export const guideSources = ' +
                         JSON.stringify(guideSources) +
+                        '; export const fabricArchive = ' +
+                        JSON.stringify(fabricArchive) +
                         ';',
                      watchFiles,
                   };
