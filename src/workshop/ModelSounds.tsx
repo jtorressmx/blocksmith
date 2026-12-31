@@ -169,6 +169,7 @@ export function EventSound({
 
 /** Explore the published library and compare appearances using one orbit and audio context.
  * @param props Inspector inputs.
+ * @param props.initial Sound selected on the design sheet.
  * @param props.model Family with at least one published definition.
  * @param props.audio Transport shared with events and motion.
  * @param props.selection Currently displayed form.
@@ -176,11 +177,13 @@ export function EventSound({
  * @returns Audition controls, origin and related actions.
  */
 export function ModelSounds({
+   initial,
    model,
    audio,
    selection,
    select,
 }: {
+   initial?: string;
    model: WorkshopModel;
    audio: WorkshopAudio;
    selection: Appearance;
@@ -189,7 +192,9 @@ export function ModelSounds({
    const player = useSyncExternalStore(audio.subscribe, audio.get);
    const library = model.sounds ?? [];
    const { variantId = 'base', stateId } = selection;
-   const [id, choose] = useState(() => library.find((s) => inScope(s, variantId, stateId))?.id);
+   const [id, choose] = useState(
+      () => initial ?? library.find((s) => inScope(s, variantId, stateId))?.id
+   );
    const [sample, pick] = useState(0);
    const sound = library.find((s) => s.id === id) ?? library[0];
    const [wave, setWave] = useState<{ id: string; pcm?: Recording }>();

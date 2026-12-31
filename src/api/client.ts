@@ -8,6 +8,7 @@ import { serializeMap } from '@shared/map.ts';
 import { type ModelModRequest, modFilename, type ModTarget } from '@shared/mod-rules.ts';
 import type { WorkshopModel } from '@shared/model-family.ts';
 import type { LibraryChange, ModelCardChange, ModelLibrary } from '@shared/model-libraries.ts';
+import type { PlanCard, SavedPlan } from '@shared/model-plan.ts';
 import { maxModelProjectBytes, modelProjectExtension } from '@shared/model-project.ts';
 import {
    worldFormat,
@@ -263,10 +264,20 @@ export async function projects(open?: string): Promise<LibraryProject[]> {
    return (await request(open ? 'projects?open=' + encodeURIComponent(open) : 'projects')).json();
 }
 
+/** Read a public preconstruction sheet without fetching any private design.
+ * @param planId Current plan revision in the open project.
+ * @param signal Abort on dismissal.
+ * @returns The complete plan and its optional publication target.
+ */
+export async function readPlan(planId: string, signal: AbortSignal): Promise<SavedPlan> {
+   return (await request('model-plan?' + new URLSearchParams({ planId }), { signal })).json();
+}
+
 /** Read the local workshop gallery without transferring full designs. No inputs.
- * @returns Recent publications and their gallery groups.
+ * @returns Pending plans, recent publications and their gallery groups.
  */
 export async function modelGallery(): Promise<{
+   plans: PlanCard[];
    models: ModelSummary[];
    libraries: ModelLibrary[];
 }> {

@@ -24,6 +24,7 @@ import {
 } from '../core/workshop/model-libraries.ts';
 import { galleryModels } from '../core/workshop/activity.ts';
 import { exportModelProject, importModelProject } from '../core/workshop/model-project.ts';
+import { planCards, readPlan } from '../core/workshop/model-plans.ts';
 import { listModels, modelCover, modelPreviews, workshopModel } from '../core/workshop/models.ts';
 import {
    createSpace,
@@ -113,8 +114,14 @@ export async function api(req: Request, url: URL): Promise<Response> {
                'Cache-Control': 'private, max-age=3600',
             },
          });
+      case 'GET /api/model-plan':
+         return json(readPlan(z.uuid().parse(q.get('planId'))));
       case 'GET /api/model-gallery':
-         return json({ models: galleryModels(listModels()), libraries: modelLibraries() });
+         return json({
+            plans: planCards(),
+            models: galleryModels(listModels()),
+            libraries: modelLibraries(),
+         });
       case 'POST /api/model-gallery':
          changeModelCard(await payload(req));
          return json(null);

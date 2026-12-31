@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import type { LibraryProject, Setup } from '@shared/api.ts';
 import type { ModelLibrary } from '@shared/model-libraries.ts';
+import type { PlanCard } from '@shared/model-plan.ts';
 import type { SpaceDirectory } from '@shared/spaces.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
 import { command, message, modelGallery, projects, setup, spaces } from '@/api/client.ts';
@@ -86,6 +87,7 @@ export function App() {
    const [config, configure] = useState<Setup>();
    const [directory, setDirectory] = useState<SpaceDirectory>();
    const [items, set] = useState<LibraryProject[]>([]);
+   const [plans, setPlans] = useState<PlanCard[]>([]);
    const [objects, setObjects] = useState<ModelSummary[]>([]);
    const [libraries, setLibraries] = useState<ModelLibrary[]>([]);
    const [display, setMode] = useState(savedDisplay);
@@ -156,7 +158,13 @@ export function App() {
                   : index
             );
          if (published && typeof published !== 'string') {
-            const { models, libraries } = published;
+            const { models, libraries, plans } = published;
+            setPlans((previous) =>
+               previous.length === plans.length &&
+               plans.every((plan, i) => previous[i].planId === plan.planId)
+                  ? previous
+                  : plans
+            );
             setLibraries((previous) =>
                previous.length === libraries.length &&
                libraries.every(
@@ -343,7 +351,13 @@ export function App() {
          {settings ? (
             <Settings app={app} projectId={project?.id} category={(id ? category : target) ?? ''} />
          ) : section === 'modelos' ? (
-            <ModelGallery items={objects} libraries={libraries} app={app} id={target} />
+            <ModelGallery
+               plans={plans}
+               items={objects}
+               libraries={libraries}
+               app={app}
+               id={target}
+            />
          ) : id ? (
             !project && (
                <div className="center">
@@ -356,7 +370,7 @@ export function App() {
          ) : !section && directory ? (
             <ProjectHome app={app} directory={directory} />
          ) : section === 'contenido' ? (
-            <ProjectGrid app={app} builds={items} models={objects} />
+            <ProjectGrid plans={plans} app={app} builds={items} models={objects} />
          ) : (
             <Gallery favorites={page === 'favoritos'} items={items} app={app} />
          )}

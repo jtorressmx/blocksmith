@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 
 import type { WorkshopModel } from '@shared/model-family.ts';
 import type { ModelLibrary } from '@shared/model-libraries.ts';
+import type { PlanCard } from '@shared/model-plan.ts';
 import { modelStyles, type ModelSummary } from '@shared/voxels.ts';
 import { message, readModel } from '@/api/client.ts';
 import { SearchBox, Select } from '@/components/Controls.tsx';
@@ -20,6 +21,7 @@ import { Header } from '@/app/Header.tsx';
 import { ModelCard } from './ModelCard.tsx';
 import { ModelImportDialog } from './ModelImportDialog.tsx';
 import { ModelLibraryDialog } from './ModelLibraryDialog.tsx';
+import { matchingPlans, PlanShelf } from './ModelPlan.tsx';
 import { fold, settingsLink, type Workspace } from '@/app/workspace.ts';
 import './model-gallery.css';
 
@@ -36,11 +38,20 @@ async function loadWorkshop() {
 
 /** Load the selected public revision and its viewer, canceling obsolete reads on navigation.
  * @param props Current model selection.
+ * @param props.pending Associated sheet available even if the geometry cannot be loaded.
  * @param props.id Stable identifier from the gallery.
  * @param props.app Shared clipboard and export feedback.
  * @returns A workshop, a loading state or a recoverable error.
  */
-function OpenModel({ id, app }: { id: string; app: Pick<Workspace, 'copyId' | 'notify'> }) {
+function OpenModel({
+   id,
+   app,
+   pending,
+}: {
+   id: string;
+   pending?: PlanCard;
+   app: Pick<Workspace, 'copyId' | 'notify'>;
+}) {
    const [workshop, show] = useState<{
       model: WorkshopModel;
       View: Awaited<ReturnType<typeof loadWorkshop>>;
@@ -65,6 +76,7 @@ function OpenModel({ id, app }: { id: string; app: Pick<Workspace, 'copyId' | 'n
          {error ? (
             <>
                <p role="alert">{error}</p>
+               {pending && <PlanShelf plans={[pending]} />}
                <button
                   className="btn"
                   onClick={() => {
@@ -87,6 +99,7 @@ function OpenModel({ id, app }: { id: string; app: Pick<Workspace, 'copyId' | 'n
 
 /** Browse grouped models by name, ID, style and stage or open a published family.
  * @param props Current library and route.
+ * @param props.plans Pending design sheets in the project.
  * @param props.items Activity cards and published model summaries in gallery order.
  * @param props.libraries Saved groups of publications.
  * @param props.app Shared clipboard, refresh and notification actions.
@@ -94,11 +107,13 @@ function OpenModel({ id, app }: { id: string; app: Pick<Workspace, 'copyId' | 'n
  * @returns The gallery with navigation and group management, or the standalone model viewer.
  */
 export function ModelGallery({
+   plans,
    items,
    libraries,
    app,
    id,
 }: {
+   plans: PlanCard[];
    items: ModelSummary[];
    libraries: ModelLibrary[];
    app: Workspace;
@@ -115,6 +130,7 @@ export function ModelGallery({
    const group = libraries.find((entry) => entry.id === groupId);
    const members = group && new Set(group.modelIds);
    const term = fold(query);
+   const visiblePlans = group || stage === 'final' ? [] : matchingPlans(plans, term);
    const matches = items.filter(
       (item) =>
          (!members || members.has(item.id)) &&
@@ -137,7 +153,14 @@ export function ModelGallery({
       <>
          {!id && <Header space={app.config.space} section="models" />}
          {id ? (
-            <OpenModel key={id + ':' + current?.revision} id={id} app={app} />
+            <OpenModel
+               key={id + ':' + current?.revision}
+               id={id}
+               app={app}
+               pending={plans.find(
+                  (card) => card.replace?.id === id && card.replace.revision === current?.revision
+               )}
+            />
          ) : (
             <main className="wrap gallery model-gallery">
                <div className="row model-heading">
@@ -151,6 +174,7 @@ export function ModelGallery({
                      </button>
                   </div>
                </div>
+               <PlanShelf plans={visiblePlans} />
                <div className="row library-bar">
                   <SearchBox value={query} label="Buscar por nombre o ID" change={search} />
                   <div className="row library-options">
@@ -204,7 +228,7 @@ export function ModelGallery({
                      </Select>
                   </div>
                </div>
-               {!items.length ? (
+               {!matches.length && visiblePlans.length ? null : !items.length ? (
                   <div className="center">
                      <Box size={38} />
                      <h2>Aún no hay modelos</h2>

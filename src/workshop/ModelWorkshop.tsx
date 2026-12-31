@@ -4,6 +4,7 @@ import {
    Box,
    Check,
    CircleCheck,
+   ClipboardList,
    Copy,
    Download,
    Film,
@@ -47,6 +48,7 @@ import { Select } from '@/components/Controls.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { ModelMod, useModExport } from './ModelMod.tsx';
+import { ModelSheet } from './ModelPlan.tsx';
 import { ModelResources } from './ModelResources.tsx';
 import { ModelSequence } from './ModelSequence.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
@@ -329,7 +331,7 @@ export function ModelWorkshop({
    }, [audio]);
    const [initial, watch] = useState<string>();
    const [selection, select] = useState<Appearance>({ variantId: 'base' });
-   const [requestedTab, setTab] = useState('Modelo');
+   const [requestedTab, setTab] = useState('Ficha');
    const [display, change] = useState<DisplayPose>({ pose: [], isolate: false, markers: false });
    const pick = useCallback(
       (id: string) => {
@@ -366,12 +368,13 @@ export function ModelWorkshop({
       purpose?.represents ||
       purpose?.use ||
       model.variants.length ||
-      states.length
+      model.states.length
    );
    const [tiled, tile] = useState(overview);
    const modExport = useModExport(model, design.size);
    const block = purpose?.category === 'block';
    const tabs = [
+      { name: 'Ficha', icon: ClipboardList, available: true },
       { name: 'Modelo', icon: Box, available: overview },
       {
          name: 'Minecraft',
@@ -543,6 +546,37 @@ export function ModelWorkshop({
                      </div>
                   )}
                   <div className="inspector-body" key={tab}>
+                     {tab === 'Ficha' && (
+                        <ModelSheet
+                           model={model}
+                           plan={model.plan}
+                           variantId={variantId}
+                           open={(section, id) => {
+                              if (section === 'variants' || section === 'states') {
+                                 if (section === 'variants') inspect({ variantId: id });
+                                 else {
+                                    openTool('Modelo');
+                                    inspect(selectionFor(model, { stateIds: [id] }, selection));
+                                 }
+                                 return;
+                              }
+                              const items =
+                                 section === 'effects' ? model.visuals?.effects : model[section];
+                              const item = items?.find((entry) => entry.id === id);
+                              if (!item) return;
+                              openTool(
+                                 {
+                                    animations: 'Animaciones',
+                                    effects: 'Efectos',
+                                    sounds: 'Sonidos',
+                                    events: 'Eventos',
+                                 }[section]
+                              );
+                              select(selectionFor(model, item, selection));
+                              watch(id);
+                           }}
+                        />
+                     )}
                      {tab === 'Minecraft' &&
                         (problem ? (
                            <p role="status">{problem}</p>
@@ -606,7 +640,13 @@ export function ModelWorkshop({
                         <ModelEvents
                            audio={audio}
                            model={model}
-                           events={events}
+                           events={
+                              initial
+                                 ? [...events].sort(
+                                      (a, b) => Number(b.id === initial) - Number(a.id === initial)
+                                   )
+                                 : events
+                           }
                            inspect={(effect, choice) => {
                               audio.stop();
                               watch(effect);
@@ -635,6 +675,7 @@ export function ModelWorkshop({
                      )}
                      {tab === 'Sonidos' && (
                         <ModelSounds
+                           initial={initial}
                            audio={audio}
                            model={model}
                            selection={selection}

@@ -2,6 +2,7 @@ import { ArrowDownWideNarrow, Box, Boxes, Copy, FolderOpen, Plus, Upload } from 
 import { useState } from 'react';
 
 import type { LibraryProject } from '@shared/api.ts';
+import type { PlanCard } from '@shared/model-plan.ts';
 import { terrainChunks } from '@shared/overworld.ts';
 import { versionLabel } from '@shared/versions.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
@@ -12,6 +13,7 @@ import { Header } from '@/app/Header.tsx';
 import { SearchBox, Select } from '@/components/Controls.tsx';
 import { ModelIcon } from '@/workshop/ModelCard.tsx';
 import { ModelImportDialog } from '@/workshop/ModelImportDialog.tsx';
+import { matchingPlans, PlanShelf } from '@/workshop/ModelPlan.tsx';
 import { Preview } from './Preview.tsx';
 
 /** Describe the main contents of a workshop family, including active previews.
@@ -39,16 +41,19 @@ function modelDetail(item: ModelSummary) {
  * @param props Project data and supported actions.
  * @param props.app Active settings, creation and refresh callbacks.
  * @param props.builds Construction summaries with live status.
+ * @param props.plans Public preconstruction designs.
  * @param props.models Published families and temporary activity.
  * @returns Searchable and filterable inline previews with direct viewer links.
  */
 export function ProjectGrid({
+   plans,
    app,
    builds,
    models,
 }: {
    app: Workspace;
    builds: LibraryProject[];
+   plans: PlanCard[];
    models: ModelSummary[];
 }) {
    const [query, search] = useState('');
@@ -57,6 +62,7 @@ export function ProjectGrid({
    const [kind, filter] = useState('all');
    const [importing, show] = useState(false);
    const term = fold(query);
+   const visiblePlans = kind === 'build' ? [] : matchingPlans(plans, term);
    const total = builds.length + models.length;
    const entries = [
       ...builds.map((build) => ({ type: 'build' as const, item: build })),
@@ -149,6 +155,7 @@ export function ProjectGrid({
                   <option value="reverse">Nombre Z–A</option>
                </Select>
             </div>
+            <PlanShelf plans={visiblePlans} />
             {entries.length ? (
                <ul className="workspace-grid" aria-label="Elementos del proyecto">
                   {entries.map((entry) => {
@@ -204,7 +211,7 @@ export function ProjectGrid({
                      );
                   })}
                </ul>
-            ) : (
+            ) : visiblePlans.length ? null : (
                <div className="workspace-empty">
                   <FolderOpen size={30} />
                   <h3>
