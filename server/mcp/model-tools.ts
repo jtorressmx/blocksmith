@@ -59,6 +59,30 @@ import { editVisuals } from '../core/workshop/visual-validation.ts';
 type Candidate = ReturnType<typeof prepareModel>;
 const previewId = z.uuid().describe('Private preview_model ID from this session.');
 
+/**
+ * Publish repeated schema shapes by reference without changing Zod argument validation.
+ * @param schema Input object shared by the schema listing and tool handler.
+ * @param useReferences Whether the connection supports the modern schema.
+ * @returns The input schema with inline or referenced definitions.
+ */
+function listedInput<Schema extends z.ZodObject>(schema: Schema, useReferences: boolean) {
+   if (!useReferences) return schema;
+   const standard = schema['~standard'];
+   return {
+      '~standard': {
+         ...standard,
+         jsonSchema: {
+            ...standard.jsonSchema,
+            input: (options: Parameters<typeof standard.jsonSchema.input>[0]) =>
+               standard.jsonSchema.input({
+                  ...options,
+                  libraryOptions: { ...options.libraryOptions, reused: 'ref' },
+               }),
+         },
+      },
+   };
+}
+
 /** Review one static appearance alongside its family structure without serializing brush data.
  * @param id Private draft ID to retain for further edits or publication.
  * @param candidate Fully validated draft and base thumbnail.
@@ -140,9 +164,10 @@ function review(
 
 /** Attach the model workshop to a single MCP host, keeping unpublished families in memory.
  * @param server Host for listing, inspection, private editing and review, and explicit publication.
+ * @param schemaReferences Publish common input definitions by reference on modern connections.
  * @returns Nothing. Only published families cross the session boundary.
  */
-export function registerModels(server: McpServer): void {
+export function registerModels(server: McpServer, schemaReferences: boolean): void {
    const previews = new Map<string, Candidate>();
    const textures: TextureBank = new Map();
    const bank: SoundBank = new Map();
@@ -210,7 +235,7 @@ export function registerModels(server: McpServer): void {
          description:
             'Patch private visuals by ID. Upsert only changed fields. Nested values and arrays replace those fields. Remove then upsert to reset. Validate all dependencies together. Use the returned previewId for the next operation. Model pixels, milliseconds, RGB hex. Limit 512 KiB visual definitions, 32 textures, 64 effects. Review before explicit publication.',
          annotations: addition,
-         inputSchema: { previewId, edit: visualEdit },
+         inputSchema: listedInput(z.object({ previewId, edit: visualEdit }), schemaReferences),
       },
       ({ previewId, edit }) => {
          try {
@@ -280,40 +305,45 @@ export function registerModels(server: McpServer): void {
          description:
             'Privately create with name and design, edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
-         inputSchema: z.strictObject({
-            replace: modelTarget
-               .optional()
-               .describe(
-                  'Bind this preview to the inspected family and revision. Mutually exclusive with previewId.'
-               ),
-            previewId: previewId.optional(),
-            name: name.optional(),
-            style: modelStyle.optional(),
-            design: modelDesign.optional(),
-            purpose: purpose.nullable().optional(),
-            variants: variants.optional(),
-            states: states.optional(),
-            pixelsPerBlock: pixelsPerBlock.nullable().optional(),
-            structure: structure.nullable().optional(),
-            editParts: editParts.optional(),
-            events: events.optional(),
-            visuals: visuals
-               .optional()
-               .describe(
-                  'Replace the whole visual library. Use edit_effect for incremental changes.'
-               ),
-            sounds: sounds
-               .optional()
-               .describe('Full replacement definitions. Use edit_sound for incremental changes.'),
-            soundLinks: soundLinks
-               .optional()
-               .describe('Full replacement audio triggers. Use stable marker IDs.'),
-            animations: animations
-               .optional()
-               .describe(
-                  'Replace the entire library atomically, including related clips or a structure change. Use edit_animation for individual updates.'
-               ),
-         }),
+         inputSchema: listedInput(
+            z.strictObject({
+               replace: modelTarget
+                  .optional()
+                  .describe(
+                     'Bind this preview to the inspected family and revision. Mutually exclusive with previewId.'
+                  ),
+               previewId: previewId.optional(),
+               name: name.optional(),
+               style: modelStyle.optional(),
+               design: modelDesign.optional(),
+               purpose: purpose.nullable().optional(),
+               variants: variants.optional(),
+               states: states.optional(),
+               pixelsPerBlock: pixelsPerBlock.nullable().optional(),
+               structure: structure.nullable().optional(),
+               editParts: editParts.optional(),
+               events: events.optional(),
+               visuals: visuals
+                  .optional()
+                  .describe(
+                     'Replace the whole visual library. Use edit_effect for incremental changes.'
+                  ),
+               sounds: sounds
+                  .optional()
+                  .describe(
+                     'Full replacement definitions. Use edit_sound for incremental changes.'
+                  ),
+               soundLinks: soundLinks
+                  .optional()
+                  .describe('Full replacement audio triggers. Use stable marker IDs.'),
+               animations: animations
+                  .optional()
+                  .describe(
+                     'Replace the entire library atomically, including related clips or a structure change. Use edit_animation for individual updates.'
+                  ),
+            }),
+            schemaReferences
+         ),
       },
       ({ replace, previewId, ...changes }) => {
          try {

@@ -27,7 +27,7 @@ function createHost({ era }: McpRequestContext): McpServer {
    registerCatalog(host);
    registerReferences(host);
    registerLibrary(host);
-   registerModels(host);
+   registerModels(host, era === 'modern');
    registerMaps(host);
    registerInspection(host);
    registerEdits(host);
