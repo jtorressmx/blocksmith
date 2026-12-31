@@ -7,7 +7,8 @@ import type { EntitySpec } from '../../../shared/mod-rules.ts';
 import { UserError } from '../../core/limits.ts';
 import { type EntityMesh, javaElement, paintedTexture } from './entity-mesh.ts';
 import { animalLoot } from './fabric-animal.ts';
-import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
+import { entityEntrypoints, fabricEntityClasses, speciesPaths } from './fabric-entity.ts';
+import type { Hostile } from './fabric-hostile.ts';
 import { motionBytes } from './fabric-motion.ts';
 import { entrypoint, fabricClasses, type Registration } from './fabric-runtime.ts';
 import { animalTest, json, testFunction } from './pack.ts';
@@ -110,19 +111,40 @@ export async function fabricEntity(
    return Buffer.from(
       zipSync({
          ...metadata(spec, revision, fabric1_21_1),
-         ...(await fabricEntityClasses(spec, mesh)),
-         ...(mesh.motion
-            ? { ['assets/' + spec.namespace + '/motion.bin']: motionBytes(mesh.motion) }
-            : {}),
-         ...('panic' in spec
-            ? {
-                 ...animalLoot(spec),
-                 ['data/' + spec.namespace + '/function/test.mcfunction']: animalTest(spec),
-              }
-            : {}),
-         ['assets/' + spec.namespace + '/textures/entity/' + spec.path + '.png']: mesh.png,
+         ...(await entityFiles(spec, mesh)),
       })
    );
+}
+
+/** Compile an entity with independent resources in standalone or project mode.
+ * @param spec Validated creature profile.
+ * @param mesh Selected geometry and optional baked animation.
+ * @param project Whether to isolate species resources in a combined project.
+ * @param hostile Optional native melee behavior.
+ * @returns Generated common and client classes and species resources.
+ */
+export async function entityFiles(
+   spec: EntitySpec,
+   mesh: EntityMesh,
+   project = false,
+   hostile?: Hostile
+) {
+   const assets = 'assets/' + spec.namespace + '/';
+   const test = project ? 'test/entity/' + spec.path : 'test';
+   const { motionRoot } = speciesPaths(spec, project);
+   return {
+      ...(await fabricEntityClasses(spec, mesh, hostile, project)),
+      ...(mesh.motion
+         ? { ['assets/' + motionRoot + '/motion.bin']: motionBytes(mesh.motion) }
+         : {}),
+      ...('panic' in spec
+         ? {
+              ...animalLoot(spec),
+              ['data/' + spec.namespace + '/function/' + test + '.mcfunction']: animalTest(spec),
+           }
+         : {}),
+      [assets + 'textures/entity/' + spec.path + '.png']: mesh.png,
+   };
 }
 
 /** Register a placeable full block, its inventory model, native sounds and survival drop.

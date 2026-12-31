@@ -30,6 +30,7 @@ import {
 } from '../../../shared/mod-rules.ts';
 import { appearance, type ModelFamily } from '../../../shared/model-family.ts';
 import { UserError } from '../../core/limits.ts';
+import { hostileSpec } from './fabric-hostile.ts';
 import { toolSpec } from './fabric-tools.ts';
 
 export const ruleQuery = rulesKey.extend({ kind: modKind });
@@ -333,6 +334,9 @@ export function describeRules(query: Query) {
          query.target === 'fabric:1.21.1'
             ? {
                  tool: 'export_mod_project',
+                 entities:
+                    'Up to 8 published entity pins (v1–3), including v3 motion. Pass id, revision, optional variantId and stateId. Only v1 accepts hostile for native player targeting, melee, XP, optional tracked health and hit feedback. Summon manually. No automatic spawning.',
+                 hostile: z.toJSONSchema(hostileSpec, { io: 'input' }),
                  tools: 'Published Minecraft items at 16×16×1. Pass id, revision, optional variantId and stateId, and spec per tool. Use one shared namespace with the published blocks. All paths must be distinct.',
                  toolSpec: z.toJSONSchema(toolSpec, { io: 'input' }),
               }

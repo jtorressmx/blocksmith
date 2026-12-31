@@ -232,9 +232,9 @@ function entityCommands(spec: EntitySpec, target: ModTarget) {
  * @param request.variantId Selected variant, defaulting to the original.
  * @param request.stateId Optional compatible condition.
  * @param request.mod Exact target, rule version, registry and complete settings if overriding.
- * @returns Archive bytes, pinned compatibility requirements and game test commands.
+ * @returns Checked registry entry, builder and prepared artwork for packaging.
  */
-export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
+export function prepareMod(request: z.infer<typeof modelModRequest>) {
    const { id, revision, variantId, stateId } = request;
    const { family } = readModelSnapshot(id, revision);
    const mod = request.mod ?? family.mod;
@@ -289,7 +289,29 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          const { bindings } = animatedSpec.parse(spec);
          mesh.motion = gameMotion(family, selected, structure, grid, bindings);
       }
-      const bytes = await builder.entity(spec, mesh, revision, target.version);
+      return { spec, mesh, build: builder.entity, details };
+   }
+   if (!('block' in builder)) throw new UserError('Selecciona un perfil de bloque.');
+   return { spec, textures: blockTextures(cuboids[0], palette), build: builder.block, details };
+}
+
+/** Package a single workshop publication with a saved profile or complete override.
+ * @param request Selected revision and appearance.
+ * @param request.id Published family UUID.
+ * @param request.revision Expected revision, checked again after asynchronous compilation.
+ * @param request.variantId Selected variant, defaulting to the original.
+ * @param request.stateId Optional compatible condition.
+ * @param request.mod Exact target, rule version, registry and complete settings if overriding.
+ * @returns Archive bytes, pinned compatibility requirements and game test commands.
+ */
+export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
+   const { id, revision } = request;
+   const prepared = prepareMod(request);
+   const { details } = prepared;
+   const { target } = details;
+   if (prepared.mesh) {
+      const { spec, mesh, build } = prepared;
+      const bytes = await build(spec, mesh, revision, target.version);
       readModelSnapshot(id, revision);
       return {
          ...details,
@@ -313,9 +335,8 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          spec,
       };
    }
-   if (!('block' in builder)) throw new UserError('Selecciona un perfil de bloque.');
-   const textures = blockTextures(cuboids[0], palette);
-   const bytes = await builder.block(spec, textures, revision, target.version);
+   const { spec, textures, build } = prepared;
+   const bytes = await build(spec, textures, revision, target.version);
    readModelSnapshot(id, revision);
    return {
       ...details,

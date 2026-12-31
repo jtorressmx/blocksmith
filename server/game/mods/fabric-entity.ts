@@ -11,10 +11,11 @@ import type { EntityMesh } from './entity-mesh.ts';
 import { animalGoals, animalMethods } from './fabric-animal.ts';
 import { compileFabric } from './fabric-compiler.ts';
 import { entityApi, entityIntermediary1211 } from './fabric-entity-signatures.ts';
+import { type Hostile, hostileMethods } from './fabric-hostile.ts';
 import { motionRenderer, playback } from './fabric-motion.ts';
 
 /** Separate server-safe registration from client-only rendering.
- * @param namespace Validated mod ID.
+ * @param namespace Validated mod ID or project-specific species key.
  * @returns Fabric initializer names grouped by loading environment.
  */
 export function entityEntrypoints(namespace: string): { main: string[]; client: string[] } {
@@ -24,21 +25,24 @@ export function entityEntrypoints(namespace: string): { main: string[]; client: 
    };
 }
 
-/** Create the passive entity factory and the selected native AI goals.
+/** Create the entity factory and the selected native AI goals.
  * @param name Simple class name for the common initializer.
  * @param spec Validated identity, hitbox, attributes and movement settings.
  * @param mesh Selected geometry with optional gameplay clips.
+ * @param hostile Optional project-only monster behavior for a v1 creature.
  * @returns Server-safe Java source without client classes.
  */
-function creature(name: string, spec: EntitySpec, mesh: EntityMesh): string {
+function creature(name: string, spec: EntitySpec, mesh: EntityMesh, hostile?: Hostile): string {
    const animal = 'panic' in spec;
    const goals = animal
       ? animalGoals(spec)
       : [
            spec.swim && 'field_6201.method_6277(0, new class_1347(this));',
-           spec.wander && 'field_6201.method_6277(1, new class_1394(this, 1.0));',
+           hostile && 'field_6185.method_6277(1, new class_1400(this, class_1657.class, true));',
+           hostile && 'field_6201.method_6277(1, new class_1366(this, 1.0, false));',
+           spec.wander && `field_6201.method_6277(${hostile ? 2 : 1}, new class_1394(this, 1.0));`,
            spec.look &&
-              'field_6201.method_6277(2, new class_1361(this, class_1657.class, 8f, 1f));',
+              `field_6201.method_6277(${hostile ? 3 : 2}, new class_1361(this, class_1657.class, 8f, 1f));`,
         ]
            .filter(Boolean)
            .join('\n         ');
@@ -48,7 +52,7 @@ import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRe
 import net.minecraft.*;
 
 public final class ${name} implements ModInitializer {
-   static final class_1299 TYPE = class_1299$class_1300.method_5903(Creature::new, class_1311.field_6294)
+   static final class_1299 TYPE = class_1299$class_1300.method_5903(Creature::new, class_1311.${hostile ? 'field_6302' : 'field_6294'})
       .method_17687(${spec.width}f, ${spec.height}f)
       .method_5905(null);
 
@@ -57,13 +61,19 @@ public final class ${name} implements ModInitializer {
    public void onInitialize() {
       var id = class_2960.method_60655("${spec.namespace}", "${spec.path}");
       class_2378.method_10230(class_7923.field_41177, id, TYPE);
-      var attributes = class_1308.method_26828()
+      var attributes = ${
+         hostile
+            ? `class_1588.method_26918()
+         .method_26868(class_5134.field_23721, ${hostile.damage}d)
+         .method_26868(class_5134.field_23717, ${hostile.range}d)`
+            : 'class_1308.method_26828()'
+      }
          .method_26868(class_5134.field_23716, ${spec.health}d)
          .method_26868(class_5134.field_23719, ${spec.speed}d);
       FabricDefaultAttributeRegistry.register(TYPE, attributes);
    }
 
-   public static final class Creature extends ${animal ? 'class_1429' : 'class_1314'} {
+   public static final class Creature extends ${hostile ? 'class_1588' : animal ? 'class_1429' : 'class_1314'} {
       /** Construct a persistent creature for a summoned or saved entity.
        * @param type Registered entity type.
        * @param world World containing the creature.
@@ -71,6 +81,7 @@ public final class ${name} implements ModInitializer {
       public Creature(class_1299 type, class_1937 world) {
          super(type, world);
          method_5971();
+         ${hostile ? `field_6194 = ${hostile.experience};` : ''}
          ${animal && spec.paddle ? 'method_5941(class_7.field_18,0f);' : ''}
       }
 
@@ -80,6 +91,7 @@ public final class ${name} implements ModInitializer {
          ${goals}
       }
       ${animal ? animalMethods(spec) : ''}
+      ${hostile ? hostileMethods(hostile) : ''}
       ${mesh.motion ? playback(mesh.motion) : ''}
    }
 }`;
@@ -132,9 +144,16 @@ function vertexData(mesh: EntityMesh): string {
  * @param common Common initializer that owns the registered type.
  * @param spec Validated identity and hitbox size for the texture and shadow.
  * @param mesh Atlas coordinates and geometry in sixteenths of a block.
+ * @param motionRoot Asset directory containing this species' animation data.
  * @returns Java source for renderer registration and drawing.
  */
-function renderer(name: string, common: string, spec: EntitySpec, mesh: EntityMesh): string {
+function renderer(
+   name: string,
+   common: string,
+   spec: EntitySpec,
+   mesh: EntityMesh,
+   motionRoot: string
+): string {
    const heading = spec.look
       ? 'class_3532.method_17821(delta, ((class_1309) entity).field_6259, ((class_1309) entity).field_6241)'
       : 'yaw';
@@ -153,7 +172,7 @@ public final class ${name} implements ClientModInitializer {
    private static final class Renderer extends class_897 {
       private static final class_2960 TEXTURE = class_2960.method_60655("${spec.namespace}", "textures/entity/${spec.path}.png");
       ${vertexData(mesh)}
-      ${mesh.motion ? motionRenderer(mesh.motion, mesh.size, common, spec.namespace) : ''}
+      ${mesh.motion ? motionRenderer(mesh.motion, mesh.size, common, motionRoot) : ''}
 
       /** Emit a contiguous range from one baked vertex batch.
        * @param data XYZ, UV and face normal tuples.
@@ -230,26 +249,44 @@ public final class ${name} implements ClientModInitializer {
  * @param spec.wander Enable land navigation to nearby positions.
  * @param spec.look Track nearby players with the entire rigid model.
  * @param mesh Selected workshop appearance with precomputed atlas rectangles.
+ * @param hostile Optional native combat settings, restricted to v1 by the project exporter.
+ * @param project Whether to isolate classes and motion data per species.
  * @returns Only generated Java 21 classes keyed by relative JAR path.
  */
 export async function fabricEntityClasses(
    spec: EntitySpec,
-   mesh: EntityMesh
+   mesh: EntityMesh,
+   hostile?: Hostile,
+   project = false
 ): Promise<Record<string, Uint8Array>> {
    const checked = (
       mesh.motion ? animatedSpec : 'panic' in spec ? animalSpec : entitySpec
    ).safeParse(spec);
    if (!checked.success)
       throw new UserError('Revisa las propiedades de la criatura antes de compilarla.');
-   const entries = entityEntrypoints(checked.data.namespace);
+   const { key, motionRoot } = speciesPaths(checked.data, project);
+   const entries = entityEntrypoints(key);
    const common = entries.main[0].slice('blocksmith.generated.'.length);
    const client = entries.client[0].slice('blocksmith.generated.'.length);
    return compileFabric(
       {
-         [common]: creature(common, checked.data, mesh),
-         [client]: renderer(client, common, checked.data, mesh),
+         [common]: creature(common, checked.data, mesh, hostile),
+         [client]: renderer(client, common, checked.data, mesh, motionRoot),
       },
       entityIntermediary1211,
       entityApi
    );
+}
+
+/** Isolate project species without renaming legacy assets.
+ * @param spec Validated creature identifier.
+ * @param project Whether the mod can contain multiple species.
+ * @returns Unique JVM suffix and asset directory.
+ */
+export function speciesPaths(spec: EntitySpec, project: boolean) {
+   const { namespace, path } = spec;
+   return {
+      key: project ? namespace.length + '_' + namespace + '_' + path : namespace,
+      motionRoot: project ? namespace + '/entity/' + path : namespace,
+   };
 }

@@ -8,10 +8,35 @@ export const entityIntermediary1211 = {
       public native class_1299$class_1300 method_17687(float width, float height);
       public native class_1299 method_5905(String id);
    }`,
-   class_1311: 'class class_1311 { public static class_1311 field_6294; }',
+   class_1311: 'class class_1311 { public static class_1311 field_6294,field_6302; }',
+   class_1588: `abstract class class_1588 extends class_1314 {
+      protected class_1588(class_1299 type,class_1937 world){super(type,world);}
+      public static native class_5132$class_5133 method_26918();
+   }`,
+   class_1366:
+      'class class_1366 extends class_1352 { public class_1366(class_1314 mob,double speed,boolean pause){} }',
+   class_1400:
+      'class class_1400 extends class_1352 { public class_1400(class_1308 mob,Class<?> type,boolean visible){} }',
+   class_2561: 'interface class_2561 {}',
+   class_3222: 'abstract class class_3222 extends class_1657 {}',
+   class_1259$class_1260:
+      'class class_1259$class_1260 { public static class_1259$class_1260 field_5784,field_5780,field_5783,field_5785; }',
+   class_1259$class_1261:
+      'class class_1259$class_1261 { public static class_1259$class_1261 field_5795; }',
+   class_3213: `class class_3213 {
+      public class_3213(class_2561 name,class_1259$class_1260 color,class_1259$class_1261 style){}
+      public native void method_14088(class_3222 player);
+      public native void method_14089(class_3222 player);
+      public native void method_5408(float fraction);
+   }`,
    class_1937:
       'class class_1937 { public boolean field_9236; public native void method_8421(class_1297 entity,byte status); public native class_3610 method_8316(class_2338 pos); }',
-   class_3218: 'class class_3218 extends class_1937 {}',
+   class_3218:
+      'class class_3218 extends class_1937 { public native int method_14199(class_2394 particle,double x,double y,double z,int count,double dx,double dy,double dz,double speed); }',
+   class_2394: 'interface class_2394 {}',
+   class_2400: 'class class_2400 implements class_2394 {}',
+   class_2398:
+      'class class_2398 { public static class_2400 field_11205,field_11240,field_23114,field_11204; }',
    class_2338:
       'class class_2338 { public static native class_2338 method_49637(double x,double y,double z); }',
    class_3610: 'class class_3610 { public native boolean method_15767(class_6862 tag); }',
@@ -33,13 +58,17 @@ export const entityIntermediary1211 = {
       'class class_1799 {public class_1799(class_1935 item){} public native boolean method_31574(class_1792 item);}',
    class_1542: 'class class_1542 {}',
    class_3414: 'class class_3414 {}',
-   class_3417: 'class class_3417 {public static class_3414 field_15219,field_14691;}',
+   class_3417:
+      'class class_3417 {public static class_3414 field_15219,field_14691,field_15016,field_14970,field_26980,field_14879;}',
    class_2487: `class class_2487 {
       public native void method_10569(String key,int ticks);
       public native int method_10550(String key);
       public native boolean method_10545(String key);
    }`,
    class_1297: `class class_1297 {
+      public native class_2561 method_5476();
+      public native void method_5837(class_3222 player);
+      public native void method_5742(class_3222 player);
       public int field_6012;
       public native void method_5711(byte status);
       public native void method_5773();
@@ -58,6 +87,9 @@ export const entityIntermediary1211 = {
    }`,
    class_8080: 'class class_8080 { public native float method_48566(); }',
    class_1309: `abstract class class_1309 extends class_1297 {
+       public native float method_6063();
+       public native float method_6032();
+       public native boolean method_6121(class_1297 target);
        public float field_6259,field_6241;
        public int field_6235;
        public class_8080 field_42108;
@@ -67,6 +99,9 @@ export const entityIntermediary1211 = {
        public native void method_6122(class_1268 hand,class_1799 stack);
    }`,
    class_1308: `abstract class class_1308 extends class_1309 {
+      protected int field_6194;
+      protected class_1355 field_6185;
+      protected native void method_5958();
       public static native class_5132$class_5133 method_26828();
       protected class_1355 field_6201;
       protected native void method_5959();
@@ -99,7 +134,8 @@ export const entityIntermediary1211 = {
       public class_1379(class_1314 mob,double speed,int chance){}
       protected native class_243 method_6302();
    }`,
-   class_5134: 'class class_5134 { public static class_6880 field_23716, field_23719; }',
+   class_5134:
+      'class class_5134 { public static class_6880 field_23716, field_23719,field_23721,field_23717; }',
    class_6880: 'interface class_6880 {}',
    class_5132$class_5133: `class class_5132$class_5133 {
       public native class_5132$class_5133 method_26868(class_6880 attribute, double value);

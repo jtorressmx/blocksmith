@@ -4,19 +4,26 @@ import { z } from 'zod';
 
 import { blockSpec } from '../../../shared/block-mod.ts';
 import { fabric1_21_1 } from '../../../shared/mod-releases.ts';
-import { blockFiles, manifest } from '../../game/mods/fabric.ts';
+import { blockFiles, entityFiles, manifest } from '../../game/mods/fabric.ts';
+import { entityEntrypoints, speciesPaths } from '../../game/mods/fabric-entity.ts';
+import { hostileSpec } from '../../game/mods/fabric-hostile.ts';
 import { entrypoint } from '../../game/mods/fabric-runtime.ts';
 import { toolFiles, toolSpec } from '../../game/mods/fabric-tools.ts';
 import { json } from '../../game/mods/pack.ts';
 import { UserError } from '../limits.ts';
 import { projections } from './appearance-review.ts';
-import { appearance, prepareBlocks, setRequest } from './block-mod.ts';
+import { appearance, prepareBlocks, prepareMod, setRequest } from './block-mod.ts';
 import { selectModel } from './model-schema.ts';
 import { readModelSnapshot } from './models.ts';
 
 export const projectRequest = setRequest.extend({
    namespace: blockSpec.shape.namespace,
    blocks: setRequest.shape.blocks.optional(),
+   entities: z
+      .array(appearance.extend({ hostile: hostileSpec.optional() }))
+      .min(1)
+      .max(8)
+      .optional(),
    tools: z
       .array(appearance.extend({ spec: toolSpec }))
       .min(1)
@@ -51,18 +58,28 @@ function prepareTool(input: NonNullable<Request['tools']>[number]) {
  * @param request.name Mod title.
  * @param request.revision Independent package version counter.
  * @param request.blocks Optional block registrations with export-only shapes.
+ * @param request.entities Optional published creatures with independent renderer and behavior.
  * @param request.tools Optional native tool registrations and sprites.
  * @returns JAR, requirements and commands, after rechecking every revision.
  */
 export async function exportModProject(request: Request) {
-   const { namespace, name, revision, blocks = [], tools = [] } = request;
+   const { namespace, name, revision, blocks = [], tools = [], entities = [] } = request;
    const { entries, space, requirements } = prepareBlocks(blocks);
    if (space.target !== fabric1_21_1.id)
       throw new UserError('El proyecto debe usar Fabric 1.21.1.');
    const items = tools.map(prepareTool);
+   const creatures = entities.map(({ hostile, ...input }) => {
+      const prepared = prepareMod(input);
+      if (!prepared.mesh || prepared.spec.namespace !== namespace)
+         throw new UserError('Selecciona una criatura publicada con el namespace del proyecto.');
+      if (hostile && prepared.details.rulesVersion !== 1)
+         throw new UserError('El combate requiere una criatura v1 sin comportamiento animal.');
+      return { ...prepared, hostile };
+   });
    const members = [
       ...entries.map(({ spec }, i) => ({ ...blocks[i], kind: 'block', spec })),
       ...items.map(({ spec }, i) => ({ ...tools[i], kind: 'item', spec })),
+      ...creatures.map(({ spec }, i) => ({ ...entities[i], kind: 'entity', spec })),
    ];
    if (!members.length) throw new UserError('Incluye al menos una publicación.');
    if (
@@ -88,6 +105,13 @@ export async function exportModProject(request: Request) {
       main.push(generated.main);
       Object.assign(files, generated.files);
    }
+   for (const { spec, mesh, hostile } of creatures) {
+      const { key } = speciesPaths(spec, true);
+      const init = entityEntrypoints(key);
+      main.push(...init.main);
+      client.push(...init.client);
+      Object.assign(files, await entityFiles(spec, mesh, true, hostile));
+   }
    const bytes = Buffer.from(
       zipSync({
          ...manifest({ namespace, name }, revision, fabric1_21_1, { main, client }, lang, {
@@ -107,7 +131,11 @@ export async function exportModProject(request: Request) {
       revision,
       members: members.map((member) => ({
          ...member,
-         command: '/give @s ' + namespace + ':' + member.spec.path,
+         command:
+            (member.kind === 'entity' ? '/summon ' : '/give @s ') +
+            namespace +
+            ':' +
+            member.spec.path,
       })),
       verification: 'compiled',
    };
