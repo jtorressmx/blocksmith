@@ -70,6 +70,7 @@ const current = [
    'prepare_world_area',
    'close_world',
    'load_saved_chunks',
+   'set_session_task',
    ...workshop.flatMap(([, names]) => [...names]),
 ];
 
@@ -127,6 +128,7 @@ export function compatibility(
    const missing = current.filter((name) => !tools.has(name));
    if (missing.length) {
       const features = [
+         !tools.has('set_session_task') && 'identificación de sesiones',
          !tools.has('set_entities') && 'entidades',
          !tools.has('edit_map') && 'mapas',
          !tools.has('export_mcstructure') && 'Bedrock',

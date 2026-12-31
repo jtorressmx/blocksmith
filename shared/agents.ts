@@ -20,7 +20,16 @@ export const agents = [
    'lm-studio',
 ] as const;
 export type AgentId = (typeof agents)[number];
-export type McpSession = { name: string; version: string };
+export type McpSession = {
+   id: string;
+   name: string;
+   version: string;
+   started?: number;
+   task?: string;
+   tool?: string;
+   lastCall?: number;
+   canDisconnect?: boolean;
+};
 export type AgentStatus = {
    id: AgentId;
    name: string;

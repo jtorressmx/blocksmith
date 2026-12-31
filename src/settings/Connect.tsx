@@ -20,7 +20,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import type { AgentId, AgentStatus, McpSession } from '@shared/agents.ts';
 import vscode from './vscode.svg';
-import { agents, installAgent, message } from '@/api/client.ts';
+import { agents, agentSessions, installAgent, message } from '@/api/client.ts';
 import { SearchBox } from '@/components/Controls.tsx';
 import { fold, type Workspace } from '@/app/workspace.ts';
 import './connect.css';
@@ -47,6 +47,73 @@ const logos: Record<AgentId, string | null> = {
    'lm-studio': lmstudio,
 };
 
+/** Show the client identity separately from the agent's public task title.
+ * @param props Local session controls.
+ * @param props.session Current session metadata.
+ * @param props.disconnect Request closure of this one connection.
+ * @param props.busy Whether another connection change is running.
+ * @param props.build MCP bundled with this app.
+ * @returns Session details and a guarded disconnect action.
+ */
+function SessionRow({
+   session,
+   disconnect,
+   busy,
+   build,
+}: {
+   session: McpSession;
+   disconnect: () => void;
+   busy: boolean;
+   build: string;
+}) {
+   const [confirm, ask] = useState(false);
+   const { name, id, task, version, tool, lastCall, started, canDisconnect } = session;
+   const time = lastCall ?? started;
+   return (
+      <li className="row">
+         <div className="grow">
+            <strong>{task ?? name}</strong>
+            <small className="muted">
+               {task && name + ' · '}#{id.slice(0, 6)} ·{' '}
+               <span title={version} className={version === build ? '' : 'agent-warning'}>
+                  MCP {version.split('+')[0]}
+               </span>
+            </small>
+            <small className="muted">
+               {tool ? 'Última acción · ' + tool : 'Sin actividad registrada'}
+               {time && ' · ' + new Date(time).toLocaleTimeString('es-MX', { hour12: false })}
+            </small>
+         </div>
+         {!canDisconnect ? (
+            <small className="muted">Reinicia con el MCP actualizado para desconectar.</small>
+         ) : confirm ? (
+            <div className="row session-confirm">
+               <small>
+                  Se perderán los borradores sin publicar de esta sesión. El cliente podrá volver a
+                  conectarse.
+               </small>
+               <button type="button" className="btn" disabled={busy} onClick={() => ask(false)}>
+                  Cancelar
+               </button>
+               <button type="button" className="btn" disabled={busy} onClick={disconnect}>
+                  Confirmar desconexión
+               </button>
+            </div>
+         ) : (
+            <button
+               type="button"
+               className="btn"
+               aria-label={'Desconectar ' + name + ' ' + id.slice(0, 6)}
+               disabled={busy}
+               onClick={() => ask(true)}
+            >
+               Desconectar
+            </button>
+         )}
+      </li>
+   );
+}
+
 /** Group desktop registrations and show their startup version check.
  * @param props Integration context.
  * @param props.app Workspace with the desktop mode flag.
@@ -56,7 +123,7 @@ export function Connect({ app }: { app: Workspace }) {
    const { desktop } = app.config;
    const [sessions, setSessions] = useState<McpSession[]>([]);
    const [clients, setClients] = useState<AgentStatus[]>([]);
-   const [pending, setPending] = useState<AgentId | 'scan' | null>('scan');
+   const [pending, setPending] = useState<AgentId | 'scan' | 'disconnect' | null>('scan');
    const [error, setError] = useState('');
    const [expanded, setExpanded] = useState(false);
    const [searching, setSearching] = useState(false);
@@ -95,6 +162,49 @@ export function Connect({ app }: { app: Workspace }) {
    useEffect(() => {
       if (desktop) void readConnections();
    }, [desktop]);
+   useEffect(() => {
+      if (!desktop || pending !== null) return;
+      let active = true;
+      let reading = false;
+      /** Refresh only live leases while Settings is visible. No inputs.
+       * @returns Completion after applying a current snapshot.
+       */
+      async function poll() {
+         if (!document.hasFocus() || document.hidden || reading) return;
+         reading = true;
+         try {
+            const next = await agentSessions();
+            if (active) setSessions(next);
+         } catch {
+            // Keep the last snapshot during focus changes.
+         } finally {
+            reading = false;
+         }
+      }
+      const timer = setInterval(poll, 3000);
+      window.addEventListener('focus', poll);
+      return () => {
+         active = false;
+         clearInterval(timer);
+         window.removeEventListener('focus', poll);
+      };
+   }, [desktop, pending]);
+   /** Disconnect a confirmed session without altering the client's configuration.
+    * @param id UUID bound to the selected session row.
+    * @returns Completion after acknowledgement or a visible error.
+    */
+   async function disconnect(id: string) {
+      setPending('disconnect');
+      setError('');
+      try {
+         setSessions(await agentSessions(id));
+         app.notify('Sesión desconectada.');
+      } catch (e) {
+         setError(message(e));
+      } finally {
+         setPending(null);
+      }
+   }
    /** Request a single installation and update the matching row.
     * @param client Client selected by the user.
     * @returns Completion when the registration status is displayed.
@@ -272,17 +382,14 @@ export function Connect({ app }: { app: Workspace }) {
                   >
                      <h3>Sesiones MCP detectadas</h3>
                      <ul>
-                        {sessions.map(({ name, version }, index) => (
-                           <li key={index} className="row">
-                              <span className="grow">{name}</span>
-                              <small
-                                 className={
-                                    version === app.config.mcpBuild ? 'muted' : 'agent-warning'
-                                 }
-                              >
-                                 MCP {version}
-                              </small>
-                           </li>
+                        {sessions.map((session) => (
+                           <SessionRow
+                              key={session.id}
+                              session={session}
+                              build={app.config.mcpBuild}
+                              busy={pending !== null}
+                              disconnect={() => void disconnect(session.id)}
+                           />
                         ))}
                      </ul>
                   </section>

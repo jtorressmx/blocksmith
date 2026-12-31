@@ -98,7 +98,7 @@ async function localVersion(file: string): Promise<McpIdentity | undefined> {
    if (name === 'mcp.ts' && basename(parent).toLowerCase() === 'server') {
       const source = (await readProfile(file, 64 * 1024))?.toString('utf8');
       if (!source?.includes('new McpServer(')) return;
-      const modules = [];
+      const modules = [source];
       const files = new Set(
          [...source.matchAll(/from ['"]\.\/((?:core|mcp)\/[a-z-]+\.ts)['"]/g)].map((m) => m[1])
       );

@@ -148,6 +148,20 @@ export async function worldArea(
    ).json();
 }
 
+/** Read active sessions or disconnect exactly one without changing registrations.
+ * @param id Optional session UUID selected by the user.
+ * @returns Remaining live MCP connections.
+ */
+export async function agentSessions(id?: string): Promise<McpSession[]> {
+   return (
+      await request('agents', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json', 'X-Blocksmith-Desktop': '1' },
+         body: JSON.stringify(id ? { action: 'disconnect', id } : { action: 'sessions' }),
+      })
+   ).json();
+}
+
 /** Check the current user's MCP registrations on desktop. No inputs.
  * @returns Current registrations and separately observed running builds.
  */

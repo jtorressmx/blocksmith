@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate, setTimeout } from 'node:timers/promises';
 
 import { z } from 'zod';
 
@@ -250,20 +250,62 @@ async function sessions(): Promise<McpSession[]> {
          const file = join(sessionFolder, name);
          const age = Date.now() - (await lstat(file)).mtimeMs;
          if (age < 0 || age > sessionInterval * 3) continue;
-         const bytes = await readProfile(file, 1024);
+         const bytes = await readProfile(file, 2048);
          if (!bytes) continue;
          const info = z
-            .object({ name: z.string().min(1).max(64), version: z.string() })
+            .object({
+               name: z.string().min(1).max(64),
+               version: z.string(),
+               started: z.int().positive().optional(),
+               task: z.string().min(1).max(80).optional(),
+               tool: z
+                  .string()
+                  .regex(/^[a-z0-9_]{1,64}$/)
+                  .optional(),
+               lastCall: z.int().positive().optional(),
+               canDisconnect: z.boolean().optional(),
+            })
             .parse(JSON.parse(bytes.toString('utf8')));
-         if (isAppVersion(info.version)) active.push(info);
+         const id = name.slice(0, -5);
+         if (isAppVersion(info.version) && z.uuid().safeParse(id).success)
+            active.push({ ...info, id });
       } catch {
          continue;
       }
    }
-   return active;
+   return active.sort((a, b) => (a.started ?? 0) - (b.started ?? 0));
 }
 
-/** Handle the desktop-only route for inspecting and installing fixed MCP transports.
+/** Ask the chosen stdio owner to close itself and wait for its lease to disappear.
+ * @param id Validated UUID of a recent connection.
+ * @returns Updated connections after acknowledgement or a retryable error.
+ */
+async function disconnect(id: string) {
+   const session = (await sessions()).find((item) => item.id === id);
+   if (!session?.canDisconnect)
+      return json({ error: 'La sesión terminó o requiere actualizar el MCP.' }, 409);
+   const stop = join(sessionFolder, id + '.stop');
+   const lease = join(sessionFolder, id + '.json');
+   try {
+      await writeFile(stop, '', { flag: 'wx', mode: 0o600 });
+   } catch {
+      return json({ error: 'No se pudo solicitar la desconexión.' }, 409);
+   }
+   try {
+      for (let attempt = 0; attempt < 30; attempt++) {
+         await setTimeout(100);
+         if (!existsSync(lease)) return json(await sessions());
+      }
+      return json(
+         { error: 'La sesión no respondió. Inténtalo cuando termine la operación actual.' },
+         409
+      );
+   } finally {
+      await unlink(stop).catch(() => undefined);
+   }
+}
+
+/** Handle the desktop-only route for inspecting, installing or disconnecting MCP transports.
  * @param request Local custom-protocol request.
  * @param focused Whether the requesting window currently has focus.
  * @param server Trusted runtime paths supplied by the main process.
@@ -296,7 +338,12 @@ export async function agentRequest(
    }
    if (!nativeAction(request, focused))
       return json({ error: 'Vuelve a la ventana de Blocksmith e inténtalo de nuevo.' }, 403);
-   const parsed = registration.safeParse(await payload(request).catch(() => null));
+   const body: unknown = await payload(request).catch(() => null);
+   if (z.strictObject({ action: z.literal('sessions') }).safeParse(body).success)
+      return json(await sessions());
+   const stop = z.strictObject({ action: z.literal('disconnect'), id: z.uuid() }).safeParse(body);
+   if (stop.success) return disconnect(stop.data.id);
+   const parsed = registration.safeParse(body);
    if (!parsed.success) return json({ error: 'Elige un agente de la lista.' }, 400);
    const statuses = await startup;
    let status = await inspect(

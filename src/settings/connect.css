@@ -52,6 +52,17 @@
 .agent-list li > .grow {
    min-width: min(100%, 165px);
 }
+.agent-list strong {
+   overflow-wrap: anywhere;
+}
+.session-confirm {
+   width: 100%;
+   flex-wrap: wrap;
+   justify-content: flex-end;
+}
+.session-confirm small {
+   flex: 1 1 230px;
+}
 .agent-list li + li {
    border-top: 1px solid var(--line);
 }
