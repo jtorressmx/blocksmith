@@ -432,6 +432,15 @@ export function* chunkSteps(
       relight();
    }
 
+   /** Rebuild local figure geometry after a viewer interaction. No inputs.
+    * @returns Nothing. A changed population cannot be reused as a saved view.
+    */
+   function updateFigures() {
+      edited = true;
+      rebuild(population, Infinity);
+      relight(new Set([population]));
+   }
+
    /** Install the initial light samples, falling back to local lighting if the worker failed.
     * @param baked Samples prepared alongside the geometry in the same region order.
     * @returns Steps applying one region at a time before activation.
@@ -536,6 +545,7 @@ export function* chunkSteps(
       reveal,
       animate,
       layer,
+      updateFigures,
       appearance,
       table,
       unlit,

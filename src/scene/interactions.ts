@@ -185,6 +185,12 @@ export function interactions(
       const [x, y, z, index] = block;
       const state = states[index];
       if (state.startsWith('entity:workshop:')) return;
+      const frame = world.useFrame(index);
+      if (frame) {
+         audio.play(frame);
+         refresh();
+         return;
+      }
       const key = [x, y, z].join(',');
       if (pending.has(key)) return;
       const { next, event, passive, pitch, release } = action(state);

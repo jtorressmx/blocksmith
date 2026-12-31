@@ -1,7 +1,8 @@
 import { type Box3, Scene, Vector3, WebGLRenderer } from 'three';
 
 import { composeTerrain, terrainChunks, terrainMask } from '../../shared/overworld.ts';
-import type { Build, Figure, Model, Point, Zone } from '../../shared/types.ts';
+import type { Build, Figure, Frame, Model, Point, Zone } from '../../shared/types.ts';
+import type { InteractionEvent } from '../../shared/sounds.ts';
 import { complete, schedule } from '../../shared/work.ts';
 import { placement } from '../../shared/frames.ts';
 import { figureKey, workshopShape } from '../../shared/workshop-placement.ts';
@@ -79,6 +80,10 @@ async function preparePalette(build: Build, signal?: AbortSignal, previous?: Ass
    for (const entity of build.entities ?? []) {
       const key = figureKey(entity);
       if (!indices.has(key)) indices.set(key, palette.push(key) - 1);
+      if ('facing' in entity && !entity.item) {
+         const book = figureKey({ ...entity, item: 'book' });
+         if (!indices.has(book)) indices.set(book, palette.push(book) - 1);
+      }
    }
    if (
       palette.some((state) =>
@@ -239,12 +244,15 @@ export async function loadWorld(
    const shapes = previews.slice();
    const states = palette.slice();
    const figures: Block[] = [];
+   const displays = new Map<number, Frame>();
    for (const figure of build.entities ?? []) {
       const key = figureKey(figure);
       const model = indices.get(key);
       if (model === undefined) continue;
       const { position, posed } = pose(previews[model], figure);
-      figures.push([...position, shapes.push(posed) - 1]);
+      const index = shapes.push(posed) - 1;
+      figures.push([...position, index]);
+      if ('facing' in figure) displays.set(index, figure);
       states.push(key);
    }
    const mask =
@@ -293,6 +301,7 @@ export async function loadWorld(
       atlas,
       bounds,
       figures,
+      useFrame,
       scene,
       chunks,
       space,
@@ -303,6 +312,28 @@ export async function loadWorld(
       appearance: chunks.appearance,
       dispose,
    };
+
+   /** Rotate authored items or toggle a sample book in a previously empty frame.
+    * @param index Unique figure index from the picked geometry.
+    * @returns The matching local effect, or undefined for a non-frame.
+    */
+   function useFrame(index: number): InteractionEvent | undefined {
+      const frame = displays.get(index);
+      if (!frame) return;
+      const sample = !frame.item;
+      const remove = sample && states[index] !== figureKey(frame);
+      const next = sample
+         ? { ...frame, item: remove ? undefined : 'book', rotation: 0 }
+         : { ...frame, rotation: ((frame.rotation ?? 0) + 1) % 8 };
+      const key = figureKey(next);
+      const base = indices.get(key);
+      if (base === undefined) return;
+      shapes[index] = pose(previews[base], next).posed;
+      states[index] = key;
+      if (!sample) displays.set(index, next);
+      chunks.updateFigures();
+      return `entity.${frame.id}.${sample ? (remove ? 'remove_item' : 'add_item') : 'rotate_item'}`;
+   }
 
    /**
     * Release geometry, light textures and this world's atlas lease. Takes no inputs.

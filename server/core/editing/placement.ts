@@ -21,6 +21,9 @@ const fixes = {
       'Check whether this bed belongs outside. Give both halves shelter in a reachable sleeping area.',
    furnitureAccess:
       'Leave reachable standing space beside this furnishing. Check the room entrance and circulation.',
+   frameBacking: 'Place a supporting block one cell opposite the frame facing.',
+   frameOccupied: 'Move the frame to an empty cell directly in front of its support.',
+   frameDuplicate: 'Keep only one frame on the same face of a support.',
    chestLid: 'Check the block above this chest and leave room to open the lid.',
 };
 
@@ -140,7 +143,11 @@ export function placements(
          )
             report(errors, 'doorPair', [x, y, z]);
       }
-      if (/^(?:(?:trapped_|ender_)?chest|crafting_table|enchanting_table|lectern)$/.test(id)) {
+      if (
+         /^(?:(?:(?:trapped_|ender_|(?:waxed_)?(?:(?:exposed|weathered|oxidized)_)?copper_))?chest|crafting_table|enchanting_table|lectern)$/.test(
+            id
+         )
+      ) {
          if (!accessible(x, y, z)) report(warnings, 'furnitureAccess', [x, y, z]);
          const above = states[space.at(x, y + 1, z)];
          if (
@@ -178,6 +185,17 @@ export function placements(
          (anchor.id === 'chain' && dy !== 0 && anchor.fields.axis !== 'y')
       )
          report(warnings, 'weakSupport', [x, y, z]);
+   }
+   const mounts = new Set<string>();
+   for (const figure of build.entities ?? []) {
+      if (!('facing' in figure)) continue;
+      const [x, y, z] = figure.position;
+      const [dx, dy, dz] = normals[figure.facing];
+      const key = figure.position.join(',') + figure.facing;
+      if (mounts.has(key)) report(warnings, 'frameDuplicate', figure.position);
+      mounts.add(key);
+      if (space.at(x, y, z) >= 0) report(warnings, 'frameOccupied', figure.position);
+      if (space.at(x - dx, y - dy, z - dz) < 0) report(warnings, 'frameBacking', figure.position);
    }
    return { errors: [...errors.values()], warnings: [...warnings.values()] };
 }

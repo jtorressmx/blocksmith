@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
 import { effects } from '../../../shared/sounds.ts';
-import { species } from '../../../shared/types.ts';
+import { frames, species } from '../../../shared/types.ts';
 import { UserError } from '../../core/limits.ts';
 import { assetFile, assetIndexes } from './assets.ts';
 import type { Client } from './installations.ts';
@@ -11,6 +11,9 @@ import { resources } from './resources.ts';
 type Sample = { asset: unknown; file: string; pitch: number; volume: number };
 const allowed = new Set<string>([
    ...Object.values(effects),
+   ...frames.flatMap((id) =>
+      ['rotate_item', 'add_item', 'remove_item'].map((action) => 'entity.' + id + '.' + action)
+   ),
    ...species.map((id) => 'entity.' + id + '.ambient'),
 ]);
 const blockEffect =
