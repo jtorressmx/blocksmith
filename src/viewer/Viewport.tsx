@@ -572,6 +572,7 @@ export function Viewport({
                total={heights.length}
                worldY={heights[index] + offset[1]}
                sea={build.layers?.seaLevel}
+               seaIndex={build.layers && heights.indexOf(build.layers.seaLevel - offset[1])}
                name="Capa superior visible"
                go={go}
             />

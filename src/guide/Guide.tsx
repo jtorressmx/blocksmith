@@ -234,6 +234,7 @@ export function Guide({
                   total={total}
                   worldY={worldY}
                   sea={sea}
+                  seaIndex={sea === undefined ? undefined : heights.indexOf(sea - offset[1])}
                   name="Capa de la guía"
                   go={go}
                />

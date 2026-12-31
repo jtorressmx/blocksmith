@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Layers } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Layers, Waves } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useId, useState } from 'react';
 
 import { number } from '@/app/workspace.ts';
@@ -10,6 +10,7 @@ import './layer-selector.css';
  * @param props.total Number of occupied heights, at least one.
  * @param props.worldY Display coordinate after applying the project placement.
  * @param props.sea Optional world reference for the height tooltip.
+ * @param props.seaIndex Selectable index at sea level, when the range includes that height.
  * @param props.name Accessible name describing what the slider changes.
  * @param props.go Receives a zero-based selection within the occupied range.
  * @returns Layer navigation controls and the matching world height.
@@ -19,6 +20,7 @@ export function LayerSelector({
    total,
    worldY,
    sea,
+   seaIndex,
    name,
    go,
 }: {
@@ -26,6 +28,7 @@ export function LayerSelector({
    total: number;
    worldY: number;
    sea?: number;
+   seaIndex?: number;
    name: string;
    go: (index: number) => void;
 }) {
@@ -134,6 +137,21 @@ export function LayerSelector({
                <ChevronRight size={20} />
             </button>
          </div>
+         {seaIndex !== undefined && seaIndex >= 0 && (
+            <div className="row">
+               <button
+                  className="btn"
+                  aria-pressed={index === seaIndex}
+                  onClick={() => {
+                     edit(undefined);
+                     go(seaIndex);
+                  }}
+               >
+                  <Waves size={16} />
+                  Nivel del mar
+               </button>
+            </div>
+         )}
       </>
    );
 }
