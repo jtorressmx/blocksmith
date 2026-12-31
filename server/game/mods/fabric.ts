@@ -222,12 +222,13 @@ export async function blockFiles(entries: Material[], release: FabricRelease, or
       if (entry.shape === 'cuboids') {
          const { cuboids, palette, size } = entry.design;
          const atlas = paintedTexture(cuboids, palette);
+         const texture = namespace + ':block/cuboids/' + path;
          files[modelPath] = json({
             parent: 'minecraft:block/block',
-            textures: { palette: model, particle: model },
+            textures: { palette: texture, particle: texture },
             elements: atlas.elements.map((box) => javaElement(box, size, atlas.size)),
          });
-         files[assets + 'textures/block/' + path + '.png'] = atlas.png;
+         files[assets + 'textures/block/cuboids/' + path + '.png'] = atlas.png;
       } else {
          const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
          files[modelPath] = json({
