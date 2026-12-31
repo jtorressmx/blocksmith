@@ -29,6 +29,21 @@ dialog:has(.with-area) {
    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
    gap: 8px;
 }
+.world-form .world-sources.terrain-choice {
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr));
+   gap: 8px;
+}
+.terrain-choice .btn {
+   font-size: 13px;
+}
+.area-map.biome-relief {
+   cursor: default;
+   touch-action: auto;
+}
+.biome-relief img {
+   width: 100%;
+   image-rendering: pixelated;
+}
 .area-files .btn {
    font-size: 13px;
 }
@@ -49,7 +64,8 @@ dialog:has(.with-area) {
    min-width: 0;
 }
 .area-heading {
-   height: 22px;
+   min-height: 22px;
+   flex-wrap: wrap;
 }
 .area-preview strong {
    font-size: 15px;
