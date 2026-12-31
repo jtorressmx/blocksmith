@@ -1,89 +1,98 @@
+import { createHash } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 
-import type { ProjectSpace, SpaceChoice } from '../../../shared/spaces.ts';
-import { terrainBytes } from '../../world/storage.ts';
+import type { SpaceRemoval } from '../../../shared/spaces.ts';
 import { UserError } from '../limits.ts';
-import { exportModelProject, importModelProject } from '../workshop/model-project.ts';
-import { modelTarget } from '../workshop/model-schema.ts';
-import { insert } from './create.ts';
-import { currentSpace, database, inSpace } from './database.ts';
-import { buildChoices, stored } from './queries.ts';
+import { currentSpace, database, findSpace, retireSpace } from './database.ts';
 
-const source = modelTarget.extend({ kind: z.enum(['build', 'model']) });
+const removal = z.strictObject({ token: z.string().length(64), mode: z.enum(['keep', 'delete']) });
 
-/** Require an explicit destination for every transfer. No inputs.
- * @returns The project bound to the request.
+/** Bind a confirmation to the exact project and revisions being shown. No inputs.
+ * @returns Counts of saved resources and an opaque token for the removal dialog.
  */
-function destination() {
+export function spaceRemoval(): SpaceRemoval {
    const space = currentSpace();
-   if (!space) throw new UserError('Elige un proyecto de destino.');
-   return space;
-}
-
-/** Match any pinned release and declared edition before offering or copying a family.
- * @param space Destination with the selected catalog release.
- * @param id Optional individual candidate for a final revision check.
- * @returns Lightweight references from the current library.
- */
-function modelChoices(space: ProjectSpace, id?: string) {
-   const [loader, release] = space.target.split(':');
-   const fields = modelTarget.extend({ name: z.string() });
-   return database
-      .prepare(
-         `SELECT id,name,revision FROM voxel_models
-      WHERE ($id IS NULL OR id=$id)
-      AND coalesce(json_extract(design,'$.mod.target'),$target)=$target
-      AND coalesce(json_extract(design,'$.purpose.target.edition'),$edition)=$edition
-      AND coalesce(json_extract(design,'$.purpose.target.version'),$release)=$release
-      ORDER BY updated DESC,rowid DESC`
-      )
-      .all({
-         $id: id ?? null,
-         $target: space.target,
-         $edition: loader === 'fabric' ? 'java' : 'bedrock',
-         $release: release,
-      })
-      .map((entry) => fields.parse(entry));
-}
-
-/** List standalone resources compatible with this project. No inputs.
- * @returns Builds followed by published model families, excluding private drafts.
- */
-export function spaceChoices(): SpaceChoice[] {
-   const space = destination();
-   return inSpace(null, () => [
-      ...buildChoices(space.version).map((item) => ({ ...item, kind: 'build' as const })),
-      ...modelChoices(space).map((item) => ({ ...item, kind: 'model' as const })),
-   ]);
-}
-
-/** Copy one standalone snapshot or portable model family with an independent identity.
- * @param input Observed item kind, identifier and revision.
- * @param signal Request cancellation during model import.
- * @returns The new entry. The source remains in its standalone library.
- */
-export async function addToSpace(input: unknown, signal: AbortSignal) {
-   const space = destination();
-   const { kind, id, revision } = source.parse(input);
-   if (kind === 'model') {
-      const archive = inSpace(null, () => {
-         if (modelChoices(space, id)[0]?.revision !== revision)
-            throw new UserError('El modelo cambió o no es compatible con el proyecto.');
-         return exportModelProject(id, revision);
-      });
-      return importModelProject(
-         Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength),
-         signal
-      );
+   if (!space) throw new UserError('Selecciona el proyecto que quieres eliminar.');
+   const hash = createHash('sha256').update(JSON.stringify(findSpace(space.id)));
+   /** Include the identity and revision of each saved entry in stable order.
+    * @param table Internal resource table.
+    * @returns Entry count.
+    */
+   function count(table: 'projects' | 'voxel_models' | 'model_libraries' | 'model_plans') {
+      const rows = database.prepare(`SELECT id,name,revision FROM ${table} ORDER BY id`).all();
+      hash.update(JSON.stringify(rows));
+      return rows.length;
    }
-   const { build, terrain } = inSpace(null, () => {
-      const build = stored(id);
-      if (build.revision !== revision || build.version !== space.version)
-         throw new UserError('La construcción cambió o no es compatible con el proyecto.');
-      return {
-         build,
-         terrain: build.world ? { world: build.world, data: terrainBytes(id) } : undefined,
-      };
+   return {
+      builds: count('projects'),
+      models: count('voxel_models'),
+      libraries: count('model_libraries'),
+      plans: count('model_plans'),
+      token: hash.digest('hex'),
+   };
+}
+
+// Parents precede children. Only content-addressed resources can be shared by ID.
+const tables = [
+   'projects',
+   'snapshots',
+   'overworlds',
+   'visual_assets',
+   'sound_assets',
+   'sound_files',
+   'voxel_models',
+   'model_sheets',
+   'model_plans',
+   'model_libraries',
+   'model_memberships',
+] as const;
+
+/** Stream one table to the global library without decoding or replacing existing designs.
+ * @param source Locked project database.
+ * @param destination Locked global database.
+ * @param table Trusted schema name, identical across project databases.
+ * @returns Nothing. Any identity conflict outside shared assets rolls back the transfer.
+ */
+function preserve(source: DatabaseSync, destination: DatabaseSync, table: (typeof tables)[number]) {
+   const rows = source.prepare('SELECT * FROM ' + table);
+   const fields = rows.columns().map((column) => column.name);
+   const shared = ['visual_assets', 'sound_assets', 'sound_files'].includes(table);
+   const insert = destination.prepare(
+      `INSERT INTO ${table} (${fields.join(',')}) VALUES (${fields.map(() => '?').join(',')})${shared ? ' ON CONFLICT(id) DO NOTHING' : ''}`
+   );
+   const keep =
+      table === 'projects'
+         ? destination.prepare('INSERT INTO retained_builds (id) VALUES (?)')
+         : undefined;
+   for (const row of rows.iterate()) {
+      insert.run(...fields.map((key) => row[key]));
+      keep?.run(row.id);
+   }
+}
+
+/** Lock the project while transferring its contents and retiring its directory entry.
+ * @param input Explicit keep/delete decision and token from the confirmation dialog.
+ * @returns Nothing. The directory and any retained items commit together before source cleanup.
+ */
+export function removeSpace(input: unknown) {
+   const { mode, token } = removal.parse(input);
+   retireSpace((source, destination) => {
+      if (spaceRemoval().token !== token)
+         throw new UserError(
+            'El proyecto cambió. Vuelve a abrir el diálogo para revisar su contenido.'
+         );
+      if (mode === 'keep') for (const table of tables) preserve(source, destination, table);
+      source.exec(`
+         DELETE FROM overworlds;
+         DELETE FROM projects;
+         DELETE FROM model_plans;
+         DELETE FROM model_libraries;
+         DELETE FROM voxel_models;
+         DELETE FROM model_activity;
+         DELETE FROM visual_assets;
+         DELETE FROM sound_assets;
+         DELETE FROM preferences;
+      `);
    });
-   return insert(build.name, build.version, build, terrain);
 }

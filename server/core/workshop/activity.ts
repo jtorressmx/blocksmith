@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { ModelSummary } from '../../../shared/voxels.ts';
-import { database, transaction } from '../projects/database.ts';
+import { database, spaceAvailable, transaction } from '../projects/database.ts';
 import { modelSize } from './model-schema.ts';
 import type { prepareModel } from './models.ts';
 
@@ -22,7 +22,8 @@ export function modelActivity() {
    function close() {
       process.off('exit', close);
       clearTimeout(expiry);
-      if (groups.size) database.prepare('DELETE FROM model_activity WHERE session=?').run(session);
+      if (groups.size && spaceAvailable())
+         database.prepare('DELETE FROM model_activity WHERE session=?').run(session);
       groups.clear();
    }
    process.once('exit', close);
@@ -71,7 +72,8 @@ export function modelActivity() {
       groups.set(id, group);
       clearTimeout(expiry);
       expiry = setTimeout(() => {
-         database.prepare('DELETE FROM model_activity WHERE session=?').run(session);
+         if (spaceAvailable())
+            database.prepare('DELETE FROM model_activity WHERE session=?').run(session);
       }, idleMs).unref();
    }
 

@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Box, Boxes, Copy, FolderOpen, Plus, Upload } from 'lucide-react';
+import { ArrowDownWideNarrow, Box, Boxes, FolderOpen, Plus, Upload } from 'lucide-react';
 import { useState } from 'react';
 
 import type { LibraryProject } from '@shared/api.ts';
@@ -98,14 +98,6 @@ export function ProjectGrid({
                   <h1>{space.name}</h1>
                   <p className="muted">{releaseLabel(space.target)}</p>
                </div>
-               <button
-                  className="icon"
-                  aria-label="Copiar ID del proyecto"
-                  title="Copiar ID del proyecto"
-                  onClick={() => void app.copyId(space.id)}
-               >
-                  <Copy size={18} />
-               </button>
                <SpaceActions space={space} app={app} />
             </div>
             <div className="workspace-bar row">

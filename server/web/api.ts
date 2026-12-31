@@ -34,7 +34,7 @@ import {
    spaceInput,
 } from '../core/projects/database.ts';
 import { buildPreviews, stored } from '../core/projects/queries.ts';
-import { addToSpace, spaceChoices } from '../core/projects/space-actions.ts';
+import { removeSpace, spaceRemoval } from '../core/projects/space-actions.ts';
 import { assetWave } from '../core/workshop/sound-assets.ts';
 import { supportSteps } from '../core/inspection/support.ts';
 import { textureAsset } from '../core/workshop/visual-assets.ts';
@@ -79,10 +79,11 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'POST /api/space-name':
          renameSpace(await payload(req));
          return json(null);
-      case 'GET /api/space-library':
-         return json(spaceChoices());
-      case 'POST /api/space-library':
-         return json(await addToSpace(await payload(req), req.signal), 201);
+      case 'GET /api/space-removal':
+         return json(spaceRemoval());
+      case 'POST /api/space-removal':
+         removeSpace(await payload(req));
+         return json(null);
       case 'GET /api/setup': {
          const setup = configuration();
          if (!currentSpace()) starters(setup);

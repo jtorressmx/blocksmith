@@ -1,4 +1,4 @@
-import { Box, Copy, Plus, SearchX } from 'lucide-react';
+import { Box, Plus, SearchX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { ProjectSpace, SpaceDirectory } from '@shared/spaces.ts';
@@ -19,14 +19,13 @@ type CardInfo = ProjectSpace & { release: string };
  * @param props Card context.
  * @param props.project Workspace identity and version.
  * @param props.app Thumbnail lighting and clipboard actions.
- * @returns A square project link with four preview slots and an independent ID button.
+ * @returns A square project link with four preview slots and an action menu.
  */
 function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
    const { id, name, release } = project;
    const card = useRef<HTMLElement>(null);
    const [cover, set] = useState<Awaited<ReturnType<typeof spacePreview>>>();
    const [failed, fail] = useState(false);
-   const [revision, refreshCover] = useState(0);
    useEffect(() => {
       const element = card.current;
       if (!element) return;
@@ -69,7 +68,7 @@ function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
          request?.abort();
          window.clearTimeout(timer);
       };
-   }, [id, revision]);
+   }, [id]);
    const cells = cover
       ? [
            ...cover.models.map((item) => (
@@ -105,19 +104,7 @@ function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
                </h2>
                <p className="muted ellipsis">{release}</p>
             </div>
-            <button
-               className="icon"
-               title="Copiar ID del proyecto"
-               aria-label={'Copiar ID de ' + name}
-               onClick={() => void app.copyId(id)}
-            >
-               <Copy size={17} />
-            </button>
-            <SpaceActions
-               space={project}
-               app={app}
-               copied={() => refreshCover((value) => value + 1)}
-            />
+            <SpaceActions space={project} app={app} />
          </footer>
          {failed && !cover && (
             <span className="preview-error" role="status">

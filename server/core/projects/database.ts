@@ -99,6 +99,9 @@ function connect(file = 'projects.sqlite'): DatabaseSync {
          updated INTEGER NOT NULL,
          revision INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS retained_builds (
+         id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS overworlds (
          id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
          settings TEXT NOT NULL,
@@ -235,6 +238,14 @@ export function requireTarget(target: string) {
       throw new UserError('Este proyecto requiere ' + space.target + '.');
 }
 
+/** Check whether a previously bound session can still access its project. No inputs.
+ * @returns True for the global library or a registered project.
+ */
+export function spaceAvailable() {
+   const space = currentSpace();
+   return !space || !!profile.prepare('SELECT 1 FROM spaces WHERE id=?').get(space.id);
+}
+
 /** Resolve synchronous storage and bound idle disk connections. No inputs.
  * @returns Active project database.
  */
@@ -243,6 +254,7 @@ function activeDatabase() {
    if (!space) return profile;
    const id = space.id;
    let db = connections.get(id);
+   if (!db?.isTransaction && !spaceAvailable()) throw new UserError('Este proyecto se eliminó.');
    if (db) connections.delete(id);
    else {
       db = connect('space-' + id + '.sqlite');
@@ -303,13 +315,48 @@ export function setBlockLanguage(locale: string): void {
  * @returns The committed result. Failures roll back before propagating.
  */
 export function transaction<T>(write: () => T): T {
-   database.exec('BEGIN IMMEDIATE');
+   return locked(activeDatabase(), write);
+}
+
+/** Run a synchronous operation with a specific database's writer lock.
+ * @param db Database to commit or roll back.
+ * @param write Callback without arguments.
+ * @returns The callback result after a successful commit.
+ */
+function locked<T>(db: DatabaseSync, write: () => T): T {
+   db.exec('BEGIN IMMEDIATE');
    try {
       const result = write();
-      database.exec('COMMIT');
+      db.exec('COMMIT');
       return result;
    } catch (error) {
-      database.exec('ROLLBACK');
+      db.exec('ROLLBACK');
       throw error;
+   }
+}
+
+/** Retire the selected project with both databases locked. Publish the directory
+ * change and any retained data together before committing source cleanup.
+ * @param transfer Validate the selection and move or clear its contents using the source and profile connections.
+ * @returns Nothing. Failures during the transfer roll back both transactions.
+ */
+export function retireSpace(transfer: (source: DatabaseSync, destination: DatabaseSync) => void) {
+   const space = currentSpace();
+   if (!space) throw new UserError('Selecciona el proyecto que quieres eliminar.');
+   const source = activeDatabase();
+   locked(source, () =>
+      locked(profile, () => {
+         transfer(source, profile);
+         if (!profile.prepare('DELETE FROM spaces WHERE id=?').run(space.id).changes)
+            throw new UserError('El proyecto ya no existe.');
+      })
+   );
+   connections.delete(space.id);
+   try {
+      if (dataDir !== ':memory:') source.exec('VACUUM');
+   } catch {
+      process.emitWarning('No se pudo compactar el almacenamiento del proyecto eliminado.');
+   } finally {
+      source.close();
    }
 }

@@ -1,20 +1,19 @@
-import { Box, Boxes, CopyPlus, Ellipsis, FolderOpen, Pencil } from 'lucide-react';
+import { Copy, Ellipsis, FolderOpen, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import type { ProjectSpace, SpaceChoice } from '@shared/spaces.ts';
-import { addToSpace, message, renameSpace, spaceChoices, spaceLink } from '@/api/client.ts';
-import { releaseLabel } from '@/app/CreateSpaceDialog.tsx';
-import { fold, type Workspace } from '@/app/workspace.ts';
-import { Dialog, SearchBox } from '@/components/Controls.tsx';
+import type { ProjectSpace, SpaceRemoval, RemovalMode } from '@shared/spaces.ts';
+import { message, renameSpace, removeSpace, spaceRemoval, spaceLink } from '@/api/client.ts';
+import { navigateLibrary } from '@/api/space.ts';
+import type { Workspace } from '@/app/workspace.ts';
+import { Dialog } from '@/components/Controls.tsx';
 
-type Context = { space: ProjectSpace; app: Workspace; copied?: () => void };
-type Action = 'rename' | 'copy';
+type Context = { space: ProjectSpace; app: Workspace };
+type Action = 'rename' | 'remove';
 
-/** Edit a project label or add an independent snapshot of a standalone file.
+/** Edit a project label or review the fate of its contents before removal.
  * @param props Project operation and context.
  * @param props.app Refresh the project and display feedback.
  * @param props.space Destination observed when opening the action.
- * @param props.copied Refresh the destination cover after a copy, without arguments.
  * @param props.action Explicit operation chosen in the menu.
  * @param props.close Return to the card without arguments.
  * @returns A revision-checked form with inline failures.
@@ -23,33 +22,29 @@ function SpaceActionDialog({
    app,
    space,
    action,
-   copied,
    close,
 }: Context & { action: Action; close: () => void }) {
-   const copying = action === 'copy';
+   const removing = action === 'remove';
    const [observed] = useState(space);
    const [name, edit] = useState(observed.name);
-   const [items, setItems] = useState<SpaceChoice[]>();
-   const [query, search] = useState('');
-   const [selected, select] = useState<SpaceChoice>();
+   const [contents, review] = useState<SpaceRemoval>();
+   const [mode, decide] = useState<RemovalMode>();
    const [error, fail] = useState('');
    const [busy, pending] = useState(false);
-   const term = fold(query);
-   const matches = items?.filter((item) => fold(item.name).includes(term) || item.id === term);
    useEffect(() => {
-      if (!copying) return;
+      if (!removing) return;
       const controller = new AbortController();
       const { signal } = controller;
-      void spaceChoices(space.id, signal)
-         .then((choices) => {
-            if (!signal.aborted) setItems(choices);
+      void spaceRemoval(space.id, signal)
+         .then((snapshot) => {
+            if (!signal.aborted) review(snapshot);
          })
          .catch((error) => {
             if (!signal.aborted) fail(message(error));
          });
       return () => controller.abort();
-   }, [copying, space.id]);
-   const ready = copying ? !!selected : !!name.trim() && name.trim() !== observed.name;
+   }, [removing, space.id]);
+   const ready = removing ? !!contents && !!mode : !!name.trim() && name.trim() !== observed.name;
    /** Commit only the requested operation and refresh after a successful write. No inputs.
     * @returns Completion after reporting the outcome.
     */
@@ -58,8 +53,9 @@ function SpaceActionDialog({
       pending(true);
       fail('');
       try {
-         if (selected) {
-            await addToSpace(space.id, selected);
+         if (removing) {
+            if (!contents || !mode) return;
+            await removeSpace(space.id, contents.token, mode);
          } else await renameSpace(observed, name.trim());
       } catch (error) {
          fail(message(error));
@@ -67,72 +63,23 @@ function SpaceActionDialog({
          return;
       }
       close();
-      if (copying) copied?.();
       app.notify(
-         copying ? 'Copia añadida a «' + space.name + '».' : 'Nombre del proyecto actualizado.'
+         !removing
+            ? 'Nombre del proyecto actualizado.'
+            : mode === 'keep'
+              ? 'Proyecto eliminado. Sus elementos se conservaron sin proyecto.'
+              : 'Proyecto y contenido eliminados.'
       );
-      await app.refresh(!copying).catch((error) => app.notify(message(error)));
+      if (removing && app.config.space?.id === space.id) navigateLibrary('/', true);
+      else await app.refresh(!removing).catch((error) => app.notify(message(error)));
    }
    return (
       <Dialog
-         title={copying ? 'Añadir desde la biblioteca' : 'Renombrar proyecto'}
+         title={removing ? 'Eliminar proyecto' : 'Renombrar proyecto'}
          close={() => {
             if (!busy) close();
          }}
       >
-         {copying ? (
-            <div className="stack space-library">
-               <div>
-                  <strong>{space.name}</strong>
-                  <p className="muted">{releaseLabel(space.target)}</p>
-               </div>
-               {!items ? (
-                  !error && <p role="status">Cargando archivos…</p>
-               ) : !items.length ? (
-                  <p>No hay archivos independientes compatibles con esta versión.</p>
-               ) : (
-                  <>
-                     <SearchBox
-                        label="Buscar por nombre o ID"
-                        value={query}
-                        change={(value) => {
-                           search(value);
-                           select(undefined);
-                           fail('');
-                        }}
-                     />
-                     <div className="space-choices" role="group" aria-label="Archivos compatibles">
-                        {matches?.length ? (
-                           matches.map((item) => (
-                              <button
-                                 key={item.kind + item.id}
-                                 disabled={busy}
-                                 aria-pressed={selected === item}
-                                 onClick={() => {
-                                    select(item);
-                                    fail('');
-                                 }}
-                              >
-                                 {item.kind === 'build' ? <Boxes size={20} /> : <Box size={20} />}
-                                 <span className="grow">
-                                    <strong>{item.name}</strong>
-                                    <small>
-                                       {item.kind === 'build' ? 'Construcción' : 'Modelo 3D'}
-                                    </small>
-                                 </span>
-                              </button>
-                           ))
-                        ) : (
-                           <p className="muted">Sin resultados</p>
-                        )}
-                     </div>
-                     <p className="muted">
-                        Se copiará la versión actual. El original seguirá en su biblioteca.
-                     </p>
-                  </>
-               )}
-            </div>
-         ) : null}
          <form
             className="stack"
             onSubmit={(e) => {
@@ -140,7 +87,55 @@ function SpaceActionDialog({
                void submit();
             }}
          >
-            {!copying && (
+            {removing ? (
+               <>
+                  <strong>¿Qué quieres hacer con el contenido de «{observed.name}»?</strong>
+                  {contents ? (
+                     <>
+                        <p className="muted">
+                           {contents.builds} construcciones · {contents.models} modelos 3D ·{' '}
+                           {contents.libraries} librerías · {contents.plans} fichas pendientes
+                        </p>
+                        <div className="stack removal-options">
+                           <label>
+                              <input
+                                 type="radio"
+                                 name="removal"
+                                 disabled={busy}
+                                 checked={mode === 'keep'}
+                                 onChange={() => decide('keep')}
+                              />
+                              <span>
+                                 Eliminar solo el proyecto
+                                 <small>
+                                    Conservar todo el contenido en las secciones generales, sin
+                                    proyecto.
+                                 </small>
+                              </span>
+                           </label>
+                           <label>
+                              <input
+                                 type="radio"
+                                 name="removal"
+                                 disabled={busy}
+                                 checked={mode === 'delete'}
+                                 onChange={() => decide('delete')}
+                              />
+                              <span>
+                                 Eliminar el proyecto y su contenido
+                                 <small>
+                                    Se eliminarán todos sus elementos e historiales. Esta acción no
+                                    se puede deshacer.
+                                 </small>
+                              </span>
+                           </label>
+                        </div>
+                     </>
+                  ) : (
+                     !error && <p role="status">Consultando contenido…</p>
+                  )}
+               </>
+            ) : (
                <label>
                   Nombre del proyecto
                   <input
@@ -164,8 +159,17 @@ function SpaceActionDialog({
                <button type="button" className="btn" disabled={busy} onClick={close}>
                   Cancelar
                </button>
-               <button className="btn primary" disabled={busy || !ready}>
-                  {busy ? 'Guardando…' : copying ? 'Añadir copia' : 'Guardar nombre'}
+               <button
+                  className={removing ? 'btn danger' : 'btn primary'}
+                  disabled={busy || !ready}
+               >
+                  {busy
+                     ? 'Guardando…'
+                     : !removing
+                       ? 'Guardar nombre'
+                       : mode === 'delete'
+                         ? 'Eliminar todo'
+                         : 'Eliminar proyecto'}
                </button>
             </div>
          </form>
@@ -177,10 +181,9 @@ function SpaceActionDialog({
  * @param props Project context.
  * @param props.app Library refresh and notification callbacks.
  * @param props.space Project owning the action menu.
- * @param props.copied Request a new cover without arguments after adding a copy.
- * @returns A keyboard-accessible menu with scoped gallery links and editing dialogs.
+ * @returns A keyboard-accessible menu with clipboard, editing and removal actions.
  */
-export function SpaceActions({ space, app, copied }: Context) {
+export function SpaceActions({ space, app }: Context) {
    const id = useId();
    const menu = useRef<HTMLDivElement>(null);
    const trigger = useRef<HTMLButtonElement>(null);
@@ -212,21 +215,21 @@ export function SpaceActions({ space, app, copied }: Context) {
                   Abrir proyecto
                </a>
             )}
-            <a href={spaceLink(space.id, 'construcciones')}>
-               <Boxes size={16} />
-               Ver construcciones
-            </a>
-            <a href={spaceLink(space.id, 'modelos')}>
-               <Box size={16} />
-               Ver modelos 3D
-            </a>
-            <button onClick={() => choose('copy')}>
-               <CopyPlus size={16} />
-               Añadir desde la biblioteca
+            <button
+               onClick={() => {
+                  menu.current?.hidePopover();
+                  void app.copyId(space.id);
+               }}
+            >
+               <Copy size={16} /> Copiar ID del proyecto
             </button>
             <button onClick={() => choose('rename')}>
                <Pencil size={16} />
                Renombrar proyecto
+            </button>
+            <button className="remove-space" onClick={() => choose('remove')}>
+               <Trash2 size={16} />
+               Eliminar proyecto
             </button>
          </div>
          {action && (
@@ -234,7 +237,6 @@ export function SpaceActions({ space, app, copied }: Context) {
                app={app}
                space={space}
                action={action}
-               copied={copied}
                close={() => show(undefined)}
             />
          )}

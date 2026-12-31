@@ -1,8 +1,8 @@
 import type {
    ProjectSpace,
-   SpaceChoice,
+   RemovalMode,
    SpaceDirectory,
-   SpaceSource,
+   SpaceRemoval,
    SpaceTarget,
 } from '@shared/spaces.ts';
 import { apiUrl, navigateLibrary } from './space.ts';
@@ -130,30 +130,30 @@ export async function renameSpace(space: ProjectSpace, name: string) {
    );
 }
 
-/** Read the standalone choices for a destination.
- * @param id Destination project UUID.
+/** Read the saved contents before asking for a deletion decision.
+ * @param id Project being reviewed.
  * @param signal Cancellation on dismissal.
- * @returns Compatible constructions and models.
+ * @returns Resource counts and confirmation token.
  */
-export async function spaceChoices(id: string, signal: AbortSignal): Promise<SpaceChoice[]> {
-   return (await request('space-library', { signal }, id)).json();
+export async function spaceRemoval(id: string, signal: AbortSignal): Promise<SpaceRemoval> {
+   return (await request('space-removal', { signal }, id)).json();
 }
 
-/** Import an independent copy of an observed resource.
- * @param destination Registered project UUID.
- * @param source Standalone resource and its observed revision.
- * @returns Completion after committing the copy.
+/** Retire a project only if the reviewed content is still current.
+ * @param id Registered project identifier.
+ * @param token Observed revisions.
+ * @param mode Whether to keep items in the global library or delete them.
+ * @returns Completion once the directory change commits.
  */
-export async function addToSpace(destination: string, source: SpaceSource) {
-   const { kind, id, revision } = source;
+export async function removeSpace(id: string, token: string, mode: RemovalMode) {
    await request(
-      'space-library',
+      'space-removal',
       {
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify({ kind, id, revision }),
+         body: JSON.stringify({ token, mode }),
       },
-      destination
+      id
    );
 }
 

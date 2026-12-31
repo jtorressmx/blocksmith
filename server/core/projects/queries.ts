@@ -80,7 +80,7 @@ function collectEmpty(open?: string): void {
    const now = Date.now();
    const candidates = database
       .prepare(
-         `SELECT p.id,p.revision,p.updated ${latest} WHERE s.count=0 AND p.updated<=? AND NOT EXISTS (SELECT 1 FROM overworlds WHERE id=p.id)`
+         `SELECT p.id,p.revision,p.updated ${latest} WHERE s.count=0 AND p.updated<=? AND NOT EXISTS (SELECT 1 FROM retained_builds WHERE id=p.id) AND NOT EXISTS (SELECT 1 FROM overworlds WHERE id=p.id)`
       )
       .all(now - emptyLifetime / 2);
    for (const { id, revision, updated } of candidates) {
@@ -127,20 +127,6 @@ export function buildPreviews(slots: number): Project[] {
       .map(summary);
 }
 
-/** List nonempty construction candidates without triggering the gallery's cleanup pass.
- * @param version Exact destination release.
- * @returns Identifiers and current revisions in recency order.
- */
-export function buildChoices(version: string) {
-   const fields = row.pick({ id: true, name: true, revision: true });
-   return database
-      .prepare(
-         `SELECT p.id,p.name,p.revision ${latest} WHERE p.version=? AND (s.count>0 OR EXISTS (SELECT 1 FROM overworlds WHERE id=p.id)) ORDER BY p.updated DESC,p.rowid DESC`
-      )
-      .all(version)
-      .map((entry) => fields.parse(entry));
-}
-
 /** List builds and preloaded worlds without reading their block payloads.
  * @param open Optional workspace currently open in a viewer, including an empty one.
  * @returns Visible summaries in stable recency order.
@@ -149,7 +135,7 @@ export function list(open?: string): Project[] {
    collectEmpty(open);
    return database
       .prepare(
-         `SELECT ${columns} ${latest} WHERE ? OR s.count>0 OR p.id=? OR EXISTS (SELECT 1 FROM overworlds WHERE id=p.id) ORDER BY p.updated DESC,p.rowid DESC`
+         `SELECT ${columns} ${latest} WHERE ? OR s.count>0 OR p.id=? OR EXISTS (SELECT 1 FROM retained_builds WHERE id=p.id) OR EXISTS (SELECT 1 FROM overworlds WHERE id=p.id) ORDER BY p.updated DESC,p.rowid DESC`
       )
       .all(currentSpace() ? 1 : 0, open ?? null)
       .map(summary);
