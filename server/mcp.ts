@@ -10,7 +10,6 @@ import { z } from 'zod';
 import { UserError } from './core/limits.ts';
 import {
    createSpace,
-   defaultSpace,
    findSpace,
    inSpace,
    spaceDirectory,
@@ -29,8 +28,25 @@ import { registerMaps } from './mcp/map-tools.ts';
 import { registerModCatalog } from './mcp/mod-tools.ts';
 import { registerModels } from './mcp/model-tools.ts';
 import { instructions, registerPrompt } from './mcp/prompt.ts';
-import { addition, agentAudience, query, reply } from './mcp/protocol.ts';
+import { addition, agentAudience, failure, query, reply } from './mcp/protocol.ts';
 import { registerReferences } from './mcp/reference-tools.ts';
+
+const unscopedTools = new Set([
+   'list_workspaces',
+   'select_workspace',
+   'create_workspace',
+   'get_design_guide',
+   'set_session_task',
+   'list_versions',
+   'list_mod_targets',
+   'get_mod_rules',
+   'get_mod_catalog',
+   'search_mod_api',
+   'search_mod_resources',
+   'search_blocks',
+   'plan_palette',
+   'search_references',
+]);
 
 /** Register the same Blocksmith tools, including mod discovery, for both stdio protocol eras.
  * @param context SDK context indicating which protocol era opened the connection.
@@ -38,52 +54,52 @@ import { registerReferences } from './mcp/reference-tools.ts';
  */
 function createHost({ era }: McpRequestContext): McpServer {
    const host = new McpServer({ name: 'blocksmith', version: mcpBuild }, { instructions });
-   let assigned: ReturnType<typeof findSpace> | undefined;
+   let selected: ReturnType<typeof findSpace> | undefined;
    const pinnedError =
       'Esta conexión ya tiene proyecto. Abre otra conexión para conservar tus borradores.';
    host.registerTool(
       'list_workspaces',
       {
          description:
-            'List versioned projects, catalog targets, default assignment for new agents and current connection workspace. Each contains builds, maps, model libraries and media. Legacy is the previous shared library.',
+            'List versioned projects, catalog targets and the project explicitly selected for this connection. Each contains builds, maps, model libraries and media. Legacy is the previous shared library.',
          annotations: query,
          inputSchema: {},
       },
       () =>
          reply(() => ({
             ...spaceDirectory(),
-            current: assigned === undefined ? null : (assigned?.id ?? 'legacy'),
+            current: selected === undefined ? null : (selected?.id ?? 'legacy'),
          }))
    );
    host.registerTool(
       'select_workspace',
       {
          description:
-            'Bind this connection to an existing project UUID or legacy before working. Omit id to use the desktop assignment. The selection stays fixed for this connection.',
+            'Bind this connection to an existing project UUID or legacy before working. Pass the ID copied from the project card or resolved from list_workspaces. The selection stays fixed for this connection.',
          annotations: addition,
-         inputSchema: { id: z.union([z.uuid(), z.literal('legacy')]).optional() },
+         inputSchema: { id: z.union([z.uuid(), z.literal('legacy')]) },
       },
       ({ id }) =>
          reply(() => {
-            if (assigned !== undefined && id && id !== (assigned?.id ?? 'legacy'))
+            if (selected !== undefined && id !== (selected?.id ?? 'legacy'))
                throw new UserError(pinnedError);
-            if (assigned === undefined) assigned = findSpace(id ?? defaultSpace());
-            return assigned ?? { id: 'legacy' };
+            if (selected === undefined) selected = findSpace(id);
+            return selected ?? { id: 'legacy' };
          })
    );
    host.registerTool(
       'create_workspace',
       {
          description:
-            'Create a named project using an exact target from list_workspaces, bind this unused connection and make it the default for new agents. Use only when asked for a new project.',
+            'Create a named project using an exact target from list_workspaces, and select it only for this connection. Use only when asked for a new project.',
          annotations: addition,
          inputSchema: spaceInput,
       },
       (input) =>
          reply(() => {
-            if (assigned !== undefined) throw new UserError(pinnedError);
-            assigned = createSpace(input);
-            return assigned;
+            if (selected !== undefined) throw new UserError(pinnedError);
+            selected = createSpace(input);
+            return selected;
          })
    );
    registerCatalog(host);
@@ -103,7 +119,7 @@ function createHost({ era }: McpRequestContext): McpServer {
       {
          title: 'Blocksmith activity',
          description:
-            'Return the assigned workspace and show one short public summary per project or model, such as “Ampliando el pingüino”. Update when switching work. Use title:null when done. Keep private details and tool names out of the title. The connection and private drafts remain available.',
+            'Return the selected workspace or null and show one short public summary per project or model, such as “Ampliando el pingüino”. Update when switching work. Use title:null when done. Keep private details and tool names out of the title. The connection and private drafts remain available.',
          annotations: addition,
          inputSchema: {
             title: z
@@ -117,7 +133,7 @@ function createHost({ era }: McpRequestContext): McpServer {
       },
       ({ title }) =>
          reply(() => ({
-            workspace: assigned ?? { id: 'legacy' },
+            workspace: selected === undefined ? null : (selected ?? { id: 'legacy' }),
             task: title,
             visible: (title === null ? session?.finish() : session?.describe(title)) ?? false,
          }))
@@ -125,7 +141,7 @@ function createHost({ era }: McpRequestContext): McpServer {
    host.server.onclose = () => {
       session?.close();
       closeLiveSession();
-      inSpace(assigned ?? null, closeModels);
+      inSpace(selected ?? null, closeModels);
    };
    host.server.use('tools/call', async (request, context, next) => {
       const tool = request.params?.name;
@@ -137,17 +153,17 @@ function createHost({ era }: McpRequestContext): McpServer {
                ? client.name
                : (host.server.getClientVersion()?.name ?? 'Cliente MCP'),
             () => connection.close(),
-            () => assigned?.name ?? (assigned === null ? 'Biblioteca anterior' : undefined)
+            () => selected?.name ?? (selected === null ? 'Biblioteca anterior' : undefined)
          );
       }
-      if (
-         assigned === undefined &&
-         !['list_workspaces', 'select_workspace', 'create_workspace', 'get_design_guide'].includes(
-            typeof tool === 'string' ? tool : ''
-         )
-      )
-         assigned = findSpace(defaultSpace());
-      const result = await inSpace(assigned ?? null, async () =>
+      if (selected === undefined && (typeof tool !== 'string' || !unscopedTools.has(tool))) {
+         return failure(
+            new UserError(
+               'Selecciona el proyecto con select_workspace e indica su ID. Usa list_workspaces para consultar los proyectos disponibles.'
+            )
+         );
+      }
+      const result = await inSpace(selected ?? null, async () =>
          session && tool !== 'get_design_guide' && tool !== 'set_session_task'
             ? await session.run(() => next(request, context))
             : await next(request, context)

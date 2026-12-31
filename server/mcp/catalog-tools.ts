@@ -95,7 +95,7 @@ export function registerCatalog(server: McpServer): void {
       'list_versions',
       {
          description:
-            'Within the assigned workspace release, list installed Java clients and built-in Bedrock targets with layers, compatible flat templates and terrain capabilities. Reuse id as version. Only entries with terrain support create_project.world.',
+            'Within the selected release if any, list installed Java clients and built-in Bedrock targets with layers, compatible flat templates and terrain capabilities. Reuse id as version. Only entries with terrain support create_project.world.',
          annotations: query,
          inputSchema: { edition },
       },

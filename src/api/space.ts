@@ -14,10 +14,7 @@ export function bindSpace(id: string) {
  */
 export function apiUrl(route: string) {
    const path = '/api/' + route;
-   if (
-      !selected ||
-      ['agents', 'select-folder', 'select-world', 'spaces', 'assignment'].includes(route)
-   )
+   if (!selected || ['agents', 'select-folder', 'select-world', 'spaces'].includes(route))
       return path;
    return path + (route.includes('?') ? '&' : '?') + 'workspace=' + encodeURIComponent(selected);
 }

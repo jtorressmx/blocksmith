@@ -78,10 +78,7 @@ export function CreateSpaceDialog({
                   ))}
                </Select>
             </label>
-            <p className="muted">
-               Las construcciones y los modelos compartirán esta versión. Los nuevos agentes
-               trabajarán en este proyecto.
-            </p>
+            <p className="muted">Las construcciones y los modelos compartirán esta versión.</p>
             {error && (
                <p className="error" role="alert">
                   {error}

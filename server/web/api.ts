@@ -26,7 +26,6 @@ import { galleryModels } from '../core/workshop/activity.ts';
 import { exportModelProject, importModelProject } from '../core/workshop/model-project.ts';
 import { listModels, modelCover, workshopModel } from '../core/workshop/models.ts';
 import {
-   assignSpace,
    createSpace,
    currentSpace,
    spaceDirectory,
@@ -70,8 +69,6 @@ export async function api(req: Request, url: URL): Promise<Response> {
          return json(spaceDirectory());
       case 'POST /api/spaces':
          return json(createSpace(spaceInput.parse(await payload(req))));
-      case 'POST /api/assignment':
-         return json(assignSpace(z.object({ id: z.string() }).parse(await payload(req)).id));
       case 'GET /api/setup': {
          const setup = configuration();
          if (!currentSpace()) starters(setup);

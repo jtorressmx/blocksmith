@@ -149,7 +149,6 @@ export function App() {
          if (index)
             setDirectory((previous) =>
                previous &&
-               previous.assigned === index.assigned &&
                previous.spaces.length === index.spaces.length &&
                index.spaces.every((space, i) => space.id === previous.spaces[i].id)
                   ? previous

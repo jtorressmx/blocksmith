@@ -68,24 +68,21 @@ async function request(
    return response;
 }
 
-/** Read available projects and default assignment. No inputs.
+/** Read available projects and supported targets. No inputs.
  * @returns Current directory.
  */
 export async function spaces(): Promise<SpaceDirectory> {
    return (await request('spaces')).json();
 }
 
-/** Open an existing project or create one and assign new agents.
+/** Open an existing project or create a project.
  * @param selection Existing project or creation data.
  * @param selection.id Registered project to open.
- * @param selection.assign Whether to assign future agents.
  * @param selection.name New project label.
  * @param selection.target Catalog release.
  * @returns Completion after starting navigation.
  */
-export async function openSpace(
-   selection: { id: string; assign: boolean } | { name: string; target: SpaceTarget }
-) {
+export async function openSpace(selection: { id: string } | { name: string; target: SpaceTarget }) {
    const options = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -94,7 +91,6 @@ export async function openSpace(
    let id: string;
    if ('id' in selection) {
       id = selection.id;
-      if (selection.assign) await request('assignment', options);
    } else {
       const created: ProjectSpace = await (await request('spaces', options)).json();
       id = created.id;
@@ -115,7 +111,7 @@ export async function setup(): Promise<{ config: Setup; directory: SpaceDirector
    bindSpace(
       saved && (saved === 'legacy' || directory.spaces.some((item) => item.id === saved))
          ? saved
-         : directory.assigned
+         : 'legacy'
    );
    return { config: await (await request('setup')).json(), directory };
 }

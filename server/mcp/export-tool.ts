@@ -97,7 +97,7 @@ export function registerExport(server: McpServer): void {
       'list_mod_targets',
       {
          description:
-            'Within the assigned workspace release, list static Minecraft export profiles by default. Use view releases to group catalog availability and export contracts by exact Java Fabric or Bedrock release. kind filters export capabilities only. Use catalog-enabled IDs for API searches and a listed export revision for get_mod_rules.',
+            'Within the selected release if any, list static Minecraft export profiles by default. Use view releases to group catalog availability and export contracts by exact Java Fabric or Bedrock release. kind filters export capabilities only. Use catalog-enabled IDs for API searches and a listed export revision for get_mod_rules.',
          annotations: query,
          inputSchema: z.strictObject({
             kind: modKind.optional(),

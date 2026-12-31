@@ -143,18 +143,8 @@ export function findSpace(id: string): ProjectSpace | null {
    return entry.parse(row);
 }
 
-/** Read the default for new agents. No inputs.
- * @returns Assigned project ID or legacy.
- */
-export function defaultSpace() {
-   return String(
-      profile.prepare("SELECT value FROM preferences WHERE key='agent-space'").get()?.value ??
-         'legacy'
-   );
-}
-
 /** List projects and supported releases. No inputs.
- * @returns Project directory and agent default.
+ * @returns Project directory and catalog targets.
  */
 export function spaceDirectory() {
    return {
@@ -162,22 +152,11 @@ export function spaceDirectory() {
          .prepare('SELECT * FROM spaces ORDER BY rowid DESC')
          .all()
          .map((row) => entry.parse(row)),
-      assigned: defaultSpace(),
       targets: modCatalogs.map((item) => item.id),
    };
 }
 
-/** Select the default for future connections.
- * @param id Project ID or legacy.
- * @returns Selected ID.
- */
-export function assignSpace(id: string) {
-   findSpace(id);
-   profile.prepare("INSERT OR REPLACE INTO preferences VALUES ('agent-space',?)").run(id);
-   return id;
-}
-
-/** Create a versioned project and assign new agents atomically.
+/** Register a versioned project without affecting other sessions.
  * @param input Project details.
  * @param input.name Unique single-line label.
  * @param input.target Exact release.
@@ -185,21 +164,13 @@ export function assignSpace(id: string) {
  */
 export function createSpace(input: z.infer<typeof spaceInput>) {
    const space = entry.parse({ ...input, id: randomUUID() });
-   profile.exec('BEGIN IMMEDIATE');
-   try {
-      if (
-         !profile
-            .prepare('INSERT OR IGNORE INTO spaces VALUES(?,?,?)')
-            .run(space.id, space.name, space.target).changes
-      )
-         throw new UserError('Ya existe un proyecto con ese nombre.');
-      assignSpace(space.id);
-      profile.exec('COMMIT');
-      return space;
-   } catch (error) {
-      profile.exec('ROLLBACK');
-      throw error;
-   }
+   if (
+      !profile
+         .prepare('INSERT OR IGNORE INTO spaces VALUES(?,?,?)')
+         .run(space.id, space.name, space.target).changes
+   )
+      throw new UserError('Ya existe un proyecto con ese nombre.');
+   return space;
 }
 
 /** Bind asynchronous operations to a single project.

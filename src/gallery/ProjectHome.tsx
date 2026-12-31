@@ -1,4 +1,4 @@
-import { ArrowRight, Bot, Check, Copy, Folder, FolderOpen, Plus } from 'lucide-react';
+import { ArrowRight, Copy, Folder, FolderOpen, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import type { LibraryProject } from '@shared/api.ts';
@@ -15,7 +15,7 @@ import './project-home.css';
 /** Present the active project and the other available workspaces.
  * @param props Home page state.
  * @param props.app Current project settings and actions.
- * @param props.directory Projects and the default for new agents.
+ * @param props.directory Available projects and releases.
  * @param props.builds All constructions in the open project.
  * @param props.models Workshop families and pending model activity.
  * @returns Project creation, current contents and scoped navigation.
@@ -41,16 +41,15 @@ export function ProjectHome({
       { id: 'legacy', name: 'Biblioteca anterior', label: 'Varias versiones' },
    ].filter((s) => s.id !== id);
 
-   /** Open another library without reassigning agents unless requested.
+   /** Open a project in the local interface.
     * @param next Registered project ID or legacy.
-    * @param assign Change the destination of future connections.
     * @returns Completion after navigation or an error message.
     */
-   async function open(next: string, assign = false) {
+   async function open(next: string) {
       if (busy) return;
       pending(true);
       try {
-         await openSpace({ id: next, assign });
+         await openSpace({ id: next });
       } catch (e) {
          app.notify(message(e));
          pending(false);
@@ -97,17 +96,6 @@ export function ProjectHome({
                      </div>
                   </div>
                   <div className="row workspace-tools">
-                     {directory.assigned === id ? (
-                        <span className="agent-destination">
-                           <Check size={16} />
-                           Asignado a nuevos agentes
-                        </span>
-                     ) : (
-                        <button className="btn" disabled={busy} onClick={() => void open(id, true)}>
-                           <Bot size={17} />
-                           Asignar a nuevos agentes
-                        </button>
-                     )}
                      {active && (
                         <button
                            className="icon"
@@ -136,9 +124,6 @@ export function ProjectHome({
                            <strong>{other.name}</strong>
                            <small>{other.label}</small>
                         </span>
-                        {directory.assigned === other.id && (
-                           <Bot size={18} aria-label="Asignado a nuevos agentes" />
-                        )}
                         <span className="wide">Abrir</span>
                         <ArrowRight size={17} />
                      </button>

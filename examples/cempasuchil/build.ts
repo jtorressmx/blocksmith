@@ -74,8 +74,9 @@ async function build() {
    client.stdin.write(
       JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n'
    );
-   await call('set_session_task', { title: 'Componiendo el bosque de cempasúchil' });
    const version = 'bedrock:1.26.70';
+   await call('create_workspace', { name: 'Bosque de cempasúchil', target: version });
+   await call('set_session_task', { title: 'Componiendo el bosque de cempasúchil' });
    const project = z.object({ id: z.uuid(), revision: z.number() });
    const created = project.parse(
       await call('create_project', {
