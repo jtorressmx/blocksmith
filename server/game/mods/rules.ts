@@ -89,6 +89,7 @@ const creatureV1 = {
 const animalV2 = {
    ...creatureV1,
    schema: animalSpec,
+   automatic: [...creatureV1.automatic, 'test function'],
    actions: [...creatureV1.actions, ...Object.keys(animalBehavior.shape)],
    units: { ...creatureV1.units, eggSeconds: 'seconds', loot: 'items per adult' },
 };

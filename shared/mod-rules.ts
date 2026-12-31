@@ -108,6 +108,15 @@ export function supportsBedrock(version: string): boolean {
    return bedrockV1.includes(version);
 }
 
+/** Select the correct function separator for a species test.
+ * @param spec Validated animal registration.
+ * @param target Exact engine and rules release.
+ * @returns Player command for the optional in-game demonstration.
+ */
+export function animalTestCommand(spec: AnimalSpec, target: ModTarget): string {
+   return '/function ' + spec.namespace + (target.edition === 'java' ? ':' : '/') + 'test';
+}
+
 /** Resolve a stable contract without consulting the host's installed clients.
  * @param key Target, contract revision and element being configured.
  * @param key.target Exact catalog ID.

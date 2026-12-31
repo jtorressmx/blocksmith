@@ -5,7 +5,7 @@ import type { EntitySpec } from '../../../shared/mod-rules.ts';
 import { bedrockGoals, bedrockLoot, lifeStages } from './bedrock-animal.ts';
 import { bedrockPacks } from './bedrock-pack.ts';
 import type { EntityMesh } from './entity-mesh.ts';
-import { json } from './pack.ts';
+import { animalTest, json } from './pack.ts';
 
 const faceSource: Record<Side, Side> = {
    north: 'south',
@@ -146,6 +146,8 @@ export function bedrockEntity(
    const model = 'geometry.' + key;
    const texture = 'textures/entity/' + key;
    const look = 'animation.' + key + '.look';
+   if ('panic' in spec)
+      behavior['functions/' + spec.namespace + '/test.mcfunction'] = animalTest(spec);
    const loot = 'loot_tables/entities/' + key + '.json';
    if ('panic' in spec && spec.loot.length) behavior[loot] = bedrockLoot(spec);
    behavior['entities/' + key + '.json'] = entityBehavior(identifier, spec, version, loot);

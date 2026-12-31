@@ -46,6 +46,7 @@ export const animalBehavior = z.strictObject({
       .describe('Independent guaranteed adult death drops. Empty disables drops.'),
 });
 export type AnimalBehavior = z.infer<typeof animalBehavior>;
+export const presetName = z.enum(['duck', 'chicken', 'cow']);
 export const animalPresets = {
    duck: {
       panic: true,
@@ -83,7 +84,7 @@ export const animalPresets = {
          { item: 'leather', count: 1 },
       ],
    },
-} satisfies Record<string, AnimalBehavior>;
+} satisfies Record<z.infer<typeof presetName>, AnimalBehavior>;
 export const neutralBehavior: AnimalBehavior = {
    panic: true,
    paddle: false,

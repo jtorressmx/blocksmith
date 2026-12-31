@@ -6,6 +6,7 @@ import { blockCommands, type BlockRequest, blockSpec } from '../../../shared/blo
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
+   animalTestCommand,
    fabric1211,
    modConfiguration,
    modFilename,
@@ -144,6 +145,14 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          bytes,
          filename: modFilename(spec, target, revision),
          summon: summonCommand(spec),
+         ...('panic' in spec
+            ? {
+                 test: animalTestCommand(spec, target),
+                 warning: spec.paddle
+                    ? 'Use a fresh flat world. The test replaces a 13 × 15 × 3 volume below ground toward +Z with a pond, spawns two adults and gives test items.'
+                    : 'The test spawns two adults and supplies enabled interaction items.',
+              }
+            : {}),
          scope: 'panic' in spec ? 'animal' : 'rigid-passive-entity',
          spec,
       };

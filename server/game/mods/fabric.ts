@@ -7,7 +7,7 @@ import type { EntityMesh } from './entity-mesh.ts';
 import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
 import { entrypoint, fabricClasses } from './fabric-runtime.ts';
-import { json, testFunction } from './pack.ts';
+import { animalTest, json, testFunction } from './pack.ts';
 
 /** Stamp Fabric metadata and localized names for a single game registry.
  * @param spec Registered element and display name.
@@ -56,7 +56,12 @@ export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision:
       zipSync({
          ...metadata(spec, revision),
          ...(await fabricEntityClasses(spec, mesh)),
-         ...('panic' in spec ? animalLoot(spec) : {}),
+         ...('panic' in spec
+            ? {
+                 ...animalLoot(spec),
+                 ['data/' + spec.namespace + '/function/test.mcfunction']: animalTest(spec),
+              }
+            : {}),
          ['assets/' + spec.namespace + '/textures/entity/' + spec.path + '.png']: mesh.png,
       })
    );
