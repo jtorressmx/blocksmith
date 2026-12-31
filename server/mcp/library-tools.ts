@@ -167,14 +167,34 @@ export function registerLibrary(server: McpServer): void {
       'list_projects',
       {
          description:
-            'List up to 100 projects with saved blocks or terrain by recency with UUIDs, names, editions, versions, dimensions and revisions.',
+            'Find projects with saved blocks or terrain by name, UUID or edition. Results include UUIDs and revisions in recency order. Follow nextOffset within the same filters.',
          annotations: query,
-         inputSchema: { offset, edition },
+         inputSchema: {
+            offset,
+            edition,
+            query: z
+               .string()
+               .trim()
+               .max(80)
+               .optional()
+               .describe('Substring of the project name or UUID.'),
+            limit: z.int().min(1).max(100).optional().describe('Page size. Defaults to 100.'),
+         },
       },
-      ({ offset = 0, edition }) =>
+      ({ offset = 0, edition, query, limit = 100 }) =>
          reply(() => {
-            const projects = list().filter((project) => !edition || project.edition === edition);
-            return { total: projects.length, projects: projects.slice(offset, offset + 100) };
+            const term = query?.toLowerCase();
+            const projects = list().filter(
+               (project) =>
+                  (!edition || project.edition === edition) &&
+                  (!term || project.name.toLowerCase().includes(term) || project.id.includes(term))
+            );
+            const end = offset + limit;
+            return {
+               total: projects.length,
+               projects: projects.slice(offset, end),
+               nextOffset: end < projects.length ? end : undefined,
+            };
          })
    );
    server.registerTool(

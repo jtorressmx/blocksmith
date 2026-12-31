@@ -339,7 +339,7 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Inspect a saved project or draft. Returns revision, bounds, layers, entities, support and up to 100 material states per page. Use zone for local bounds and materials. Use get_map for places, read_region for exact cells and get_design_guide for design work.',
+            'Inspect a saved project or draft. Returns revision, bounds, layers, entities, support and up to 100 material states per page. Follow nextOffset for more states. Use zone for local bounds and materials, get_map for places and read_region for exact cells.',
          annotations: query,
          inputSchema: { id, offset, previewId: previewId.optional(), zone: zoneId },
       },
@@ -397,7 +397,7 @@ export function registerInspection(server: McpServer): void {
       'read_region',
       {
          description:
-            'Use positions alone to check exact states including air at up to 64 cells or waypoint IDs. For an area use a zone or two inclusive corners. Returns 512 occupied [x,y,z,paletteIndex] per page with zero-based local indices. On world projects probes label source and the first modelCount blocks of each page are authored, followed by terrain. Complete area reads can satisfy designChecks, probes cannot.',
+            'Use positions alone to check exact states including air at up to 64 cells or waypoint IDs. For an area use a zone or two inclusive corners and follow nextOffset. Each page contains up to 512 occupied [x,y,z,paletteIndex] with local indices. In terrain projects each page starts with modelCount authored blocks. Complete single-page area reads can satisfy designChecks.',
          annotations: query,
          inputSchema: {
             id,

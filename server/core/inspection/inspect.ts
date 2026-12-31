@@ -122,6 +122,7 @@ export function inspect(id: string, offset: number, previewId?: string, zoneId?:
       flatSpans: offset === 0 ? flatSpans({ blocks, palette }) : undefined,
       states: materials.length,
       materials: materials.slice(offset, offset + 100),
+      nextOffset: offset + 100 < materials.length ? offset + 100 : undefined,
    };
 }
 
@@ -223,5 +224,14 @@ export function region(
    const selection = new Grid({ palette: keys, blocks: page }).compact();
    if (!baseOnly && previewId && !offset && total === page.length)
       recordInspection(previewId, area, false);
-   return { revision, previewId, layers, layer, total, modelCount, ...selection };
+   return {
+      revision,
+      previewId,
+      layers,
+      layer,
+      total,
+      modelCount,
+      ...selection,
+      nextOffset: offset + page.length < total ? offset + page.length : undefined,
+   };
 }

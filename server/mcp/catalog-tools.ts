@@ -116,7 +116,7 @@ export function registerCatalog(server: McpServer): void {
       'search_blocks',
       {
          description:
-            'Use ids for exact blocks grouped by placement properties and defaults. Aliases include snow_layer for snow[layers=1..8] and native Bedrock names. Shared IDs take precedence. The bedrock field describes group defaults. Use query for discovery by ID or localized name, 25 blocks per page. Place entities such as armor_stand separately with set_entities.',
+            'Use ids for exact blocks grouped by placement properties and defaults. Aliases include snow_layer for snow[layers=1..8] and native Bedrock names. Shared IDs take precedence. The bedrock field describes group defaults. Use query for discovery by ID or localized name and follow nextOffset. Place entities separately with set_entities.',
          annotations: query,
          inputSchema: {
             version,
@@ -183,6 +183,7 @@ export function registerCatalog(server: McpServer): void {
                ...minecraftVersion(version),
                total: matches.length,
                blocks: matches.slice(start, start + 25),
+               nextOffset: start + 25 < matches.length ? start + 25 : undefined,
                ...(entities.length && { entities, placementTool: 'set_entities' }),
             };
          })
