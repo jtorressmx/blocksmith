@@ -165,7 +165,7 @@ export function App() {
          const info = initial?.config;
          const [next, published, index] = await Promise.all([
             route && route !== 'proyectos' ? projects(open, requested) : undefined,
-            route === 'contenido' || route.startsWith('modelos')
+            route.split('/')[0] === 'contenido' || route.startsWith('modelos')
                ? modelGallery(requested).catch(message)
                : undefined,
             !route
@@ -425,6 +425,9 @@ export function App() {
             />
          ) : section === 'contenido' && config.space ? (
             <ProjectGrid
+               key={target}
+               libraries={libraries}
+               groupId={target}
                space={config.space}
                plans={plans}
                app={app}

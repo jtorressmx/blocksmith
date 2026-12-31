@@ -1,10 +1,10 @@
 import { apiUrl } from '@/api/space.ts';
-import { Box, Copy, Ellipsis, FolderInput, Radio, Trash2 } from 'lucide-react';
+import { Box, Copy, Download, Ellipsis, FolderInput, Radio, Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
 import type { ModelLibrary } from '@shared/model-libraries.ts';
 import { modelStyles, type ModelSummary } from '@shared/voxels.ts';
-import { message, updateModelCard } from '@/api/client.ts';
+import { downloadModelProject, message, updateModelCard } from '@/api/client.ts';
 import { Dialog, Select } from '@/components/Controls.tsx';
 import type { Workspace } from '@/app/workspace.ts';
 
@@ -35,6 +35,12 @@ export function ModelIcon({
    );
 }
 
+type CardProps = {
+   item: ModelSummary;
+   libraries: ModelLibrary[];
+   app: Pick<Workspace, 'copyId' | 'refresh' | 'notify'>;
+};
+
 /** Overlay the model name and groups on a thumbnail with gallery actions.
  * @param props Gallery data and workspace actions.
  * @param props.item A temporary activity card or published model summary.
@@ -42,70 +48,11 @@ export function ModelIcon({
  * @param props.app Clipboard, gallery refresh and feedback callbacks.
  * @returns A read-only draft or a published card with actions and optional activity.
  */
-export function ModelCard({
-   item,
-   libraries,
-   app,
-}: {
-   item: ModelSummary;
-   libraries: ModelLibrary[];
-   app: Pick<Workspace, 'copyId' | 'refresh' | 'notify'>;
-}) {
+export function ModelCard({ item, libraries, app }: CardProps) {
    const menuId = useId();
-   const menu = useRef<HTMLDivElement>(null);
-   const trigger = useRef<HTMLButtonElement>(null);
-   const [action, setAction] = useState<'move' | 'remove'>();
-   const [from, setFrom] = useState<string[]>([]);
-   const [to, setTo] = useState('');
-   const [busy, pending] = useState(false);
-   const [error, fail] = useState('');
    const groups = libraries.filter((library) => library.modelIds.includes(item.id));
    const names = groups.map((group) => group.name).join(', ') || 'Sin librería';
    const label = item.name + ' · ' + modelStyles[item.style ?? 'free'];
-
-   /** Open a confirmation with the membership snapshot visible at selection.
-    * @param next Action selected from the card menu.
-    * @returns Nothing.
-    */
-   function confirm(next: 'move' | 'remove') {
-      menu.current?.hidePopover();
-      trigger.current?.focus();
-      setFrom(groups.map((group) => group.id));
-      setTo(groups.length === 1 ? groups[0].id : '');
-      fail('');
-      setAction(next);
-   }
-
-   /** Save the confirmed action and refresh the gallery. No inputs.
-    * @returns Completion after updating the gallery or displaying a recoverable error.
-    */
-   async function save() {
-      if (busy || !action) return;
-      pending(true);
-      fail('');
-      const target = { id: item.id, revision: item.revision };
-      try {
-         await updateModelCard(
-            action === 'move' ? { ...target, action, from, to: to || null } : { ...target, action }
-         );
-      } catch (error) {
-         fail(message(error));
-         return;
-      } finally {
-         pending(false);
-      }
-      setAction(undefined);
-      app.notify(action === 'move' ? 'Modelo movido.' : 'Modelo eliminado.');
-      await app.refresh().catch((error) => app.notify(message(error)));
-   }
-
-   /** Dismiss the dialog when there is no save in progress. No inputs.
-    * @returns Nothing.
-    */
-   function close() {
-      if (!busy) setAction(undefined);
-   }
-
    const status = !!item.activity && (
       <span className="model-activity" aria-label="Última actividad del agente">
          <Radio size={16} aria-hidden="true" />
@@ -152,6 +99,76 @@ export function ModelCard({
                </div>
             </a>
          </div>
+
+         <ModelActions item={item} app={app} libraries={libraries} />
+      </article>
+   );
+}
+
+/** Share published model operations between the project grid and workshop.
+ * @param props Model and gallery state.
+ * @param props.item Published family and revision.
+ * @param props.libraries Available destinations and current memberships.
+ * @param props.app Actions for clipboard, updates and notifications.
+ * @returns A menu and revision-checked move or delete confirmation.
+ */
+export function ModelActions({ item, libraries, app }: CardProps) {
+   const menuId = useId();
+   const menu = useRef<HTMLDivElement>(null);
+   const trigger = useRef<HTMLButtonElement>(null);
+   const [action, setAction] = useState<'move' | 'remove'>();
+   const [from, setFrom] = useState<string[]>([]);
+   const [to, setTo] = useState('');
+   const [busy, pending] = useState(false);
+   const [error, fail] = useState('');
+   const groups = libraries.filter((library) => library.modelIds.includes(item.id));
+   const label = item.name + ' · ' + modelStyles[item.style ?? 'free'];
+
+   /** Open a confirmation with the membership snapshot visible at selection.
+    * @param next Action selected from the card menu.
+    * @returns Nothing.
+    */
+   function confirm(next: 'move' | 'remove') {
+      menu.current?.hidePopover();
+      trigger.current?.focus();
+      setFrom(groups.map((group) => group.id));
+      setTo(groups.length === 1 ? groups[0].id : '');
+      fail('');
+      setAction(next);
+   }
+
+   /** Save the confirmed action and refresh the gallery. No inputs.
+    * @returns Completion after updating the gallery or displaying a recoverable error.
+    */
+   async function save() {
+      if (busy || !action) return;
+      pending(true);
+      fail('');
+      const target = { id: item.id, revision: item.revision };
+      try {
+         await updateModelCard(
+            action === 'move' ? { ...target, action, from, to: to || null } : { ...target, action }
+         );
+      } catch (error) {
+         fail(message(error));
+         return;
+      } finally {
+         pending(false);
+      }
+      setAction(undefined);
+      app.notify(action === 'move' ? 'Modelo movido.' : 'Modelo eliminado.');
+      await app.refresh().catch((error) => app.notify(message(error)));
+   }
+
+   /** Dismiss the dialog when there is no save in progress. No inputs.
+    * @returns Nothing.
+    */
+   function close() {
+      if (!busy) setAction(undefined);
+   }
+
+   return (
+      <>
          <button
             ref={trigger}
             className="model-actions"
@@ -170,6 +187,16 @@ export function ModelCard({
                }}
             >
                <Copy size={16} /> Copiar ID
+            </button>
+            <button
+               onClick={() => {
+                  menu.current?.hidePopover();
+                  trigger.current?.focus();
+                  void downloadModelProject(item).catch((error) => app.notify(message(error)));
+               }}
+            >
+               <Download size={16} />
+               Exportar modelo
             </button>
             <button onClick={() => confirm('move')}>
                <FolderInput size={16} /> Mover a librería
@@ -232,6 +259,6 @@ export function ModelCard({
                </div>
             </Dialog>
          )}
-      </article>
+      </>
    );
 }

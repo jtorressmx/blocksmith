@@ -6,7 +6,8 @@ import { versionLabel } from '@shared/versions.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
 import { spaceLink } from '@/api/client.ts';
 import { number, projectLink, type Workspace } from '@/app/workspace.ts';
-import { ModelIcon } from '@/workshop/ModelCard.tsx';
+import type { ModelLibrary } from '@shared/model-libraries.ts';
+import { ModelIcon, ModelActions } from '@/workshop/ModelCard.tsx';
 import { Preview } from './Preview.tsx';
 
 /** Describe the main contents of a workshop family, including active previews.
@@ -38,6 +39,7 @@ export type ContentEntry = (
  * @param props Gallery context.
  * @param props.entries Filtered and sorted items with optional ownership labels.
  * @param props.app Preview and display settings.
+ * @param props.libraries Supply only inside the owning project to enable editing.
  * @param props.label Accessible section name.
  * @returns Responsive cards with scoped links, or activity-only previews for drafts.
  */
@@ -45,7 +47,9 @@ export function ContentGrid({
    entries,
    app,
    label,
+   libraries,
 }: {
+   libraries?: ModelLibrary[];
    entries: ContentEntry[];
    app: Workspace;
    label: string;
@@ -112,6 +116,14 @@ export function ContentGrid({
                         </p>
                      </div>
                   </Element>
+                  {libraries && entry.type === 'model' && !entry.item.temporary && (
+                     <ModelActions
+                        key={entry.item.revision}
+                        item={entry.item}
+                        app={app}
+                        libraries={libraries}
+                     />
+                  )}
                </li>
             );
          })}

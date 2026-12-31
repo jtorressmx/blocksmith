@@ -331,3 +331,60 @@
    vertical-align: -2px;
    margin-right: 6px;
 }
+.project-libraries {
+   margin-bottom: var(--gap);
+}
+.project-libraries h2,
+.loose-heading,
+.library-path h2 {
+   font-size: 18px;
+   letter-spacing: -0.02em;
+   overflow-wrap: anywhere;
+}
+.project-libraries h2,
+.loose-heading {
+   margin-bottom: 12px;
+}
+.folder-list {
+   display: grid;
+   grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+   gap: 12px;
+}
+.folder-list a {
+   background: var(--panel);
+   border: 1px solid var(--line);
+   border-radius: var(--small);
+   color: var(--ink);
+   padding: 16px;
+   text-decoration: none;
+}
+.folder-list a:hover {
+   background: var(--hover);
+   border-color: var(--subtle);
+}
+.folder-list svg {
+   color: var(--green);
+   flex-shrink: 0;
+}
+.folder-list strong,
+.folder-list small {
+   display: block;
+}
+.folder-list small {
+   font-size: 13px;
+   color: var(--muted);
+   margin-top: 4px;
+}
+.library-path {
+   min-width: 0;
+   gap: 6px;
+}
+.library-path .icon {
+   flex-shrink: 0;
+}
+.workspace-grid .model-actions {
+   background: var(--cover-control);
+}
+.workspace-grid .model-actions:hover {
+   background: var(--hover);
+}
