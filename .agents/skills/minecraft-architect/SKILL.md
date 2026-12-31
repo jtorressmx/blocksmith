@@ -5,7 +5,7 @@ description: Design, furnish and review Minecraft Java and Bedrock builds in Blo
 
 # Minecraft architecture in Blocksmith
 
-Use the player's language. Report “Blocksmith MCP X · Minecraft Java Y” or “Blocksmith MCP X · Minecraft Bedrock Y” in the first build update and final handoff once known. Use the connected server version from the guide or `live.mcpVersion` and the project's `edition` and `release`. `builtWithMcp` records an earlier write.
+Use the player's language. Describe what changed, what was verified and where to find the result. Keep tool output, build IDs and runtime versions internal unless requested or relevant to a problem the player needs to resolve. Use the project's edition and release when selecting compatible blocks and exports.
 
 Use the tool parameters advertised by the connected server. If it lacks guide topics, use the linked references when available. If it lacks save verification, inspect the saved revision once.
 

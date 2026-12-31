@@ -1,4 +1,4 @@
-import { guideSources, mcpBuild } from '../mcp-build.ts';
+import { guideSources } from '../mcp-build.ts';
 
 /**
  * Load the skill body without requiring the client's current working directory.
@@ -14,5 +14,5 @@ function skillBody(source: string): string {
 
 export const guides = {
    ...guideSources,
-   build: 'Active Blocksmith MCP ' + mcpBuild + '.\n\n' + skillBody(guideSources.build),
+   build: skillBody(guideSources.build),
 };

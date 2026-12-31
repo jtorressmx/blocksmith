@@ -8,9 +8,8 @@ import {
 import type { Build } from '@shared/types.ts';
 import { observe } from '@/api/client.ts';
 
-export type Task = LiveActivity & Pick<LiveCursor, 'mcpVersion'>;
+export type Task = LiveActivity;
 export type Draft = {
-   mcpVersion?: string;
    draftId: string;
    build: Build;
    segment: boolean;
@@ -92,7 +91,6 @@ export function subscribe(
          show(undefined, {
             message: event.message,
             phase: event.phase,
-            mcpVersion: event.mcpVersion,
          });
          return false;
       }
@@ -118,7 +116,6 @@ export function subscribe(
       if (geometry.snapshot !== saved.snapshot) throw new RangeError('Unexpected map');
       show({
          draftId,
-         mcpVersion: event.mcpVersion,
          build: {
             ...saved,
             ...geometry,

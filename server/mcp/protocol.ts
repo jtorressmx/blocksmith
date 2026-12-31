@@ -1,4 +1,4 @@
-import type { CallToolResult } from '@modelcontextprotocol/server';
+import type { Annotations, CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { type Edition, minecraftVersion } from '../../shared/versions.ts';
@@ -48,6 +48,7 @@ export const previewId = z
 export const query = { readOnlyHint: true, openWorldHint: false };
 export const addition = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 export const modification = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+export const agentAudience: Annotations = { audience: ['assistant'] };
 
 /**
  * Translate failures from text and image tools without exposing implementation details.

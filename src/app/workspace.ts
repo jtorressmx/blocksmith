@@ -30,7 +30,7 @@ export type Workspace = {
    copyId: (id: string, kind?: 'id' | 'resource') => Promise<void>;
 };
 
-export const workingTitle = 'Construyendo con MCP';
+export const workingTitle = 'Construcción en curso';
 
 /** Describe public work consistently in the library, viewer and paused flight.
  * @param status Activity of the current MCP session, absent before an agent connects.
@@ -46,7 +46,7 @@ export function constructionStatus(status?: McpStatus) {
    }
    return {
       working: false,
-      title: status === 'connected' ? 'Construcción con MCP' : 'Proyecto vacío',
+      title: 'Proyecto vacío',
       detail: status === 'connected' ? 'Agente conectado' : '',
    };
 }

@@ -174,12 +174,7 @@ export function Connect({ app }: { app: Workspace }) {
             )}
             <div className="grow">
                {client.name}
-               {client.version && (
-                  <small className="muted">
-                     MCP {client.version}
-                     {client.otherWorktree ? ' · Otra compilación de desarrollo' : ''}
-                  </small>
-               )}
+               {client.otherWorktree && <small className="muted">Otro entorno de desarrollo</small>}
                {client.state !== 'available' && client.detail && (
                   <small className={client.state === 'error' ? 'error' : 'agent-warning'}>
                      {client.detail}
@@ -235,12 +230,6 @@ export function Connect({ app }: { app: Workspace }) {
             <h2 id="connect-title" className="grow">
                Crear con IA
             </h2>
-            <p className="muted agent-version">
-               {import.meta.env.DEV && import.meta.env.VITE_GIT_BRANCH
-                  ? import.meta.env.VITE_GIT_BRANCH + ' · '
-                  : ''}
-               MCP v{app.config.mcpBuild}
-            </p>
             {desktop && (
                <button
                   className="icon"
@@ -261,7 +250,7 @@ export function Connect({ app }: { app: Workspace }) {
          </p>
          {desktop && (
             <div className="stack" aria-busy={pending !== null}>
-               {pending === 'scan' && <p role="status">Comprobando versiones del MCP…</p>}
+               {pending === 'scan' && <p role="status">Revisando conexiones…</p>}
                {error && (
                   <p role="alert" className="error">
                      {error}
@@ -270,9 +259,9 @@ export function Connect({ app }: { app: Workspace }) {
                {sessions.length > 0 && (
                   <section
                      className="agent-list settings-surface"
-                     aria-label="Sesiones MCP detectadas"
+                     aria-label="Actividad de Blocksmith"
                   >
-                     <h3>Sesiones MCP detectadas</h3>
+                     <h3>Actividad de Blocksmith</h3>
                      <SessionList disabled={pending !== null} />
                   </section>
                )}

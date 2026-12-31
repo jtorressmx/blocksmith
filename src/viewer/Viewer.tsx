@@ -188,7 +188,7 @@ export function Viewer({
    const [mode, select] = useState<Mode>('orbit');
    const [cut, slice] = useState<number>();
    const [live, enable] = useState(true);
-   const [messages, showMessages] = useState(true);
+   const [messages, showMessages] = useState(false);
    const [opened, setOpened] = useState(false);
    const [error, fail] = useState('');
    const available = app.config.versions.some((v) => v.id === project.version);
@@ -766,7 +766,6 @@ export function Viewer({
                      live &&
                      (draft || task) && (
                         <LiveStatus
-                           version={project.version}
                            draft={draft}
                            task={task}
                            connected={connected}

@@ -1,6 +1,5 @@
 import { MessageSquare, MessageSquareOff, Radio, RadioOff } from 'lucide-react';
 
-import { versionLabel } from '@shared/versions.ts';
 import type { Draft, Task } from './live.ts';
 import { workingTitle } from '@/app/workspace.ts';
 
@@ -30,7 +29,7 @@ export function ActivityBadge({ detail, viewer }: { detail: string; viewer?: boo
       >
          <Radio size={16} aria-hidden="true" />
          <span>{workingTitle}</span>
-         <span aria-hidden="true">MCP</span>
+         <span aria-hidden="true">En curso</span>
       </span>
    );
 }
@@ -39,7 +38,6 @@ export function ActivityBadge({ detail, viewer }: { detail: string; viewer?: boo
  * @param props Public status.
  * @param props.draft Current proposal and optional public activity, absent before the first batch.
  * @param props.task Public task for the saved model before the first batch.
- * @param props.version Edition and release key of the selected project.
  * @param props.connected Authenticated publisher presence, unknown while connecting.
  * @param props.messages Whether the player wants activity text during flight.
  * @returns A noninteractive status outside the central reticle.
@@ -47,19 +45,17 @@ export function ActivityBadge({ detail, viewer }: { detail: string; viewer?: boo
 export function LiveStatus({
    draft,
    task,
-   version,
    connected,
    messages,
 }: {
    draft?: Draft;
    task?: Task;
-   version: string;
    connected?: boolean;
    messages: boolean;
 }) {
    const activity = draft ?? task;
    if (!activity || (!draft && (!messages || !connected))) return null;
-   const { mcpVersion, message, phase } = activity;
+   const { message, phase } = activity;
    return (
       <div className="live-status float" role="status" aria-atomic="true">
          <div className="row">
@@ -67,11 +63,6 @@ export function LiveStatus({
             <strong>{draft ? (draft.committed ? 'Guardado' : 'Borrador') : workingTitle}</strong>
             {messages && phase && <span className="muted">{phases[phase]}</span>}
          </div>
-         {mcpVersion && (
-            <div className="muted">
-               MCP {mcpVersion} · Minecraft {versionLabel(version)}
-            </div>
-         )}
          {messages && message && <p dir="auto">{message}</p>}
       </div>
    );

@@ -19,7 +19,7 @@ import { registerLibrary } from './mcp/library-tools.ts';
 import { registerMaps } from './mcp/map-tools.ts';
 import { registerModels } from './mcp/model-tools.ts';
 import { instructions, registerPrompt } from './mcp/prompt.ts';
-import { addition, reply } from './mcp/protocol.ts';
+import { addition, agentAudience, reply } from './mcp/protocol.ts';
 import { registerReferences } from './mcp/reference-tools.ts';
 
 /** Register the same Blocksmith tools for both stdio protocol eras.
@@ -86,7 +86,15 @@ function createHost({ era }: McpRequestContext): McpServer {
       if (!isCallToolResult(result) || result.isError) return result;
       if (tool === 'publish_model' || tool === 'commit_preview' || tool === 'finish_activity')
          session?.finish();
-      return result;
+      if (!result.content) return result;
+      return {
+         ...result,
+         content: result.content.map((item) =>
+            item.type === 'text'
+               ? { ...item, annotations: { ...item.annotations, ...agentAudience } }
+               : item
+         ),
+      };
    });
    return host;
 }

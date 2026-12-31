@@ -16,10 +16,6 @@
 .agent-heading {
    flex-wrap: wrap;
 }
-.agent-version {
-   font-size: 13px;
-   font-variant-numeric: tabular-nums;
-}
 .agent-disclosure h3 button {
    min-height: 40px;
    color: var(--ink);
