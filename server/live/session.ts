@@ -259,3 +259,13 @@ export function showBatch(
 export function finishActivity(id: string, saved?: Project): void {
    observe(() => retire(id, 'discarded', saved));
 }
+
+/** Release all live publishers when the owning MCP transport closes. No inputs.
+ * @returns Nothing.
+ */
+export function closeLiveSession(): void {
+   for (const channel of publications.values()) channel.close();
+   publications.clear();
+   plans.clear();
+   draft = undefined;
+}

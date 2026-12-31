@@ -17,7 +17,6 @@ import './connect.css';
 
 type Connections = {
    sessions: McpSession[];
-   build: string;
    busy: boolean;
    disconnect: (id: string) => Promise<void>;
    refresh: (sessions: McpSession[]) => void;
@@ -26,12 +25,12 @@ const SessionContext = createContext<Connections | null>(null);
 
 /** Share one lightweight desktop session scan across settings and the navigation bars.
  * @param props Desktop environment and application content.
- * @param props.app Provides desktop availability, bundled MCP version and notifications.
+ * @param props.app Provides desktop availability and notifications.
  * @param props.children Workspace views with session controls.
  * @returns The live connection context without extra layout elements.
  */
 export function SessionProvider({ app, children }: { app: Workspace; children: ReactNode }) {
-   const { desktop, mcpBuild } = app.config;
+   const { desktop } = app.config;
    const [sessions, setSessions] = useState<McpSession[]>([]);
    const [busy, setBusy] = useState(false);
    const generation = useRef(0);
@@ -92,7 +91,7 @@ export function SessionProvider({ app, children }: { app: Workspace; children: R
       }
    }
    return (
-      <SessionContext.Provider value={{ sessions, build: mcpBuild, busy, disconnect, refresh }}>
+      <SessionContext.Provider value={{ sessions, busy, disconnect, refresh }}>
          {children}
       </SessionContext.Provider>
    );
@@ -107,45 +106,40 @@ export function useSessions() {
    return state;
 }
 
-/** Show the client identity separately from the agent's public task title.
+/** Show a concise client label and its disconnect control.
  * @param props Local session controls.
  * @param props.session Current session metadata.
  * @param props.disconnect Request closure of this one connection.
  * @param props.busy Whether another connection change is running.
- * @param props.build MCP bundled with this app.
- * @returns Session details and a guarded disconnect action.
+ * @param props.simultaneous Whether this client has other active rows with the same name.
+ * @returns A client label and guarded disconnect action.
  */
 function SessionRow({
    session,
    disconnect,
    busy,
-   build,
+   simultaneous,
 }: {
    session: McpSession;
    disconnect: () => void;
    busy: boolean;
-   build: string;
+   simultaneous: boolean;
 }) {
    const [confirm, ask] = useState(false);
-   const { name, id, task, version, tool, lastCall, started, canDisconnect } = session;
-   const time = lastCall ?? started;
+   const { name, started, canDisconnect } = session;
+   const label = name === 'codex-mcp-client' ? 'Codex' : name;
+   const time =
+      simultaneous && started
+         ? new Date(started).toLocaleTimeString('es-MX', { hour12: false })
+         : undefined;
    return (
       <li className="row">
          <div className="grow">
-            <strong>{task ?? name}</strong>
-            <small className="muted">
-               {task && name + ' · '}#{id.slice(0, 6)} ·{' '}
-               <span title={version} className={version === build ? '' : 'agent-warning'}>
-                  MCP {version.split('+')[0]}
-               </span>
-            </small>
-            <small className="muted">
-               {tool ? 'Última acción · ' + tool : 'Sin actividad registrada'}
-               {time && ' · ' + new Date(time).toLocaleTimeString('es-MX', { hour12: false })}
-            </small>
+            <strong>{label}</strong>
+            {time && <small className="muted">{time}</small>}
          </div>
          {!canDisconnect ? (
-            <small className="muted">Reinicia con el MCP actualizado para desconectar.</small>
+            <small className="muted">Reinicia el cliente para habilitar la desconexión.</small>
          ) : confirm ? (
             <div className="row session-confirm">
                <small>
@@ -163,7 +157,7 @@ function SessionRow({
             <button
                type="button"
                className="btn"
-               aria-label={'Desconectar ' + name + ' ' + id.slice(0, 6)}
+               aria-label={'Desconectar ' + label + (time ? ' de las ' + time : '')}
                disabled={busy}
                onClick={() => ask(true)}
             >
@@ -174,20 +168,22 @@ function SessionRow({
    );
 }
 
-/** Render the shared list of tasks and per-session disconnect controls.
+/** Render the shared list of active clients and per-session disconnect controls.
  * @param props Additional control state.
  * @param props.disabled Prevent actions while scanning or updating client registrations.
  * @returns Active connection rows in stable start order.
  */
 export function SessionList({ disabled = false }: { disabled?: boolean }) {
-   const { sessions, busy, build, disconnect } = useSessions();
+   const { sessions, busy, disconnect } = useSessions();
    return (
       <ul>
          {sessions.map((session) => (
             <SessionRow
                key={session.id}
                session={session}
-               build={build}
+               simultaneous={sessions.some(
+                  ({ id, name }) => id !== session.id && name === session.name
+               )}
                busy={disabled || busy}
                disconnect={() => void disconnect(session.id)}
             />
@@ -205,7 +201,7 @@ export function SessionButton() {
    const [open, setOpen] = useState(false);
    const count = sessions.length;
    if (!count) return null;
-   const label = count === 1 ? '1 sesión MCP activa' : count + ' sesiones MCP activas';
+   const label = count === 1 ? '1 cliente en uso' : count + ' clientes en uso';
    return (
       <>
          <button
@@ -222,11 +218,11 @@ export function SessionButton() {
             className="session-popup agent-list"
             id={id}
             popover="auto"
-            aria-label="Sesiones MCP activas"
+            aria-label="Actividad de Blocksmith"
             onBeforeToggle={(event) => setOpen(event.newState === 'open')}
          >
             <div className="row">
-               <h3 className="grow">Sesiones MCP activas</h3>
+               <h3 className="grow">Actividad de Blocksmith</h3>
                <button
                   className="icon"
                   type="button"

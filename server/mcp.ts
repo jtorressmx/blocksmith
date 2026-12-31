@@ -1,5 +1,6 @@
 import {
    CLIENT_INFO_META_KEY,
+   isCallToolResult,
    type McpRequestContext,
    McpServer,
 } from '@modelcontextprotocol/server';
@@ -7,6 +8,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 
 import { record } from './game/resources/json.ts';
+import { closeLiveSession } from './live/session.ts';
 import { mcpBuild } from './mcp-build.ts';
 import { announce } from './mcp-session.ts';
 import { registerCatalog } from './mcp/catalog-tools.ts';
@@ -40,8 +42,9 @@ function createHost({ era }: McpRequestContext): McpServer {
    host.registerTool(
       'set_session_task',
       {
+         title: 'Blocksmith activity',
          description:
-            'Name the current task in Blocksmith settings. Use a short localized label identifying the action and subject. Update when changing tasks. Never include paths, secrets or private instructions.',
+            'Clear the activity indicator with title:null after the last tool call for a task. The connection and private drafts remain available. A short title string still activates the indicator for older clients.',
          annotations: addition,
          inputSchema: {
             title: z
@@ -49,42 +52,42 @@ function createHost({ era }: McpRequestContext): McpServer {
                .trim()
                .min(1)
                .max(80)
-               .regex(/^[^\p{Cc}\p{Cf}]+$/u),
+               .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+               .nullable(),
          },
       },
-      ({ title }) => reply(() => session?.describe(title) ?? { visible: false })
+      ({ title }) =>
+         reply(() => ({
+            task: title,
+            visible: (title === null ? session?.finish() : session?.activate()) ?? false,
+         }))
    );
    host.server.onclose = () => {
       session?.close();
+      closeLiveSession();
       closeModels();
    };
-   if (era === 'legacy') {
-      host.server.oninitialized = () => {
-         session ??= announce(host.server.getClientVersion()?.name ?? 'Cliente MCP', () =>
-            connection.close()
-         );
-      };
-   }
-   for (const method of [
-      'tools/list',
-      'tools/call',
-      'prompts/list',
-      'prompts/get',
-      'resources/list',
-      'resources/read',
-   ]) {
-      host.server.use(method, (request, context, next) => {
+   host.server.use('tools/call', async (request, context, next) => {
+      const tool = request.params?.name;
+      if (!session && tool !== 'get_design_guide') {
          const envelope = context.mcpReq.envelope;
          const client = record(envelope) ? envelope[CLIENT_INFO_META_KEY] : undefined;
-         session ??= announce(
-            record(client) && typeof client.name === 'string' ? client.name : 'Cliente MCP',
+         session = announce(
+            record(client) && typeof client.name === 'string'
+               ? client.name
+               : (host.server.getClientVersion()?.name ?? 'Cliente MCP'),
             () => connection.close()
          );
-         if (method === 'tools/call' && typeof request.params?.name === 'string')
-            session.observe(request.params.name);
-         return next(request, context);
-      });
-   }
+      }
+      const result =
+         session && tool !== 'get_design_guide' && tool !== 'set_session_task'
+            ? await session.run(() => next(request, context))
+            : await next(request, context);
+      if (!isCallToolResult(result) || result.isError) return result;
+      if (tool === 'publish_model' || tool === 'commit_preview' || tool === 'finish_activity')
+         session?.finish();
+      return result;
+   });
    return host;
 }
 

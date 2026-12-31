@@ -7,11 +7,12 @@ import { dataDir } from './storage.ts';
 
 export const sessionFolder = join(dataDir, 'mcp', 'sessions');
 export const sessionInterval = 15000;
+export const sessionIdle = 60000;
 
-/** Publish one connection's task and respond only to requests addressed to this lease.
+/** Track visible work on one reusable stdio connection.
  * @param client Reported client name from the MCP handshake.
  * @param disconnect Close this connection's stdio transport without arguments.
- * @returns Methods for updating public metadata and retiring the lease.
+ * @returns Methods to advertise active calls, retire the indicator and close the lease.
  */
 export function announce(client: string, disconnect: () => Promise<void>) {
    const id = randomUUID();
@@ -19,15 +20,36 @@ export function announce(client: string, disconnect: () => Promise<void>) {
    const stop = join(sessionFolder, id + '.stop');
    const name = /^[\p{L}\p{N} ._()-]{1,64}$/u.test(client) ? client : 'Cliente MCP';
    const started = Date.now();
-   let task: string | undefined;
-   let tool: string | undefined;
-   let lastCall: number | undefined;
+   let pending = 0;
+   let lastCall = 0;
    let timer: NodeJS.Timeout | undefined;
    let written = 0;
    let closed = false;
+   let finishing = false;
 
-   /** Remove only files belonging to this connection. No inputs.
-    * @returns Nothing. Unremoved leases expire automatically.
+   /** Withdraw the indicator while leaving the connection and its drafts available. No inputs.
+    * @returns Nothing.
+    */
+   function idle() {
+      if (timer && existsSync(stop)) {
+         clearInterval(timer);
+         timer = undefined;
+         void disconnect().then(close, close);
+         return;
+      }
+      clearInterval(timer);
+      timer = undefined;
+      written = 0;
+      if (dataDir === ':memory:') return;
+      try {
+         unlinkSync(file);
+      } catch {
+         return;
+      }
+   }
+
+   /** Remove the connection's lease and control files on shutdown. No inputs.
+    * @returns Nothing. A stale lease expires if the process cannot clean up.
     */
    function close() {
       if (closed) return;
@@ -44,7 +66,7 @@ export function announce(client: string, disconnect: () => Promise<void>) {
       }
    }
 
-   /** Replace the entire public record so concurrent readers never see partial JSON. No inputs.
+   /** Refresh the active lease without exposing task titles or tool names. No inputs.
     * @returns Whether the update was visible to the desktop app.
     */
    function save() {
@@ -57,9 +79,7 @@ export function announce(client: string, disconnect: () => Promise<void>) {
                name,
                version: mcpBuild,
                started,
-               task,
-               tool,
-               lastCall,
+               active: true,
                canDisconnect: true,
             }),
             { mode: 0o600, flag: 'wx' }
@@ -76,34 +96,49 @@ export function announce(client: string, disconnect: () => Promise<void>) {
          return false;
       }
    }
-   if (dataDir !== ':memory:') {
-      save();
-      process.once('exit', close);
+
+   /** Show the indicator and reset its inactivity period. No inputs.
+    * @returns Whether the connection has an active desktop lease.
+    */
+   function activate(): boolean {
+      if (closed || dataDir === ':memory:') return false;
+      finishing = false;
+      lastCall = Date.now();
+      if (timer) return written > 0;
+      const visible = save();
       timer = setInterval(() => {
-         if (existsSync(stop)) {
-            clearInterval(timer);
-            void disconnect().then(close, close);
-         } else if (Date.now() - written >= sessionInterval) save();
+         const now = Date.now();
+         if (existsSync(stop) || (!pending && now - lastCall >= sessionIdle)) idle();
+         else if (now - written >= sessionInterval) save();
       }, 750).unref();
+      return visible;
    }
 
-   /** Record only a tool identifier, never the arguments or response.
-    * @param toolName Name from the incoming tool call.
-    * @returns Nothing.
+   /** End the task indicator once all currently running tools return. No inputs.
+    * @returns Whether work is still visible while outstanding calls complete.
     */
-   function observe(toolName: string) {
-      if (toolName === 'set_session_task' || !/^[a-z0-9_]{1,64}$/.test(toolName)) return;
-      tool = toolName;
-      lastCall = Date.now();
-      save();
+   function finish(): boolean {
+      finishing = true;
+      if (!pending) idle();
+      return timer !== undefined;
    }
-   /** Set the public task caption for this connection.
-    * @param title Short user-facing description without private paths or credentials.
-    * @returns The caption and whether desktop discovery is available.
+
+   /** Keep the indicator alive until a tool finishes, even during a long computation.
+    * @param action Callback receiving no arguments and running one tool request.
+    * @returns The tool result or its original failure.
     */
-   function describe(title: string) {
-      task = title;
-      return { task, visible: save() };
+   async function run<T>(action: () => Promise<T>): Promise<T> {
+      pending++;
+      activate();
+      try {
+         return await action();
+      } finally {
+         pending--;
+         lastCall = Date.now();
+         if (!pending && finishing) idle();
+      }
    }
-   return { close, observe, describe };
+
+   if (dataDir !== ':memory:') process.once('exit', close);
+   return { close, activate, finish, run };
 }

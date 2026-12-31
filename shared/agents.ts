@@ -23,11 +23,7 @@ export type AgentId = (typeof agents)[number];
 export type McpSession = {
    id: string;
    name: string;
-   version: string;
    started?: number;
-   task?: string;
-   tool?: string;
-   lastCall?: number;
    canDisconnect?: boolean;
 };
 export type AgentStatus = {

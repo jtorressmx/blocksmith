@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import { json, local, payload } from '../../server/web/http.ts';
 import { mcpBuild } from '../../server/mcp-build.ts';
-import { sessionFolder, sessionInterval } from '../../server/mcp-session.ts';
+import { sessionFolder, sessionIdle, sessionInterval } from '../../server/mcp-session.ts';
 import type { runtime } from '../../server/runtime.ts';
 import {
    agents,
@@ -268,16 +268,17 @@ export async function updateConfiguredAgents(server: typeof runtime): Promise<Ag
    return scanProfiles(server, 'upgrade');
 }
 
-/** Read recent MCP handshakes without executing any configured program. No inputs.
- * @returns Confirmed running builds, independent of which profiles are currently configured.
+/** Read active MCP leases and filter out handshakes from older servers. No inputs.
+ * @returns Active connections with only the data needed by the desktop controls.
  */
 async function sessions(): Promise<McpSession[]> {
    const active: McpSession[] = [];
    const files = await readdir(sessionFolder).catch(() => []);
+   const now = Date.now();
    for (const name of files.filter((value) => /^[a-f0-9-]{36}\.json$/.test(value)).slice(0, 256)) {
       try {
          const file = join(sessionFolder, name);
-         const age = Date.now() - (await lstat(file)).mtimeMs;
+         const age = now - (await lstat(file)).mtimeMs;
          if (age < 0 || age > sessionInterval * 3) continue;
          const bytes = await readProfile(file, 2048);
          if (!bytes) continue;
@@ -286,7 +287,7 @@ async function sessions(): Promise<McpSession[]> {
                name: z.string().min(1).max(64),
                version: z.string(),
                started: z.int().positive().optional(),
-               task: z.string().min(1).max(80).optional(),
+               active: z.boolean().optional(),
                tool: z
                   .string()
                   .regex(/^[a-z0-9_]{1,64}$/)
@@ -296,8 +297,23 @@ async function sessions(): Promise<McpSession[]> {
             })
             .parse(JSON.parse(bytes.toString('utf8')));
          const id = name.slice(0, -5);
-         if (isAppVersion(info.version) && z.uuid().safeParse(id).success)
-            active.push({ ...info, id });
+         const legacyActivity =
+            info.active === undefined &&
+            info.lastCall !== undefined &&
+            info.lastCall <= now &&
+            now - info.lastCall < sessionIdle &&
+            info.tool !== 'get_design_guide';
+         if (
+            (info.active || legacyActivity) &&
+            isAppVersion(info.version) &&
+            z.uuid().safeParse(id).success
+         )
+            active.push({
+               id,
+               name: info.name,
+               started: info.started,
+               canDisconnect: info.canDisconnect,
+            });
       } catch {
          continue;
       }
