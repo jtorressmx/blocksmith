@@ -118,7 +118,7 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
       }
       return output;
    }
-   /** Audition a native Java step independently of the model's own sound links.
+   /** Audition an installed Java step without requiring the local client for packaging.
     * @param version Exact installed Java version.
     * @param sound Selected native material group.
     * @returns Completion after starting playback, cancellation or a visible error.
@@ -134,8 +134,11 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
          if (run !== token) return;
          const node = channel(ctx);
          node.gain.value = state.muted ? 0 : state.level;
-         material = sampler(ctx, version, abort.signal, (text) => {
-            warning = text;
+         material = sampler(ctx, version, abort.signal, () => {
+            warning =
+               'Falta el sonido local de Java ' +
+               version +
+               '. Abre esa versión para escucharlo. Puedes exportar sin instalarla.';
          });
          const duration = await material.play(
             `block.${sound}.step`,

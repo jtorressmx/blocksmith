@@ -52,7 +52,59 @@ function fittedMesh(design: StaticDesign, structure?: Structure) {
    return meshes;
 }
 
-export type DisplayPose = { pose: Pose; selected?: string; isolate: boolean; markers: boolean };
+export type DisplayPose = {
+   pose: Pose;
+   selected?: string;
+   isolate: boolean;
+   markers: boolean;
+   hitbox?: { width: number; height: number };
+};
+
+/** Overlay an upright entity collision box in both hardware and software views.
+ * @param markers Existing screen-space marker layer, cleared with each pose.
+ * @param bounds Collision volume in the same fitted coordinates as the model.
+ * @returns A projection callback receiving the current orbit camera.
+ */
+function hitboxOverlay(markers: HTMLElement, bounds: Box3) {
+   const ns = 'http://www.w3.org/2000/svg';
+   const svg = document.createElementNS(ns, 'svg');
+   svg.classList.add('entity-hitbox');
+   svg.setAttribute('viewBox', '0 0 100 100');
+   svg.setAttribute('preserveAspectRatio', 'none');
+   const outline = document.createElementNS(ns, 'path');
+   const wire = document.createElementNS(ns, 'path');
+   svg.append(outline, wire);
+   markers.append(svg);
+   const vertices = Array.from(
+      { length: 8 },
+      (_, i) =>
+         new Vector3(
+            i & 1 ? bounds.max.x : bounds.min.x,
+            i & 2 ? bounds.max.y : bounds.min.y,
+            i & 4 ? bounds.max.z : bounds.min.z
+         )
+   );
+   const point = new Vector3();
+
+   /** Reproject all twelve edges after zoom, resize or rotation.
+    * @param camera Orbit camera after its projection matrices have been updated.
+    * @returns Nothing.
+    */
+   return function project(camera: OrthographicCamera) {
+      const xy = vertices.map((vertex) => {
+         point.copy(vertex).project(camera);
+         return (1 + point.x) * 50 + ',' + (1 - point.y) * 50;
+      });
+      let path = '';
+      for (const [index, start] of xy.entries()) {
+         for (const axis of [1, 2, 4]) {
+            if (!(index & axis)) path += 'M' + start + 'L' + xy[index | axis];
+         }
+      }
+      outline.setAttribute('d', path);
+      wire.setAttribute('d', path);
+   };
+}
 
 /** Normalize only the viewer frame. Mesh coordinates remain in model pixels.
  * @param bounds Occupied rest bounds to frame.
@@ -105,6 +157,7 @@ export function modelView(
    markers.className = 'joint-markers';
    markers.setAttribute('aria-hidden', 'true');
    let points: { element: HTMLElement; position: Vector3 }[] = [];
+   let projectHitbox: ReturnType<typeof hitboxOverlay> | undefined;
    const ray = new Raycaster();
    const start = new Vector2();
    let pending = 0;
@@ -141,7 +194,7 @@ export function modelView(
       else fail();
    }
 
-   /** Fit the canvas and draw a single frame in display-space sRGB. No inputs.
+   /** Fit the canvas, align projected guides and draw one frame in display-space sRGB. No inputs.
     * @returns Nothing.
     */
    function draw() {
@@ -160,6 +213,7 @@ export function modelView(
       camera.bottom = -camera.top;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
+      projectHitbox?.(camera);
       for (const point of points) {
          const p = point.position.clone().project(camera);
          point.element.style.left = (1 + p.x) * 50 + '%';
@@ -265,7 +319,7 @@ export function modelView(
       pieces = [];
    }
 
-   /** Apply only transforms and selection tint while manipulating joints.
+   /** Apply joint transforms and frame the active model with optional physical bounds.
     * @param next Effective static geometry.
     * @param rig Selected structure.
     * @param display Temporary observation state.
@@ -273,6 +327,9 @@ export function modelView(
     * @param display.selected Selected owner.
     * @param display.isolate Hide the other parts.
     * @param display.markers Show pivot and anchor overlays.
+    * @param display.hitbox Optional square collision footprint and upright height.
+    * @param display.hitbox.width Horizontal dimension in Minecraft blocks.
+    * @param display.hitbox.height Vertical dimension from the feet in Minecraft blocks.
     * @returns Nothing.
     */
    function show(next: StaticDesign, rig: Structure | undefined, display: DisplayPose) {
@@ -322,6 +379,17 @@ export function modelView(
          if (!solo || !matrix) bounds.union(box);
          if (matrix) bounds.union(box.clone().applyMatrix4(matrix));
       }
+      let hitbox: Box3 | undefined;
+      if (display.hitbox) {
+         const centerX = next.size[0] / 2;
+         const centerZ = next.size[2] / 2;
+         const radius = display.hitbox.width * 8;
+         hitbox = new Box3(
+            new Vector3(centerX - radius, 0, centerZ - radius),
+            new Vector3(centerX + radius, display.hitbox.height * 16, centerZ + radius)
+         );
+         bounds.union(hitbox);
+      }
       const view = fit(bounds);
       fitMatrix = view;
       for (const piece of pieces) {
@@ -348,6 +416,7 @@ export function modelView(
          }
       }
       markers.replaceChildren();
+      projectHitbox = hitbox && hitboxOverlay(markers, hitbox.applyMatrix4(view));
       points = [];
       if (display.markers)
          for (const part of rig?.parts ?? []) {

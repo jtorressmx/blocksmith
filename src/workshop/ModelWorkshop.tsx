@@ -28,6 +28,7 @@ import { flushSync } from 'react-dom';
 
 import { blockProblem } from '@shared/block-mod.ts';
 import type { Cuboid } from '@shared/cuboids.ts';
+import { entityProblem, entitySpec } from '@shared/mod-rules.ts';
 import {
    type Appearance,
    appearance,
@@ -43,9 +44,9 @@ import { availableSounds } from '@shared/sound-engine.ts';
 import { modelStyles } from '@shared/voxels.ts';
 import { downloadModelProject, message } from '@/api/client.ts';
 import { Select } from '@/components/Controls.tsx';
-import { BlockMod, useBlockExport } from './BlockMod.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
+import { ModelMod, useModExport } from './ModelMod.tsx';
 import { ModelResources } from './ModelResources.tsx';
 import { ModelSequence } from './ModelSequence.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
@@ -293,7 +294,7 @@ function ModelViewport({
    );
 }
 
-/** Explore one published family and preserve its export settings while switching tools.
+/** Explore one publication and preview its block or creature settings across workshop tools.
  * @param props Workshop inputs.
  * @param props.model One published revision, remounted on replacement.
  * @param props.app Shared clipboard and project export feedback.
@@ -368,13 +369,14 @@ export function ModelWorkshop({
       states.length
    );
    const [tiled, tile] = useState(overview);
-   const blockExport = useBlockExport(model.name);
+   const modExport = useModExport(model, design.size);
+   const block = purpose?.category === 'block';
    const tabs = [
       { name: 'Modelo', icon: Box, available: overview },
       {
          name: 'Minecraft',
          icon: Blocks,
-         available: model.style === 'minecraft' && purpose?.category === 'block',
+         available: model.style === 'minecraft' && (block || purpose?.category === 'creature'),
       },
       { name: 'Estructura', icon: GitFork, available: structure },
       { name: 'Eventos', icon: Zap, available: events.length },
@@ -391,9 +393,19 @@ export function ModelWorkshop({
       !!model.minecraftResources;
    const tab = requestedTab === 'Modelo' && !overview ? tabs[0].name : requestedTab;
    const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
-   const problem = tab === 'Minecraft' && blockProblem(model, design);
-   const floor = tab === 'Minecraft' && !problem && tiled;
+   const problem =
+      tab === 'Minecraft' && (block ? blockProblem(model, design) : entityProblem(model, design));
+   const floor = tab === 'Minecraft' && !problem && block && tiled;
    const preview = useMemo(() => (floor ? testFloor(design) : design), [design, floor]);
+   const hitbox =
+      tab === 'Minecraft' &&
+      !problem &&
+      modExport.showBounds &&
+      'width' in modExport.spec &&
+      entitySpec.shape.width.safeParse(modExport.spec.width).success &&
+      entitySpec.shape.height.safeParse(modExport.spec.height).success
+         ? { width: modExport.spec.width, height: modExport.spec.height }
+         : undefined;
 
    /** Open a tool with a compatible appearance and clear transient playback.
     * @param next Visible tool selected from either navigation layout.
@@ -495,7 +507,7 @@ export function ModelWorkshop({
                label={floor ? 'Suelo de prueba de 5 × 11 · ' + label : label}
                caption={details ? appearanceName : design.size.join(' × ') + ' px'}
                structure={floor ? undefined : structure}
-               display={display}
+               display={hitbox ? { ...display, hitbox } : display}
                pick={pick}
                sequence={model.animations?.length ? toggleSequence : undefined}
                running={running}
@@ -536,37 +548,40 @@ export function ModelWorkshop({
                            <p role="status">{problem}</p>
                         ) : (
                            <>
-                              <section>
-                                 <h2>Área de pruebas</h2>
-                                 <div
-                                    className="segment block-preview"
-                                    role="group"
-                                    aria-label="Vista previa"
-                                 >
-                                    <button aria-pressed={!tiled} onClick={() => tile(false)}>
-                                       Bloque
-                                    </button>
-                                    <button aria-pressed={tiled} onClick={() => tile(true)}>
-                                       Suelo 5 × 11
-                                    </button>
-                                 </div>
-                                 {sounds.some(
-                                    ({ link }) =>
-                                       'eventId' in link.trigger && link.trigger.eventId === 'step'
-                                 ) && (
-                                    <div className="model-options block-step">
-                                       <EventSound
-                                          audio={audio}
-                                          eventId="step"
-                                          selection={selection}
-                                          label="Escuchar paso del modelo"
-                                       />
+                              {block && (
+                                 <section>
+                                    <h2>Área de pruebas</h2>
+                                    <div
+                                       className="segment block-preview"
+                                       role="group"
+                                       aria-label="Vista previa"
+                                    >
+                                       <button aria-pressed={!tiled} onClick={() => tile(false)}>
+                                          Bloque
+                                       </button>
+                                       <button aria-pressed={tiled} onClick={() => tile(true)}>
+                                          Suelo 5 × 11
+                                       </button>
                                     </div>
-                                 )}
-                              </section>
-                              <BlockMod
+                                    {sounds.some(
+                                       ({ link }) =>
+                                          'eventId' in link.trigger &&
+                                          link.trigger.eventId === 'step'
+                                    ) && (
+                                       <div className="model-options block-step">
+                                          <EventSound
+                                             audio={audio}
+                                             eventId="step"
+                                             selection={selection}
+                                             label="Escuchar paso del modelo"
+                                          />
+                                       </div>
+                                    )}
+                                 </section>
+                              )}
+                              <ModelMod
                                  model={model}
-                                 settings={blockExport}
+                                 settings={modExport}
                                  selection={selection}
                                  audio={audio}
                                  copy={copy}

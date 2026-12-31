@@ -1,9 +1,9 @@
 import type { AgentId, AgentStatus, McpSession } from '@shared/agents.ts';
 import type { LibraryProject, Setup } from '@shared/api.ts';
-import { blockFilename, type BlockRequest, type ModTarget } from '@shared/block-mod.ts';
 import { exportName } from '@shared/filename.ts';
 import type { LiveCursor, LiveEvent } from '@shared/live.ts';
 import { serializeMap } from '@shared/map.ts';
+import { type ModelModRequest, modFilename, type ModTarget } from '@shared/mod-rules.ts';
 import type { WorkshopModel } from '@shared/model-family.ts';
 import type { LibraryChange, ModelCardChange, ModelLibrary } from '@shared/model-libraries.ts';
 import { maxModelProjectBytes, modelProjectExtension } from '@shared/model-project.ts';
@@ -251,9 +251,9 @@ export async function readModel(id: string, signal: AbortSignal): Promise<Worksh
    return (await request('voxel-models?' + new URLSearchParams({ id }), { signal })).json();
 }
 
-/** Refresh the compatible installations when the workshop's Minecraft tab opens.
- * @param signal Cancel discovery when the tab closes.
- * @returns Installed export targets with their exact versions.
+/** Load the versioned export rules independently of local installations.
+ * @param signal Cancel the read when the tab closes.
+ * @returns Supported editions, game versions, content kinds and rule revisions.
  */
 export async function modTargets(signal: AbortSignal): Promise<ModTarget[]> {
    return (await request('mod-targets', { cache: 'no-store', signal })).json();
@@ -366,18 +366,19 @@ export async function downloadModelProject(model: Pick<ModelSummary, 'id' | 'nam
    offer(await response.blob(), model.name, modelProjectExtension);
 }
 
-/** Package the selected appearance against one installed target.
- * @param block Published revision, appearance and requested game properties.
- * @param target Verified client and loader for packaging and naming the file.
+/** Package the selected appearance using the chosen static profile.
+ * @param model Published revision, appearance, rule revision and game properties.
+ * @param target Catalog profile to use when naming the download.
  * @returns Completion once the browser has offered the mod or add-on.
  */
-export async function downloadBlockMod(block: Omit<BlockRequest, 'target'>, target: ModTarget) {
-   const response = await request('block-mod', {
+export async function downloadModelMod(model: ModelModRequest, target: ModTarget) {
+   const { id, revision, variantId, stateId, ...mod } = model;
+   const response = await request('model-mod', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...block, target: target.id }),
+      body: JSON.stringify({ id, revision, variantId, stateId, mod }),
    });
-   offer(await response.blob(), blockFilename(block.spec, target, block.revision), '');
+   offer(await response.blob(), modFilename(model.spec, target, model.revision), '');
 }
 
 /** Import a selected workshop archive as a new published model.
