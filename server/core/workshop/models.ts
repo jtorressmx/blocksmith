@@ -44,7 +44,10 @@ type Publication = {
    count: number;
    cover: ReturnType<typeof modelPreview>;
 };
-type Changes = Partial<Omit<Draft, 'purpose' | 'replace' | 'structure' | 'pixelsPerBlock'>> & {
+type Changes = Partial<
+   Omit<Draft, 'mod' | 'purpose' | 'replace' | 'structure' | 'pixelsPerBlock'>
+> & {
+   mod?: ModelFamily['mod'] | null;
    purpose?: ModelFamily['purpose'] | null;
    structure?: ModelFamily['structure'] | null;
    editParts?: ModelPart[];
@@ -192,6 +195,7 @@ export function modelCover(id: string, revision: number) {
  * @param changes.style Explicit modeling style. Existing models keep their style by default.
  * @param changes.design Base geometry, required for a new family.
  * @param changes.purpose Complete intent, null to remove it.
+ * @param changes.mod Partial settings for the same contract, a new contract or null to unpin.
  * @param changes.variants Full replacement list, including retained IDs.
  * @param changes.states Full replacement list of conditions and references.
  * @param changes.structure Full base hierarchy or null to remove.
@@ -232,15 +236,30 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
         ? undefined
         : (changes.structure ?? previous?.structure);
    const style = changes.style ?? previous?.style ?? ('cuboids' in design ? 'minecraft' : 'free');
+   const old = previous?.mod;
+   const edit = changes.mod;
+   const mod =
+      edit === null
+         ? undefined
+         : edit &&
+             old &&
+             edit.target === old.target &&
+             edit.rulesVersion === old.rulesVersion &&
+             edit.kind === old.kind
+           ? { ...edit, spec: { ...old.spec, ...edit.spec } }
+           : (edit ?? old);
+   const purpose = changes.purpose === null ? undefined : (changes.purpose ?? previous?.purpose);
    const { family, document, warnings, cost } = validateFamily({
-      format:
-         style === 'minecraft' ||
-         'cuboids' in design ||
-         (changes.variants ?? previous?.variants)?.some(
-            (v) => 'design' in v && 'cuboids' in v.design
-         )
-            ? 7
-            : 6,
+      mod,
+      format: mod
+         ? 8
+         : style === 'minecraft' ||
+             'cuboids' in design ||
+             (changes.variants ?? previous?.variants)?.some(
+                (v) => 'design' in v && 'cuboids' in v.design
+             )
+           ? 7
+           : 6,
       style: style === 'minecraft' ? style : undefined,
       visuals: changes.visuals ?? previous?.visuals,
       sounds: changes.sounds ?? previous?.sounds,
@@ -257,7 +276,10 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
               (style === 'minecraft' ? 16 : undefined)),
       events: changes.events ?? previous?.events,
       design,
-      purpose: changes.purpose === null ? undefined : (changes.purpose ?? previous?.purpose),
+      purpose:
+         mod && !purpose?.category
+            ? { ...purpose, category: mod.kind === 'entity' ? 'creature' : 'block' }
+            : purpose,
       variants: changes.variants ?? previous?.variants ?? [],
       states: changes.states ?? previous?.states ?? [],
    });

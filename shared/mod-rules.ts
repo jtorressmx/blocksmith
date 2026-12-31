@@ -1,0 +1,135 @@
+import { z } from 'zod';
+
+import { blockSpec, defaultBlock, type BlockSpec, type ModTarget } from './block-mod.ts';
+import type { ModelFamily, StaticDesign } from './model-family.ts';
+import type { Point } from './types.ts';
+
+export { blockFilename as modFilename, type ModTarget } from './block-mod.ts';
+
+export const entitySpec = blockSpec.pick({ namespace: true, path: true, name: true }).extend({
+   width: z
+      .number()
+      .min(0.1)
+      .max(8)
+      .describe('Square collision footprint in blocks, centered on X and Z.'),
+   height: z.number().min(0.1).max(8).describe('Collision height in blocks above the feet.'),
+   health: z.int().min(1).max(1024).describe('Maximum health in points (two points per heart).'),
+   speed: z.number().min(0.01).max(1).describe('Base movement attribute, not blocks per second.'),
+   swim: z.boolean().describe('Stay afloat in water.'),
+   wander: z.boolean().describe('Pick nearby destinations and walk to them.'),
+   look: z.boolean().describe('Look at nearby players.'),
+});
+export type EntitySpec = z.infer<typeof entitySpec>;
+export const modKind = z.enum(['block', 'entity']);
+export type ModKind = z.infer<typeof modKind>;
+export const rulesKey = z.strictObject({
+   target: z.string().min(1).max(80).describe('Exact target ID returned by list_mod_targets.'),
+   rulesVersion: z
+      .int()
+      .positive()
+      .describe('Pinned rules revision for this target, independent of the model revision.'),
+});
+export const modConfiguration = z.discriminatedUnion('kind', [
+   rulesKey.extend({ kind: z.literal('block'), spec: blockSpec.partial() }),
+   rulesKey.extend({ kind: z.literal('entity'), spec: entitySpec.partial() }),
+]);
+export type ModConfiguration = z.infer<typeof modConfiguration>;
+export type ModelModRequest = z.infer<typeof rulesKey> & {
+   id: string;
+   revision: number;
+   variantId?: string;
+   stateId?: string;
+} & ({ kind: 'block'; spec: BlockSpec } | { kind: 'entity'; spec: EntitySpec });
+
+export const fabric1211 = {
+   id: 'fabric:1.21.1',
+   edition: 'java',
+   version: '1.21.1',
+   java: 21,
+   loader: '0.19.3',
+   fabricApi: '0.116.13',
+   rulesVersion: 1,
+   kinds: ['block', 'entity'],
+} satisfies ModTarget;
+
+const bedrockV1 = ['1.26.70', '1.26.30', '1.21.80'];
+
+export const modProfiles: ModTarget[] = [
+   fabric1211,
+   ...bedrockV1.map((version): ModTarget => ({
+      id: 'bedrock:' + version,
+      edition: 'bedrock',
+      version,
+      rulesVersion: 1,
+      kinds: ['block', 'entity'],
+   })),
+];
+
+/** Check for an exact engine release in the first Bedrock adapter.
+ * @param version Full engine release without the edition prefix.
+ * @returns Whether the version is in the static support matrix.
+ */
+export function supportsBedrock(version: string): boolean {
+   return bedrockV1.includes(version);
+}
+
+/** Resolve a stable contract without consulting the host's installed clients.
+ * @param key Target, contract revision and element being configured.
+ * @param key.target Exact catalog ID.
+ * @param key.rulesVersion Version chosen by the author.
+ * @param key.kind Requested game registry.
+ * @returns Exact profile or undefined for an unsupported combination.
+ */
+export function modProfile({
+   target,
+   rulesVersion,
+   kind,
+}: Pick<ModConfiguration, 'target' | 'rulesVersion' | 'kind'>) {
+   return modProfiles.find(
+      (p) => p.id === target && p.rulesVersion === rulesVersion && p.kinds.includes(kind)
+   );
+}
+
+/** Suggest a passive creature with dimensions matching its canvas.
+ * @param name Gallery name to use for display and stable identifiers.
+ * @param size Width, height and depth in workshop pixels.
+ * @returns Editable defaults without assigning them to a model.
+ */
+export function defaultEntity(name: string, size: Point): EntitySpec {
+   const { namespace, path } = defaultBlock(name);
+   return {
+      namespace,
+      path,
+      name,
+      width: Math.max(0.1, Math.min(8, Math.max(size[0], size[2]) / 16)),
+      height: Math.max(0.1, Math.min(8, size[1] / 16)),
+      health: 10,
+      speed: 0.25,
+      swim: true,
+      wander: true,
+      look: true,
+   };
+}
+
+/** Check the selected appearance against the rigid creature adapter.
+ * @param model Draft, publication or viewer snapshot.
+ * @param design Resolved canvas including the chosen appearance.
+ * @returns First actionable incompatibility, if any.
+ */
+export function entityProblem(
+   model: Pick<ModelFamily, 'style' | 'purpose' | 'pixelsPerBlock'>,
+   design: ModelFamily['design'] | StaticDesign
+): string | undefined {
+   if (model.style !== 'minecraft' || model.purpose?.category !== 'creature')
+      return 'Elige una criatura de estilo Minecraft.';
+   if ((model.pixelsPerBlock ?? 16) !== 16 || !('cuboids' in design) || !design.cuboids?.length)
+      return 'Usa prismas pintados a 16 píxeles por bloque para la criatura.';
+}
+
+/** Create a command for the registered creature at the player's position.
+ * @param spec Validated creature identity and settings.
+ * @returns Command accepted by both supported editions.
+ */
+export function summonCommand(spec: EntitySpec): string {
+   return '/summon ' + spec.namespace + ':' + spec.path + ' ~ ~ ~';
+}

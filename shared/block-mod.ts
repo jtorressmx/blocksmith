@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
-import type { PublishedModel, WorkshopModel } from './model-family.ts';
+import type { ModelFamily, StaticDesign } from './model-family.ts';
 import type { Edition } from './versions.ts';
 
 export type ModTarget = {
    id: string;
    edition: Edition;
    version: string;
+   rulesVersion: number;
+   kinds: ('block' | 'entity')[];
+   java?: number;
    loader?: string;
    fabricApi?: string;
 };
@@ -31,8 +34,8 @@ export const blockSpec = z.strictObject({
                'realms',
             ].includes(id)
       )
-      .describe('Unique mod ID per block. Keep it stable across updates.'),
-   path: identifier.describe('Local block and item ID.'),
+      .describe('Unique mod ID per element. Keep it stable across updates.'),
+   path: identifier.describe('Local registry ID.'),
    name: z
       .string()
       .trim()
@@ -94,8 +97,8 @@ export function defaultBlock(name: string): BlockSpec {
  * @returns The first actionable mismatch or undefined for supported geometry.
  */
 export function blockProblem(
-   model: WorkshopModel | PublishedModel,
-   design: WorkshopModel['design'] | PublishedModel['design']
+   model: Pick<ModelFamily, 'style' | 'purpose' | 'pixelsPerBlock'>,
+   design: ModelFamily['design'] | StaticDesign
 ): string | undefined {
    if (model.style !== 'minecraft' || model.purpose?.category !== 'block')
       return 'Elige un modelo de Minecraft de la categoría bloque.';
@@ -116,7 +119,11 @@ export function blockProblem(
  * @param revision Published family revision.
  * @returns File name with the edition-specific extension.
  */
-export function blockFilename(spec: BlockSpec, target: ModTarget, revision: number): string {
+export function blockFilename(
+   spec: Pick<BlockSpec, 'namespace'>,
+   target: ModTarget,
+   revision: number
+): string {
    return (
       spec.namespace +
       '-' +

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { modConfiguration } from '../../../shared/mod-rules.ts';
 
 import { animations } from '../../../shared/animation-schema.ts';
 import { surface } from '../../../shared/cuboids.ts';
@@ -324,6 +325,7 @@ export const storedFamily = z.strictObject({
       z.literal(5),
       z.literal(6),
       z.literal(7),
+      z.literal(8),
    ]),
    style: modelStyle.optional(),
    visuals: visuals.optional(),
@@ -332,6 +334,7 @@ export const storedFamily = z.strictObject({
    animations: animations.optional(),
    design: modelDesign,
    purpose: purpose.optional(),
+   mod: modConfiguration.optional(),
    variants,
    states,
    structure: structure.optional(),

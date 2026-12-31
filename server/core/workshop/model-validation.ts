@@ -16,6 +16,7 @@ import { partition, unique } from '../../../shared/model-parts.ts';
 import { bindRig, modelPose } from '../../../shared/model-pose.ts';
 import type { Origin } from '../../../shared/sound-schema.ts';
 import { UserError } from '../limits.ts';
+import { validateModFamily } from '../../game/mods/rules.ts';
 import { checkDesign, selectModel, storedFamily } from './model-schema.ts';
 import { validateVisuals } from './visual-validation.ts';
 
@@ -24,7 +25,7 @@ import { validateVisuals } from './visual-validation.ts';
  * @param format Version being read or written. Only old v2 rows may use the former payload-only limit.
  * @returns Canonical validated JSON for a single SQLite field.
  */
-function encodeFamily(family: ModelFamily, format: 2 | 3 | 4 | 5 | 6 | 7) {
+function encodeFamily(family: ModelFamily, format: 2 | 3 | 4 | 5 | 6 | 7 | 8) {
    const { visuals, ...prior } = family;
    const { animations, sounds, soundLinks, ...base } = prior;
    const core = JSON.stringify({ format, ...base });
@@ -464,6 +465,9 @@ export function validateFamily(input: unknown, mode?: 'read' | 'import') {
             '.'
       );
    const { format, ...family } = result.data;
+   if ((format === 8) !== Boolean(family.mod))
+      throw new UserError('La configuración del mod requiere el formato 8.');
+   if (family.mod) validateModFamily(family, family.mod);
    if (family.style === 'minecraft') checkMinecraft(family);
    const document = encodeFamily(family, format);
    try {
