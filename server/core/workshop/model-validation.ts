@@ -18,6 +18,7 @@ import type { Origin } from '../../../shared/sound-schema.ts';
 import { requireTarget } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
 import { validateModFamily } from '../../game/mods/rules.ts';
+import { checkPlan, checkPlannedResources } from './model-plans.ts';
 import { checkDesign, selectModel, storedFamily } from './model-schema.ts';
 import { validateVisuals } from './visual-validation.ts';
 
@@ -466,6 +467,10 @@ export function validateFamily(input: unknown, mode?: 'read' | 'import') {
             '.'
       );
    const { format, ...family } = result.data;
+   if (family.plan) {
+      checkPlan(family.plan);
+      checkPlannedResources(family);
+   }
    if ((format === 8) !== Boolean(family.mod))
       throw new UserError('La configuración del mod requiere el formato 8.');
    if (family.mod) requireTarget(family.mod.target);

@@ -11,6 +11,7 @@ import {
    categories,
    type ModelFamily,
 } from '../../../shared/model-family.ts';
+import { modelPlan } from '../../../shared/model-plan.ts';
 import { soundLinks, sounds } from '../../../shared/sound-schema.ts';
 import { visuals } from '../../../shared/visual-schema.ts';
 import { type VoxelDesign, VoxelError, voxelFrame } from '../../../shared/voxels.ts';
@@ -334,6 +335,7 @@ export const storedFamily = z.strictObject({
    animations: animations.optional(),
    design: modelDesign,
    purpose: purpose.optional(),
+   plan: modelPlan.optional(),
    mod: modConfiguration.optional(),
    variants,
    states,

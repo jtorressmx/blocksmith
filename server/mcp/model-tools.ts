@@ -7,6 +7,7 @@ import { animations } from '../../shared/animation-schema.ts';
 import { modConfiguration } from '../../shared/mod-rules.ts';
 import { type Appearance, AppearanceError } from '../../shared/model-family.ts';
 import { libraryId } from '../../shared/model-libraries.ts';
+import { modelPlan } from '../../shared/model-plan.ts';
 import type { Pose } from '../../shared/model-parts.ts';
 import { soundLinks, sounds } from '../../shared/sound-schema.ts';
 import { visualEdit, visuals } from '../../shared/visual-schema.ts';
@@ -20,6 +21,13 @@ import {
    reviewOptions,
 } from '../core/workshop/animation-review.ts';
 import { modelLibraries } from '../core/workshop/model-libraries.ts';
+import {
+   checkPlannedResources,
+   discardPlan,
+   planCards,
+   readPlan,
+   savePlan,
+} from '../core/workshop/model-plans.ts';
 import { modelPreview } from '../core/workshop/model-preview.ts';
 import {
    checkDesign,
@@ -118,6 +126,8 @@ function review(
       style: draft.style,
       cuboidCount: 'cuboids' in design ? design.cuboids.length : undefined,
       purpose: draft.purpose,
+      planId: draft.planId,
+      pending: checkPlannedResources(draft),
       mod: draft.mod,
       modStatus: modStatus(draft, resolved),
       ...resourceInfo(draft, bank),
@@ -244,7 +254,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'edit_effect',
       {
          description:
-            'Patch private visuals by ID. Upsert only changed fields. Nested values and arrays replace those fields. Remove then upsert to reset. Validate all dependencies together. Use the returned previewId for the next operation. Model pixels, milliseconds, RGB hex. Limit 512 KiB visual definitions, 32 textures, 64 effects. Review before explicit publication.',
+            'Patch private visuals by ID. Upsert only changed fields. Nested values and arrays replace those fields. Remove then upsert to reset. Validate all dependencies together. Declare new effects with plan_model before editing. Use the returned previewId for the next operation. Model pixels, milliseconds, RGB hex. Limit 512 KiB visual definitions, 32 textures, 64 effects. Review before explicit publication.',
          annotations: addition,
          inputSchema: listedInput(z.object({ previewId, edit: visualEdit }), schemaReferences),
       },
@@ -286,11 +296,56 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
             return { total: groups.length, libraries };
          })
    );
+   const planId = z
+      .uuid()
+      .describe('Current public plan revision returned by plan_model or list_models.');
+   server.registerTool(
+      'plan_model',
+      {
+         description:
+            'Required before geometry for new and unplanned families. Save a public design in this workspace. Include base sketch, inventory icon, all alternate sketches, states, clips, events, sounds, effects, behavior and illustrated dependencies. Use [] only for absent sections. Use replace for an existing model. Pass planId to revise a pending plan. Returns a new planId for preview_model.',
+         annotations: modification,
+         inputSchema: listedInput(
+            z.strictObject({
+               name,
+               plan: modelPlan,
+               replace: modelTarget.optional(),
+               planId: planId.optional(),
+            }),
+            schemaReferences
+         ),
+      },
+      (input) => reply(() => savePlan(input))
+   );
+   server.registerTool(
+      'inspect_model_plan',
+      {
+         description:
+            'Read the complete pending design, artwork and target before building. Published plans are returned by inspect_model.',
+         annotations: query,
+         inputSchema: { planId },
+      },
+      ({ planId }) => reply(() => readPlan(planId))
+   );
+   server.registerTool(
+      'discard_model_plan',
+      {
+         description:
+            'Discard one pending public design revision and invalidate its unpublished previews. Does not change any published family.',
+         annotations: modification,
+         inputSchema: { planId },
+      },
+      ({ planId }) =>
+         reply(() => {
+            discardPlan(planId);
+            return { discarded: planId };
+         })
+   );
    server.registerTool(
       'list_models',
       {
          description:
-            'List up to 100 gallery models by recency. Filter by style and/or libraryId from the gallery or list_model_libraries before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery.',
+            'List up to 100 gallery models by recency and a separate page of pending plans (unfiltered). Filter by style and/or libraryId from the gallery or list_model_libraries before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery.',
          annotations: query,
          inputSchema: { offset, style: modelStyle.optional(), libraryId: libraryId.optional() },
       },
@@ -300,14 +355,20 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
             const models = listModels().filter(
                (m) => (!style || m.style === style) && (!members || members.has(m.id))
             );
-            return { total: models.length, models: models.slice(offset, offset + 100) };
+            const plans = planCards();
+            return {
+               total: models.length,
+               models: models.slice(offset, offset + 100),
+               planTotal: plans.length,
+               plans: plans.slice(offset, offset + 100),
+            };
          })
    );
    server.registerTool(
       'inspect_model',
       {
          description:
-            'Read a published family, saved mod and modStatus, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model.',
+            'Read a published family, design plan if present, saved mod and modStatus, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model.',
          annotations: query,
          inputSchema: { id: modelId },
       },
@@ -321,10 +382,11 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'preview_model',
       {
          description:
-            'Create a private draft with name and design. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use configure_entity for animal presets and actions under entity rules v2 or v3. For animated animals link events and clips, then bind native triggers with v3. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+            'Start with plan_model, then pass planId and design. The plan binds name and optional replace. Existing planned models can reuse their saved plan. Revise the plan before adding IDs. Returns pending IDs. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use configure_entity for animal presets and actions under entity rules v2 or v3. For animated animals link events and clips, then bind native triggers with v3. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: listedInput(
             z.strictObject({
+               planId: planId.optional(),
                replace: modelTarget
                   .optional()
                   .describe(
@@ -402,7 +464,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'edit_animation',
       {
          description:
-            'Create or refine one private clip by stable ID. Provide either previewId or replace from inspect_model. Milliseconds, rest pixels, local XYZ degrees, positive scale. Use tracks to upsert channels, setKeys/removeKeys for individual keys. Other clips and geometry are preserved. Returns a new previewId and seam warnings. Review before publishing the family.',
+            'Create or refine one planned clip by stable ID. Declare new IDs with plan_model and preview_model first. Provide either previewId or replace from inspect_model. Milliseconds, rest pixels, local XYZ degrees, positive scale. Use tracks to upsert channels, setKeys/removeKeys for individual keys. Other clips and geometry are preserved. Returns a new previewId and seam warnings. Review before publishing the family.',
          annotations: addition,
          inputSchema: z.strictObject({
             previewId: previewId.optional(),
@@ -498,7 +560,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'publish_model',
       {
          description:
-            'Explicitly publish the entire reviewed family with its referenced audio and visual assets in one atomic write. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
+            'Requires a current plan. Sketch permits pending IDs. Final requires every planned ID. Atomically consume the plan and publish the entire reviewed family with its referenced audio and visual assets in one atomic write. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
          annotations: modification,
          inputSchema: z.strictObject({
             previewId,

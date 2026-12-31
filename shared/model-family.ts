@@ -2,6 +2,7 @@ import type { Animation } from './animation-schema.ts';
 import type { Cuboid } from './cuboids.ts';
 import type { ModConfiguration } from './mod-rules.ts';
 import type { ModelPart, Structure } from './model-parts.ts';
+import type { ModelPlan } from './model-plan.ts';
 import type { SoundDefinition, SoundLink, SoundSource } from './sound-schema.ts';
 import type { Edition } from './versions.ts';
 import type { Texture, Visuals } from './visual-schema.ts';
@@ -59,6 +60,7 @@ export type ModelFamily<D = VoxelDesign> = {
    style?: ModelSummary['style'];
    design: D;
    purpose?: Purpose;
+   plan?: ModelPlan;
    mod?: ModConfiguration;
    variants: Variant<D>[];
    states: ModelState[];

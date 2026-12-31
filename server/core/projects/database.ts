@@ -54,6 +54,18 @@ function connect(file = 'projects.sqlite'): DatabaseSync {
          design TEXT NOT NULL,
          cover BLOB NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS model_sheets (
+         model TEXT PRIMARY KEY REFERENCES voxel_models(id) ON DELETE CASCADE,
+         revision INTEGER NOT NULL,
+         plan TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS model_plans (
+         id TEXT PRIMARY KEY,
+         name TEXT NOT NULL,
+         model TEXT UNIQUE REFERENCES voxel_models(id) ON DELETE CASCADE,
+         revision INTEGER,
+         plan TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS model_libraries (
          id TEXT PRIMARY KEY,
          name TEXT NOT NULL,

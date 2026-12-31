@@ -14,6 +14,7 @@ import { type AnimationEdit, editAnimation } from './animation-edit.ts';
 import { database, transaction } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
 import { activityCover } from './activity.ts';
+import { checkPlannedResources, discardPlan, readPlan, requireNoPlan } from './model-plans.ts';
 import { modelPreview } from './model-preview.ts';
 import { checkDesign, modelSize, modelStage, modelStyle, selectModel } from './model-schema.ts';
 import { checkGeometry, validateFamily } from './model-validation.ts';
@@ -37,7 +38,7 @@ const metadata = z.object({
 });
 
 type Target = Pick<ModelSummary, 'id' | 'revision'>;
-type Draft = ModelFamily & { name: string; replace?: Target };
+type Draft = ModelFamily & { name: string; replace?: Target; planId?: string };
 type Publication = {
    draft: Draft;
    document: string;
@@ -45,7 +46,7 @@ type Publication = {
    cover: ReturnType<typeof modelPreview>;
 };
 type Changes = Partial<
-   Omit<Draft, 'mod' | 'purpose' | 'replace' | 'structure' | 'pixelsPerBlock'>
+   Omit<Draft, 'plan' | 'mod' | 'purpose' | 'replace' | 'structure' | 'pixelsPerBlock'>
 > & {
    mod?: ModelFamily['mod'] | null;
    purpose?: ModelFamily['purpose'] | null;
@@ -112,13 +113,19 @@ export function resourceInfo(family: ModelFamily, bank?: SoundBank) {
    };
 }
 
-/** Read the saved family and its portable editable document, including legacy base-only designs.
+/** Join the exact revision's sheet without changing the geometry format read by earlier clients.
  * @param id Family UUID, unchanged for a legacy model.
  * @param revision Expected revision when starting a replacement or exporting.
  * @returns Publication metadata, editable definitions and the versioned document.
  */
 export function readModelSnapshot(id: string, revision?: number) {
-   const row = database.prepare(`SELECT ${columns},design FROM voxel_models WHERE id=?`).get(id);
+   const row = database
+      .prepare(
+         `SELECT ${columns},design,
+      (SELECT plan FROM model_sheets WHERE model=voxel_models.id AND revision=voxel_models.revision) AS sheet
+      FROM voxel_models WHERE id=?`
+      )
+      .get(id);
    if (!row) throw new UserError('El modelo no está disponible.');
    const info = summary(row);
    if (revision !== undefined && info.revision !== revision)
@@ -126,7 +133,9 @@ export function readModelSnapshot(id: string, revision?: number) {
    const data: unknown = JSON.parse(z.string().parse(row.design));
    const { family, document } = validateFamily(
       data && typeof data === 'object' && 'format' in data
-         ? data
+         ? row.sheet === null
+            ? data
+            : { ...data, plan: JSON.parse(z.string().parse(row.sheet)) }
          : { format: 3, design: data, variants: [], states: [] },
       'read'
    );
@@ -202,6 +211,7 @@ export function modelCover(id: string, revision: number) {
 
 /** Resolve a complete, revision-bound publication candidate outside the database.
  * @param changes New model fields or replacements for the corresponding fields of a source.
+ * @param changes.planId Public plan revision required for new or previously unplanned models.
  * @param changes.name New or updated family name.
  * @param changes.style Explicit modeling style. Existing models keep their style by default.
  * @param changes.design Base geometry, required for a new family.
@@ -223,10 +233,25 @@ export function modelCover(id: string, revision: number) {
  */
 export function prepareModel(changes: Changes, source?: Target | Draft) {
    const refining = source && 'design' in source;
-   const replace = refining ? source.replace : source;
+   const planId = changes.planId ?? (refining ? source.planId : undefined);
+   const pending = planId ? readPlan(planId) : undefined;
+   const target = refining ? source.replace : source;
+   if (
+      pending &&
+      source &&
+      (target?.id !== pending.replace?.id || target?.revision !== pending.replace?.revision)
+   )
+      throw new UserError('La ficha no corresponde al modelo o la revisión de origen.');
+   const replace = pending?.replace ?? target;
+   if (!pending && replace) requireNoPlan(replace.id);
    const published = replace && readModel(replace.id, replace.revision);
    const previous = refining ? source : published;
-   const name = changes.name ?? previous?.name;
+   const plan = pending?.plan ?? previous?.plan;
+   if (!plan)
+      throw new UserError('Usa plan_model y pasa su planId antes de crear o editar este modelo.');
+   if (pending && changes.name && changes.name !== pending.name)
+      throw new UserError('Actualiza el nombre en plan_model.');
+   const name = pending?.name ?? changes.name ?? previous?.name;
    const design = changes.design ?? previous?.design;
    if (!name || !design)
       throw new UserError('Indica el nombre y el diseño base del nuevo elemento.');
@@ -261,6 +286,7 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
            : (edit ?? old);
    const purpose = changes.purpose === null ? undefined : (changes.purpose ?? previous?.purpose);
    const { family, document, warnings, cost } = validateFamily({
+      plan,
       mod,
       format: mod
          ? 8
@@ -305,7 +331,7 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
          throw new UserError('Un identificador no puede cambiar entre variante y estado.');
    }
    const frame = checkGeometry(family);
-   const draft: Draft = { ...family, style, name, replace };
+   const draft: Draft = { ...family, style, name, replace, planId };
    return {
       draft,
       document,
@@ -333,6 +359,9 @@ export function publishModel(
 ): ModelSummary {
    return transaction(() => {
       const { draft: family } = candidate;
+      checkPlannedResources(family, stage === 'final');
+      if (family.planId) discardPlan(family.planId);
+      else if (family.replace) requireNoPlan(family.replace.id);
       storeAssets(family, bank);
       sprites(family, textures, true);
       const saved = writeModel(candidate, stage);
@@ -355,6 +384,7 @@ export function restoreModel(
    restoreResources: (family: ModelFamily) => void
 ): ModelSummary {
    const { family, document } = validateFamily(input, 'import');
+   if (family.plan) checkPlannedResources(family, stage === 'final');
    const frame = checkGeometry(family);
    const candidate = {
       draft: { ...family, name },
@@ -371,11 +401,11 @@ export function restoreModel(
 /** Insert or update a validated publication inside an active write transaction.
  * @param candidate Approved family document and regenerated cover.
  * @param stage Selected visual maturity.
- * @returns New metadata. Replacement requires the expected revision.
+ * @returns New metadata. The sheet is bound to this revision in the same transaction.
  */
 function writeModel(candidate: Publication, stage: ModelSummary['stage']): ModelSummary {
    const {
-      draft: { name, replace, design },
+      draft: { name, replace, design, plan },
       document,
       count,
       cover,
@@ -393,17 +423,22 @@ function writeModel(candidate: Publication, stage: ModelSummary['stage']): Model
    const row = replace
       ? database
            .prepare(
-              `UPDATE voxel_models SET revision=revision+1,updated=?,name=?,stage=?,count=?,stepCount=?,size=?,design=?,cover=?
+              `UPDATE voxel_models SET revision=revision+1,updated=?,name=?,stage=?,count=?,stepCount=?,size=?,design=json_remove(?, '$.plan'),cover=?
             WHERE id=? AND revision=? RETURNING ${columns}`
            )
            .get(...values, replace.id, replace.revision)
       : database
            .prepare(
               `INSERT INTO voxel_models (id,revision,updated,name,stage,count,stepCount,size,design,cover)
-            VALUES (?,1,?,?,?,?,?,?,?,?) RETURNING ${columns}`
+            VALUES (?,1,?,?,?,?,?,?,json_remove(?, '$.plan'),?) RETURNING ${columns}`
            )
            .get(randomUUID(), ...values);
    if (!row)
       throw new UserError('El elemento ha cambiado o ya no existe. Consulta su revisión actual.');
-   return summary(row);
+   const saved = summary(row);
+   if (plan)
+      database
+         .prepare('INSERT OR REPLACE INTO model_sheets(model,revision,plan) VALUES(?,?,?)')
+         .run(saved.id, saved.revision, JSON.stringify(plan));
+   return saved;
 }

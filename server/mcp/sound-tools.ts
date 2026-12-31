@@ -161,7 +161,7 @@ export function registerSounds(
       'edit_sound',
       {
          description:
-            'Privately create or patch sound definitions and links by ID. Use previewId or published replace. Trigger by eventId, stateId, animationId or animationId + markerId. Use offsetMs relative to the marker. Unspecified members and fields are preserved. Review the resulting previewId before publish_model.',
+            'Declare new sound IDs with plan_model and preview_model first. Privately create or patch sound definitions and links by ID. Use previewId or published replace. Trigger by eventId, stateId, animationId or animationId + markerId. Use offsetMs relative to the marker. Unspecified members and fields are preserved. Review the resulting previewId before publish_model.',
          annotations: addition,
          inputSchema: edit,
       },
