@@ -8,6 +8,7 @@ import {
    pixels,
    type TestEvent,
 } from '../../../shared/behavior.ts';
+import { blockContact, partContact } from '../../../shared/block-contact.ts';
 import { surface } from '../../../shared/cuboids.ts';
 import type { ModConfiguration, ModKind, ModTarget } from '../../../shared/mod-rules.ts';
 import { appearance, AppearanceError, type ModelFamily } from '../../../shared/model-family.ts';
@@ -18,19 +19,21 @@ type Kind = BehaviorObject['target']['kind'];
 type Datum = 'number' | 'boolean' | 'item';
 type Operations = { data: Record<string, Datum>; actions: string[] };
 type Capability = Operations & { events: BehaviorEvent[] };
-const inventories = new Map<string, Set<string>>();
+const inventories = new Map<string, Map<string, number>>();
 
 /** Read item IDs from the same versioned registry as the rest of the workshop.
  * @param version Exact Java release selected by the adapter.
- * @returns Accepted non-air item IDs.
+ * @returns Accepted non-air item IDs and their vanilla stack limits.
  */
 function inventory(version: string) {
    const cached = inventories.get(version);
    if (cached) return cached;
-   const list = z.array(z.object({ name: z.string() })).safeParse(dataFile(version, 'items'));
+   const list = z
+      .array(z.object({ name: z.string(), stackSize: z.int().positive() }))
+      .safeParse(dataFile(version, 'items'));
    if (!list.success)
       throw new UserError('Falta el catálogo de artículos para Minecraft ' + version + '.');
-   const ids = new Set(list.data.map((entry) => 'minecraft:' + entry.name));
+   const ids = new Map(list.data.map((entry) => ['minecraft:' + entry.name, entry.stackSize]));
    ids.delete('minecraft:air');
    inventories.set(version, ids);
    return ids;
@@ -47,8 +50,8 @@ const entity: Capability = {
 };
 const block: Capability = {
    events: ['tick', 'use'],
-   data: { slot: 'item' },
-   actions: ['consume', 'store'],
+   data: { slot: 'item', slotCount: 'number' },
+   actions: ['consume', 'store', 'drop'],
 };
 const adapters: Partial<
    Record<ModTarget['adapter'], Partial<Record<ModKind, Partial<Record<Kind, Capability>>>>>
@@ -78,13 +81,17 @@ export function capabilities(adapter: ModTarget['adapter'], kind: ModKind) {
          const actions = ['set', 'add', ...cap.actions];
          if (event === 'use') {
             data.held = 'item';
-            if (kind === 'block') actions.push('insert', 'take');
+            if (kind === 'block') {
+               data.heldCount = 'number';
+               actions.push('insert', 'take');
+            }
          }
          if (key === 'pixel') {
             data.painted = 'boolean';
             actions.push('paint');
-            if (kind === 'block' && event === 'use') data.hit = 'boolean';
          }
+         if (kind === 'block' && event === 'use' && (key === 'pixel' || key === 'part'))
+            data.hit = 'boolean';
          events[event] = { data, actions };
       }
    }
@@ -102,7 +109,7 @@ export function capabilities(adapter: ModTarget['adapter'], kind: ModKind) {
             : []),
          ...(kind === 'block'
             ? [
-                 'Only block pixel use exposes hit. Face and UV come from the parent hit on a full cube. Inventory is a private one-unit slot. insert moves one held unit into an empty slot. consume removes one matching unit. store creates one unit if empty. take moves it to an empty main hand. Unmet action guards skip that action only. Check slot and held before changing state. Use minecraft:<id> or empty.',
+                 'Block use exposes hit on parts and pixels. The native outline hit selects the direct owner of the struck cuboid and the addressed face pixel. Other objects receive the same parent event. Test with hit.at (cuboid origin), face, u and v. One persistent slot. insert fills from a matching held stack up to capacity (default 1). consume removes one matching unit. store creates one unit if empty. take transfers the slot to an empty main hand. drop creates one new item at offset from the base using native block drops. Guard production with slot and slotCount. Rehearse with held and heldCount. Unmet action guards skip that action only. Check slot and held before changing state. Use minecraft:<id> or empty.',
               ]
             : []),
          ...(kind !== 'entity'
@@ -117,11 +124,27 @@ export function capabilities(adapter: ModTarget['adapter'], kind: ModKind) {
 /** Check object addresses against actual painted geometry and rig identifiers.
  * @param program Behavior tree.
  * @param resolved Effective workshop appearance.
+ * @param block Check contact with exposed block surfaces.
  * @returns The first missing target or unsupported pixel address.
  */
-export function addressProblem(program: Behavior, resolved: ReturnType<typeof appearance>) {
+export function addressProblem(
+   program: Behavior,
+   resolved: ReturnType<typeof appearance>,
+   block = false
+) {
    const { design, structure } = resolved;
-   for (const { target, id } of program.objects) {
+   for (const { target, id, rules } of program.objects) {
+      if (
+         block &&
+         'cuboids' in design &&
+         design.cuboids &&
+         rules.some((r) => r.when.some((c) => c.data === 'hit'))
+      ) {
+         if (target.kind === 'part' && !partContact(design.cuboids, structure, target.partId))
+            return id + ' requiere una cara expuesta en la pieza ' + target.partId + '.';
+         if (target.kind === 'pixel' && !blockContact(design.cuboids, target))
+            return id + ' requiere un píxel expuesto para detectar el impacto.';
+      }
       if (target.kind === 'part' && !structure?.parts.some((p) => p.id === target.partId))
          return id + ' requiere la pieza ' + target.partId + '.';
       if (target.kind === 'pixel') {
@@ -245,6 +268,15 @@ export function validateBehavior(family: ModelFamily, mod: ModConfiguration, tar
                      a.item +
                      '.'
                );
+            if (a.op === 'insert' && (a.capacity ?? 1) > (items.get(a.item) ?? 0))
+               throw new UserError(
+                  at +
+                     'insert.capacity supera el máximo de ' +
+                     items.get(a.item) +
+                     ' para ' +
+                     a.item +
+                     '.'
+               );
             if (a.op === 'signal') {
                const links =
                   mod.kind === 'entity'
@@ -266,7 +298,11 @@ export function validateBehavior(family: ModelFamily, mod: ModConfiguration, tar
    }
    try {
       for (const variant of [undefined, ...family.variants]) {
-         const problem = addressProblem(program, appearance(family, { variantId: variant?.id }));
+         const problem = addressProblem(
+            program,
+            appearance(family, { variantId: variant?.id }),
+            mod.kind === 'block'
+         );
          if (problem) throw new UserError((variant?.id ?? 'base') + ' · ' + problem);
       }
    } catch (error) {
@@ -292,6 +328,16 @@ export function validateTest(target: ModTarget, mod: ModConfiguration, input: Te
    if (input.held !== undefined && input.event !== 'use') throw new UserError('held requiere use.');
    if (input.held && input.held !== 'empty' && !inventory(target.version).has(input.held))
       throw new UserError('Artículo no disponible en ' + target.version + ' · ' + input.held + '.');
+   if (
+      input.heldCount !== undefined &&
+      (mod.kind !== 'block' ||
+         !input.held ||
+         input.held === 'empty' ||
+         input.heldCount > (inventory(target.version).get(input.held) ?? 0))
+   )
+      throw new UserError(
+         'heldCount requiere una pila válida en held durante use sobre un bloque.'
+      );
    if (input.selected !== undefined && input.event !== 'inventoryTick')
       throw new UserError('selected requiere inventoryTick.');
    if ((input.playerDistance !== undefined || input.visible !== undefined) && mod.kind !== 'entity')

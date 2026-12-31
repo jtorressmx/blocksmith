@@ -2,6 +2,7 @@ import type { Behavior } from '../../../shared/behavior.ts';
 import { type BlockSpec, blockSpec } from '../../../shared/block-mod.ts';
 import { type ItemSpec, reactiveBlock, reactiveItem } from '../../../shared/mod-rules.ts';
 import { UserError } from '../../core/limits.ts';
+import type { BlockMesh } from './block-mesh.ts';
 import { inventoryItem } from './fabric-behavior.ts';
 import { blockApi, blockMembers, blockTypes, registerTile } from './fabric-block.ts';
 import { compileFabric } from './fabric-compiler.ts';
@@ -17,6 +18,7 @@ const intermediary1211 = {
    class_2498: `class class_2498 { public static class_2498 ${Object.values(soundGroups).join(', ')}; }`,
    class_4970$class_2251: `class class_4970$class_2251 {
       public static native class_4970$class_2251 method_9637();
+      public native class_4970$class_2251 method_22488();
       public native class_4970$class_2251 method_9626(class_2498 sounds);
       public native class_4970$class_2251 method_9632(float strength);
       public native class_4970$class_2251 method_9631(java.util.function.ToIntFunction<Object> light);
@@ -61,10 +63,12 @@ export function entrypoint(namespace: string): string {
  * @param spec.hardness Mining strength and blast resistance.
  * @param spec.light Constant light level between 0 and 15.
  * @param spec.behavior Optional validated instance rules.
+ * @param shape Native geometry for a non-cubic placement.
  * @returns Only the initializer bytecode, keyed by its relative JAR entry.
  */
 export async function fabricClasses(
-   spec: BlockSpec & { behavior?: Behavior }
+   spec: BlockSpec & { behavior?: Behavior },
+   shape?: BlockMesh
 ): Promise<Record<string, Uint8Array>> {
    const checked = ('behavior' in spec ? reactiveBlock : blockSpec).safeParse(spec);
    if (!checked.success)
@@ -80,7 +84,7 @@ import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.*;
 
 public final class ${className} implements ModInitializer {
-   ${program ? blockMembers(program) : ''}
+   ${program ? blockMembers(program, shape) : ''}
    ${program && carried ? inventoryItem(program, true) : ''}
    /** Register the placeable block and its inventory item during common initialization. No inputs or return value. */
    @Override
@@ -89,7 +93,7 @@ public final class ${className} implements ModInitializer {
       var settings = class_4970$class_2251.method_9637()
          .method_9626(class_2498.${soundGroups[sound]})
          .method_9632(${hardness}f)
-         .method_9631(state -> ${light});
+         .method_9631(state -> ${light})${shape ? '.method_22488()' : ''};
       var block = new ${program ? 'Reactive' : 'class_2248'}(settings);
       var item = ${carried ? 'new Carried(block)' : 'new class_1747(block, new class_1792$class_1793())'};
       class_2378.method_10230(class_7923.field_41175, id, block);

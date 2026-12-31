@@ -40,7 +40,27 @@ const action = z.discriminatedUnion('op', [
    z.strictObject({ op: z.literal('navigate'), speed: z.number().positive().max(3) }),
    z.strictObject({ op: z.literal('damage'), amount: z.number().min(0.1).max(100) }),
    z.strictObject({ op: z.literal('clearTarget') }),
-   z.strictObject({ op: z.literal('insert'), item }),
+   z.strictObject({
+      op: z.literal('insert'),
+      item,
+      capacity: z
+         .int()
+         .min(1)
+         .max(64)
+         .optional()
+         .describe(
+            'Fill the private slot up to this count, default one. Cannot exceed the item stack limit.'
+         ),
+   }),
+   z.strictObject({
+      op: z.literal('drop'),
+      item,
+      offset: z
+         .tuple([z.int().min(-1).max(1), z.int().min(0).max(8), z.int().min(-1).max(1)])
+         .describe(
+            'Spawn one new item at this cell offset from the base, in blocks. Use consume separately.'
+         ),
+   }),
    z.strictObject({ op: z.literal('consume'), item }),
    z.strictObject({ op: z.literal('store'), item }),
    z.strictObject({ op: z.literal('take') }),
@@ -88,8 +108,19 @@ export const testEvent = z.strictObject({
    held: z
       .union([item, z.literal('empty')])
       .optional()
-      .describe('Main hand at the start of this step. One unit.'),
-   hit: z.strictObject({ face: z.enum(sides), u: index.max(15), v: index.max(15) }).optional(),
+      .describe('Main hand at the start of this step. One unit unless heldCount is supplied.'),
+   heldCount: z.int().min(1).max(64).optional(),
+   hit: z
+      .strictObject({
+         at: z
+            .tuple([index, index, index])
+            .optional()
+            .describe('Origin of the struck cuboid. Defaults to [0,0,0].'),
+         face: z.enum(sides),
+         u: index,
+         v: index,
+      })
+      .optional(),
    selected: z.boolean().optional(),
 });
 export type TestEvent = z.infer<typeof testEvent>;
@@ -148,7 +179,11 @@ export type BehaviorState = Record<string, number | boolean | string>;
 export function initialState(program: Behavior, kind: ModKind) {
    const state: BehaviorState = {};
    if (kind !== 'item') state.held = 'empty';
-   if (kind === 'block') state.slot = 'empty';
+   if (kind === 'block') {
+      state.slot = 'empty';
+      state.slotCount = 0;
+      state.heldCount = 0;
+   }
    if (kind === 'entity') state.target = false;
    for (const { id, target, state: fields } of program.objects) {
       for (const field of fields) state[id + '.' + field.id] = field.initial;
@@ -161,15 +196,24 @@ export function initialState(program: Behavior, kind: ModKind) {
  * @param program Validated rules for one profile.
  * @param previous State after the previous step, left untouched.
  * @param input Synthetic observations at the start of each repetition.
+ * @param partId Owner of the struck block cuboid, if assigned.
  * @returns Rule counts, external action requests, resulting instance and net changes.
  */
-export function runEvent(program: Behavior, previous: BehaviorState, input: TestEvent) {
+export function runEvent(
+   program: Behavior,
+   previous: BehaviorState,
+   input: TestEvent,
+   partId?: string
+) {
    const state = { ...previous };
    const rules = orderedRules(program).filter(({ rule }) => rule.event === input.event);
    const fired = new Map<string, number>();
    const effects = new Map<string, number>();
    const distance = input.playerDistance;
-   if (input.held !== undefined) state.held = input.held;
+   if (input.held !== undefined) {
+      state.held = input.held;
+      if ('slot' in state) state.heldCount = input.held === 'empty' ? 0 : (input.heldCount ?? 1);
+   }
    const start = { ...state };
    for (let iteration = 0; iteration < (input.repeat ?? 1); iteration++) {
       if (distance === undefined && state.target) state.target = false;
@@ -182,13 +226,18 @@ export function runEvent(program: Behavior, previous: BehaviorState, input: Test
             visible: state.target && (input.visible ?? true),
             held: state.held,
             slot: state.slot,
+            slotCount: state.slotCount,
+            heldCount: state.heldCount,
             selected: input.selected ?? false,
             painted: state[key + 'painted'],
             hit:
-               target.kind === 'pixel' &&
-               input.hit?.face === target.face &&
-               input.hit.u === target.u &&
-               input.hit.v === target.v,
+               target.kind === 'part'
+                  ? partId === target.partId
+                  : target.kind === 'pixel' &&
+                    target.at.every((n, i) => n === (input.hit?.at?.[i] ?? 0)) &&
+                    input.hit?.face === target.face &&
+                    input.hit.u === target.u &&
+                    input.hit.v === target.v,
          };
          if (
             !rule.when.every((c) =>
@@ -215,24 +264,45 @@ export function runEvent(program: Behavior, previous: BehaviorState, input: Test
                case 'clearTarget':
                   state.target = false;
                   break;
-               case 'insert':
-                  if (state.held === a.item && state.slot === 'empty') {
-                     state.slot = a.item;
-                     state.held = 'empty';
+               case 'insert': {
+                  if (state.held !== a.item || (state.slot !== 'empty' && state.slot !== a.item))
+                     break;
+                  const moved = Math.min(
+                     Number(state.heldCount),
+                     (a.capacity ?? 1) - Number(state.slotCount)
+                  );
+                  if (moved <= 0) break;
+                  state.slot = a.item;
+                  state.slotCount = Number(state.slotCount) + moved;
+                  state.heldCount = Number(state.heldCount) - moved;
+                  if (!state.heldCount) state.held = 'empty';
+                  break;
+               }
+               case 'consume':
+                  if (state.slot === a.item) {
+                     state.slotCount = Number(state.slotCount) - 1;
+                     if (!state.slotCount) state.slot = 'empty';
                   }
                   break;
-               case 'consume':
-                  if (state.slot === a.item) state.slot = 'empty';
-                  break;
                case 'store':
-                  if (state.slot === 'empty') state.slot = a.item;
+                  if (state.slot === 'empty') {
+                     state.slot = a.item;
+                     state.slotCount = 1;
+                  }
                   break;
                case 'take':
                   if (state.held === 'empty') {
                      state.held = state.slot;
+                     state.heldCount = state.slotCount;
                      state.slot = 'empty';
+                     state.slotCount = 0;
                   }
                   break;
+               case 'drop': {
+                  const effect = name + ' drop ' + a.item + ' @ ' + a.offset.join(',');
+                  effects.set(effect, (effects.get(effect) ?? 0) + 1);
+                  break;
+               }
                case 'paint':
                   state[key + 'painted'] = a.enabled;
                   break;

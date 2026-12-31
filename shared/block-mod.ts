@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { Behavior } from './behavior.ts';
+import type { Cuboid } from './cuboids.ts';
 import type { ModelFamily, StaticDesign } from './model-family.ts';
 import type { Edition } from './versions.ts';
 
@@ -91,12 +93,62 @@ export function blockProblem(
    if (model.style !== 'minecraft' || model.purpose?.category !== 'block')
       return 'Elige un modelo de Minecraft de la categoría bloque.';
    if ((model.pixelsPerBlock ?? 16) !== 16 || design.size.some((n) => n !== 16))
-      return 'Usa un diseño de 16 × 16 × 16 píxeles a escala de un bloque.';
+      return 'Las reglas v1 requieren 16 × 16 × 16 píxeles. Para otras alturas en Fabric 1.21.1 usa v4.';
    const boxes = 'cuboids' in design ? design.cuboids : undefined;
    if (
       boxes?.length !== 1 ||
       boxes[0].at.some((n) => n !== 0) ||
       boxes[0].size.some((n) => n !== 16)
    )
-      return 'La apariencia debe ser un único cubo sólido que llene todo el bloque.';
+      return 'Las reglas v1 requieren un cubo macizo. Para varios prismas en Fabric 1.21.1 usa v4.';
+}
+
+/** Select the same native assembly, interaction and test mode for the exporter and workshop.
+ * @param model Minecraft block family.
+ * @param design Selected geometry.
+ * @param program Optional saved or one-off object rules.
+ * @returns Whether selection requires the column path instead of full-cube textures.
+ */
+export function usesColumn(
+   model: Pick<ModelFamily, 'style' | 'purpose' | 'pixelsPerBlock'>,
+   design: ModelFamily['design'] | StaticDesign,
+   program?: Behavior
+) {
+   return !!blockProblem(model, design) || !!program?.objects.some((o) => o.target.kind === 'part');
+}
+
+/** Determine occupied block height at native pixel scale without adding empty top cells.
+ * @param boxes Painted prisms in base-relative coordinates.
+ * @returns Number of vertical cells including the base.
+ */
+export function blockLevels(boxes: Cuboid[]) {
+   return Math.ceil(Math.max(...boxes.map(({ at, size }) => at[1] + size[1])) / 16);
+}
+
+/** Check a column assembled from one or more independently selectable cell shapes.
+ * @param model Publication or workshop snapshot.
+ * @param design Effective appearance, including any variant substitution.
+ * @returns An actionable adapter limitation, or undefined for an exportable column.
+ */
+export function columnProblem(
+   model: Pick<ModelFamily, 'style' | 'purpose' | 'pixelsPerBlock'>,
+   design: ModelFamily['design'] | StaticDesign
+): string | undefined {
+   if (
+      model.style !== 'minecraft' ||
+      model.purpose?.category !== 'block' ||
+      (model.pixelsPerBlock ?? 16) !== 16
+   )
+      return 'Elige un bloque de Minecraft a 16 píxeles por bloque.';
+   if (design.size[0] > 16 || design.size[2] > 16)
+      return 'Fabric 1.21.1 v4 admite una columna de hasta 16 × 128 × 16 píxeles. Falta soporte para varias posiciones horizontales.';
+   if (!('cuboids' in design) || !design.cuboids?.length) return 'Define la geometría con prismas.';
+   for (let level = 0; level < blockLevels(design.cuboids); level++) {
+      if (
+         !design.cuboids.some(
+            ({ at, size }) => at[1] < (level + 1) * 16 && at[1] + size[1] > level * 16
+         )
+      )
+         return 'Falta geometría seleccionable en el nivel ' + (level + 1) + ' de la columna.';
+   }
 }

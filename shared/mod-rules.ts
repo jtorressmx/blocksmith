@@ -44,7 +44,14 @@ export const reactiveEntity = animalSpec.extend({
    bindings: motionBindings.optional(),
    behavior: behaviorSchema,
 });
-export const reactiveBlock = blockSpec.extend({ behavior: behaviorSchema });
+export const reactiveBlock = blockSpec.extend({
+   behavior: behaviorSchema.extend({
+      objects: z
+         .array(behaviorSchema.shape.objects.element)
+         .max(16)
+         .describe('Use an empty list for a static assembly.'),
+   }),
+});
 export const reactiveItem = blockSpec
    .pick({ namespace: true, path: true, name: true })
    .extend({ behavior: behaviorSchema });

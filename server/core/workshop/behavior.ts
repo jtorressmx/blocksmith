@@ -1,13 +1,10 @@
 import { z } from 'zod';
 
 import { localId } from '../../../shared/animation-schema.ts';
-import {
-   behaviorObject,
-   behaviorSchema,
-   initialState,
-   runEvent,
-   testEvent,
-} from '../../../shared/behavior.ts';
+import { behaviorObject, initialState, runEvent, testEvent } from '../../../shared/behavior.ts';
+import { blockContact, blockOwner } from '../../../shared/block-contact.ts';
+import { reactiveBlock } from '../../../shared/mod-rules.ts';
+import { appearance } from '../../../shared/model-family.ts';
 import { validateTest } from '../../game/mods/behavior.ts';
 import { contract, modStatus, validateModFamily } from '../../game/mods/rules.ts';
 import { UserError } from '../limits.ts';
@@ -19,7 +16,7 @@ export const behaviorEdit = z.strictObject({
    remove: z.array(localId).min(1).max(16).optional(),
 });
 export const behaviorReview = z.strictObject({
-   behavior: behaviorSchema
+   behavior: reactiveBlock.shape.behavior
       .optional()
       .describe('Optional full replacement to validate without retaining a draft.'),
    steps: z.array(testEvent).max(32).optional(),
@@ -43,7 +40,10 @@ export function editBehavior(draft: Draft, edit: z.infer<typeof behaviorEdit>) {
    if (new Set(additions.map((o) => o.id)).size !== additions.length)
       throw new UserError('Hay objetos repetidos en upsert.');
    for (const object of additions) objects.set(object.id, object);
-   if (!objects.size || objects.size > 16) throw new UserError('Define entre 1 y 16 objetos.');
+   if (objects.size > 16 || (!objects.size && mod.kind !== 'block'))
+      throw new UserError(
+         'Define entre 1 y 16 objetos. Solo un bloque estático admite una lista vacía.'
+      );
    const behavior = { objects: [...objects.values()] };
    return prepareModel({ mod: { ...mod, spec: { ...mod.spec, behavior } } }, draft);
 }
@@ -65,14 +65,22 @@ export function reviewBehavior(draft: Draft, review: z.infer<typeof behaviorRevi
    validateModFamily(family, mod);
    const { target } = contract(mod);
    let state = initialState(behavior, mod.kind);
+   const { design, structure } = appearance(family);
+   const boxes = 'cuboids' in design ? (design.cuboids ?? []) : [];
    let budget = 4000;
    const trace = (review.steps ?? []).map((input) => {
       validateTest(target, mod, input);
       budget -= input.repeat ?? 1;
       if (budget < 0) throw new UserError('Reduce la prueba a un máximo de 4000 eventos.');
-      const { state: next, ...step } = runEvent(behavior, state, input);
+      const contact = input.hit && blockContact(boxes, input.hit);
+      if (input.hit && !contact)
+         throw new UserError(
+            'El impacto requiere el origen de un prisma y coordenadas de una cara expuesta.'
+         );
+      const part = contact ? blockOwner(contact.box, structure) : undefined;
+      const { state: next, ...step } = runEvent(behavior, state, input, part);
       state = next;
-      return { input, ...step };
+      return { input, part, ...step };
    });
    return {
       valid: true,
@@ -80,6 +88,6 @@ export function reviewBehavior(draft: Draft, review: z.infer<typeof behaviorRevi
       behavior,
       trace,
       state,
-      scope: 'Synthetic server events, one survival player, one held unit. Counts are per step. Movement, healing, damage and signals are requests. No physics or client playback.',
+      scope: 'Synthetic server events, one survival player, a vanilla stack. Counts are per step. Movement, healing, damage, world drops and signals are requests. No physics or client playback.',
    };
 }

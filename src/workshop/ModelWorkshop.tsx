@@ -27,7 +27,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { runEvent } from '@shared/behavior.ts';
-import { blockProblem } from '@shared/block-mod.ts';
+import { blockProblem, columnProblem, usesColumn } from '@shared/block-mod.ts';
 import type { Cuboid } from '@shared/cuboids.ts';
 import { entityProblem, entitySpec } from '@shared/mod-rules.ts';
 import {
@@ -399,11 +399,16 @@ export function ModelWorkshop({
       !!model.minecraftResources;
    const tab = requestedTab === 'Modelo' && !overview ? tabs[0].name : requestedTab;
    const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
+   const fullBlock = block && !usesColumn(model, design, program);
    const problem =
       tab === 'Minecraft' &&
       model.mod?.kind !== 'item' &&
-      (block ? blockProblem(model, design) : entityProblem(model, design));
-   const floor = tab === 'Minecraft' && !problem && block && tiled;
+      (block
+         ? model.mod?.rulesVersion === 1
+            ? blockProblem(model, design)
+            : columnProblem(model, design)
+         : entityProblem(model, design));
+   const floor = tab === 'Minecraft' && !problem && fullBlock && tiled;
    const preview = useMemo(() => {
       const painted = behaviorDesign(
          design,
@@ -563,7 +568,7 @@ export function ModelWorkshop({
                            <p role="status">{problem}</p>
                         ) : (
                            <>
-                              {block && (
+                              {fullBlock && (
                                  <section>
                                     <h2>Área de pruebas</h2>
                                     <div
@@ -594,9 +599,11 @@ export function ModelWorkshop({
                                     )}
                                  </section>
                               )}
-                              {program && model.mod && (
+                              {!!program?.objects.length && model.mod && (
                                  <BehaviorPanel
                                     program={program}
+                                    boxes={design.cuboids}
+                                    structure={structure}
                                     kind={model.mod.kind}
                                     result={result}
                                     show={show}

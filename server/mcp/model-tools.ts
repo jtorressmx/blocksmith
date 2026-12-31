@@ -408,7 +408,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'review_behavior',
       {
          description:
-            'Validate the draft or a proposed full behavior without writing. Optionally rehearse up to 4000 events in 32 steps. Returns ordered rule counts, state changes, action requests and export readiness. Only a full block use can supply a face UV hit. No Minecraft physics.',
+            'Validate the draft or a proposed full behavior without writing. Optionally rehearse up to 4000 events in 32 steps. Returns ordered rule counts, state changes, action requests and export readiness. Block use accepts hit.at (cuboid origin), face and local u,v. Supply heldCount with held for a stack. The exposed surface selects its part and pixel together. No Minecraft physics.',
          annotations: query,
          inputSchema: behaviorReview.extend({ previewId }),
       },
@@ -530,7 +530,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'publish_model',
       {
          description:
-            'Explicitly publish the entire reviewed family with its referenced audio and visual assets in one atomic write. Rules v4 require a complete, compatible behavior and modStatus.ready. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
+            'Explicitly publish the entire reviewed family with its referenced audio and visual assets in one atomic write. Rules v4 require modStatus.ready. Static v4 blocks may use behavior.objects=[]. Check workshopOnly before promising media playback. New previews create one entry. Edits update only the family and revision bound in preview_model. A stale revision fails. Preview ID is consumed on success. Final means visually finished, never installed or verified in Minecraft.',
          annotations: modification,
          inputSchema: z.strictObject({
             previewId,

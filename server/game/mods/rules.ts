@@ -8,8 +8,10 @@ import {
 } from '../../../shared/animal-behavior.ts';
 import type { Behavior } from '../../../shared/behavior.ts';
 import {
+   blockLevels,
    blockProblem,
    blockSpec,
+   columnProblem,
    defaultBlock,
    reservedNamespaces,
 } from '../../../shared/block-mod.ts';
@@ -154,6 +156,19 @@ const elements = {
       block: {
          ...blockV1,
          schema: reactiveBlock,
+         problem: columnProblem,
+         geometry: {
+            category: 'block',
+            design:
+               'One vertical column up to 16 × 128 × 16 pixels. Non-overlapping cuboids at native scale, fixed front +Z. Each occupied 16 px level needs geometry from the base up. Place with the item. All levels share the base inventory and state. Use behavior.objects=[] for static geometry.',
+         },
+         automatic: [
+            'registration',
+            'placeable item',
+            'per-level outline and collision from rest cuboids',
+            'survival drop',
+            'test function',
+         ],
          bindings: { ...fabric.block, behavior: 'BlockEntity + BlockItem' },
          units: { hardness: 'block hardness', light: 'light level' },
       },
@@ -433,7 +448,9 @@ export function modStatus(family: ModelFamily, resolved = appearance(family)) {
    );
    const geometry =
       problem(family, design) ??
-      (mod.spec.behavior ? addressProblem(mod.spec.behavior, resolved) : undefined) ??
+      (mod.spec.behavior
+         ? addressProblem(mod.spec.behavior, resolved, mod.kind === 'block')
+         : undefined) ??
       (mod.kind === 'entity' && mod.spec.bindings
          ? rigProblem(structure, family.animations, mod.spec.bindings)
          : undefined);
@@ -441,5 +458,29 @@ export function modStatus(family: ModelFamily, resolved = appearance(family)) {
       mod.kind === 'entity'
          ? (behaviorProblem(mod.spec) ?? motionProblem(family, mod.spec, selected))
          : undefined;
-   return { ready: !missing.length && !geometry && !conflict, missing, geometry, conflict };
+   const workshopOnly =
+      mod.kind === 'block'
+         ? {
+              animations: family.animations?.map((a) => a.id) ?? [],
+              sounds: family.sounds?.map((s) => s.id) ?? [],
+              effects: family.visuals?.effects?.map((e) => e.id) ?? [],
+           }
+         : undefined;
+   return {
+      ready: !missing.length && !geometry && !conflict,
+      missing,
+      geometry,
+      conflict,
+      workshopOnly,
+      placement:
+         schema === reactiveBlock && !geometry && 'cuboids' in design && design.cuboids
+            ? {
+                 levels: blockLevels(design.cuboids),
+                 cuboids: design.cuboids.length,
+                 front: '+Z',
+                 collision: 'union of rest cuboids',
+                 selection: 'union of rest cuboids',
+              }
+            : undefined,
+   };
 }

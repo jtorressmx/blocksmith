@@ -10,7 +10,6 @@ import type { MotionBinding } from '../../../shared/entity-motion.ts';
 import type { ModKind } from '../../../shared/mod-rules.ts';
 
 const comparisons = { eq: '==', ne: '!=', lt: '<', lte: '<=', gt: '>', gte: '>=' };
-const directions = ['down', 'up', 'north', 'south', 'west', 'east'];
 
 /** Compile one validated object program without evaluating input as source.
  * @param program Checked state declarations and operations.
@@ -103,13 +102,17 @@ export function behaviorMembers(program: Behavior, kind: ModKind, bindings?: Mot
          case 'heal':
             return 'player.method_6025(' + a.amount + 'f);';
          case 'insert':
+            return 'insert(held(player),' + item(a.item) + ',' + (a.capacity ?? 1) + ');';
+         case 'drop':
             return (
-               'if(slot().method_7960() && held(player).method_31574(' +
+               'class_2248.method_9577(method_10997(),method_11016().method_10069(' +
+               a.offset.join(',') +
+               '),new class_1799(' +
                item(a.item) +
-               ')) put(held(player).method_7971(1));'
+               '));'
             );
          case 'consume':
-            return 'if(slot().method_31574(' + item(a.item) + ')) put(class_1799.field_8037);';
+            return 'if(slot().method_31574(' + item(a.item) + ')) slot().method_7934(1);';
          case 'store':
             return 'if(slot().method_7960()) put(new class_1799(' + item(a.item) + '));';
          case 'take':
@@ -130,17 +133,15 @@ export function behaviorMembers(program: Behavior, kind: ModKind, bindings?: Mot
       c: BehaviorObject['rules'][number]['when'][number],
       bit: number
    ) {
-      const t = object.target;
       const data: Record<string, string> = {
          target: '(focus!=null)',
          visible: '(focus!=null && method_6057(focus))',
          distance: 'method_5739(focus)',
          selected: 'selected',
+         slotCount: 'slot().method_7947()',
+         heldCount: 'held(player).method_7947()',
          painted: '((paint & ' + bit + ')!=0)',
-         hit:
-            t.kind === 'pixel'
-               ? '(pixel==' + (directions.indexOf(t.face) * 256 + t.v * 16 + t.u) + ')'
-               : 'false',
+         hit: '((pixel & ' + (1 << program.objects.indexOf(object)) + ')!=0)',
       };
       if (typeof c.value === 'string') {
          const stack = c.data === 'slot' ? 'slot()' : 'held(player)';
@@ -191,7 +192,7 @@ export function behaviorMembers(program: Behavior, kind: ModKind, bindings?: Mot
          ? '@param player Interacting player or carrier.\n * ' +
            (isItem
               ? '@param selected Whether the stack is selected.'
-              : '@param pixel Packed UV and face, or -1 for an entity.')
+              : '@param pixel Contact mask, unused by entities.')
          : 'No inputs.';
       return `/** Dispatch ${event} in rule order.
        * ${docs}

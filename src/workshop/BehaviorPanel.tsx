@@ -10,9 +10,11 @@ import {
    runEvent,
    testEvent,
 } from '@shared/behavior.ts';
-import { surface } from '@shared/cuboids.ts';
+import { blockContact, blockOwner, partContact } from '@shared/block-contact.ts';
+import { type Cuboid, surface } from '@shared/cuboids.ts';
 import type { ModKind } from '@shared/mod-rules.ts';
 import type { StaticDesign } from '@shared/model-family.ts';
+import type { Structure } from '@shared/model-parts.ts';
 import { Select } from '@/components/Controls.tsx';
 
 const labels = {
@@ -54,17 +56,23 @@ export function behaviorDesign(design: StaticDesign, program?: Behavior, state?:
  * @param props Published configuration and viewport feedback.
  * @param props.program Complete authored object program.
  * @param props.kind Registered parent.
+ * @param props.boxes Cuboids of the selected appearance.
+ * @param props.structure Direct owners of the rigid geometry.
  * @param props.result Previous trace and simulated state.
  * @param props.show Receives the next trace, or undefined to reset.
  * @returns Event controls and the rules and changes for the last batch.
  */
 export function BehaviorPanel({
    program,
+   boxes = [],
+   structure,
    kind,
    result,
    show,
 }: {
    program: Behavior;
+   boxes?: Cuboid[];
+   structure?: Structure;
    kind: ModKind;
    result?: ReturnType<typeof runEvent>;
    show: (next?: ReturnType<typeof runEvent>) => void;
@@ -76,19 +84,33 @@ export function BehaviorPanel({
    const [distance, move] = useState(3);
    const [visible, sight] = useState(true);
    const [held, hold] = useState('empty');
+   const [units, setUnits] = useState(1);
    const [hit, aim] = useState('');
    const [selected, select] = useState(true);
-   const addresses = pixels(program);
-   const texel = addresses.find((p) => p.id === hit);
+   const addresses =
+      kind === 'block'
+         ? program.objects.flatMap(({ id, target }) => {
+              const sample =
+                 target.kind === 'pixel'
+                    ? { at: target.at, face: target.face, u: target.u, v: target.v }
+                    : target.kind === 'part'
+                      ? partContact(boxes, structure, target.partId)
+                      : undefined;
+              const contact = sample && blockContact(boxes, sample);
+              return contact ? [{ id, ...sample, part: blockOwner(contact.box, structure) }] : [];
+           })
+         : [];
+   const texel = addresses.find((a) => a.id === hit);
    const use = event === 'use',
       creature = kind === 'entity';
    const input = testEvent.safeParse({
       event,
       repeat,
       ...(use ? { held: held.trim() || 'empty' } : {}),
+      ...(use && kind === 'block' && held.trim() && held !== 'empty' ? { heldCount: units } : {}),
       ...(creature && near ? { playerDistance: distance, visible } : {}),
       ...(event === 'inventoryTick' ? { selected } : {}),
-      ...(use && texel ? { hit: { face: texel.face, u: texel.u, v: texel.v } } : {}),
+      ...(use && texel ? { hit: { at: texel.at, face: texel.face, u: texel.u, v: texel.v } } : {}),
    });
    const applied = Object.entries(result?.rules ?? {});
    const effects = Object.entries(result?.requests ?? {});
@@ -166,11 +188,23 @@ export function BehaviorPanel({
          )}
          {use && (
             <label>
-               Mano principal (vacía o una unidad)
+               Artículo en la mano principal
                <input
                   placeholder="minecraft:sugar_cane"
                   value={held === 'empty' ? '' : held}
                   onChange={(e) => hold(e.target.value)}
+               />
+            </label>
+         )}
+         {use && kind === 'block' && held.trim() && held !== 'empty' && (
+            <label>
+               Cantidad en la mano
+               <input
+                  type="number"
+                  min={1}
+                  max={64}
+                  value={Number.isFinite(units) ? units : ''}
+                  onChange={(e) => setUnits(e.target.valueAsNumber)}
                />
             </label>
          )}
@@ -199,10 +233,10 @@ export function BehaviorPanel({
             </label>
          )}
          <p>
-            20 ticks equivalen a un segundo de juego. Las solicitudes de movimiento, daño, curación
-            y animación se muestran sin simular la física.
+            20 ticks equivalen a un segundo de juego. El taller muestra las acciones solicitadas sin
+            simular la física de Minecraft.
          </p>
-         {!!addresses.length && creature && (
+         {!!pixels(program).length && creature && (
             <p>
                El color responde al evento de la criatura. No se puede apuntar a un píxel de su
                textura.
@@ -210,8 +244,8 @@ export function BehaviorPanel({
          )}
          {!input.success && (
             <span role="alert" className="error">
-               Revisa las repeticiones (1 a 2000), la distancia (0 a 1024) y el formato del
-               artículo.
+               Revisa las repeticiones (1 a 2000), la distancia (0 a 1024), la cantidad (1 a 64) y
+               el formato del artículo.
             </span>
          )}
          <div className="row">
@@ -221,7 +255,12 @@ export function BehaviorPanel({
                onClick={() => {
                   if (input.success)
                      show(
-                        runEvent(program, result?.state ?? initialState(program, kind), input.data)
+                        runEvent(
+                           program,
+                           result?.state ?? initialState(program, kind),
+                           input.data,
+                           texel?.part
+                        )
                      );
                }}
             >

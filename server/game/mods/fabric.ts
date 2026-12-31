@@ -5,6 +5,7 @@ import { type Behavior, pixels } from '../../../shared/behavior.ts';
 import type { BlockSpec } from '../../../shared/block-mod.ts';
 import { type Side, sides } from '../../../shared/faces.ts';
 import { fabric1211, type EntitySpec, type ItemSpec } from '../../../shared/mod-rules.ts';
+import { type BlockMesh, columnModels } from './block-mesh.ts';
 import type { EntityMesh } from './entity-mesh.ts';
 import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
@@ -90,11 +91,12 @@ export async function fabricItem(
 }
 
 /** Bake every reachable texture mask using the same UVs as the generated mesh.
- * @param spec Registered entity and optional pixel switches.
+ * @param spec Registered object and optional pixel switches.
  * @param mesh Atlas with independent rectangles for mutable faces.
+ * @param kind Texture directory of the owning registry.
  * @returns Extra PNGs indexed by the tracked mask.
  */
-function entityColors(spec: EntitySpec, mesh: EntityMesh) {
+function textureColors(spec: EntitySpec | FabricBlock, mesh: EntityMesh, kind: 'entity' | 'block') {
    const files: Record<string, Uint8Array> = {};
    const colors = pixels('behavior' in spec ? spec.behavior : undefined);
    for (let mask = 1; mask < 1 << colors.length; mask++) {
@@ -109,8 +111,9 @@ function entityColors(spec: EntitySpec, mesh: EntityMesh) {
             4 * ((p.v + r.v) * image.width + r.u + p.u)
          );
       }
-      files['assets/' + spec.namespace + '/textures/entity/' + spec.path + '_' + mask + '.png'] =
-         PNG.sync.write(image);
+      files[
+         'assets/' + spec.namespace + '/textures/' + kind + '/' + spec.path + '_' + mask + '.png'
+      ] = PNG.sync.write(image);
    }
    return files;
 }
@@ -126,7 +129,7 @@ export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision:
       zipSync({
          ...metadata(spec, revision),
          ...(await fabricEntityClasses(spec, mesh)),
-         ...entityColors(spec, mesh),
+         ...textureColors(spec, mesh, 'entity'),
          ...(mesh.motion
             ? { ['assets/' + spec.namespace + '/motion.bin']: motionBytes(mesh.motion) }
             : {}),
@@ -141,15 +144,15 @@ export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision:
    );
 }
 
-/** Register a placeable full block, its inventory model, native sounds and survival drop.
+/** Register a placeable block, its inventory model, native sounds and survival drop.
  * @param spec Validated registration, physics and display settings.
- * @param textures Unshaded 16-pixel PNG for each outward face.
+ * @param textures Six full cube PNGs or painted native cell fragments.
  * @param revision Published workshop revision used for the mod version.
  * @returns A ready-to-install mod archive with no third-party classes.
  */
 export async function fabricMod(
    spec: FabricBlock,
-   textures: Record<Side, Uint8Array>,
+   textures: Record<Side, Uint8Array> | BlockMesh,
    revision: number
 ) {
    const { namespace, path, sound } = spec;
@@ -157,16 +160,10 @@ export async function fabricMod(
    const model = namespace + ':block/' + path;
    const assets = 'assets/' + namespace + '/';
    const data = 'data/' + namespace + '/';
-   const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
+   const shape = 'sections' in textures ? textures : undefined;
    const files: Record<string, Uint8Array> = {
       ...metadata(spec, revision),
-      ...(await fabricClasses(spec)),
-      [assets + 'blockstates/' + path + '.json']: json({ variants: { '': { model } } }),
-      [assets + 'models/block/' + path + '.json']: json({
-         parent: 'minecraft:block/cube',
-         textures: { ...faces, particle: faces.up },
-      }),
-      [assets + 'models/item/' + path + '.json']: json({ parent: model }),
+      ...(await fabricClasses(spec, shape)),
       [data + 'loot_table/blocks/' + path + '.json']: json({
          type: 'minecraft:block',
          pools: [
@@ -177,36 +174,52 @@ export async function fabricMod(
             },
          ],
       }),
-      [data + 'function/test.mcfunction']: testFunction(id),
    };
-   for (const side of sides)
-      files[assets + 'textures/block/' + path + '_' + side + '.png'] = textures[side];
-   const colors = pixels(spec.behavior);
-   if (colors.length) {
-      const variants: Record<string, { model: string }> = { 'paint=0': { model } };
-      for (let mask = 1; mask < 1 << colors.length; mask++) {
-         const suffix = '_' + mask;
-         const changes: Partial<Record<Side, string>> = {};
-         for (const side of sides) {
-            const edits = colors.filter((p, i) => p.face === side && mask & (1 << i));
-            if (!edits.length) continue;
-            const image = PNG.sync.read(Buffer.from(textures[side]));
-            for (const p of edits)
-               image.data.writeUInt32BE(
-                  parseInt(p.color.slice(1) + 'ff', 16),
-                  4 * (p.v * 16 + p.u)
-               );
-            changes[side] = model + '_' + side + suffix;
-            files[assets + 'textures/block/' + path + '_' + side + suffix + '.png'] =
-               PNG.sync.write(image);
+   if ('sections' in textures) {
+      if (!spec.behavior) throw new Error('Missing column program');
+      Object.assign(
+         files,
+         columnModels(textures, namespace, path, spec.behavior),
+         textureColors(spec, textures.mesh, 'block')
+      );
+   } else {
+      const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
+      files[assets + 'blockstates/' + path + '.json'] = json({ variants: { '': { model } } });
+      files[assets + 'models/block/' + path + '.json'] = json({
+         parent: 'minecraft:block/cube',
+         textures: { ...faces, particle: faces.up },
+      });
+      files[assets + 'models/item/' + path + '.json'] = json({ parent: model });
+      files[data + 'function/test.mcfunction'] = testFunction(id);
+      for (const side of sides)
+         files[assets + 'textures/block/' + path + '_' + side + '.png'] = textures[side];
+      const colors = pixels(spec.behavior);
+      if (colors.length) {
+         const variants: Record<string, { model: string }> = { 'paint=0': { model } };
+         for (let mask = 1; mask < 1 << colors.length; mask++) {
+            const suffix = '_' + mask;
+            const changes: Partial<Record<Side, string>> = {};
+            for (const side of sides) {
+               const edits = colors.filter((p, i) => p.face === side && mask & (1 << i));
+               if (!edits.length) continue;
+               const image = PNG.sync.read(Buffer.from(textures[side]));
+               for (const p of edits)
+                  image.data.writeUInt32BE(
+                     parseInt(p.color.slice(1) + 'ff', 16),
+                     4 * (p.v * 16 + p.u)
+                  );
+               changes[side] = model + '_' + side + suffix;
+               files[assets + 'textures/block/' + path + '_' + side + suffix + '.png'] =
+                  PNG.sync.write(image);
+            }
+            variants['paint=' + mask] = { model: model + suffix };
+            files[assets + 'models/block/' + path + suffix + '.json'] = json({
+               parent: model,
+               textures: changes,
+            });
          }
-         variants['paint=' + mask] = { model: model + suffix };
-         files[assets + 'models/block/' + path + suffix + '.json'] = json({
-            parent: model,
-            textures: changes,
-         });
+         files[assets + 'blockstates/' + path + '.json'] = json({ variants });
       }
-      files[assets + 'blockstates/' + path + '.json'] = json({ variants });
    }
    const tool = sound === 'wood' ? 'axe' : sound === 'stone' ? 'pickaxe' : 'shovel';
    files['data/minecraft/tags/block/mineable/' + tool + '.json'] = json({

@@ -2,7 +2,14 @@ import { Copy, Download, Footprints } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { behaviorProblem, neutralBehavior } from '@shared/animal-behavior.ts';
-import { blockCommands, type BlockSpec, blockSpec, defaultBlock } from '@shared/block-mod.ts';
+import {
+   blockCommands,
+   blockLevels,
+   usesColumn,
+   type BlockSpec,
+   blockSpec,
+   defaultBlock,
+} from '@shared/block-mod.ts';
 import { motionProblem, rigProblem } from '@shared/entity-motion.ts';
 import {
    animatedSpec,
@@ -88,26 +95,27 @@ function profileKey(profile: ModTarget) {
  * @param props Validated package selection.
  * @param props.target Exact game and rules profile.
  * @param props.spec Effective block or entity properties.
+ * @param props.column Whether the test function only grants an assembly item.
  * @param props.copy Receives an exact command and its clipboard category.
  * @returns Installation instructions with the commands for this content kind.
  */
 function GameTest({
    target,
    spec,
+   column,
    copy,
 }: {
    target: ModTarget;
    spec: BlockSpec | EntitySpec | ItemSpec;
+   column: boolean;
    copy: Workspace['copyId'];
 }) {
    const block = 'sound' in spec;
    const commands = [];
    if (block) {
       const { give, test } = blockCommands(spec, target.edition);
-      commands.push(
-         { label: 'Obtener el bloque', text: give },
-         { label: 'Crear el área de pruebas', text: test }
-      );
+      commands.push({ label: 'Obtener el bloque', text: give });
+      if (!column) commands.push({ label: 'Crear el área de pruebas', text: test });
    } else if ('width' in spec) {
       commands.push({ label: 'Invocar la criatura', text: summonCommand(spec) });
       if ('panic' in spec)
@@ -145,7 +153,8 @@ function GameTest({
                   {spec.milk && ' Recibirás una cubeta.'}
                </>
             )}
-            {block && (
+            {column && ' Coloca el objeto con espacio libre encima.'}
+            {block && !column && (
                <>
                   {' '}
                   La función reemplaza el suelo bajo tus pies en un área de 5 × 11 hacia +Z y coloca
@@ -214,7 +223,9 @@ export function ModelMod({
 
    const block = 'sound' in spec;
    const item = model.mod?.kind === 'item';
-   const reactive = model.mod?.rulesVersion === 4;
+   const design = block ? appearance(model, selection).design : undefined;
+   const column = !!design && usesColumn(model, design, model.mod?.spec.behavior);
+   const reactive = model.mod?.rulesVersion === 4 || column;
    const kind = item ? 'item' : block ? 'block' : 'entity';
    const title = item ? 'Exportar objeto' : block ? 'Exportar bloque' : 'Exportar criatura';
    const hasClips = model.animations?.some((clip) => clip.eventIds?.length);
@@ -222,6 +233,7 @@ export function ModelMod({
       ?.filter(
          (item) =>
             item.kinds.includes(kind) &&
+            (!column || item.rulesVersion === 4) &&
             (item.rulesVersion !== 4 || reactive) &&
             (item.rulesVersion !== 3 || hasClips || model.mod?.rulesVersion === 3)
       )
@@ -261,6 +273,12 @@ export function ModelMod({
       !item &&
       Object.keys(animated ?? animal ?? spec).some((key) => !Object.hasOwn(saved.spec, key));
    const conflict =
+      (column &&
+      target &&
+      ((preferred?.edition && target.edition !== preferred.edition) ||
+         (preferred?.version && target.version !== preferred.version))
+         ? 'La geometría necesita Fabric 1.21.1 v4, incompatible con el destino del modelo. Conserva el diseño y revisa el perfil antes de exportar.'
+         : undefined) ??
       (animal && behaviorProblem(animal)) ??
       (animated &&
          (!animated.bindings.length
@@ -271,7 +289,7 @@ export function ModelMod({
       ? reactiveItem.safeParse(saved?.spec)
       : reactive
         ? block
-           ? reactiveBlock.safeParse(spec)
+           ? reactiveBlock.safeParse(saved ? spec : { ...spec, behavior: { objects: [] } })
            : reactiveEntity.safeParse(animal)
         : block
           ? blockSpec.safeParse(spec)
@@ -445,7 +463,22 @@ export function ModelMod({
                   <ModProperties spec={spec} change={change} invalid={invalid} java={java} />
                )}
                <p>
-                  {reactive
+                  {column && design?.cuboids && (
+                     <>
+                        La selección y la colisión siguen el modelo en reposo. Ocupa{' '}
+                        {blockLevels(design.cuboids) === 1
+                           ? 'un bloque'
+                           : blockLevels(design.cuboids) + ' bloques de altura'}
+                        .{' '}
+                     </>
+                  )}
+                  {block &&
+                  (model.animations?.length ||
+                     model.sounds?.length ||
+                     model.visuals?.effects?.length)
+                     ? 'Las animaciones, los sonidos personalizados y los efectos del bloque solo se reproducen en el taller. '
+                     : ''}
+                  {reactive && saved?.spec.behavior?.objects.length
                      ? 'El mod incluye las reglas guardadas. Los eventos de prueba no cambian el estado inicial.'
                      : block
                        ? 'Se exporta la apariencia actual en reposo con los sonidos del material.'
@@ -479,7 +512,7 @@ export function ModelMod({
             </fieldset>
          </section>
          {parsed.success && !conflict && (
-            <GameTest target={target} spec={parsed.data} copy={copy} />
+            <GameTest column={column} target={target} spec={parsed.data} copy={copy} />
          )}
       </>
    );

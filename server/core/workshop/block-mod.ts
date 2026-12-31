@@ -2,7 +2,12 @@ import { PNG } from 'pngjs';
 import { z } from 'zod';
 
 import { localId } from '../../../shared/animation-schema.ts';
-import { blockCommands, type BlockRequest, blockSpec } from '../../../shared/block-mod.ts';
+import {
+   blockCommands,
+   type BlockRequest,
+   blockSpec,
+   usesColumn,
+} from '../../../shared/block-mod.ts';
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
@@ -16,6 +21,7 @@ import {
    summonCommand,
 } from '../../../shared/mod-rules.ts';
 import { bedrockAddon, bedrockEntity } from '../../game/mods/bedrock.ts';
+import { blockMesh } from '../../game/mods/block-mesh.ts';
 import { entityMesh } from '../../game/mods/entity-mesh.ts';
 import { gameMotion } from '../../game/mods/entity-motion.ts';
 import { fabricEntity, fabricMod, fabricItem } from '../../game/mods/fabric.ts';
@@ -210,8 +216,14 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       };
    }
    if (!('block' in builder)) throw new UserError('Selecciona un perfil de bloque.');
-   const textures = blockTextures(cuboids[0], palette);
-   const bytes = await builder.block(spec, textures, revision, target.version);
+   const program = mod.spec.behavior;
+   const shape =
+      program && usesColumn(family, design, program)
+         ? blockMesh(size, cuboids, palette, program, structure)
+         : undefined;
+   const bytes = shape
+      ? await fabricMod(spec, shape, revision)
+      : await builder.block(spec, blockTextures(cuboids[0], palette), revision, target.version);
    readModelSnapshot(id, revision);
    return {
       ...details,
@@ -220,9 +232,16 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       sound: spec.sound,
       spec,
       ...blockCommands(spec, target.edition),
-      warning:
-         'Use a fresh flat world with commands enabled. The function replaces a 5 × 11 floor underfoot toward +Z and adds a display block at ~ ~ ~12.',
-      scope: 'behavior' in spec ? 'reactive-full-block' : 'static-full-block',
+      workshopOnly: status?.workshopOnly,
+      levels: shape?.sections.length ?? 1,
+      warning: shape
+         ? 'The test function gives the item. Place it with clear space above. Selection and collision follow the rest geometry.'
+         : 'Use a fresh flat world with commands enabled. The function replaces a 5 × 11 floor underfoot toward +Z and adds a display block at ~ ~ ~12.',
+      scope: shape
+         ? 'block-column'
+         : 'behavior' in spec
+           ? 'reactive-full-block'
+           : 'static-full-block',
    };
 }
 
