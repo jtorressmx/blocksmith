@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { manualProjectCreation } from '../../shared/api.ts';
+import { biomeDesign } from '../../shared/biome-schema.ts';
 import { setBlockLanguage } from '../core/projects/database.ts';
 import { create, duplicate, remove, rename, undo, UserError } from '../core/index.ts';
 import { loadSavedChunks } from '../core/projects/library.ts';
@@ -8,6 +9,7 @@ import { placeId } from '../core/editing/map-schema.ts';
 import { editMap } from '../core/editing/maps.ts';
 import { plan } from '../design/index.ts';
 import { setGamePath } from '../game/index.ts';
+import { biomeTerrain, landscape } from '../world/biome.ts';
 import { generate } from '../world/generate.ts';
 import { worldInput } from '../world/storage.ts';
 
@@ -18,6 +20,12 @@ export const locale = z
 const id = z.uuid(),
    name = z.string().min(1).max(80);
 const schema = z.discriminatedUnion('action', [
+   z.strictObject({
+      action: z.literal('create-biome'),
+      name,
+      version: z.string().min(1).max(80),
+      design: biomeDesign,
+   }),
    z.object({
       action: z.literal('create'),
       name,
@@ -47,7 +55,7 @@ const schema = z.discriminatedUnion('action', [
    z.object({ action: z.literal('language'), locale }),
 ]);
 
-/** Apply a validated local command subject to the application's creation and map permissions.
+/** Apply a validated command for a world, biome map, model or application setting.
  * @param data Decoded command request.
  * @param signal Cancels a pending local world generation.
  * @returns A promise of a project summary or no data for deletion and preferences.
@@ -55,6 +63,11 @@ const schema = z.discriminatedUnion('action', [
 export async function command(data: unknown, signal?: AbortSignal) {
    const op = schema.parse(data);
    switch (op.action) {
+      case 'create-biome': {
+         const terrain = biomeTerrain(landscape(op.version, op.design));
+         signal?.throwIfAborted();
+         return create(op.name, op.version, undefined, 'app', terrain);
+      }
       case 'create':
          if (!op.world && !manualProjectCreation.enabled)
             throw new UserError(manualProjectCreation.disabledMessage);

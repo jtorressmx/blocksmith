@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { bedrockLinks } from '../../shared/api.ts';
+import { biomeDesign } from '../../shared/biome-schema.ts';
 import { bedrockWorldVersion, width, worldVersion } from '../../shared/overworld.ts';
 import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
@@ -13,7 +14,7 @@ import {
    previewInput,
 } from '../world/preview.ts';
 import { openWorld } from '../world/archive.ts';
-import { biomeDesign, biomeTerrain, landscape } from '../world/biome.ts';
+import { biomeTerrain, landscape } from '../world/biome.ts';
 import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
 import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';

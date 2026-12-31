@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { biomeSource } from '../../../shared/biome-schema.ts';
 import { worldLayers } from '../../../shared/layers.ts';
 import { maxRadius } from '../../../shared/overworld.ts';
 import { emptyMap } from '../../../shared/map.ts';
@@ -7,7 +8,6 @@ import type { Build, Project, ProjectMap } from '../../../shared/types.ts';
 import { minecraftVersion } from '../../../shared/versions.ts';
 import { installations } from '../../game/resources/installations.ts';
 import { discover } from '../../live/registry.ts';
-import { biomeSource } from '../../world/biome.ts';
 import { chunkList } from '../../world/storage.ts';
 import { database } from './database.ts';
 import type { Blueprint } from '../geometry.ts';
