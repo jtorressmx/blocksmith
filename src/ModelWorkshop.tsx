@@ -5,6 +5,7 @@ import {
    CircleCheck,
    Copy,
    Film,
+   Footprints,
    Focus,
    GitFork,
    Info,
@@ -21,6 +22,7 @@ import {
    Zap,
 } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
    type Appearance,
@@ -39,6 +41,7 @@ import { Select } from './Controls.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { ModelResources } from './ModelResources.tsx';
+import { ModelSequence } from './ModelSequence.tsx';
 import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
 import { ModelStructure, ModelEvents } from './ModelStructure.tsx';
 import { type DisplayPose, modelView } from './scene/modelView.ts';
@@ -121,12 +124,16 @@ function Dimensions({ size, scale }: { size: StaticDesign['size']; scale?: numbe
  * @param props.view Shared scene handle for transform-only playback.
  * @param props.label Accessible name of the current appearance.
  * @param props.caption Active appearance or size when viewing a standalone model.
+ * @param props.sequence Toggle the sequence when the family has animations.
+ * @param props.running Whether the sequence is playing.
  * @returns The orbit surface with manual controls and independent cinematic rotation.
  */
 function ModelViewport({
    design,
    label,
    caption,
+   sequence,
+   running,
    structure,
    display,
    pick,
@@ -135,6 +142,8 @@ function ModelViewport({
    design: StaticDesign;
    label: string;
    caption: string;
+   sequence?: () => void;
+   running: boolean;
    structure?: Structure;
    display: DisplayPose;
    pick: (id: string) => void;
@@ -143,6 +152,7 @@ function ModelViewport({
    const [failed, fail] = useState(false);
    const [rotating, setRotating] = useState(false);
    const orbitLabel = rotating ? 'Pausar giro cinemático' : 'Iniciar giro cinemático';
+   const sequenceLabel = running ? 'Pausar secuencia' : 'Reproducir secuencia';
    const visibleName = display.isolate
       ? structure?.parts.find((p) => p.id === display.selected)?.name
       : caption;
@@ -183,8 +193,19 @@ function ModelViewport({
             <p role="alert">No se pudo mostrar el modelo. Vuelve a abrir el taller.</p>
          ) : (
             <>
-               <div className="model-camera" role="group" aria-label="Cámara">
+               <div className="model-camera" role="group" aria-label="Cámara y reproducción">
                   <div className="segment">
+                     {sequence && (
+                        <button
+                           aria-label={sequenceLabel}
+                           title={sequenceLabel}
+                           aria-pressed={running}
+                           onClick={sequence}
+                        >
+                           {running ? <Pause size={18} /> : <Footprints size={18} />}
+                           <span>Secuencia</span>
+                        </button>
+                     )}
                      <button
                         aria-label={orbitLabel}
                         title={orbitLabel}
@@ -261,6 +282,8 @@ export function ModelWorkshop({
    copy: Workspace['copyId'];
 }) {
    const view = useRef<ReturnType<typeof modelView> | null>(null);
+   const transport = useRef<HTMLButtonElement>(null);
+   const [running, setRunning] = useState(false);
    const audio = useMemo(() => workshopAudio(model, () => view.current?.direction()), [model]);
    const [eventId, activate] = useState<string>();
    useLayoutEffect(() => {
@@ -323,6 +346,7 @@ export function ModelWorkshop({
       { name: 'Estructura', icon: GitFork, available: structure },
       { name: 'Eventos', icon: Zap, available: events.length },
       { name: 'Animaciones', icon: Film, resources: model.animations },
+      { name: 'Secuencia', icon: Footprints, resources: model.animations },
       { name: 'Sonidos', icon: Volume2, resources: model.sounds },
       { name: 'Efectos', icon: Sparkles, resources: model.visuals?.effects },
       { name: 'Info', icon: Info, available: true },
@@ -353,6 +377,13 @@ export function ModelWorkshop({
    }
 
    const appearanceName = [variant?.name, state?.name].filter(Boolean).join(' · ');
+   /** Mount the active transport synchronously to preserve the audio gesture. No inputs.
+    * @returns Nothing.
+    */
+   function toggleSequence() {
+      if (tab !== 'Secuencia') flushSync(() => openTool('Secuencia'));
+      transport.current?.click();
+   }
    const label = [model.name, appearanceName].filter(Boolean).join(' · ');
    const sketch = model.stage === 'sketch';
    return (
@@ -404,6 +435,8 @@ export function ModelWorkshop({
                structure={structure}
                display={display}
                pick={pick}
+               sequence={model.animations?.length ? toggleSequence : undefined}
+               running={running}
             />
             {details && (
                <aside className="model-inspector" aria-label="Detalles del elemento">
@@ -436,6 +469,17 @@ export function ModelWorkshop({
                      </div>
                   )}
                   <div className="inspector-body" key={tab}>
+                     {tab === 'Secuencia' && structure && (
+                        <ModelSequence
+                           transport={transport}
+                           onRunning={setRunning}
+                           model={model}
+                           audio={audio}
+                           selection={selection}
+                           structure={structure}
+                           view={view}
+                        />
+                     )}
                      {tab === 'Estructura' && structure && (
                         <ModelStructure structure={structure} display={display} change={change} />
                      )}

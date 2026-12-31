@@ -546,7 +546,7 @@
       color: var(--green);
    }
 }
-@container (max-width: 380px) {
+@container (max-width: 510px) {
    .model-camera button[aria-pressed] span {
       display: none;
    }
@@ -555,5 +555,11 @@
    }
    .model-camera {
       gap: 5px;
+   }
+}
+@container (max-width: 320px) {
+   .model-camera button {
+      width: 33px;
+      min-width: 33px;
    }
 }
