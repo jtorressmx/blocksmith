@@ -250,11 +250,13 @@ export function artFeedback(
          );
    }
    const qualifier = title.match(/\b(?:de|del|of) (?:la |el |the )?(.+)$/u)?.[1];
-   const described = words([entry?.action, entry?.silhouette, group?.use, use].join(' '));
+   const described = [entry?.action, entry?.silhouette, group?.use, use, model?.purpose?.represents]
+      .map((text) => words(text ?? ''))
+      .filter((text) => text && text !== title);
    if (
       (minecraft || model?.style === 'minecraft') &&
       ((qualifier &&
-         !(' ' + described + ' ').includes(' ' + qualifier + ' ') &&
+         !described.some((text) => (' ' + text + ' ').includes(' ' + qualifier + ' ')) &&
          !/^(?:hierro|oro|madera|piedra|cobre|diamante|netherita|acero|iron|gold|wood|stone|copper|diamond|netherite|steel)$/.test(
             qualifier
          )) ||
