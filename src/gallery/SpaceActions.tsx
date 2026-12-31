@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ProjectSpace, SpaceRemoval, RemovalMode } from '@shared/spaces.ts';
 import { message, renameSpace, removeSpace, spaceRemoval, spaceLink } from '@/api/client.ts';
 import { navigateLibrary } from '@/api/space.ts';
-import type { Workspace } from '@/app/workspace.ts';
+import { number, type Workspace } from '@/app/workspace.ts';
 import { Dialog } from '@/components/Controls.tsx';
 
 type Context = { space: ProjectSpace; app: Workspace };
@@ -93,8 +93,19 @@ function SpaceActionDialog({
                   {contents ? (
                      <>
                         <p className="muted">
-                           {contents.builds} construcciones · {contents.models} modelos 3D ·{' '}
-                           {contents.libraries} librerías · {contents.plans} fichas pendientes
+                           {(
+                              [
+                                 [contents.builds, 'construcción', 'construcciones'],
+                                 [contents.models, 'modelo 3D', 'modelos 3D'],
+                                 [contents.libraries, 'librería', 'librerías'],
+                                 [contents.plans, 'ficha pendiente', 'fichas pendientes'],
+                              ] as const
+                           )
+                              .map(
+                                 ([count, one, many]) =>
+                                    number(count) + ' ' + (count === 1 ? one : many)
+                              )
+                              .join(' · ')}
                         </p>
                         <div className="stack removal-options">
                            <label>
