@@ -53,6 +53,7 @@
       "lint": "eslint .",
       "format": "prettier --check .",
       "check": "tsc --noEmit",
+      "catalog:fabric": "node server/game/mods/catalog/generate.ts",
       "build": "npm run check && vite build",
       "start": "node server/start.ts",
       "dev": "node --watch server/start.ts --dev",
