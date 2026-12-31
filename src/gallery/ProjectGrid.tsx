@@ -16,6 +16,7 @@ import { ModelIcon } from '@/workshop/ModelCard.tsx';
 import { ModelImportDialog } from '@/workshop/ModelImportDialog.tsx';
 import { matchingPlans, PlanShelf } from '@/workshop/ModelPlan.tsx';
 import { Preview } from './Preview.tsx';
+import { SpaceActions } from './SpaceActions.tsx';
 
 /** Describe the main contents of a workshop family, including active previews.
  * @param item Published model or provisional activity.
@@ -105,6 +106,7 @@ export function ProjectGrid({
                >
                   <Copy size={18} />
                </button>
+               <SpaceActions space={space} app={app} />
             </div>
             <div className="workspace-bar row">
                <div role="group" className="workspace-filters row" aria-label="Tipo de elemento">

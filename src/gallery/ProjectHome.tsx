@@ -1,7 +1,7 @@
 import { Box, Copy, Plus, SearchX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import type { SpaceDirectory } from '@shared/spaces.ts';
+import type { ProjectSpace, SpaceDirectory } from '@shared/spaces.ts';
 import { spaceLink, spacePreview } from '@/api/client.ts';
 import { CreateSpaceDialog, releaseLabel } from '@/app/CreateSpaceDialog.tsx';
 import { Header } from '@/app/Header.tsx';
@@ -9,10 +9,11 @@ import { fold, type Workspace } from '@/app/workspace.ts';
 import { SearchBox, Select } from '@/components/Controls.tsx';
 import { ModelIcon } from '@/workshop/ModelCard.tsx';
 import { Preview } from './Preview.tsx';
+import { SpaceActions } from './SpaceActions.tsx';
 import './banner.css';
 import './project-home.css';
 
-type CardInfo = { id: string; name: string; release: string };
+type CardInfo = ProjectSpace & { release: string };
 
 /** Load model covers and supplemental build previews for a visible workspace.
  * @param props Card context.
@@ -25,6 +26,7 @@ function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
    const card = useRef<HTMLElement>(null);
    const [cover, set] = useState<Awaited<ReturnType<typeof spacePreview>>>();
    const [failed, fail] = useState(false);
+   const [revision, refreshCover] = useState(0);
    useEffect(() => {
       const element = card.current;
       if (!element) return;
@@ -67,7 +69,7 @@ function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
          request?.abort();
          window.clearTimeout(timer);
       };
-   }, [id]);
+   }, [id, revision]);
    const cells = cover
       ? [
            ...cover.models.map((item) => (
@@ -111,6 +113,11 @@ function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
             >
                <Copy size={17} />
             </button>
+            <SpaceActions
+               space={project}
+               app={app}
+               copied={() => refreshCover((value) => value + 1)}
+            />
          </footer>
          {failed && !cover && (
             <span className="preview-error" role="status">
@@ -133,8 +140,7 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
    const [order, sort] = useState('recent');
    const term = fold(query);
    const projects = directory.spaces.map((s) => ({
-      id: s.id,
-      name: s.name,
+      ...s,
       release: releaseLabel(s.target),
    }));
    if (order === 'name')

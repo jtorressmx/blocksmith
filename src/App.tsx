@@ -165,7 +165,10 @@ export function App() {
             setDirectory((previous) =>
                previous &&
                previous.spaces.length === index.spaces.length &&
-               index.spaces.every((space, i) => space.id === previous.spaces[i].id)
+               index.spaces.every(
+                  (space, i) =>
+                     space.id === previous.spaces[i].id && space.name === previous.spaces[i].name
+               )
                   ? previous
                   : index
             );

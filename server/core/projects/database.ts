@@ -185,6 +185,30 @@ export function createSpace(input: z.infer<typeof spaceInput>) {
    return space;
 }
 
+/** Change only the selected project's name, preserving its UUID, storage and release.
+ * @param input Proposed and observed labels.
+ * @returns Nothing. Rejects stale or duplicate names.
+ */
+export function renameSpace(input: unknown) {
+   const space = currentSpace();
+   if (!space) throw new UserError('Selecciona un proyecto para cambiar su nombre.');
+   const { previous, name } = spaceInput
+      .pick({ name: true })
+      .extend({ previous: spaceInput.shape.name })
+      .strict()
+      .parse(input);
+   if (previous !== space.name)
+      throw new UserError('El nombre cambió. Vuelve a abrir el proyecto.');
+   const result = profile
+      .prepare('UPDATE OR IGNORE spaces SET name=? WHERE id=? AND name=? COLLATE BINARY')
+      .run(name, space.id, previous);
+   if (!result.changes) {
+      if (findSpace(space.id)?.name !== previous)
+         throw new UserError('El nombre cambió. Vuelve a abrir el proyecto.');
+      throw new UserError('Ya existe un proyecto con ese nombre.');
+   }
+}
+
 /** Bind asynchronous operations to a single project.
  * @param space Validated metadata or legacy library.
  * @param action Callback without arguments.

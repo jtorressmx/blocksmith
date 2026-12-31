@@ -109,20 +109,9 @@
 }
 .model-actions:hover,
 .model-actions:focus-visible,
-.model-card:has(.model-action-menu:popover-open) .model-actions {
+.model-card:has(.card-menu:popover-open) .model-actions {
    background: var(--cover-control);
    color: var(--green);
-}
-.model-action-menu.menu {
-   position: fixed;
-   position-area: bottom span-left;
-   position-try-fallbacks: flip-block, flip-inline;
-   inset: auto;
-   margin: 4px 0;
-   width: max-content;
-}
-.model-action-menu.menu:not(:popover-open) {
-   display: none;
 }
 .model-library-form .actions .icon {
    margin-right: auto;

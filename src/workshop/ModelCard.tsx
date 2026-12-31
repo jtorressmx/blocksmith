@@ -161,7 +161,7 @@ export function ModelCard({
          >
             <Ellipsis size={19} />
          </button>
-         <div ref={menu} id={menuId} className="menu model-action-menu" popover="auto">
+         <div ref={menu} id={menuId} className="menu card-menu" popover="auto">
             <button
                onClick={() => {
                   menu.current?.hidePopover();

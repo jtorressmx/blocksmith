@@ -1,4 +1,10 @@
-import type { ProjectSpace, SpaceDirectory, SpaceTarget } from '@shared/spaces.ts';
+import type {
+   ProjectSpace,
+   SpaceChoice,
+   SpaceDirectory,
+   SpaceSource,
+   SpaceTarget,
+} from '@shared/spaces.ts';
 import { apiUrl, bindSpace } from './space.ts';
 import type { AgentId, AgentStatus, McpSession } from '@shared/agents.ts';
 import type { LibraryProject, Setup } from '@shared/api.ts';
@@ -43,7 +49,7 @@ type Command =
  * @param options.signal Cancel a read superseded by navigation or a newer revision.
  * @param options.cache Bypass browser storage for transient observations.
  * @param options.keepalive Let a subscription close finish during page dismissal.
- * @param workspace Project override for directory previews.
+ * @param workspace Explicit project for directory previews and actions.
  * @returns A successful response with its body unconsumed.
  */
 async function request(
@@ -79,11 +85,15 @@ export async function spaces(): Promise<SpaceDirectory> {
 }
 
 /** Resolve a navigable project URL that also survives reloads.
- * @param id Registered project ID or legacy.
- * @returns Relative link to the full project grid.
+ * @param id Registered project UUID.
+ * @param section Project grid or a dedicated gallery inside it.
+ * @returns Relative project URL.
  */
-export function spaceLink(id: string) {
-   return '?workspace=' + encodeURIComponent(id) + '#contenido';
+export function spaceLink(
+   id: string,
+   section: 'contenido' | 'construcciones' | 'modelos' = 'contenido'
+) {
+   return '?workspace=' + encodeURIComponent(id) + '#' + section;
 }
 
 /** Create a catalog-backed project and open its content.
@@ -101,6 +111,50 @@ export async function openSpace(selection: { name: string; target: SpaceTarget }
       })
    ).json();
    location.assign(spaceLink(created.id));
+}
+
+/** Rename an existing project without changing its target.
+ * @param space Observed project revision by name.
+ * @param name New single-line name.
+ * @returns Completion when the directory has been updated.
+ */
+export async function renameSpace(space: ProjectSpace, name: string) {
+   await request(
+      'space-name',
+      {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ previous: space.name, name }),
+      },
+      space.id
+   );
+}
+
+/** Read the standalone choices for a destination.
+ * @param id Destination project UUID.
+ * @param signal Cancellation on dismissal.
+ * @returns Compatible constructions and models.
+ */
+export async function spaceChoices(id: string, signal: AbortSignal): Promise<SpaceChoice[]> {
+   return (await request('space-library', { signal }, id)).json();
+}
+
+/** Import an independent copy of an observed resource.
+ * @param destination Registered project UUID.
+ * @param source Standalone resource and its observed revision.
+ * @returns Completion after committing the copy.
+ */
+export async function addToSpace(destination: string, source: SpaceSource) {
+   const { kind, id, revision } = source;
+   await request(
+      'space-library',
+      {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ kind, id, revision }),
+      },
+      destination
+   );
 }
 
 /** Load at most four lightweight summaries for a project card.
