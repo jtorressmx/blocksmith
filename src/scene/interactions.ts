@@ -54,6 +54,19 @@ export function pressure(state: string) {
 export function action(state: string, slot?: number): Action {
    if (state.startsWith('entity:')) return { event: `entity.${state.slice(7)}.ambient` };
    const id = state.split('[')[0].replace(/^minecraft:/, '');
+   if (id.endsWith('copper_golem_statue')) {
+      const poses = ['standing', 'sitting', 'running', 'star'];
+      const pose = /copper_golem_pose=(\w+)/.exec(state)?.[1];
+      const next = pose ? poses[(poses.indexOf(pose) + 1) % poses.length] : 'sitting';
+      return {
+         next: pose
+            ? state.replace('copper_golem_pose=' + pose, 'copper_golem_pose=' + next)
+            : state.includes('[')
+              ? undefined
+              : state + '[copper_golem_pose=' + next + ']',
+         event: 'block.copper_golem_statue.hit',
+      };
+   }
    if (id === 'chiseled_bookshelf' && slot !== undefined) {
       const key = 'slot_' + slot + '_occupied=';
       const occupied = state.includes(key + 'true');
