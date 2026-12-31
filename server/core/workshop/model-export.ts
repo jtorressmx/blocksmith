@@ -70,7 +70,7 @@ function* parts(frame: Frame, origins: Record<string, [number, number]>): Genera
  * @param frame Validated rest grid and effective palette.
  * @returns Texture bytes, atlas dimension and matching static parts.
  */
-function texture(frame: Frame) {
+export function modelTexture(frame: Frame) {
    if (frame.cuboids) return paintedTexture(frame.cuboids, frame.palette);
    const { palette } = frame;
    const image = new PNG({ width: 128, height: 128 });
@@ -98,7 +98,7 @@ function texture(frame: Frame) {
 export function modelArchive(model: PublishedModel, edition: Edition, selection?: Appearance) {
    const { design, variant, state } = selectModel(model, selection);
    const frame = checkDesign(design);
-   const { elements: boxes, size: atlas, png } = texture(frame);
+   const { elements: boxes, size: atlas, png } = modelTexture(frame);
    const [width, height, depth] = frame.size;
    const java = edition === 'java';
    const scale = java ? Math.min(1, 16 / Math.max(width, height, depth)) : 1;
