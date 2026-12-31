@@ -10,6 +10,7 @@ import manifest from '../../package.json' with { type: 'json' };
 import { emptyMap, mapHeader, mapRequirement, serializeMap } from '../../shared/map.ts';
 import { worldTypes } from '../../shared/overworld.ts';
 import { exportWorld } from '../world/export.ts';
+import { landscape } from '../world/landscape.ts';
 import { dataDir } from '../core/projects/database.ts';
 import { litematic, mcstructure, UserError } from '../core/index.ts';
 import { appVersion, placeId } from '../core/editing/map-schema.ts';
@@ -170,11 +171,12 @@ export function registerExport(server: McpServer): void {
       'export_world',
       {
          description:
-            'Export the complete reviewed project as a new Creative world in its own edition. Java returns a ZIP with one folder for saves. Bedrock returns an importable .mcworld. Includes saved blocks and figures. Defaults to the saved terrain with edits when present, otherwise flat. Other chunks generate on play. Does not copy player data, notes, live physics or the rest of a source save. Returns the path, spawn and vertical offset for the project.',
+            'Export a reviewed project as a new world, Creative by default. Java returns a ZIP with one folder for saves. Bedrock returns an importable .mcworld. Includes saved blocks and figures. Defaults to the saved terrain with edits when present, otherwise flat. For Bedrock void exports on absolute layers without saved terrain, scripts can supply a landscape and game mode up to 1024 combined chunks. The reviewed blocks take precedence. The landscape only exists in the archive. Other chunks generate on play. Does not copy player data, notes, live physics or the rest of a source save. Returns the path, spawn and vertical offset for the project.',
          annotations: addition,
          inputSchema: {
             id,
             revision,
+            landscape: landscape.optional(),
             type: z
                .enum(worldTypes)
                .optional()
@@ -183,9 +185,15 @@ export function registerExport(server: McpServer): void {
                ),
          },
       },
-      async ({ id, revision, type }, { mcpReq: { signal } }) => {
+      async ({ id, revision, type, landscape }, { mcpReq: { signal } }) => {
          try {
-            const { bytes, format, ...details } = await exportWorld(id, revision, signal, type);
+            const { bytes, format, ...details } = await exportWorld(
+               id,
+               revision,
+               signal,
+               type,
+               landscape
+            );
             return reply(() => ({ ...publish(id, `.${format}`, bytes), ...details, revision }));
          } catch (error) {
             return failure(error);

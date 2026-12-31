@@ -101,7 +101,7 @@ function verify(catalog: Catalog, id: string, pin?: z.infer<typeof profile>) {
 /** Describe stable API coverage and the actual export capabilities for a Bedrock release.
  * @param catalog Verified Bedrock snapshot.
  * @param request View, optional profile and pagination.
- * @returns Stable modules, registries, component mappings or the custom example.
+ * @returns Stable modules, registries, component mappings or custom examples.
  */
 export function describeBedrock(catalog: Catalog, request: z.infer<typeof bedrockOverview>) {
    const { target, profile: pin, view } = request;
@@ -137,6 +137,33 @@ export function describeBedrock(catalog: Catalog, request: z.infer<typeof bedroc
          target,
          source: 'examples/nimbo/bedrock',
          custom: true,
+         ...(target === 'bedrock:1.26.70' && {
+            landscape: {
+               source: 'examples/cempasuchil',
+               testedServer: '1.26.71.1',
+               assembly:
+                  'export_world with type void and landscape, then embed the paired packs. Gameplay requires custom code.',
+               flight: [
+                  '@minecraft/server#Dimension.spawnEntity',
+                  '@minecraft/server#Entity.tryTeleport',
+               ],
+               item: [
+                  '@minecraft/server#ItemComponentRegistry.registerCustomComponent',
+                  '@minecraft/server#ItemCustomComponent.onUse',
+                  '@minecraft/server#ItemCustomComponent.onUseOn',
+               ],
+               shot: [
+                  '@minecraft/server#EntityProjectileComponent.owner',
+                  '@minecraft/server#EntityProjectileComponent.shoot',
+                  '@minecraft/server#WorldAfterEvents.projectileHitEntity',
+                  '@minecraft/server#WorldAfterEvents.projectileHitBlock',
+               ],
+               impact:
+                  'Use minecraft:projectile.on_hit.impact_damage with a family filter and damage {min,max}. Handlers add effects. Entity.applyDamage with cause projectile and only damagingEntity was rejected by this server.',
+               schema:
+                  'For this format use a {min,max} range for minecraft:timer.time. Use minecraft:pushable_by_block or minecraft:pushable_by_entity instead of legacy minecraft:pushable.',
+            },
+         }),
          steps: [
             [
                'canopy',

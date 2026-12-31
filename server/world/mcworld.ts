@@ -115,7 +115,7 @@ function layer(values: Buffer[]) {
  * @param plan Reviewed project, absolute spawn and original seed when available.
  * @returns Versioned level.dat with a little-endian NBT payload.
  */
-function level({ build, spawn, layers, seed, type, site }: WorldPlan) {
+function level({ build, spawn, layers, seed, type, site, mode }: WorldPlan) {
    const normal = type === 'terrain' && !site?.flat;
    const version = new Int32Array([...build.release.split('.').map(Number), 0, 0]);
    const tags = nbt(
@@ -123,7 +123,7 @@ function level({ build, spawn, layers, seed, type, site }: WorldPlan) {
          LevelName: build.name,
          StorageVersion: 10,
          WorldVersion: 1,
-         GameType: 1,
+         GameType: mode === 'adventure' ? 2 : mode === 'survival' ? 0 : 1,
          Difficulty: 2,
          RandomSeed: BigInt(seed ?? 0),
          Generator: normal ? 1 : 2,
@@ -150,9 +150,9 @@ function level({ build, spawn, layers, seed, type, site }: WorldPlan) {
          baseGameVersion: '*',
          MinimumCompatibleClientVersion: version,
          lastOpenedWithVersion: version,
-         commandsEnabled: true,
-         cheatsEnabled: true,
-         hasBeenLoadedInCreative: true,
+         commandsEnabled: mode === 'creative',
+         cheatsEnabled: mode === 'creative',
+         hasBeenLoadedInCreative: mode === 'creative',
          dofiretick: false,
          MultiplayerGame: false,
          LANBroadcast: false,

@@ -8,6 +8,7 @@ import { project } from '../core/projects/queries.ts';
 import { terrainScene, worldIcon } from '../core/inspection/render.ts';
 import { installation } from '../game/resources/installations.ts';
 import { anvil } from './anvil.ts';
+import type { Landscape } from './landscape.ts';
 import { mcworld } from './mcworld.ts';
 import { plan } from './plan.ts';
 import { terrainData } from './storage.ts';
@@ -17,13 +18,15 @@ import { terrainData } from './storage.ts';
  * @param revision Required revision of the complete project, including its entities.
  * @param signal Cancellation from HTTP or MCP.
  * @param type Optional terrain selection for the exported world.
+ * @param landscape Optional palette-indexed background for a Bedrock void export.
  * @returns A playable native archive with a generated preview and placement information.
  */
 export async function exportWorld(
    id: string,
    revision: number,
    signal: AbortSignal,
-   type?: WorldType
+   type?: WorldType,
+   landscape?: Landscape
 ) {
    const build = read(id);
    if (build.revision !== revision)
@@ -36,7 +39,7 @@ export async function exportWorld(
             worldVersion +
             '. Para esta versión puedes exportar un .litematic.'
       );
-   const layout = plan(build, type);
+   const layout = plan(build, type, landscape);
    signal.throwIfAborted();
    const icon = worldIcon(build.count ? build : terrainScene(build, terrainData(build)));
    const files: Record<string, Uint8Array> = {};

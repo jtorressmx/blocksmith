@@ -89,7 +89,7 @@ export function registerModCatalog(server: McpServer): void {
       'get_mod_catalog',
       {
          description:
-            'Explore a pinned Fabric or Bedrock library. Discover catalog IDs via list_mod_targets with view releases. Overview gives topics, scope, versions and coverage. Use modules or registries for paged source indexes, bindings for exact exporter links, composition for an attributed projectile hit, kill reaction, drop and recipe with negative test cases. Only get_mod_rules defines what can be exported.',
+            'Explore a pinned Fabric or Bedrock library. Discover catalog IDs via list_mod_targets with view releases. Overview gives topics, scope, versions and coverage. Use modules or registries for paged source indexes, bindings for exact exporter links, composition for projectile hits, kill reactions, drops and recipes. Bedrock 1.26.70 composition also covers custom flight, item use, filtered impacts and large landscapes with server-tested restrictions. Only get_mod_rules defines automatic exports.',
          annotations: query,
          inputSchema: overview,
       },

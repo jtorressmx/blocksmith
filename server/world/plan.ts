@@ -13,6 +13,7 @@ import { UserError } from '../core/limits.ts';
 import { sturdy } from '../game/states/neighbors.ts';
 import { resources } from '../game/resources/resources.ts';
 import { normalize, parse } from '../game/states/state.ts';
+import { decodeLandscape, type Landscape } from './landscape.ts';
 import { terrainData } from './storage.ts';
 
 const flatSurface = -64 + 4;
@@ -30,9 +31,22 @@ export type WorldPlan = ReturnType<typeof plan>;
 /** Prepare a complete, immutable export, materializing at most one column of terrain at once.
  * @param build Reviewed full project, including its saved entities.
  * @param type Terrain source for this export, defaulting to the saved site or flat ground.
+ * @param landscape Optional export-only Bedrock background under the reviewed model.
  * @returns Palette, absolute chunk groups, spawn and a bounded full-height cell generator.
  */
-export function plan(build: Build, type: WorldType = build.world ? 'terrain' : 'flat') {
+export function plan(
+   build: Build,
+   type: WorldType = build.world ? 'terrain' : 'flat',
+   landscape?: Landscape
+) {
+   if (
+      landscape &&
+      (type !== 'void' || build.edition !== 'bedrock' || !build.layers || build.world)
+   )
+      throw new UserError(
+         'El paisaje requiere un plano Bedrock con alturas absolutas, sin terreno y exportación al vacío.'
+      );
+   const background = landscape && decodeLandscape(landscape, build.version);
    const { blocks } = build;
    const world = type === 'terrain' ? build.world : undefined;
    if (type === 'terrain' && !world)
@@ -68,6 +82,8 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
       for (const { block } of layers) palette.push(normalize(build.version, block));
    const modelStart = palette.length;
    for (const state of build.palette) palette.push(state);
+   const backgroundOffset = palette.length - 1;
+   if (background) palette.push(...background.palette);
    const base = palette.length;
    if (site) for (const state of site.states) palette.push(state);
    const air = palette.length;
@@ -94,6 +110,10 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
             );
       }
       return entry;
+   }
+   if (background) {
+      for (let z = background.z & ~15; z <= background.south; z += 16)
+         for (let x = background.x & ~15; x <= background.east; x += 16) column(x, z);
    }
    if (world) {
       for (let z = 0; z < width; z += 16)
@@ -126,7 +146,8 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
       const output = new Uint32Array(384 * 256);
       const west = chunk.x * 16,
          north = chunk.z * 16;
-      if (world && site) {
+      if (background) background.fill(output, west, north, backgroundOffset);
+      else if (world && site) {
          for (let y = 0; y < 384; y++)
             for (let z = 0; z < 16; z++) {
                const row = y * plane + (north - world.z + z) * width + west - world.x;
@@ -247,6 +268,7 @@ export function plan(build: Build, type: WorldType = build.world ? 'terrain' : '
       columns,
       palette,
       spawn: arrival.spawn,
+      mode: landscape?.mode ?? 'creative',
       shift,
       cells,
    };
