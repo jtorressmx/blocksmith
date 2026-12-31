@@ -1,6 +1,6 @@
 # Taller y galería 3D
 
-[Guía de desarrollo](desarrollo.md)
+[Guía de desarrollo](desarrollo.md) · [Versiones de mods y complementos](versiones-de-mods.md)
 
 El taller guarda **familias de modelos**. Cada familia reúne un diseño base, variantes, estados y los recursos asociados. Una biblioteca de la galería agrupa modelos publicados. Usa el identificador de biblioteca para filtrar `list_models` y el identificador del modelo para inspeccionar o editar una familia.
 

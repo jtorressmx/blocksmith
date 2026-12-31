@@ -1,5 +1,7 @@
 # Reporte del catálogo de mods de Java Fabric 1.21.1
 
+Consulta [Versiones de mods y complementos](versiones-de-mods.md) para elegir un destino, comparar con 1.21.11 o añadir otra versión. Este informe corresponde exclusivamente a 1.21.1.
+
 **Blocksmith localizó las 146 526 declaraciones de miembros de los 66 módulos inventariados.** Una lectura independiente de los archivos de clase encontró cero firmas faltantes. La cobertura del 100 % se refiere a ese conjunto de declaraciones. El comportamiento de una combinación de reglas requiere pruebas propias.
 
 El perfil `fabric:1.21.1` fija Java 21, Minecraft Java 1.21.1, Yarn `1.21.1+build.3`, Fabric API `0.116.13+1.21.1` y Fabric Loader `0.19.3`. El [manifiesto](../server/game/mods/catalog/fabric-1.21.1.json) registra versiones, conteos por módulo y huellas SHA-256. El MCP incluye el inventario comprimido y lo abre bajo demanda. Se puede consultar sin instalar Minecraft o Gradle.
@@ -35,7 +37,7 @@ El catálogo organiza **13 353 recursos en 133 grupos**, entre ellos 1 060 bloqu
 
 ## Consultas en el MCP
 
-Todas las consultas usan `target: "fabric:1.21.1"`. Los 22 temas se solapan y sirven para orientar la búsqueda. Omite `topic` al enumerar el inventario completo. Continúa con `nextOffset` mientras haya más filas.
+Las consultas de este informe usan `target: "fabric:1.21.1"`. Los 22 temas se solapan y sirven para orientar la búsqueda. Omite `topic` al enumerar el inventario completo. Continúa con `nextOffset` mientras haya más filas.
 
 | Objetivo                                   | Herramienta            | Otros argumentos                                                  |
 | ------------------------------------------ | ---------------------- | ----------------------------------------------------------------- |
@@ -56,13 +58,13 @@ La composición enlaza 39 símbolos distintos en seis pasos. El predicado de apa
 
 `AFTER_DAMAGE` cubre impactos no letales. Para curar, se exige daño positivo sin bloqueo. `AFTER_DEATH` comprueba la autoría del golpe mortal, cuenta ese impacto y activa una sola vez el sonido, la entrega de leche y la retirada. La receta ilustrativa acepta cualquier cubeta de leche y produce el huevo de vaca normal. Para distinguir la leche de esa criatura se requiere una identidad o un componente propio.
 
-Se compiló una prueba de las llamadas con `javac --release 21` contra los JAR reales. Queda pendiente ejecutar un mod completo en el juego y comprobar fallos de puntería, escudos, tótems, bajas de terceros, eventos repetidos y la devolución del recipiente. La selección de hojas también admite hojas colocadas por jugadores.
+Para este informe se compilaron las llamadas con `javac --release 21` contra los JAR reales. El [ejemplo de Nimbo para Fabric 1.21.1](../examples/nimbo/nimbo-fabric-1.21.1.zip) incluye un mod propio y un mundo de prueba. La comprobación de firmas deja pendientes los casos de puntería, escudos, tótems, bajas de terceros, eventos repetidos y devolución del recipiente. La selección de hojas también admite hojas colocadas por jugadores.
 
-De los 92 133 miembros públicos o protegidos, **23 tienen enlaces directos a opciones del exportador** y 92 110 quedan como descubrimientos. El botín se genera como tabla de datos. El catálogo registra cero verificaciones en juego. `get_mod_rules` conserva la autoridad sobre la exportación. La cadena completa de la vaca requiere desarrollo adicional.
+De los 92 133 miembros públicos o protegidos, **23 tienen enlaces directos a opciones del exportador** y 92 110 quedan como descubrimientos. El botín se genera como tabla de datos. El catálogo registra cero verificaciones en juego. `get_mod_rules` conserva la autoridad sobre la exportación. La cadena completa de la vaca requiere código propio.
 
 ## Verificación y actualización
 
 - Se compararon propietarios, nombres y descriptores con una segunda lectura binaria. El cotejo de los índices Javadoc por clase, nombre y número de parámetros cubrió 91 484 entradas de [Yarn](https://maven.fabricmc.net/docs/yarn-1.21.1%2Bbuild.3/allpackages-index.html), 2 766 de [Fabric API](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.116.13%2B1.21.1/) y 190 de [Fabric Loader](https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.19.3/). Se descontaron los parámetros implícitos de constructores de enumeraciones y clases internas.
 - Pasaron TypeScript, ESLint, Prettier y `npm run build:mcp`. El servidor fuente y el paquete autónomo devolvieron 61 herramientas con los protocolos 2025-11-25 y 2026-07-28. Se verificaron también el lanzador de producción y la instalación de desarrollo en un perfil aislado.
-- Para regenerar, `npm run catalog:fabric` usa JDK 21, la caché de Gradle y Loom con ambos JAR combinados, los mapeos y módulos exactos del [generador](../server/game/mods/catalog/sources.ts), los JAR de fuentes de Fabric y el recurso `es_mx` del índice 17 del cliente. El proveedor de informes del servidor genera los datos en un directorio temporal. Dos ejecuciones consecutivas produjeron el mismo archivo comprimido.
+- Para regenerar, `npm run catalog:fabric -- fabric:1.21.1` usa JDK 21, la caché de Gradle y Loom con ambos JAR combinados, los mapeos y módulos exactos del [generador](../server/game/mods/catalog/sources.ts), los JAR de fuentes de Fabric y el recurso `es_mx` del índice 17 del cliente. El proveedor de informes del servidor genera los datos en un directorio temporal. Dos ejecuciones consecutivas produjeron el mismo archivo comprimido.
 - Para consultar desde el repositorio, el cliente MCP puede ejecutar `node server/mcp.ts` desde la raíz o usar el paquete generado en `.desktop/mcp/agent/mcp.mjs`. Comprueba en `tools/list` que aparezcan las tres herramientas del catálogo.
