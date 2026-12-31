@@ -1,4 +1,5 @@
 import { versionLabel } from '../../../shared/versions.ts';
+import { type WorkshopPalette, workshopTurns } from '../../../shared/workshop-placement.ts';
 import { UserError } from '../../core/limits.ts';
 import { bedrockInput, nativeState } from '../resources/bedrock.ts';
 import { index, type Entry } from '../resources/catalog.ts';
@@ -16,12 +17,37 @@ export type State = {
 };
 
 /**
- * Parse a vanilla state and validate all overrides against this exact installation.
+ * Parse a native state or resolve a workshop cube only within its construction.
  * @param assets Resource set with the selected edition's state definitions.
  * @param input Block id with optional namespace and bracketed property overrides.
+ * @param workshop Pinned appearances of the active snapshot, absent for native-only lookups.
  * @returns A normalized state, its catalog entry and its canonical palette key.
  */
-export function parse(assets: Resources, input: string): State {
+export function parse(assets: Resources, input: string, workshop?: WorkshopPalette): State {
+   if (input.startsWith('workshop:')) {
+      const [id] = input.split('[');
+      const asset = workshop?.[id];
+      const turn = workshopTurns(input);
+      const fields: State['fields'] = turn ? { turn: String(turn) } : {};
+      if (!asset || input !== formatState(id, fields))
+         throw new UserError(
+            'Usa un estado del plano o indica el ID y la revisión del modelo publicado.'
+         );
+      const entry: Entry = {
+         assets,
+         definition: {},
+         transparent: false,
+         emission: asset.emission,
+         filter: 15,
+         info: {
+            id,
+            name: asset.name,
+            properties: { turn: ['0', '1', '2', '3'] },
+            defaults: { turn: '0' },
+         },
+      };
+      return { id, entry, canonical: input, fields, explicit: fields };
+   }
    const match =
       input.length <= 512 &&
       /^(?:minecraft:)?([a-z0-9_]+)(?:\[([a-z0-9_:=,]+)\])?$/.exec(input.trim());

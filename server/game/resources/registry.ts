@@ -87,6 +87,7 @@ export function stackSizes(version: string, palette: string[], native?: (state: 
       ['cocoa', 'cocoa_beans'],
    ]);
    for (const state of palette) {
+      if (state.startsWith('workshop:')) continue;
       const id = state.split('[')[0];
       const name = id.replace(/^minecraft:/, '');
       const item =

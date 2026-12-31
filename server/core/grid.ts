@@ -1,6 +1,7 @@
 import type { Layers } from '../../shared/layers.ts';
 import { box, inside } from '../../shared/map.ts';
 import type { Zone } from '../../shared/types.ts';
+import type { WorkshopPalette } from '../../shared/workshop-placement.ts';
 import { resources } from '../game/resources/resources.ts';
 import { formatState, parse } from '../game/states/state.ts';
 import type { groundFor } from '../world/storage.ts';
@@ -11,16 +12,22 @@ import { MAX_BLOCKS, position, UserError } from './limits.ts';
  * Normalize block defaults and map explicit air to empty cells.
  * @param version Installed Java version.
  * @param state Block state string or air.
+ * @param workshop Frozen cube appearances available for this placement.
  * @returns Full and author-specified states, both empty for removal.
  */
-export function placement(version: string, state: string): [string, string] {
+export function placement(
+   version: string,
+   state: string,
+   workshop?: WorkshopPalette
+): [string, string] {
    if (/^(?:minecraft:)?(?:air|void_air|cave_air)$/.test(state.trim())) return ['', ''];
-   const block = parse(resources(version), state);
+   const block = parse(resources(version), state, workshop);
    return [block.canonical, formatState(block.entry.info.id, block.explicit)];
 }
 
 /** An editable sparse grid with one block per position. */
 export class Grid {
+   readonly workshop: WorkshopPalette;
    private readonly cells = new Map<number, [number, number, number, string, string]>();
    private readonly layers?: Layers;
    private readonly ground?: ReturnType<typeof groundFor>;
@@ -41,6 +48,7 @@ export class Grid {
       ground?: ReturnType<typeof groundFor>
    ) {
       this.ground = ground;
+      this.workshop = { ...source.workshop };
       this.layers = source.layers;
       const cache = new Map<number, [string, string]>();
       for (const [x, y, z, index] of source.blocks) {

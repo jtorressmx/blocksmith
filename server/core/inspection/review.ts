@@ -150,7 +150,7 @@ function arrangements(build: Build, space: Space, states: State[], furniture: bo
  */
 export function review(build: Build, route?: Route, checks: MaterialChecks = []) {
    const assets = resources(build.version);
-   const states = build.palette.map((state) => parse(assets, state));
+   const states = build.palette.map((state) => parse(assets, state, build.workshop));
    const space = indexSpace(build.blocks, 0, build.layers);
    const furniture = states.map(furnishing);
    const walk = access(build, space, states, furniture, route);
