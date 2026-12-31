@@ -31,6 +31,7 @@ import {
 import { appearance, type ModelFamily } from '../../../shared/model-family.ts';
 import { UserError } from '../../core/limits.ts';
 import { hostileSpec } from './fabric-hostile.ts';
+import { oreSpec } from './fabric-ores.ts';
 import { toolSpec } from './fabric-tools.ts';
 
 export const ruleQuery = rulesKey.extend({ kind: modKind });
@@ -334,6 +335,8 @@ export function describeRules(query: Query) {
          query.target === 'fabric:1.21.1'
             ? {
                  tool: 'export_mod_project',
+                 ores: 'Up to 16 distinct selected cubes as Overworld ore veins in new chunks only. Inclusive uniform heights, minY ≤ maxY.',
+                 oreSpec: z.toJSONSchema(oreSpec, { io: 'input' }),
                  entities:
                     'Up to 8 published entity pins (v1–3), including v3 motion. Pass id, revision, optional variantId and stateId. Only v1 accepts hostile for native player targeting, melee, XP, optional tracked health and hit feedback. Summon manually. No automatic spawning.',
                  hostile: z.toJSONSchema(hostileSpec, { io: 'input' }),

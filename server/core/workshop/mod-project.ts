@@ -7,6 +7,7 @@ import { fabric1_21_1 } from '../../../shared/mod-releases.ts';
 import { blockFiles, entityFiles, manifest } from '../../game/mods/fabric.ts';
 import { entityEntrypoints, speciesPaths } from '../../game/mods/fabric-entity.ts';
 import { hostileSpec } from '../../game/mods/fabric-hostile.ts';
+import { oreSpec } from '../../game/mods/fabric-ores.ts';
 import { entrypoint } from '../../game/mods/fabric-runtime.ts';
 import { toolFiles, toolSpec } from '../../game/mods/fabric-tools.ts';
 import { json } from '../../game/mods/pack.ts';
@@ -19,6 +20,7 @@ import { readModelSnapshot } from './models.ts';
 export const projectRequest = setRequest.extend({
    namespace: blockSpec.shape.namespace,
    blocks: setRequest.shape.blocks.optional(),
+   ores: z.array(oreSpec).min(1).max(16).optional(),
    entities: z
       .array(appearance.extend({ hostile: hostileSpec.optional() }))
       .min(1)
@@ -58,6 +60,7 @@ function prepareTool(input: NonNullable<Request['tools']>[number]) {
  * @param request.name Mod title.
  * @param request.revision Independent package version counter.
  * @param request.blocks Optional block registrations with export-only shapes.
+ * @param request.ores Optional placement definitions referencing selected full cubes.
  * @param request.entities Optional published creatures with independent renderer and behavior.
  * @param request.tools Optional native tool registrations and sprites.
  * @returns JAR, requirements and commands, after rechecking every revision.
@@ -65,6 +68,14 @@ function prepareTool(input: NonNullable<Request['tools']>[number]) {
 export async function exportModProject(request: Request) {
    const { namespace, name, revision, blocks = [], tools = [], entities = [] } = request;
    const { entries, space, requirements } = prepareBlocks(blocks);
+   const ores = request.ores ?? [];
+   if (
+      new Set(ores.map((o) => o.block)).size !== ores.length ||
+      ores.some(
+         (o) => !entries.some((e) => e.spec.path === o.block && (e.shape ?? 'cube') === 'cube')
+      )
+   )
+      throw new UserError('Cada veta debe usar un cubo distinto incluido en blocks.');
    if (space.target !== fabric1_21_1.id)
       throw new UserError('El proyecto debe usar Fabric 1.21.1.');
    const items = tools.map(prepareTool);
@@ -98,7 +109,7 @@ export async function exportModProject(request: Request) {
    if (entries.length) {
       main.push(entrypoint(namespace));
       if (entries.some((e) => e.shape === 'glass')) client.push(entrypoint(namespace) + '$Client');
-      Object.assign(files, await blockFiles(entries, fabric1_21_1));
+      Object.assign(files, await blockFiles(entries, fabric1_21_1, ores));
    }
    if (items.length) {
       const generated = await toolFiles(namespace, items);
@@ -129,6 +140,7 @@ export async function exportModProject(request: Request) {
       requirements,
       namespace,
       revision,
+      ores,
       members: members.map((member) => ({
          ...member,
          command:

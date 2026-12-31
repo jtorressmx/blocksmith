@@ -10,6 +10,7 @@ import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses, speciesPaths } from './fabric-entity.ts';
 import type { Hostile } from './fabric-hostile.ts';
 import { motionBytes } from './fabric-motion.ts';
+import { type Ore, oreFiles } from './fabric-ores.ts';
 import { entrypoint, fabricClasses, type Registration } from './fabric-runtime.ts';
 import { animalTest, json, testFunction } from './pack.ts';
 
@@ -200,12 +201,14 @@ export async function fabricSet(
 /** Generate block classes and resources without writing a package manifest.
  * @param entries Checked blocks with distinct IDs in one namespace.
  * @param release Engine contract for item registration.
+ * @param ores Optional native features targeting registered cubes.
  * @returns Archive entries including the native item models, loot and tools.
  */
-export async function blockFiles(entries: Material[], release: FabricRelease) {
+export async function blockFiles(entries: Material[], release: FabricRelease, ores: Ore[] = []) {
    const keyed = release.id === fabric1_21_11.id;
    const files: Record<string, Uint8Array> = {
-      ...(await fabricClasses(entries, keyed)),
+      ...oreFiles(entries[0].spec.namespace, ores),
+      ...(await fabricClasses(entries, keyed, ores)),
    };
    const tools = new Map<string, string[]>();
    for (const entry of entries) {

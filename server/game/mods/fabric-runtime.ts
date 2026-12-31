@@ -2,6 +2,7 @@ import { type BlockSpec, blockSpec } from '../../../shared/block-mod.ts';
 import type { VoxelDesign } from '../../../shared/voxels.ts';
 import { UserError } from '../../core/limits.ts';
 import { compileFabric } from './fabric-compiler.ts';
+import type { Ore } from './fabric-ores.ts';
 
 const soundGroups = {
    moss: 'field_28697',
@@ -54,17 +55,23 @@ function blockDeclarations(keyed: boolean) {
       class_1747: `class class_1747 implements class_1935 {
       public class_1747(class_2248 block, class_1792$class_1793 settings) {}
    }`,
-      class_5321: keyed
-         ? 'class class_5321 { public static native class_5321 method_29179(class_5321 registry, class_2960 id); }'
-         : 'class class_5321 {}',
-      ...(keyed
-         ? { class_7924: 'class class_7924 { public static class_5321 field_41254, field_41197; }' }
-         : {}),
+      class_5321:
+         'class class_5321 { public static native class_5321 method_29179(class_5321 registry, class_2960 id); }',
+      class_7924:
+         'class class_7924 { public static class_5321 field_41254, field_41197, field_41245; }',
+      class_2893$class_2895:
+         'class class_2893$class_2895 { public static class_2893$class_2895 field_13176; }',
       class_7706: 'class class_7706 { public static class_5321 field_40743; }',
    };
 }
 
 export const signatures = {
+   'net.fabricmc.fabric.api.biome.v1': {
+      BiomeModifications:
+         'class BiomeModifications { public static native void addFeature(java.util.function.Predicate<?> filter, net.minecraft.class_2893$class_2895 step, net.minecraft.class_5321 key); }',
+      BiomeSelectors:
+         'class BiomeSelectors { public static native java.util.function.Predicate<?> foundInOverworld(); }',
+   },
    'net.fabricmc.fabric.api.blockrenderlayer.v1': {
       BlockRenderLayerMap:
          'interface BlockRenderLayerMap { BlockRenderLayerMap INSTANCE=null; void putBlock(net.minecraft.class_2248 block,net.minecraft.class_1921 layer); }',
@@ -177,14 +184,23 @@ function registration(entry: Registration, keyed: boolean, index: number) {
 /** Compile trusted Java templates for one namespace. No client rendering code runs on the server.
  * @param entries Validated blocks with optional placement and physics.
  * @param keyed Whether registry keys must be assigned before constructing the elements.
+ * @param ores Optional Overworld features for selected cubes in Fabric 1.21.1.
  * @returns Only initializer bytecode, including optional client and glass classes.
  */
 export async function fabricClasses(
    entries: Registration[],
-   keyed: boolean
+   keyed: boolean,
+   ores: Ore[] = []
 ): Promise<Record<string, Uint8Array>> {
    const blocks = entries.map((entry, i) => registration(entry, keyed, i)).join('\n');
    const name = entrypoint(entries[0].spec.namespace);
+   const features = ores
+      .map(
+         ({ block }) => `
+      BiomeModifications.addFeature(BiomeSelectors.foundInOverworld(),class_2893$class_2895.field_13176,
+         class_5321.method_29179(class_7924.field_41245,class_2960.method_60655("${entries[0].spec.namespace}","${block}")));`
+      )
+      .join('\n');
    const className = name.slice(name.lastIndexOf('.') + 1);
    const glass = entries.some((e) => e.shape === 'glass');
    if (glass && keyed) throw new UserError('La capa translúcida requiere Fabric 1.21.1.');
@@ -205,6 +221,7 @@ export async function fabricClasses(
       : '';
    const source = `package blocksmith.generated;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.biome.v1.*;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.*;
 
@@ -214,6 +231,7 @@ public final class ${className} implements ModInitializer {
    /** Register blocks and their inventory items. No inputs or return value. */
    @Override public void onInitialize(){
       ${blocks}
+      ${features}
    }
 }`;
    return compileFabric({ [className]: source }, blockDeclarations(keyed), signatures);
