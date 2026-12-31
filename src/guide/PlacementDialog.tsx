@@ -8,9 +8,9 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import type { Layers } from '../../shared/layers.ts';
-import type { Point } from '../../shared/types.ts';
-import { Dialog } from '../Controls.tsx';
+import type { Layers } from '@shared/layers.ts';
+import type { Point } from '@shared/types.ts';
+import { Dialog } from '@/components/Controls.tsx';
 import {
    type Bounds,
    type Direction,

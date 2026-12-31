@@ -9,7 +9,7 @@ Un plano contiene bloques de construcción, lugares y entidades. Un proyecto pue
 1. Usa el identificador exacto de versión de `list_versions`. Los proyectos Java conservan sus identificadores históricos. Los de Bedrock usan el prefijo `bedrock:`. [Versiones](../shared/versions.ts) · [Instalaciones y catálogo](../server/game/installations.ts)
 2. El núcleo valida coordenadas, materiales y límites del lote. Conserva las propiedades de colocación y vuelve a calcular los estados efectivos al cambiar el entorno, por ejemplo las conexiones de una valla. Respeta los valores explícitos y los estados importados. [Edición](../server/core/edit.ts) · [Resolución de estados](../server/core/resolve.ts)
 3. `edit_blocks` con `dryRun:true` permite revisar cambios sin escribir. En la misma sesión usa la revisión guardada y encadena el último `previewId`. `commit_preview` guarda el lote completo o devuelve un error. Una revisión obsoleta invalida el borrador. [Operaciones MCP](../server/core/edit-tools.ts)
-4. La revisión detecta conflictos de escritura. La instantánea activa identifica el contenido que se carga en el visor, incluso al deshacer una edición o si la cantidad de bloques sigue igual. Conserva la lectura de instantáneas anteriores al cambiar el almacenamiento. [Historial](../server/core/history.ts) · [Instantáneas](../server/core/snapshot.ts) · [Visor](../src/Viewer.tsx)
+4. La revisión detecta conflictos de escritura. La instantánea activa identifica el contenido que se carga en el visor, incluso al deshacer una edición o si la cantidad de bloques sigue igual. Conserva la lectura de instantáneas anteriores al cambiar el almacenamiento. [Historial](../server/core/history.ts) · [Instantáneas](../server/core/snapshot.ts) · [Visor](../src/viewer/Viewer.tsx)
 
 ## Coordenadas, mapas y guía
 
@@ -21,7 +21,7 @@ Un plano contiene bloques de construcción, lugares y entidades. Un proyecto pue
 
 ## Vista en vivo
 
-El MCP envía los lotes aceptados del borrador a la app por `/api/live`. El visor los muestra en vuelo libre con **Vista en vivo** activada. La órbita, el modo caminar, la guía y la exportación usan el plano guardado. Los borradores viven en la sesión MCP y se pueden perder al desconectarla. [Publicación](../server/live/session.ts) · [Suscripción](../src/useLive.ts)
+El MCP envía los lotes aceptados del borrador a la app por `/api/live`. El visor los muestra en vuelo libre con **Vista en vivo** activada. La órbita, el modo caminar, la guía y la exportación usan el plano guardado. Los borradores viven en la sesión MCP y se pueden perder al desconectarla. [Publicación](../server/live/session.ts) · [Suscripción](../src/viewer/useLive.ts)
 
 `report_activity` y `activity` en `edit_blocks` envían descripciones públicas de la etapa. Se mantienen en memoria sin cambiar la revisión del plano. Si un borrador válido no aparece, revisa el proyecto, la revisión, el modo del visor y la versión del MCP conectado. Para reproducir el flujo usa dos procesos con el mismo `MB_DATA_DIR` de prueba.
 

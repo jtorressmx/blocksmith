@@ -2,7 +2,7 @@ import type { PerspectiveCamera } from 'three';
 
 import { effects, type InteractionEvent } from '../../shared/sounds.ts';
 import type { Build } from '../../shared/types.ts';
-import { type Channel, channels, subscribeVolume, volume } from '../volume.ts';
+import { type Channel, channels, subscribeVolume, volume } from '../preferences/volume.ts';
 import { blockSounds } from './blockSounds.ts';
 import type { Climate } from './climate.ts';
 import { type Footstep, stepEvent } from './footsteps.ts';

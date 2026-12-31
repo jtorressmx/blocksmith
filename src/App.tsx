@@ -1,21 +1,19 @@
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import type { LibraryProject, Setup } from '../shared/api.ts';
-import type { ModelLibrary } from '../shared/model-libraries.ts';
-import type { ModelSummary } from '../shared/voxels.ts';
-import './theme.css';
-import './controls.css';
-import { command, message, modelGallery, projects, setup } from './client.ts';
-import { Dialog } from './Controls.tsx';
-import { Gallery } from './Gallery.tsx';
-import { ModelGallery } from './ModelGallery.tsx';
-import { ProjectDialog } from './ProjectDialog.tsx';
-import { defaultBrightness, type DisplayStyle, displayStyles } from './scene/display.ts';
-import { Settings } from './Settings.tsx';
-import { pruneThumbnails } from './thumbnails.ts';
-import { Viewer } from './Viewer.tsx';
-import type { Panel, Workspace } from './workspace.ts';
+import type { LibraryProject, Setup } from '@shared/api.ts';
+import type { ModelLibrary } from '@shared/model-libraries.ts';
+import type { ModelSummary } from '@shared/voxels.ts';
+import { command, message, modelGallery, projects, setup } from '@/api/client.ts';
+import { Dialog } from '@/components/Controls.tsx';
+import { Gallery } from '@/gallery/Gallery.tsx';
+import { ModelGallery } from '@/workshop/ModelGallery.tsx';
+import { ProjectDialog } from '@/gallery/ProjectDialog.tsx';
+import { defaultBrightness, type DisplayStyle, displayStyles } from '@/scene/display.ts';
+import { Settings } from '@/settings/Settings.tsx';
+import { pruneThumbnails } from '@/gallery/thumbnails.ts';
+import { Viewer } from '@/viewer/Viewer.tsx';
+import type { Panel, Workspace } from '@/app/workspace.ts';
 
 /** Restore the lighting preference on this device. No inputs.
  * @returns The selected mode or Vanilla for legacy, missing or unreadable settings.

@@ -1,8 +1,8 @@
 import { MathUtils, MOUSE, type PerspectiveCamera, TOUCH, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import { actionsFor, getBindings, keyCode } from '../bindings.ts';
-import { getSensitivity } from '../mouse.ts';
+import { actionsFor, getBindings, keyCode } from '../preferences/bindings.ts';
+import { getSensitivity } from '../preferences/mouse.ts';
 import type { Footstep } from './footsteps.ts';
 import { frameOrbit, frameWaypoint, type OrbitTarget } from './framing.ts';
 import { type Mode, motion } from './motion.ts';

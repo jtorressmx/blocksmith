@@ -1,7 +1,7 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 
 import type { Point } from '../../shared/types.ts';
-import { type Action, getAutoJump } from '../bindings.ts';
+import { type Action, getAutoJump } from '../preferences/bindings.ts';
 import type { Footstep } from './footsteps.ts';
 import { walker } from './walk.ts';
 import type { World } from './world.ts';

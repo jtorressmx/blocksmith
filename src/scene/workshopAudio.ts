@@ -2,7 +2,7 @@ import type { Appearance, WorkshopModel } from '../../shared/model-family.ts';
 import { type Action, availableSounds, mixRate, soundEngine } from '../../shared/sound-engine.ts';
 import type { Recording } from '../../shared/sound-schema.ts';
 import type { Point } from '../../shared/types.ts';
-import { volume } from '../volume.ts';
+import { volume } from '../preferences/volume.ts';
 
 type State = {
    status: 'idle' | 'loading' | 'playing' | 'paused';

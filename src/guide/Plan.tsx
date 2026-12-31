@@ -20,11 +20,11 @@ import {
    useState,
 } from 'react';
 
-import type { Build, Point } from '../../shared/types.ts';
-import { blockLabel, BlockNames } from '../blockNames.ts';
-import { message } from '../client.ts';
-import { Swatch } from '../Swatch.tsx';
-import { number } from '../workspace.ts';
+import type { Build, Point } from '@shared/types.ts';
+import { blockLabel, BlockNames } from '@/blocks/blockNames.ts';
+import { message } from '@/api/client.ts';
+import { Swatch } from '@/blocks/Swatch.tsx';
+import { number } from '@/app/workspace.ts';
 import { address, position } from './levels.ts';
 import { paint } from './paint.ts';
 import {

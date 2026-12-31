@@ -16,6 +16,7 @@ try {
 
 export default defineConfig({
    plugins: [react()],
+   resolve: { tsconfigPaths: true },
    define: {
       'import.meta.env.VITE_BLOCKSMITH_VERSION': JSON.stringify(manifest.version),
       'import.meta.env.VITE_GIT_BRANCH': JSON.stringify(gitBranch),

@@ -1,4 +1,4 @@
-import type { Point } from '../../shared/types.ts';
+import type { Point } from '@shared/types.ts';
 import { position, type sections } from './levels.ts';
 import type { Direction } from './placement.ts';
 

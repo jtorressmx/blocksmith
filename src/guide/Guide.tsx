@@ -1,13 +1,13 @@
 import { Check, Undo2 } from 'lucide-react';
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
 
-import type { Build, Point, Zone } from '../../shared/types.ts';
-import { blockLabel, BlockNames } from '../blockNames.ts';
-import { SearchBox } from '../Controls.tsx';
-import { filterMaterials } from '../inventory.ts';
-import { LayerSelector } from '../LayerSelector.tsx';
-import { Swatch } from '../Swatch.tsx';
-import { number } from '../workspace.ts';
+import type { Build, Point, Zone } from '@shared/types.ts';
+import { blockLabel, BlockNames } from '@/blocks/blockNames.ts';
+import { SearchBox } from '@/components/Controls.tsx';
+import { filterMaterials } from '@/blocks/inventory.ts';
+import { LayerSelector } from '@/viewer/LayerSelector.tsx';
+import { Swatch } from '@/blocks/Swatch.tsx';
+import { number } from '@/app/workspace.ts';
 import { guideVersion, type Level, progress, sections } from './levels.ts';
 import type { Direction } from './placement.ts';
 import { Plan } from './Plan.tsx';

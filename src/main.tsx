@@ -1,7 +1,9 @@
 import { createRoot } from 'react-dom/client';
 
+import '@/styles/theme.css';
+import '@/components/controls.css';
 import { App } from './App.tsx';
-import { applyTheme, readTheme } from './theme.ts';
+import { applyTheme, readTheme } from '@/styles/theme.ts';
 
 applyTheme(readTheme());
 const name = document.title;

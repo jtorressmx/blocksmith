@@ -1,5 +1,5 @@
-import { quantity } from '../../shared/materials.ts';
-import type { Build, Zone } from '../../shared/types.ts';
+import { quantity } from '@shared/materials.ts';
+import type { Build, Zone } from '@shared/types.ts';
 
 export type Level = { cells: Map<number, number>; counts: Map<string, number> };
 

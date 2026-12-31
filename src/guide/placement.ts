@@ -1,5 +1,5 @@
-import type { extent } from '../../shared/map.ts';
-import type { Point } from '../../shared/types.ts';
+import type { extent } from '@shared/map.ts';
+import type { Point } from '@shared/types.ts';
 
 export type Bounds = ReturnType<typeof extent>;
 export type Direction = 'nw' | 'ne' | 'sw' | 'se';
