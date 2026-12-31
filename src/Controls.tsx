@@ -12,6 +12,53 @@ import {
 
 import { fold } from './workspace.ts';
 
+/** Show a short contextual hint on hover, keyboard focus or touch.
+ * @param props Trigger and tooltip content.
+ * @param props.label Accessible name for the icon button.
+ * @param props.icon Compact icon identifying the hint.
+ * @param props.children Non-interactive description of the control.
+ * @returns A focusable trigger and a dismissible native popover.
+ */
+export function HelpTip({
+   label,
+   icon,
+   children,
+}: {
+   label: string;
+   icon: ReactNode;
+   children: ReactNode;
+}) {
+   const id = useId();
+   const tip = useRef<HTMLSpanElement>(null);
+   return (
+      <span
+         className="help-tip"
+         onPointerLeave={(event) => {
+            if (!event.currentTarget.matches(':focus-within')) tip.current?.hidePopover();
+         }}
+      >
+         <button
+            type="button"
+            className="icon"
+            aria-label={label}
+            aria-describedby={id}
+            popoverTarget={id}
+            popoverTargetAction="show"
+            onFocus={() => tip.current?.showPopover()}
+            onBlur={() => tip.current?.hidePopover()}
+            onPointerEnter={(event) => {
+               if (event.pointerType === 'mouse') tip.current?.showPopover();
+            }}
+         >
+            {icon}
+         </button>
+         <span ref={tip} id={id} role="tooltip" popover="auto">
+            {children}
+         </span>
+      </span>
+   );
+}
+
 /** Open one viewer tool at a time and release its controls on dismissal.
  * @param props Sidebar content and trigger.
  * @param props.title Panel heading and default trigger label.
