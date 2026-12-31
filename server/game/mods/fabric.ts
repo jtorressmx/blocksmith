@@ -9,24 +9,33 @@ import type { EntityMesh } from './entity-mesh.ts';
 import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
 import { motionBytes } from './fabric-motion.ts';
-import { entrypoint, fabricClasses } from './fabric-runtime.ts';
+import { entrypoint, fabricClasses, type Registration } from './fabric-runtime.ts';
 import { animalTest, json, testFunction } from './pack.ts';
 
 /** Stamp Fabric metadata and localized names for a single game registry.
  * @param spec Registered element and display name.
  * @param revision Published workshop revision.
  * @param release Exact engine and dependencies supported by this builder.
+ * @param materials Full registration list for a shared block pack, if applicable.
  * @returns Shared JAR manifest and language files with version-locked game requirements.
  */
 function metadata(
    spec: BlockSpec | EntitySpec,
    revision: number,
-   release: FabricRelease
+   release: FabricRelease,
+   materials?: Registration[]
 ): Record<string, Uint8Array> {
    const { namespace, path, name } = spec;
    const block = 'sound' in spec;
    const assets = 'assets/' + namespace + '/lang/';
-   const language = json({ [(block ? 'block.' : 'entity.') + namespace + '.' + path]: name });
+   const language = json(
+      materials
+         ? Object.fromEntries(
+              materials.map(({ spec }) => ['block.' + namespace + '.' + spec.path, spec.name])
+           )
+         : { [(block ? 'block.' : 'entity.') + namespace + '.' + path]: name }
+   );
+   const translucent = materials?.some((m) => m.shape === 'glass');
    const { loader, fabricApi, version, java, id } = release;
    const rulesVersion = 'bindings' in spec ? 3 : 'panic' in spec ? 2 : 1;
    return {
@@ -36,7 +45,12 @@ function metadata(
          version: '1.0.' + revision,
          name,
          environment: '*',
-         entrypoints: block ? { main: [entrypoint(namespace)] } : entityEntrypoints(namespace),
+         entrypoints: block
+            ? {
+                 main: [entrypoint(namespace)],
+                 client: translucent ? [entrypoint(namespace) + '$Client'] : undefined,
+              }
+            : entityEntrypoints(namespace),
          depends: {
             fabricloader: '>=' + loader,
             'fabric-api': '>=' + fabricApi,
@@ -99,46 +113,90 @@ export async function fabricMod(
    revision: number,
    version: string
 ) {
+   return fabricSet(spec.name, [{ spec, textures }], revision, version);
+}
+
+type Material = Registration & { textures: Record<Side, Uint8Array> };
+
+/** Package multiple published full blocks under one namespace and one initializer.
+ * @param name Localized mod title.
+ * @param entries Nonempty bounded registrations sharing one namespace.
+ * @param revision Package release number.
+ * @param version Exact Fabric target release.
+ * @returns JAR bytes containing merged translations, tool tags and per-block loot and test functions.
+ */
+export async function fabricSet(
+   name: string,
+   entries: Material[],
+   revision: number,
+   version: string
+) {
+   if (!entries.length || entries.length > 64) throw new UserError('Incluye entre 1 y 64 bloques.');
+   const first = entries[0].spec;
+   if (
+      entries.some((e) => e.spec.namespace !== first.namespace) ||
+      new Set(entries.map((e) => e.spec.path)).size !== entries.length
+   )
+      throw new UserError('Usa el mismo namespace y un path distinto para cada bloque.');
    const release = [fabric1_21_1, fabric1_21_11].find((item) => item.version === version);
    if (!release) throw new UserError('Versión de Fabric sin exportador de bloques.');
    const keyed = release.id === fabric1_21_11.id;
-   const { namespace, path, sound } = spec;
-   const id = namespace + ':' + path;
-   const model = namespace + ':block/' + path;
-   const assets = 'assets/' + namespace + '/';
-   const data = 'data/' + namespace + '/';
-   const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
+
    const files: Record<string, Uint8Array> = {
-      ...metadata(spec, revision, release),
-      ...(await fabricClasses(spec, keyed)),
-      [assets + 'blockstates/' + path + '.json']: json({ variants: { '': { model } } }),
-      [assets + 'models/block/' + path + '.json']: json({
-         parent: 'minecraft:block/cube',
-         textures: { ...faces, particle: faces.up },
-      }),
-      [assets + 'models/item/' + path + '.json']: json({ parent: model }),
-      [data + 'loot_table/blocks/' + path + '.json']: json({
-         type: 'minecraft:block',
-         pools: [
-            {
-               rolls: 1,
-               conditions: [{ condition: 'minecraft:survives_explosion' }],
-               entries: [{ type: 'minecraft:item', name: id }],
-            },
-         ],
-      }),
-      [data + 'function/test.mcfunction']: testFunction(id),
+      ...metadata({ ...first, name }, revision, release, entries),
+      ...(await fabricClasses(entries, keyed)),
    };
-   if (keyed)
-      files[assets + 'items/' + path + '.json'] = json({
-         model: { type: 'minecraft:model', model: namespace + ':item/' + path },
+   const tools = new Map<string, string[]>();
+   for (const { spec, textures, shape } of entries) {
+      const { namespace, path, sound } = spec;
+      const id = namespace + ':' + path;
+      const model = namespace + ':block/' + path;
+      const assets = 'assets/' + namespace + '/';
+      const data = 'data/' + namespace + '/';
+      const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
+
+      const variants =
+         shape === 'pillar'
+            ? { 'axis=y': { model }, 'axis=x': { model, x: 90, y: 90 }, 'axis=z': { model, x: 90 } }
+            : { '': { model } };
+      Object.assign(files, {
+         [assets + 'blockstates/' + path + '.json']: json({ variants }),
+         [assets + 'models/block/' + path + '.json']: json({
+            parent: 'minecraft:block/cube',
+            textures: { ...faces, particle: faces.up },
+         }),
+         [assets + 'models/item/' + path + '.json']: json({ parent: model }),
+         [data + 'loot_table/blocks/' + path + '.json']: json({
+            type: 'minecraft:block',
+            pools: [
+               {
+                  rolls: 1,
+                  conditions: [{ condition: 'minecraft:survives_explosion' }],
+                  entries: [{ type: 'minecraft:item', name: id }],
+               },
+            ],
+         }),
+         [data +
+         (entries.length === 1
+            ? 'function/test.mcfunction'
+            : 'function/test/' + path + '.mcfunction')]: testFunction(id),
       });
-   for (const side of sides)
-      files[assets + 'textures/block/' + path + '_' + side + '.png'] = textures[side];
-   const tool = sound === 'wood' ? 'axe' : sound === 'stone' ? 'pickaxe' : 'shovel';
-   files['data/minecraft/tags/block/mineable/' + tool + '.json'] = json({
-      replace: false,
-      values: [id],
-   });
+      if (keyed)
+         files[assets + 'items/' + path + '.json'] = json({
+            model: { type: 'minecraft:model', model: namespace + ':item/' + path },
+         });
+      for (const side of sides)
+         files[assets + 'textures/block/' + path + '_' + side + '.png'] = textures[side];
+      const tool = sound === 'wood' ? 'axe' : sound === 'stone' ? 'pickaxe' : 'shovel';
+
+      const values = tools.get(tool) ?? [];
+      values.push(id);
+      tools.set(tool, values);
+   }
+   for (const [tool, values] of tools)
+      files['data/minecraft/tags/block/mineable/' + tool + '.json'] = json({
+         replace: false,
+         values,
+      });
    return Buffer.from(zipSync(files));
 }

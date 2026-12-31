@@ -328,6 +328,21 @@ export function describeRules(query: Query) {
       rulesVersion: query.rulesVersion,
       geometry: { style: 'minecraft', pixelsPerBlock: 16, ...geometry },
       spec: z.toJSONSchema(schema, { io: 'input' }),
+      blockSet:
+         query.kind === 'block' && resolved.target.edition === 'java'
+            ? {
+                 tool: 'export_block_set',
+                 max: 64,
+                 sharedNamespace: true,
+                 slippery: 0.98,
+                 shapes:
+                    resolved.target.version === '1.21.1'
+                       ? ['cube', 'pillar', 'glass']
+                       : ['cube', 'pillar'],
+                 placement:
+                    'Export-only choices per block. Pillars orient up/down along the placement axis. Glass keeps full collision with uniform alpha 1–254.',
+              }
+            : undefined,
       reservedNamespaces,
       bindings,
       actions,

@@ -73,6 +73,7 @@ const workshop = [
          'configure_entity',
          'export_model_mod',
          'export_block_mod',
+         'export_block_set',
       ],
    ],
    ['sonidos', ['list_sound_assets', 'import_sound', 'edit_sound', 'review_sound']],

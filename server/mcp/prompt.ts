@@ -14,6 +14,7 @@ const titles = {
 
 export const instructions = [
    'Blocksmith is a local Minecraft Java and Bedrock planner and 3D model workshop.',
+   'For compatible Fabric block families use get_mod_rules.blockSet and export_block_set with dryRun before file output. Share one namespace and distinct paths. Choose pillar for axis-oriented logs, glass for translucent full cubes when supported, slippery for ice. Verify placed states separately.',
    'Use preview_model with useInventorySprite for flat 16×16 items. Compare item readability at inventory sizes and creature silhouettes at player scale with review_model_context before publishing. Preserve silhouettes and distinct actions over extra decoration.',
    'For saved Fabric worlds use inspect_saved_blocks to verify actual block IDs, direction and stored light at sources and player height. Keep block light separate from sky and estimated lighting. Missing arrays are unknown.',
    'Compare nearby Java materials with get_vanilla_reference for the exact release. Before repeating full cubes use review_texture_tiling on actual previews and their neighbors. Inspect joins, field contrast and all six faces. Refine before publishing.',

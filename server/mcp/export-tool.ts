@@ -19,8 +19,10 @@ import { describeRules, modReleases, modTargets, ruleQuery } from '../game/mods/
 import {
    blockRequest,
    exportBlock,
+   exportBlockSet,
    modelModRequest,
    exportModelMod,
+   setRequest,
 } from '../core/workshop/block-mod.ts';
 import { modelArchive } from '../core/workshop/model-export.ts';
 import { modelId, modelRevision, selection } from '../core/workshop/model-schema.ts';
@@ -135,6 +137,27 @@ export function registerExport(server: McpServer): void {
          inputSchema: modelModRequest.extend({ dryRun }),
       },
       ({ dryRun, ...request }) => packageMod(request, dryRun)
+   );
+   server.registerTool(
+      'export_block_set',
+      {
+         description:
+            'Compile 1–64 published v1 Fabric blocks of this project into one JAR using their saved specs. Requires one shared namespace and distinct paths. Optional export-only pillar axes, glass (1.21.1 only) and ice friction. See get_mod_rules.blockSet. Full collision. Does not include entities, custom sounds or world generation. dryRun compiles in temporary storage.',
+         annotations: addition,
+         inputSchema: setRequest.extend({ dryRun }),
+      },
+      async ({ dryRun = false, ...input }) => {
+         try {
+            const { bytes, ...info } = await exportBlockSet(input);
+            return reply(() => ({
+               ...info,
+               dryRun,
+               ...(dryRun ? { bytes: bytes.length } : publish(info.workspace, '.jar', bytes)),
+            }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
    );
    server.registerTool(
       'export_block_mod',

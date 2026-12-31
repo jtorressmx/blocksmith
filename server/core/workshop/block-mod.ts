@@ -2,7 +2,12 @@ import { PNG } from 'pngjs';
 import { z } from 'zod';
 
 import { localId } from '../../../shared/animation-schema.ts';
-import { blockCommands, type BlockRequest, blockSpec } from '../../../shared/block-mod.ts';
+import {
+   blockCommands,
+   blockProblem,
+   type BlockRequest,
+   blockSpec,
+} from '../../../shared/block-mod.ts';
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
@@ -19,9 +24,9 @@ import {
 import { bedrockAddon, bedrockEntity } from '../../game/mods/bedrock.ts';
 import { entityMesh } from '../../game/mods/entity-mesh.ts';
 import { gameMotion } from '../../game/mods/entity-motion.ts';
-import { fabricEntity, fabricMod } from '../../game/mods/fabric.ts';
+import { fabricEntity, fabricMod, fabricSet } from '../../game/mods/fabric.ts';
 import { contract, modStatus } from '../../game/mods/rules.ts';
-import { requireTarget } from '../projects/database.ts';
+import { currentSpace, requireTarget } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
 import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
 import { readModelSnapshot } from './models.ts';
@@ -55,17 +60,111 @@ export const modelModRequest = appearance.extend({
       ),
 });
 
+export const setRequest = z.strictObject({
+   name: blockSpec.shape.name,
+   revision: modelTarget.shape.revision.describe(
+      'Positive release number for this JAR, independent of model revisions.'
+   ),
+   blocks: z
+      .array(
+         appearance.extend({
+            shape: z
+               .enum(['cube', 'pillar', 'glass'])
+               .optional()
+               .describe(
+                  'Default cube. Pillar rotates end grain with the placement axis. Glass requires Fabric 1.21.1.'
+               ),
+            opacity: z.int().min(1).max(254).optional().describe('Glass alpha, 1–254. Default 96.'),
+            slippery: z.boolean().optional().describe('Use 0.98 slipperiness for ice.'),
+         })
+      )
+      .min(1)
+      .max(64),
+});
+
+/** Compile only confirmed publications, preserving their block settings and version.
+ * @param request Workspace batch including appearance selections and export-only settings.
+ * @param request.name Package display name.
+ * @param request.revision Mod release counter.
+ * @param request.blocks Revision-checked blocks from one namespace.
+ * @returns Package bytes, requirements and a per-model audit manifest.
+ */
+export async function exportBlockSet(request: z.infer<typeof setRequest>) {
+   const space = currentSpace();
+   if (!space?.target.startsWith('fabric:'))
+      throw new UserError('Selecciona un proyecto de Fabric.');
+   const { target, requirements } = contract({
+      target: space.target,
+      kind: 'block',
+      rulesVersion: 1,
+   });
+   const entries = request.blocks.map(
+      ({ id, revision, variantId, stateId, shape, opacity, slippery }) => {
+         const { family } = readModelSnapshot(id, revision);
+         if (
+            family.mod?.kind !== 'block' ||
+            family.mod.target !== space.target ||
+            family.mod.rulesVersion !== 1
+         )
+            throw new UserError(
+               'Cada modelo debe tener un perfil de bloque v1 publicado en este proyecto.'
+            );
+         const parsed = blockSpec.safeParse(family.mod.spec);
+         if (!parsed.success) throw new UserError('Completa la ficha de bloque de ' + id + '.');
+         const { design } = selectModel(family, { variantId, stateId });
+         const problem = blockProblem(family, design);
+         if (problem || !('cuboids' in design))
+            throw new UserError(problem ?? 'Falta la geometría del bloque.');
+         if (opacity !== undefined && shape !== 'glass')
+            throw new UserError('La opacidad requiere la forma glass.');
+         const textures = blockTextures(
+            design.cuboids[0],
+            design.palette,
+            shape === 'glass' ? (opacity ?? 96) : 255
+         );
+         return { spec: parsed.data, shape, slippery, textures };
+      }
+   );
+   const bytes = await fabricSet(request.name, entries, request.revision, target.version);
+   const blocks = request.blocks.map((input, i) => {
+      readModelSnapshot(input.id, input.revision);
+      const spec = entries[i].spec;
+      return {
+         ...input,
+         shape: input.shape ?? 'cube',
+         opacity: input.shape === 'glass' ? (input.opacity ?? 96) : 255,
+         spec,
+         test:
+            '/function ' + spec.namespace + ':test' + (entries.length === 1 ? '' : '/' + spec.path),
+      };
+   });
+   return {
+      bytes,
+      workspace: space.id,
+      release: target.version,
+      requirements,
+      blocks,
+      warning:
+         'Prueba cada función en un mundo plano nuevo. Reemplaza un suelo de 5 × 11. Evita instalar dos JAR con el mismo namespace.',
+   };
+}
+
 /** Paint each face separately so the game can tile adjacent blocks and generate mipmaps.
  * @param box One validated solid 16³ cuboid.
  * @param palette Effective colors including the selected variant and state.
- * @returns Six opaque unshaded PNGs in outward face order.
+ * @param alpha Uniform opacity, fully opaque unless exporting glass.
+ * @returns Six unshaded PNGs in outward face order.
  */
 export function blockTextures(
    box: Cuboid,
-   palette: Record<string, string>
+   palette: Record<string, string>,
+   alpha = 255
 ): Record<Side, Uint8Array> {
    const colors = new Map(
-      Object.entries(palette).map(([key, hex]) => [key, Number.parseInt(hex.slice(1) + 'ff', 16)])
+      Object.entries(palette).map(([key, hex]) => [
+         key,
+         Number.parseInt(hex.slice(1), 16) * 256 + alpha,
+      ])
    );
    /** Encode one face using its individual artwork or the cuboid's base color.
     * @param side Outward direction.
