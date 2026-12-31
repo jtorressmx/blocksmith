@@ -778,6 +778,7 @@ export async function mountScene(
       update,
       appearance,
       quality,
+      supportsMSAA: smoothing.supportsMSAA,
       climate,
       grid,
       layer,

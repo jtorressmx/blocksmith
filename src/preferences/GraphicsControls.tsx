@@ -97,7 +97,7 @@ export function GraphicsControls({
                FXAA suaviza la imagen. MSAA conserva más detalle y usa más memoria.
             </p>
          )}
-         {display === 'lit' ? (
+         {display !== 'unlit' ? (
             <>
                <div className="graphics-choice">
                   <label htmlFor={id + '-shadows'}>Sombras solares</label>

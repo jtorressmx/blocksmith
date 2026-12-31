@@ -14,6 +14,7 @@ import {
    Menu,
    Minimize,
    Minus,
+   Monitor,
    Navigation,
    Orbit,
    PanelLeftClose,
@@ -45,6 +46,7 @@ import { ClimateControls } from './ClimateControls.tsx';
 import { Dialog, ViewPanel } from '@/components/Controls.tsx';
 import { type Bounds, noOffset, type Placement, placementOffset } from '@/guide/placement.ts';
 import { PlacementDialog } from '@/guide/PlacementDialog.tsx';
+import { GraphicsControls } from '@/preferences/GraphicsControls.tsx';
 import { KeyBindings } from '@/preferences/KeyBindings.tsx';
 import { LayerSelector } from './LayerSelector.tsx';
 import type { Place } from '@/viewer/map/MapEditor.tsx';
@@ -67,6 +69,7 @@ const sections = [
    ['controls', 'Controles', Keyboard],
    ['location', 'Ubicación', MapPin],
    ['climate', 'Clima', CloudSun],
+   ['graphics', 'Gráficos', Monitor],
    ['sound', 'Sonido', Volume2],
    ['layers', 'Capas', Layers],
 ] as const;
@@ -110,6 +113,7 @@ function fullscreenMode() {
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
  * @param props.graphics Local resolution, antialiasing and solar shadow preferences.
+ * @param props.changeGraphics Receives the updated preferences from orbit or pause.
  * @param props.brightness Global shadow brightness from zero to one.
  * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
@@ -145,6 +149,7 @@ export function Viewport({
    display,
    brightness,
    graphics,
+   changeGraphics,
    hidden,
    retry,
    target,
@@ -182,6 +187,7 @@ export function Viewport({
    display: DisplayMode;
    brightness: number;
    graphics: Graphics;
+   changeGraphics: (next: Graphics) => void;
    hidden: boolean;
    retry: () => void;
    target?: OrbitTarget;
@@ -562,6 +568,14 @@ export function Viewport({
       </span>
    );
    const climate = scene && <ClimateControls climate={scene.climate} />;
+   const graphicsPanel = (
+      <GraphicsControls
+         display={display}
+         graphics={graphics}
+         change={changeGraphics}
+         supportsMSAA={scene?.supportsMSAA}
+      />
+   );
    const layers =
       last < 0 ? (
          <p className="muted">No hay bloques para mostrar.</p>
@@ -744,6 +758,9 @@ export function Viewport({
                      <div className="view-tools float row" role="group" aria-label="Vista">
                         <ViewPanel title="Clima" icon={<CloudSun size={19} />}>
                            {climate}
+                        </ViewPanel>
+                        <ViewPanel title="Gráficos" icon={<Monitor size={19} />}>
+                           {graphicsPanel}
                         </ViewPanel>
                         <ViewPanel title="Controles" icon={<Keyboard size={19} />}>
                            <KeyBindings />
@@ -945,6 +962,11 @@ export function Viewport({
                      {soundIssue}
                   </p>
                )}
+            </Dialog>
+         )}
+         {!hidden && panel === 'graphics' && (
+            <Dialog variant="submenu" title="Gráficos" close={back}>
+               {graphicsPanel}
             </Dialog>
          )}
          {!hidden && panel === 'controls' && (

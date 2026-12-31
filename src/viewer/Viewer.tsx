@@ -807,6 +807,7 @@ export function Viewer({
                   display={app.renderMode}
                   brightness={app.brightness}
                   graphics={app.graphics}
+                  changeGraphics={app.setGraphics}
                   hidden={hidden || guide || empty}
                   retry={startRetry}
                />
