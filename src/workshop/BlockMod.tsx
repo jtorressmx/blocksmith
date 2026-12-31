@@ -23,9 +23,22 @@ const materials = {
    wood: 'Madera',
 } satisfies Record<BlockSpec['sound'], string>;
 
+/** Keep export choices and pending work attached to the open revision across inspector tabs.
+ * @param name Gallery name used to suggest initial settings.
+ * @returns Editable registration, target selection, submission status and their setters.
+ */
+export function useBlockExport(name: string) {
+   const [requested, choose] = useState('');
+   const [spec, set] = useState(() => defaultBlock(name));
+   const [busy, exporting] = useState(false);
+   const [error, fail] = useState('');
+   return { requested, choose, spec, set, busy, exporting, error, fail };
+}
+
 /** Configure a single published block and show the exact installation and test commands.
  * @param props Workshop context.
  * @param props.model Published family and expected revision.
+ * @param props.settings Export choices and progress for this publication.
  * @param props.selection Active variant and state, without temporary viewport transformations.
  * @param props.audio Workshop mixer for the selected Java version's step samples.
  * @param props.copy Copies the given command and reports clipboard failures.
@@ -33,20 +46,19 @@ const materials = {
  */
 export function BlockMod({
    model,
+   settings,
    selection,
    audio,
    copy,
 }: {
    model: WorkshopModel;
+   settings: ReturnType<typeof useBlockExport>;
    selection: Appearance;
    audio: WorkshopAudio;
    copy: Workspace['copyId'];
 }) {
    const [targets, setTargets] = useState<ModTarget[]>();
-   const [requested, choose] = useState('');
-   const [spec, set] = useState(() => defaultBlock(model.name));
-   const [busy, exporting] = useState(false);
-   const [error, fail] = useState('');
+   const { requested, choose, spec, set, busy, exporting, error, fail } = settings;
    const [scan, refresh] = useState(0);
    useEffect(() => {
       const controller = new AbortController();
@@ -62,7 +74,7 @@ export function BlockMod({
          }
       );
       return () => controller.abort();
-   }, [scan]);
+   }, [fail, scan]);
 
    const preferred = model.purpose?.target;
    const target =

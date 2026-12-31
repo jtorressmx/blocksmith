@@ -43,7 +43,7 @@ import { availableSounds } from '@shared/sound-engine.ts';
 import { modelStyles } from '@shared/voxels.ts';
 import { downloadModelProject, message } from '@/api/client.ts';
 import { Select } from '@/components/Controls.tsx';
-import { BlockMod } from './BlockMod.tsx';
+import { BlockMod, useBlockExport } from './BlockMod.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { ModelResources } from './ModelResources.tsx';
@@ -293,7 +293,7 @@ function ModelViewport({
    );
 }
 
-/** Explore and export one published family without changing its design.
+/** Explore one published family and preserve its export settings while switching tools.
  * @param props Workshop inputs.
  * @param props.model One published revision, remounted on replacement.
  * @param props.app Shared clipboard and project export feedback.
@@ -368,6 +368,7 @@ export function ModelWorkshop({
       states.length
    );
    const [tiled, tile] = useState(overview);
+   const blockExport = useBlockExport(model.name);
    const tabs = [
       { name: 'Modelo', icon: Box, available: overview },
       {
@@ -565,6 +566,7 @@ export function ModelWorkshop({
                               </section>
                               <BlockMod
                                  model={model}
+                                 settings={blockExport}
                                  selection={selection}
                                  audio={audio}
                                  copy={copy}
