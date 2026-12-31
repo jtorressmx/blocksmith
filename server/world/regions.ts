@@ -3,10 +3,17 @@ import { join } from 'node:path';
 import { gunzipSync, inflateSync } from 'node:zlib';
 import { z } from 'zod';
 
-import { caveAir, type Overworld, terrainWidth, voidAir } from '../../shared/overworld.ts';
+import {
+   caveAir,
+   type Overworld,
+   terrainWidth,
+   voidAir,
+   worldVersion,
+} from '../../shared/overworld.ts';
 import { UserError } from '../core/limits.ts';
 import { readRegionNbt } from '../core/schematics/reader.ts';
 import { formatState } from '../game/states/state-key.ts';
+import { resolveSave } from './saves.ts';
 
 const name = z.string().regex(/^minecraft:[a-z0-9_]+$/);
 const properties = z.record(z.string().regex(/^[a-z0-9_]+$/), z.string().regex(/^[a-z0-9_]+$/));
@@ -31,6 +38,7 @@ const chunk = z.object({
    xPos: z.int(),
    zPos: z.int(),
    DataVersion: z.int().min(2860),
+   isLightOn: z.number().optional(),
    Status: z.string().optional(),
    status: z.string().optional(),
    sections: z.array(z.unknown()).max(32).optional(),
@@ -52,9 +60,10 @@ async function range(file: FileHandle, position: number, length: number) {
 /** Decode a single located record and reject unsupported compression before parsing.
  * @param file Open region handle.
  * @param location Anvil sector address and allocation length.
+ * @param light Retain packed lighting bytes for exact cell inspection.
  * @returns Validated chunk header with untrusted sections.
  */
-async function readChunk(file: FileHandle, location: number) {
+async function readChunk(file: FileHandle, location: number, light = false) {
    const start = (location >>> 8) * 4096,
       size = (location & 255) * 4096;
    if (start < 8192 || !size) throw new RangeError();
@@ -75,7 +84,7 @@ async function readChunk(file: FileHandle, location: number) {
       throw new UserError(
          'Compresión de región no compatible. Usa una copia de la partida guardada con la compresión predeterminada.'
       );
-   return chunk.parse(readRegionNbt(raw));
+   return chunk.parse(readRegionNbt(raw, light));
 }
 
 /** Decode non-spanning Anvil palette indices for blocks or either biome resolution.
@@ -109,6 +118,145 @@ function indices(count: number, words: Buffer | undefined, blocks = false) {
       for (let i = 4095; i >= 0; i--)
          out[i] = out[((i >> 2) & 3) + ((i >> 4) & 12) + ((i >> 6) & 48)];
    return out;
+}
+
+const probeSection = height.extend({
+   BlockLight: packed,
+   SkyLight: packed,
+   block_states: z.object({
+      palette: z
+         .array(
+            z.object({
+               Name: z
+                  .string()
+                  .max(256)
+                  .regex(/^[a-z0-9_.-]+:[a-z0-9_./-]+$/),
+               Properties: z.record(z.string().max(64), z.string().max(128)).optional(),
+            })
+         )
+         .min(1)
+         .max(4096),
+      data: packed,
+   }),
+});
+
+/** Decode a single saved nibble. Missing arrays are not evidence of a dark cell.
+ * @param bytes Packed low/high light levels from one section.
+ * @param index YZX cell index.
+ * @returns Stored level or null for unavailable data.
+ */
+function level(bytes: Buffer | undefined, index: number) {
+   if (!bytes) return null;
+   if (bytes.length !== 2048) throw new RangeError();
+   return (bytes[index >> 1] >> ((index & 1) * 4)) & 15;
+}
+
+/** Inspect exact cells in a closed Java save, independently of the editable vanilla palette.
+ * @param save Opaque selection from the local save inventory.
+ * @param release Selected project release.
+ * @param version Data version from the pinned catalog.
+ * @param positions Absolute block positions in request order.
+ * @param signal Cancellation between chunks.
+ * @returns Namespaced states, saved light and explicit missing entries.
+ */
+export async function probeJava(
+   save: string,
+   release: string,
+   version: number,
+   positions: [number, number, number][],
+   signal: AbortSignal
+) {
+   const source = resolveSave(worldVersion, save);
+   if (source.info.release !== release)
+      throw new UserError('El mundo debe estar guardado en Java ' + release + '.');
+   const groups = new Map<string, number[]>();
+   for (const [i, [x, , z]] of positions.entries()) {
+      const key = (x >> 4) + ',' + (z >> 4);
+      const batch = groups.get(key) ?? [];
+      batch.push(i);
+      groups.set(key, batch);
+   }
+   const results: Array<
+      { at: [number, number, number] } & (
+         | { status: 'missing' }
+         | {
+              status: 'saved';
+              id: string;
+              properties: Record<string, string>;
+              blockLight: number | null;
+              skyLight: number | null;
+           }
+      )
+   > = positions.map((at) => ({ at, status: 'missing' }));
+   try {
+      for (const batch of groups.values()) {
+         signal.throwIfAborted();
+         const [x, , z] = positions[batch[0]],
+            cx = x >> 4,
+            cz = z >> 4;
+         const path = join(source.directory, 'r.' + (cx >> 5) + '.' + (cz >> 5) + '.mca');
+         const stat = await lstat(path, { bigint: true }).catch((e: NodeJS.ErrnoException) => {
+            if (e.code !== 'ENOENT') throw e;
+         });
+         if (!stat) continue;
+         if (!stat.isFile() || stat.size < 8192n) throw new RangeError();
+         const file = await open(path, 'r');
+         try {
+            const address = (await range(file, 4 * ((cx & 31) + (cz & 31) * 32), 4)).readUInt32BE();
+            if (!address) continue;
+            const data = await readChunk(file, address, true);
+            if (data.xPos !== cx || data.zPos !== cz) throw new RangeError();
+            if (data.DataVersion !== version)
+               throw new UserError(
+                  'El chunk ' +
+                     cx +
+                     ', ' +
+                     cz +
+                     ' pertenece a otra versión. Guarda la zona en ' +
+                     release +
+                     '.'
+               );
+            if (!/^(minecraft:)?full$/.test(data.Status ?? data.status ?? '')) continue;
+            const seen = new Set<number>();
+            for (const raw of data.sections ?? []) {
+               const y = height.parse(raw).Y;
+               const ids = batch.filter((i) => positions[i][1] >> 4 === y);
+               if (!ids.length) continue;
+               if (seen.has(y)) throw new RangeError();
+               seen.add(y);
+               const s = probeSection.parse(raw);
+               const blocks = s.block_states,
+                  indicesYZX = indices(blocks.palette.length, blocks.data, true);
+               for (const i of ids) {
+                  const [a, b, c] = positions[i],
+                     index = (b & 15) * 256 + (c & 15) * 16 + (a & 15);
+                  const state = blocks.palette[indicesYZX[index]];
+                  if (Object.keys(state.Properties ?? {}).length > 64) throw new RangeError();
+                  results[i] = {
+                     at: positions[i],
+                     status: 'saved',
+                     id: state.Name,
+                     properties: state.Properties ?? {},
+                     blockLight: data.isLightOn ? level(s.BlockLight, index) : null,
+                     skyLight: data.isLightOn ? level(s.SkyLight, index) : null,
+                  };
+               }
+            }
+         } finally {
+            await file.close();
+         }
+         if ((await lstat(path, { bigint: true })).mtimeNs !== stat.mtimeNs)
+            throw new UserError('La partida cambió. Guarda y cierra Minecraft.');
+      }
+      return results;
+   } catch (error) {
+      if (error instanceof UserError) throw error;
+      throw new UserError(
+         signal.aborted
+            ? 'Lectura cancelada.'
+            : 'No se pudo leer la región de Java. Comprueba la partida y su formato.'
+      );
+   }
 }
 
 /** Load saved Java columns directly from legacy or modern Anvil without launching Minecraft.

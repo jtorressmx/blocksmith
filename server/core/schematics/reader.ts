@@ -11,6 +11,7 @@ class Reader {
    bytes: Buffer;
    view: DataView;
    little: boolean;
+   keepBytes = false;
 
    /**
     * Start at the root tag.
@@ -107,7 +108,7 @@ class Reader {
             const count = this.view.getInt32(this.take(4), this.little);
             if (tag === 11 && (this.little || count === 3)) return this.integers(count);
             const start = this.take(width * count);
-            return tag === 12 || (tag === 7 && this.little)
+            return tag === 12 || (tag === 7 && (this.little || this.keepBytes))
                ? this.bytes.subarray(start, this.offset)
                : null;
          }
@@ -131,11 +132,14 @@ class Reader {
 
 /** Decode a decompressed Anvil record without permitting oversized or trailing data.
  * @param bytes A single Java NBT chunk payload.
+ * @param keepBytes Retain byte arrays for explicit light probes.
  * @returns Untrusted tags for the Overworld reader.
  */
-export function readRegionNbt(bytes: Buffer): unknown {
+export function readRegionNbt(bytes: Buffer, keepBytes = false): unknown {
    if (bytes.length > 16 * 1024 * 1024) throw new RangeError();
-   return new Reader(bytes).root();
+   const reader = new Reader(bytes);
+   reader.keepBytes = keepBytes;
+   return reader.root();
 }
 
 /** Decode a consecutive Bedrock palette without copying the subchunk.

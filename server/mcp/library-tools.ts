@@ -7,6 +7,9 @@ import { plan, templates } from '../design/index.ts';
 import { progress } from '../live/session.ts';
 import { prepareArea, prepareInput, previewArea, previewInput } from '../world/preview.ts';
 import { openWorld } from '../world/archive.ts';
+import { currentSpace } from '../core/projects/database.ts';
+import { modArchives } from '../mcp-build.ts';
+import { probeJava } from '../world/regions.ts';
 import { descriptions, releaseWorld } from '../world/saves.ts';
 import { dependencyRequest, manageBedrock } from '../world/bedrock-server.ts';
 import { generate, savedWorlds, terrainSupport } from '../world/generate.ts';
@@ -96,6 +99,41 @@ export function registerLibrary(server: McpServer): void {
                ...info,
                version: info.edition === 'bedrock' ? bedrockWorldVersion : worldVersion,
             }));
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'inspect_saved_blocks',
+      {
+         description:
+            'Probe exact saved Java Overworld cells including modded block IDs, orientation properties, block light and skylight. Use a closed world and the label from open_world or list_saved_worlds. Requires the selected Fabric release. Null means no explicit light array or unlit chunk. Does not generate, edit or load mods.',
+         annotations: query,
+         inputSchema: {
+            save: z.string().min(1).max(255),
+            positions: z
+               .array(
+                  z.tuple([
+                     z.int().min(-30000000).max(30000000),
+                     z.int().min(-64).max(319),
+                     z.int().min(-30000000).max(30000000),
+                  ])
+               )
+               .min(1)
+               .max(64),
+         },
+      },
+      async ({ save, positions }, { mcpReq: { signal } }) => {
+         try {
+            const space = currentSpace();
+            if (!space?.target.startsWith('fabric:'))
+               throw new UserError('Selecciona un proyecto de Fabric.');
+            const { formats } = z
+               .object({ formats: z.object({ world: z.int() }) })
+               .parse(JSON.parse(modArchives[space.target].manifest));
+            const samples = await probeJava(save, space.version, formats.world, positions, signal);
+            return reply(() => ({ release: space.version, samples }));
          } catch (error) {
             return failure(error);
          }

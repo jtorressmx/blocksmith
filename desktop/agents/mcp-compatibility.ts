@@ -87,6 +87,7 @@ const current = [
    'manage_bedrock_server',
    'open_world',
    'inspect_world_area',
+   'inspect_saved_blocks',
    'prepare_world_area',
    'close_world',
    'load_saved_chunks',
