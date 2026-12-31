@@ -23,13 +23,14 @@ import {
    type McpVersionCache,
    missingDevMcp,
    registeredMcp,
+   registeredScript,
    selectsServer,
 } from './agent-version.ts';
 import { codexRegistration, upgradeCodexRegistration } from './codex-entry.ts';
 import { nativeAction } from '../guard.ts';
 import { jsonEntry } from './json-entry.ts';
-import { compatibility } from './mcp-compatibility.ts';
-import { destination, pinServer } from './mcp-install.ts';
+import { canUpgrade, compatibility, type McpIdentity } from './mcp-compatibility.ts';
+import { destination, pinnedForCheckout, pinServer } from './mcp-install.ts';
 import { AmbiguousOpenCodeProfile, profile, readProfile, updateProfile } from './profiles.ts';
 
 const registration = z.strictObject({ id: z.enum(agents), replace: z.boolean().optional() });
@@ -96,19 +97,18 @@ function entry(id: AgentId, source: string, server: typeof runtime, upgrade = fa
 
 /** Compare a registered server with the MCP release included in Blocksmith.
  * @param client Identifier and display name of the client being inspected.
- * @param configured Launch settings parsed from the client profile.
- * @param versions Version reads already made for this scan.
+ * @param installed Observed identity of the registered server, if readable.
  * @param selected Whether this profile targets the current persistent server.
+ * @param missing Whether a known development launcher is missing.
  * @returns The version comparison or a message when the version cannot be identified.
  */
-async function versionStatus(
+function versionStatus(
    client: Pick<AgentStatus, 'id' | 'name'>,
-   configured: unknown,
-   versions: McpVersionCache,
-   selected: boolean
-): Promise<AgentStatus> {
-   const installed = await registeredMcp(configured, versions);
-   if (!installed && (await missingDevMcp(configured)))
+   installed: McpIdentity | undefined,
+   selected: boolean,
+   missing = false
+): AgentStatus {
+   if (missing)
       return {
          ...client,
          state: 'outdated',
@@ -127,6 +127,29 @@ async function versionStatus(
       otherWorktree: installed.development && !selected,
       canSwitch: !selected,
    };
+}
+
+/** Decide whether startup should refresh a recognized registration for this installation.
+ * @param server Trusted desktop runtime with its optional source checkout.
+ * @param configured Launch settings parsed from the client profile.
+ * @param installed Verified identity of the registered server, if present.
+ * @param missing Whether a recognized transient development launcher is missing.
+ * @returns Whether the registration should be moved to the current verified bundle.
+ */
+async function refreshOnStartup(
+   server: typeof runtime,
+   configured: unknown,
+   installed: McpIdentity | undefined,
+   missing: boolean
+): Promise<boolean> {
+   const olderBuild = installed !== undefined && canUpgrade(installed, mcpBuild);
+   if (!server.checkout) return missing || (olderBuild && !installed.development);
+
+   const script = registeredScript(configured);
+   if (!script) return false;
+   if (script.toLowerCase() === server.mcp.toLowerCase())
+      return missing || olderBuild || installed?.version === mcpBuild;
+   return olderBuild && (await pinnedForCheckout(script, server.checkout.root));
 }
 
 /** Inspect a profile, connect a new client, or refresh a recognized Blocksmith registration.
@@ -155,16 +178,18 @@ async function inspect(
          before || operation === 'connect' ? entry(id, source, target) : { state: 'available' };
       const { state, next, configured } = profileEntry;
       if (state !== 'available') {
-         const status = await versionStatus(
+         const installed = await registeredMcp(configured, versions);
+         const missing = installed === undefined && (await missingDevMcp(configured));
+         const status = versionStatus(
             client,
-            configured,
-            versions,
-            selectsServer(configured, target.node, target.mcp)
+            installed,
+            selectsServer(configured, target.node, target.mcp),
+            missing
          );
          const migrate =
             operation === 'upgrade' &&
-            !status.otherWorktree &&
-            (status.compatibility === 'update' || (!status.version && status.canSwitch));
+            status.canSwitch &&
+            (await refreshOnStartup(server, configured, installed, missing));
          if (!status.canSwitch || (operation !== 'switch' && !migrate)) return status;
          previous = status;
          detail = 'No se pudo preparar el MCP. Se conservó la conexión anterior.';
@@ -201,7 +226,11 @@ async function inspect(
       if (!next || !proposed || proposed.state !== 'installed')
          throw new Error('Registro no válido.');
       detail = 'No se pudo guardar. Cierra el agente, revisa los permisos e inténtalo de nuevo.';
-      const status = await versionStatus(client, proposed.configured, versions, true);
+      const status = versionStatus(
+         client,
+         await registeredMcp(proposed.configured, versions),
+         true
+      );
       if (status.compatibility !== 'current')
          return { ...client, state: 'error', detail: 'No se pudo verificar el MCP incluido.' };
       await updateProfile(file, before, next);
@@ -231,7 +260,7 @@ async function scanProfiles(
 
 /** Refresh configured clients once at native app startup without waiting to show the window.
  * @param server Trusted desktop executable and bundled MCP entry point.
- * @returns A session list updated when a client is connected.
+ * @returns The status of each configured client after the startup refresh.
  */
 export async function updateConfiguredAgents(server: typeof runtime): Promise<AgentStatus[]> {
    if (!server.desktop) return [];

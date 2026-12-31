@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, glob, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 
 import { mcpBuild } from '../../server/mcp-build.ts';
 import type { runtime } from '../../server/runtime.ts';
@@ -11,6 +11,16 @@ import { readProfile } from './profiles.ts';
 import { registryFiles } from './registry-files.ts';
 
 const destinations = new WeakMap<typeof runtime, typeof runtime>();
+const bundleLimit = 4 * 1024 * 1024;
+
+/** Identify a pinned bundle by its source checkout and contents.
+ * @param root Absolute source checkout.
+ * @param source Bytes of the MCP bundle.
+ * @returns The key used in the development snapshot path.
+ */
+function snapshotKey(root: string, source: Buffer): string {
+   return createHash('sha256').update(root.toLowerCase()).update(source).digest('hex').slice(0, 16);
+}
 
 /** Resolve one immutable launch target per desktop process, even when two wrappers embed the same MCP.
  * @param server Trusted runtime of the current desktop window.
@@ -21,11 +31,7 @@ export function destination(server: typeof runtime) {
    if (!dev) return server;
    const cached = destinations.get(server);
    if (cached) return cached;
-   const key = createHash('sha256')
-      .update(dev.root.toLowerCase())
-      .update(readFileSync(server.mcp))
-      .digest('hex')
-      .slice(0, 16);
+   const key = snapshotKey(dev.root, readFileSync(server.mcp));
    if (!isAppVersion(dev.registry) || !isAppVersion(mcpBuild))
       throw new Error('Versión no válida.');
    const target = {
@@ -35,6 +41,32 @@ export function destination(server: typeof runtime) {
    };
    destinations.set(server, target);
    return target;
+}
+
+/** Recognize a snapshot previously pinned from this checkout under the current data directory.
+ * @param file Normalized launch script from an existing registration.
+ * @param root Absolute checkout used by the desktop instance.
+ * @returns Whether the stored bundle matches its checkout-specific path key.
+ */
+export async function pinnedForCheckout(file: string, root: string): Promise<boolean> {
+   if (dataDir === ':memory:') return false;
+   const parts = relative(join(dataDir, 'mcp'), file).split(sep);
+   const [registry, key, build, agent, script] = parts;
+   if (
+      parts.length !== 5 ||
+      !isAppVersion(registry) ||
+      !/^[a-f0-9]{16}$/.test(key) ||
+      !isAppVersion(build) ||
+      agent.toLowerCase() !== 'agent' ||
+      script.toLowerCase() !== 'mcp.mjs'
+   )
+      return false;
+   try {
+      const bytes = await readProfile(file, bundleLimit);
+      return bytes !== null && snapshotKey(root, bytes) === key;
+   } catch {
+      return false;
+   }
 }
 
 /** Publish only complete directories, accepting another window winning the same installation race.
@@ -92,11 +124,8 @@ export async function pinServer(server: typeof runtime) {
       await copyFile(source, join(stage, 'mcp.mjs'));
       await copyFile(bridge, join(stage, 'Overworld.java'));
    });
-   const installed = await readProfile(target.mcp, 4 * 1024 * 1024);
-   if (
-      !installed ||
-      !installed.equals((await readProfile(source, 4 * 1024 * 1024)) ?? Buffer.alloc(0))
-   )
+   const installed = await readProfile(target.mcp, bundleLimit);
+   if (!installed || !installed.equals((await readProfile(source, bundleLimit)) ?? Buffer.alloc(0)))
       throw new Error('No se pudo verificar la copia del MCP.');
    return target;
 }

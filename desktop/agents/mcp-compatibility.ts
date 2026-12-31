@@ -97,6 +97,27 @@ export function legacyTools(version: string) {
    return history.get(version);
 }
 
+/** Check whether the desktop can read the storage format used by an identified server.
+ * @param installed Observed MCP version and optional storage contract.
+ * @returns Whether the contract or historical release is recognized.
+ */
+function knownStorage({ contract, version }: McpIdentity): boolean {
+   return contract === undefined ? history.has(version) : supportedContracts.has(contract);
+}
+
+/** Compare releases independently of whether an older server offers today's tools.
+ * @param installed Verified identity of the server currently registered.
+ * @param bundled Full version of the MCP supplied by the app.
+ * @returns Whether the installed server can be switched without downgrading its release.
+ */
+export function canUpgrade(installed: McpIdentity, bundled: string): boolean {
+   return (
+      knownStorage(installed) &&
+      installed.version !== bundled &&
+      compareVersions(installed.version, bundled) <= 0
+   );
+}
+
 /** Compare observed tools and the project storage contract independently of app version ordering.
  * @param installed Verified metadata for the registered local server.
  * @param bundled Server build provided by the current checkout or installed application.
@@ -106,7 +127,7 @@ export function compatibility(
    installed: McpIdentity,
    bundled: string
 ): Pick<AgentStatus, 'state' | 'detail' | 'version' | 'compatibility'> {
-   const { version, contract, tools } = installed;
+   const { version, tools } = installed;
    const required = [
       'create_project',
       'inspect_project',
@@ -114,8 +135,7 @@ export function compatibility(
       'read_region',
       'commit_preview',
    ];
-   const unsupported =
-      contract !== undefined ? !supportedContracts.has(contract) : !history.has(version);
+   const unsupported = !knownStorage(installed);
    if (unsupported || required.some((name) => !tools.has(name)))
       return {
          version,

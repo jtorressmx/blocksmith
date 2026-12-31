@@ -193,6 +193,15 @@ function stdioLaunch(configured: unknown) {
    return { executable, script, env };
 }
 
+/** Read the normalized script path of an enabled local registration.
+ * @param configured Launch settings parsed from a client profile.
+ * @returns Local script path or undefined for other transports.
+ */
+export function registeredScript(configured: unknown): string | undefined {
+   const launch = stdioLaunch(configured);
+   return launch && localPath(launch.script);
+}
+
 /** Match the effective executable and script while preserving extra client environment variables.
  * @param configured Parsed client registration.
  * @param node Expected local runtime.
