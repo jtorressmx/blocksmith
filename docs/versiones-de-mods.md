@@ -6,13 +6,13 @@
 
 La matriz corresponde al catálogo de desarrollo y al exportador del taller. La lectura de mundos, la generación de terreno y los recursos instalados se consultan por separado mediante `list_versions`.
 
-| Destino exacto    | Inventario de API y recursos                                  | Bloques | Entidades         | Archivo |
-| ----------------- | ------------------------------------------------------------- | ------- | ----------------- | ------- |
-| `fabric:1.21.1`   | [66 módulos](../server/game/mods/catalog/fabric-1.21.1.json)  | v1      | v1, v2, v3        | JAR     |
-| `fabric:1.21.11`  | [63 módulos](../server/game/mods/catalog/fabric-1.21.11.json) | v1      | Desarrollo manual | JAR     |
-| `bedrock:1.21.80` | Sin índice de API                                             | v1      | v1, v2, v3        | MCADDON |
-| `bedrock:1.26.30` | Sin índice de API                                             | v1      | v1, v2, v3        | MCADDON |
-| `bedrock:1.26.70` | Sin índice de API                                             | v1      | v1, v2, v3        | MCADDON |
+| Destino exacto    | Inventario de API y recursos                                            | Bloques | Entidades         | Archivo |
+| ----------------- | ----------------------------------------------------------------------- | ------- | ----------------- | ------- |
+| `fabric:1.21.1`   | [66 módulos](../server/game/mods/catalog/fabric-1.21.1.json)            | v1      | v1, v2, v3        | JAR     |
+| `fabric:1.21.11`  | [63 módulos](../server/game/mods/catalog/fabric-1.21.11.json)           | v1      | Desarrollo manual | JAR     |
+| `bedrock:1.21.80` | Sin índice de API                                                       | v1      | v1, v2, v3        | MCADDON |
+| `bedrock:1.26.30` | Sin índice de API                                                       | v1      | v1, v2, v3        | MCADDON |
+| `bedrock:1.26.70` | [5 paquetes estables](../server/game/mods/catalog/bedrock-1.26.70.json) | v1      | v1, v2, v3        | MCADDON |
 
 `rulesVersion` identifica el contrato del taller. La v1 admite un bloque cúbico y, en los perfiles indicados, una entidad pasiva básica. La v2 añade comportamiento animal y botín. La v3 añade animaciones vinculadas a eventos. La revisión guardada del modelo se controla con `revision`. Cada una de estas cifras cambia de forma independiente.
 
@@ -86,11 +86,33 @@ Define en [mod-rules.ts](../shared/mod-rules.ts) el adaptador y los tipos implem
 
 Para bloques, contrasta [el inicializador](../server/game/mods/fabric-runtime.ts) y [el empaquetado](../server/game/mods/fabric.ts). En 1.21.11 se asignan claves antes de construir el bloque y el objeto, se comparte la clave de traducción del bloque y se añade `assets/<namespace>/items/<path>.json`. Para entidades comprueba por separado registro, atributos, IA, renderizado, estados sincronizados, sonido, botín y animaciones. Habilita cada perfil una vez contrastado con el juego de destino.
 
+## Consultar Bedrock 1.26.70
+
+El catálogo funciona sin conexión. Para esta edición `get_mod_catalog` separa las declaraciones estables de las referencias a datos, formatos históricos y versiones beta. Las 10 248 declaraciones incluyen 870 métodos, 8 funciones independientes, 24 constructores públicos explícitos o implícitos y 86 propiedades de eventos. También cuentan tipos, propiedades, campos de tablas y constantes. Las 30 063 filas de recursos en 57 registros incluyen referencias cruzadas y segmentos de enumeraciones. Los nombres de recursos gráficos y de sonido no incluyen los archivos multimedia de Mojang.
+
+| Herramienta            | Argumentos                                                                                                                      | Qué consultar                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `search_mod_api`       | `{"target":"bedrock:1.26.70","owner":"WorldAfterEvents","name":"entityDie","detail":true}`                                      | Firma del evento estable y permisos de lectura         |
+| `search_mod_api`       | `{"target":"bedrock:1.26.70","owner":"EntityHealthComponent","name":"setCurrentValue","ancestors":true,"detail":true}`          | Método heredado para curar a Nimbo                     |
+| `search_mod_resources` | `{"target":"bedrock:1.26.70","registry":"block","id":"minecraft:oak_leaves","detail":true}`                                     | Nombres de estados consultables en `block_state`       |
+| `search_mod_resources` | `{"target":"bedrock:1.26.70","registry":"component","id":"minecraft:pushable_by_entity","detail":true}`                         | Campos observados y referencias a esquemas por formato |
+| `search_mod_resources` | `{"target":"bedrock:1.26.70","registry":"script_reference","references":"@minecraft/server-gametest_1.0.0-beta","detail":true}` | Referencias de prueba separadas de la API estable      |
+
+Usa `get_mod_catalog` con `view: "registries"` para conocer los registros y paginar con `nextOffset`. `script_module` identifica las 99 entradas publicadas, incluidos enlaces internos. `script_reference` agrupa nombres públicos por módulo, propietario y argumentos simplificados. Comprueba la versión en `references` y las firmas estables en `search_mod_api`. Los resultados de `component` combinan campos de diferentes formatos. Para comprobar un formato concreto, consulta el registro `schema` con el identificador devuelto. Los nombres de ejemplo y las claves internas pueden carecer de soporte para complementos.
+
+### Probar a Nimbo
+
+Abre el [mundo de supervivencia para Bedrock 1.26.71](../examples/nimbo/nimbo-bedrock-1.26.71.mcworld) para importar una partida nueva con el complemento activo. Para otro mundo, abre el [complemento para 1.26.70](../examples/nimbo/nimbo-bedrock-1.26.70.mcaddon) y activa su paquete de comportamiento junto con el de recursos. El encuentro usa el mundo de superficie, aparición de criaturas activa y dificultad distinta de Pacífico. Nimbo busca hojas naturales a cielo abierto con espacio y visibilidad. En supervivencia o aventura dispara a jugadores a un máximo de 22 bloques. Cada acierto dañino recupera hasta cuatro puntos. Al matar a un jugador celebra, desaparece y lanza una cubeta de leche especial. Una cubeta sin otros ingredientes produce el huevo de Nimbo. Beberla devuelve la cubeta vacía.
+
+Para reconstruir el complemento ejecuta `npm run example:nimbo` después de instalar las dependencias. El [generador](../examples/nimbo/bedrock/build.ts) usa el modelo de taller y los sonidos, iconos y partículas originales del ejemplo de Fabric. El [comportamiento](../examples/nimbo/bedrock/main.ts) usa `@minecraft/server` estable. En las pruebas se usó un jugador simulado en una partida aislada con GameTest. El mundo entregado se generó por separado en Bedrock Dedicated Server 1.26.71.1 con la semilla `7016591391514367023`, sin trucos ni experimentos. El taller general conserva sus perfiles de criaturas pasivas.
+
 ## Incorporar una versión de Bedrock
 
-1. Consulta las [publicaciones de ejemplos de Mojang](https://github.com/Mojang/bedrock-samples/releases) y la [referencia de manifiestos de Microsoft](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable). Elige una publicación estable concreta y revisa los formatos de componentes y paquetes.
-2. Añade la versión a `bedrockReleases` en [mod-releases.ts](../shared/mod-releases.ts) con la lista de revisiones compatibles. El taller genera los perfiles desde esa lista. Si cambian los tipos cubiertos o las reglas, ajusta la matriz y registra el nuevo adaptador.
-3. Comprueba `min_engine_version`, los formatos de comportamiento y recursos, las dependencias entre los dos paquetes y la orientación de las texturas en [bedrock-pack.ts](../server/game/mods/bedrock-pack.ts) y [bedrock.ts](../server/game/mods/bedrock.ts). Prueba el MCADDON en la edición exacta. Bedrock usa sus propios contratos y queda fuera de la generación de JAR y del índice Yarn.
+1. Localiza la versión estable en [Bedrock Samples](https://github.com/Mojang/bedrock-samples/releases) y revisa sus [condiciones](https://github.com/Mojang/bedrock-samples/blob/v1.26.70.3/LICENSE.md). Para este perfil se utilizó el ZIP `bedrock-samples-v1.26.70.3-min.zip` de la [publicación v1.26.70.3](https://github.com/Mojang/bedrock-samples/releases/tag/v1.26.70.3). El generador comprueba la huella SHA-256 publicada antes de leer los datos.
+2. Revisa [el versionado de Script API](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/versioning) y las [notas de publicación](https://feedback.minecraft.net/hc/en-us/articles/50315932701837-Minecraft-Bedrock-Edition-26-70-Changelog). Fija en [mod-releases.ts](../shared/mod-releases.ts) el destino, la etiqueta de ejemplos, la huella del ZIP y las versiones de cada módulo. Añade el perfil a `bedrockCatalogs` y la versión a `bedrockReleases` con sus reglas de exportación. La versión del juego, la de cada módulo, el formato de un JSON y la revisión del taller se eligen por separado.
+3. Comprueba el nombre, la versión y la licencia de cada paquete npm. En 1.26.70 se fijaron `@minecraft/server@2.12.0`, `@minecraft/server-ui@2.4.0`, `@minecraft/server-graphics@1.0.0`, `@minecraft/common@1.3.0` y `@minecraft/vanilla-data@1.26.70`. El [lector de tipos](../server/game/mods/catalog/bedrock/declarations.ts) usa las versiones instaladas desde la raíz. Si necesitas dos versiones del mismo paquete simultáneamente, separa las instalaciones de generación o configura alias por versión. Conserva los avisos de licencia y las fuentes de las versiones anteriores.
+4. Con el ZIP local, ejecuta `npm run catalog:bedrock -- bedrock:1.26.70 "ruta/bedrock-samples-v1.26.70.3-min.zip"`. El [generador](../server/game/mods/catalog/bedrock/generate.ts) compara las declaraciones con los módulos nativos siguiendo `parentModule` y coteja los identificadores de bloques. Repite el proceso y comprueba que la huella del archivo comprimido coincide. Incluye el par `.br` y `.json` en la misma revisión. Mantén el ZIP fuera del repositorio.
+5. Revisa [los manifiestos](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/addonsreference/packmanifest?view=minecraft-bedrock-stable), los adaptadores y los perfiles en [mod-rules.ts](../shared/mod-rules.ts). Comprueba `min_engine_version`, dependencias y orientación de texturas en [bedrock-pack.ts](../server/game/mods/bedrock-pack.ts) y [bedrock.ts](../server/game/mods/bedrock.ts). Si también se habilitan planos, revisa [los estados nativos](../server/game/resources/bedrock.ts) y [los archivos de escritorio](../desktop/agents/registry-files.ts). Prueba el paquete en la edición de destino y documenta el parche que se ejecutó.
 
 ## Comprobaciones de publicación
 
