@@ -1,5 +1,7 @@
 import { Settings } from 'lucide-react';
 
+import type { ProjectSpace } from '@shared/spaces.ts';
+import { SpacePicker } from './SpacePicker.tsx';
 import { SessionButton } from '@/settings/Sessions.tsx';
 import { settingsLink } from './workspace.ts';
 import './header.css';
@@ -27,14 +29,17 @@ export function SettingsLink({ projectId }: { projectId?: string }) {
 
 /** Present library navigation.
  * @param props Current gallery view.
+ * @param props.space Current project or previous library.
  * @param props.section Active library section, including its filters and detail views.
  * @param props.onHome Optional callback returning projects to the first page without arguments.
  * @returns The brand, construction and workshop links and settings shortcut.
  */
 export function Header({
+   space,
    section,
    onHome,
 }: {
+   space: ProjectSpace | null;
    section: 'projects' | 'models';
    onHome?: () => void;
 }) {
@@ -53,6 +58,7 @@ export function Header({
                <img src="/block.svg" width="36" height="40" alt="" />
                <span>Blocksmith</span>
             </a>
+            <SpacePicker space={space} />
             <nav aria-label="Principal">
                <a href="#" aria-current={section === 'projects' ? 'page' : undefined}>
                   Construcciones

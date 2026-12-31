@@ -16,6 +16,81 @@
    height: var(--app-header-height);
    gap: clamp(12px, 3vw, 36px);
 }
+.space-picker {
+   display: flex;
+   align-items: center;
+   gap: 9px;
+   max-width: min(26vw, 275px);
+   padding: 7px 10px;
+   border: 1px solid var(--line);
+   border-radius: 9px;
+   text-align: left;
+   color: var(--ink);
+}
+.space-picker:hover {
+   color: var(--green);
+}
+.space-picker span {
+   min-width: 0;
+}
+.space-picker strong,
+.space-picker small {
+   display: block;
+   white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
+}
+.space-picker small {
+   color: var(--muted);
+   margin-top: 2px;
+}
+.space-picker svg {
+   flex: none;
+}
+.space-actions {
+   justify-content: space-between;
+   flex-wrap: wrap;
+}
+label.space-assign {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   flex-direction: row;
+}
+.space-assign input[type='checkbox'] {
+   width: 18px;
+   height: 18px;
+   accent-color: var(--green);
+}
+@media (max-width: 930px) {
+   .top .brand span {
+      display: none;
+   }
+   .top > .wrap {
+      gap: 12px;
+   }
+}
+@media (max-width: 720px) {
+   :root:has(.space-picker) {
+      --app-header-height: 104px;
+   }
+   .top > .wrap {
+      flex-wrap: wrap;
+      align-content: center;
+      row-gap: 0;
+   }
+   .top > .wrap nav {
+      order: 4;
+      flex-basis: 100%;
+      height: 40px;
+      justify-content: center;
+   }
+   .space-picker {
+      flex: 1;
+      max-width: calc(100% - 140px);
+      justify-content: space-between;
+   }
+}
 .top nav {
    display: flex;
    align-items: center;
@@ -67,9 +142,6 @@
    }
 }
 @media (max-width: 680px) {
-   :root {
-      --app-header-height: 62px;
-   }
    .brand {
       font-size: 22px;
    }

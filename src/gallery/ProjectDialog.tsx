@@ -15,8 +15,8 @@ import { type Panel, projectLink, type Workspace } from '@/app/workspace.ts';
 const labels = {
    create: ['Nuevo proyecto', 'Crear proyecto'],
    import: ['Importar archivo', 'Importar'],
-   rename: ['Renombrar proyecto', 'Guardar'],
-   remove: ['Eliminar proyecto', 'Eliminar'],
+   rename: ['Renombrar construcción', 'Guardar'],
+   remove: ['Eliminar construcción', 'Eliminar'],
 };
 
 /** Handle project creation, file selection and confirmed changes.
@@ -38,7 +38,8 @@ export function ProjectDialog({
    const versionId = useId();
    const panelId = useId();
    const [name, setName] = useState('project' in panel ? panel.project.name : '');
-   const worldsOnly = panel.kind === 'create' && !manualProjectCreation.enabled;
+   const worldsOnly =
+      panel.kind === 'create' && !app.config.space && !manualProjectCreation.enabled;
    const { templates } = app.config;
    const versions = worldsOnly
       ? app.config.versions.filter((v) => app.config.terrain[v.id])
@@ -72,7 +73,10 @@ export function ProjectDialog({
    const [error, fail] = useState('');
    const [busy, save] = useState(false);
    const { kind } = panel;
-   const [title, action] = labels[kind];
+   const [title, action] =
+      app.config.space && kind === 'create'
+         ? ['Nueva construcción', 'Crear construcción']
+         : labels[kind];
    const terrain = kind === 'create' ? app.config.terrain[version] : undefined;
    const landscape =
       source || (worldsOnly ? (terrain?.sources.includes('seed') ? 'world' : 'saved') : 'flat');
@@ -362,16 +366,16 @@ export function ProjectDialog({
                {isMap && (
                   <div className="stack import-destination">
                      <label>
-                        Proyecto de destino
+                        Construcción de destino
                         <Select
-                           label="Proyecto de destino"
+                           label="Construcción de destino"
                            value={target?.id ?? ''}
                            change={(id) => {
                               selectTarget(items.find((item) => item.id === id));
                               fail('');
                            }}
                         >
-                           <option value="">Nuevo proyecto</option>
+                           <option value="">Nueva construcción</option>
                            {items.map((item) => (
                               <option key={item.id} value={item.id}>
                                  {item.name} · {versionLabel(item.version)} · {item.id.slice(0, 8)}
@@ -384,13 +388,17 @@ export function ProjectDialog({
                            ? 'Se reemplazarán las zonas y los puntos de «' +
                              target.name +
                              '». Los bloques se conservarán.'
-                           : 'El mapa contiene zonas y puntos. El proyecto se creará sin bloques.'}
+                           : 'El mapa contiene zonas y puntos. La construcción se creará sin bloques.'}
                      </p>
                   </div>
                )}
                {(creating || kind === 'rename') && (
                   <label>
-                     {worldsOnly && !saved ? 'Nombre del mundo' : 'Nombre del proyecto'}
+                     {worldsOnly && !saved
+                        ? 'Nombre del mundo'
+                        : app.config.space
+                          ? 'Nombre de la construcción'
+                          : 'Nombre del proyecto'}
                      <input
                         required
                         placeholder="Ej. Refugio de montaña"
@@ -400,7 +408,7 @@ export function ProjectDialog({
                      />
                   </label>
                )}
-               {creating && !fixed && !worldsOnly && (
+               {creating && !fixed && !worldsOnly && !app.config.space && (
                   <label>
                      Edición de Minecraft
                      <Select
@@ -419,7 +427,13 @@ export function ProjectDialog({
                      </Select>
                   </label>
                )}
-               {worldsOnly && choices.length === 1 ? (
+               {creating && app.config.space ? (
+                  <p className="muted">
+                     {choices.length
+                        ? 'Minecraft ' + editionNames[active] + ' ' + choices[0].release
+                        : 'El archivo pertenece a otra edición de Minecraft.'}
+                  </p>
+               ) : worldsOnly && choices.length === 1 ? (
                   <p className="muted">
                      {saved ? 'Destino · ' : ''}Minecraft {editionNames[active]}{' '}
                      {choices[0].release} · Overworld
@@ -642,7 +656,7 @@ export function ProjectDialog({
                         value={plans.includes(template) ? template : ''}
                         change={chooseTemplate}
                      >
-                        <option value="">Proyecto vacío</option>
+                        <option value="">Construcción vacía</option>
                         {plans.map((plan) => (
                            <option key={plan} value={plan}>
                               {plan}

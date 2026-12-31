@@ -1,3 +1,4 @@
+import { apiUrl } from '../../api/space.ts';
 import { inflateSync } from 'fflate';
 
 import { type TerrainData, unpackTerrain } from '../../../shared/overworld.ts';
@@ -13,7 +14,7 @@ let cache: { id: string; chunks: number; terrain: TerrainData } | undefined;
 export async function landscape(id: string, chunks: number, signal?: AbortSignal) {
    if (cache?.id !== id || cache.chunks !== chunks) {
       const response = await fetch(
-         '/api/overworld?' + new URLSearchParams({ id, chunks: String(chunks) }),
+         apiUrl('overworld?' + new URLSearchParams({ id, chunks: String(chunks) })),
          {
             signal,
          }

@@ -26,8 +26,8 @@ export function CopyProjectId({
    return (
       <button
          className={menu ? undefined : 'btn copy-project-id'}
-         aria-label="Copiar ID del proyecto"
-         title="Copiar ID del proyecto para el MCP"
+         aria-label="Copiar ID de la construcción"
+         title="Copiar ID de la construcción para el MCP"
          onClick={() => void copy(id)}
       >
          <Copy size={menu ? 16 : 18} aria-hidden="true" />
@@ -66,7 +66,7 @@ export function ProjectActions({ app, project }: { app: Workspace; project: Proj
    async function duplicate() {
       await command({ action: 'duplicate', id: project.id });
       await app.refresh();
-      app.notify('Copia creada en Proyectos.');
+      app.notify('Copia creada en Construcciones.');
    }
    /** Import all available gaps, leaving existing chunks and model data intact. No inputs.
     * @returns Completion after refreshing the library or reporting the read error.

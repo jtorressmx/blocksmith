@@ -137,13 +137,13 @@ export function Gallery({
          <div
             className="library-bar row"
             role="group"
-            aria-label="Opciones de proyectos"
+            aria-label="Opciones de construcciones"
             ref={toolbar}
             tabIndex={-1}
          >
             <div className="library-search row">
                <SearchBox
-                  label="Buscar proyectos..."
+                  label="Buscar construcciones..."
                   value={query}
                   change={(value) => {
                      search(value);
@@ -154,7 +154,7 @@ export function Gallery({
                   className="library-filter"
                   href={favorites ? '#' : '#favoritos'}
                   aria-current={favorites ? 'page' : undefined}
-                  title={favorites ? 'Mostrar todos los proyectos' : 'Solo favoritos'}
+                  title={favorites ? 'Mostrar todas las construcciones' : 'Solo favoritos'}
                >
                   Favoritos
                </a>
@@ -219,10 +219,12 @@ export function Gallery({
                   {query
                      ? 'Prueba otro nombre, edición o versión.'
                      : favorites
-                       ? 'Marca la estrella de un proyecto para añadirlo a favoritos.'
-                       : manualProjectCreation.enabled
-                         ? 'Crea un proyecto o importa una construcción de Java o Bedrock.'
-                         : 'Crea un mundo o importa una construcción o un mapa de Blocksmith.'}
+                       ? 'Marca la estrella de una construcción para añadirla a favoritos.'
+                       : app.config.space
+                         ? 'Crea una construcción o importa un archivo compatible con este proyecto.'
+                         : manualProjectCreation.enabled
+                           ? 'Crea un proyecto o importa una construcción de Java o Bedrock.'
+                           : 'Crea un mundo o importa una construcción o un mapa de Blocksmith.'}
                </p>
                {query && (
                   <button className="btn" onClick={() => search('')}>
@@ -313,10 +315,10 @@ export function Gallery({
             </section>
          )}
          {total > 1 && (
-            <nav className="project-pages" aria-label="Páginas de proyectos">
+            <nav className="project-pages" aria-label="Páginas de construcciones">
                <span className="muted" role="status">
                   {number(start + 1)}–{number(start + visible.length)} de {number(filtered.length)}{' '}
-                  proyectos
+                  construcciones
                </span>
                <div className="row">
                   <button
@@ -362,7 +364,7 @@ export function Gallery({
    );
    return (
       <>
-         <Header section="projects" onHome={() => goToPage(1)} />
+         <Header space={app.config.space} section="projects" onHome={() => goToPage(1)} />
          {content}
       </>
    );

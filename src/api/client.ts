@@ -1,3 +1,5 @@
+import type { ProjectSpace, SpaceDirectory, SpaceTarget } from '@shared/spaces.ts';
+import { apiUrl, bindSpace } from './space.ts';
 import type { AgentId, AgentStatus, McpSession } from '@shared/agents.ts';
 import type { LibraryProject, Setup } from '@shared/api.ts';
 import { exportName } from '@shared/filename.ts';
@@ -48,7 +50,7 @@ async function request(
 ) {
    let response: Response;
    try {
-      response = await fetch('/api/' + route, options);
+      response = await fetch(apiUrl(route), options);
    } catch {
       throw new Error('Sin conexión con Blocksmith. Comprueba que el servidor esté en marcha.');
    }
@@ -66,10 +68,53 @@ async function request(
    return response;
 }
 
+/** Read available projects and default assignment. No inputs.
+ * @returns Current directory.
+ */
+export async function spaces(): Promise<SpaceDirectory> {
+   return (await request('spaces')).json();
+}
+
+/** Open an existing project or create one and assign new agents.
+ * @param selection Existing project or creation data.
+ * @param selection.id Registered project to open.
+ * @param selection.assign Whether to assign future agents.
+ * @param selection.name New project label.
+ * @param selection.target Catalog release.
+ * @returns Completion after starting navigation.
+ */
+export async function openSpace(
+   selection: { id: string; assign: boolean } | { name: string; target: SpaceTarget }
+) {
+   const options = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(selection),
+   };
+   let id: string;
+   if ('id' in selection) {
+      id = selection.id;
+      if (selection.assign) await request('assignment', options);
+   } else {
+      const created: ProjectSpace = await (await request('spaces', options)).json();
+      id = created.id;
+   }
+   sessionStorage.setItem('blocksmith.space', id);
+   location.hash = '';
+   location.reload();
+}
+
 /** Read the latest server configuration. No inputs.
  * @returns Installed clients, available plans and connection parameters.
  */
 export async function setup(): Promise<Setup> {
+   const directory = await spaces();
+   const saved = sessionStorage.getItem('blocksmith.space');
+   bindSpace(
+      saved && (saved === 'legacy' || directory.spaces.some((item) => item.id === saved))
+         ? saved
+         : directory.assigned
+   );
    return (await request('setup')).json();
 }
 

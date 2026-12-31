@@ -17,9 +17,13 @@ export function Banner({ app }: { app: Workspace }) {
             <div className="row">
                <button className="btn primary" onClick={() => app.show({ kind: 'create' })}>
                   <Plus size={20} />
-                  {manualProjectCreation.enabled ? 'Nuevo proyecto' : 'Nuevo mundo'}
+                  {app.config.space
+                     ? 'Nueva construcción'
+                     : manualProjectCreation.enabled
+                       ? 'Nuevo proyecto'
+                       : 'Nuevo mundo'}
                </button>
-               {Object.keys(app.config.terrain).length > 0 && (
+               {Object.values(app.config.terrain).some(Boolean) && (
                   <button
                      className="btn import"
                      onClick={() => app.show({ kind: 'create', saved: true })}

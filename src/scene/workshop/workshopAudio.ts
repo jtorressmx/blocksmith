@@ -1,3 +1,4 @@
+import { apiUrl } from '../../api/space.ts';
 import type { BlockSpec } from '../../../shared/block-mod.ts';
 import type { Appearance, WorkshopModel } from '../../../shared/model-family.ts';
 import {
@@ -168,7 +169,7 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
       const existing = requests.get(id);
       if (existing) return existing;
       const { signal } = abort;
-      const request = fetch('/api/workshop-sound?id=' + id, { signal })
+      const request = fetch(apiUrl('workshop-sound?id=' + id), { signal })
          .then(async (response) => {
             if (!response.ok) throw new Error();
             const bytes = await response.arrayBuffer();

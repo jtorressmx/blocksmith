@@ -1,3 +1,4 @@
+import { apiUrl } from '@/api/space.ts';
 import { Box, Copy, Ellipsis, FolderInput, Radio, Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
@@ -18,7 +19,7 @@ export function ModelIcon({ item }: { item: ModelSummary }) {
    return failed ? (
       <Box size={32} />
    ) : (
-      <img loading="lazy" alt="" src={'/api/voxel-cover?' + query} onError={() => fail(true)} />
+      <img loading="lazy" alt="" src={apiUrl('voxel-cover?' + query)} onError={() => fail(true)} />
    );
 }
 

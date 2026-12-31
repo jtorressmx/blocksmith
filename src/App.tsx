@@ -327,9 +327,9 @@ export function App() {
          ) : id ? (
             !project && (
                <div className="center">
-                  <h2>Proyecto no disponible</h2>
+                  <h2>Construcción no disponible</h2>
                   <a className="btn" href="#">
-                     Volver a proyectos
+                     Volver a construcciones
                   </a>
                </div>
             )

@@ -48,7 +48,7 @@ export function constructionStatus(status?: McpStatus) {
    }
    return {
       working: false,
-      title: 'Proyecto vacío',
+      title: 'Construcción vacía',
       detail: status === 'connected' ? 'Agente conectado' : '',
    };
 }

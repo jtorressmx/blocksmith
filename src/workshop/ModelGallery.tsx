@@ -174,7 +174,7 @@ export function ModelGallery({
 
    return (
       <>
-         {!id && <Header section="models" />}
+         {!id && <Header space={app.config.space} section="models" />}
          {id ? (
             <OpenModel key={id + ':' + current?.revision} id={id} app={app} />
          ) : (

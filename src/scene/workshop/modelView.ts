@@ -1,3 +1,4 @@
+import { apiUrl } from '../../api/space.ts';
 import {
    Box3,
    LinearSRGBColorSpace,
@@ -795,7 +796,7 @@ export function modelView(
          if (pending.length)
             void Promise.allSettled(
                pending.map(async (t) => {
-                  const res = await fetch('/api/workshop-texture?id=' + t.assetId, { signal });
+                  const res = await fetch(apiUrl('workshop-texture?id=' + t.assetId), { signal });
                   if (!res.ok) throw new Error('Textura no disponible.');
                   const image = await createImageBitmap(await res.blob());
                   try {
