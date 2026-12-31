@@ -4,9 +4,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { LibraryProject, Setup } from '@shared/api.ts';
 import type { ModelLibrary } from '@shared/model-libraries.ts';
 import type { PlanCard } from '@shared/model-plan.ts';
-import type { SpaceDirectory } from '@shared/spaces.ts';
+import type { SpaceDirectory, LibraryIndex } from '@shared/spaces.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
-import { command, message, modelGallery, projects, setup, spaces } from '@/api/client.ts';
+import {
+   command,
+   libraryIndex,
+   message,
+   modelGallery,
+   projects,
+   setup,
+   spaces,
+} from '@/api/client.ts';
 import { bindSpace, pageSpace, followLibraryLink } from '@/api/space.ts';
 import { Dialog } from '@/components/Controls.tsx';
 import { Gallery } from '@/gallery/Gallery.tsx';
@@ -97,7 +105,7 @@ function galleryRoute() {
 export function App() {
    const [page, navigate] = useState(galleryRoute);
    const [config, configure] = useState<Setup>();
-   const [directory, setDirectory] = useState<SpaceDirectory>();
+   const [directory, setDirectory] = useState<SpaceDirectory | LibraryIndex>();
    const [items, set] = useState<LibraryProject[]>([]);
    const [plans, setPlans] = useState<PlanCard[]>([]);
    const [objects, setObjects] = useState<ModelSummary[]>([]);
@@ -114,7 +122,8 @@ export function App() {
    const initialized = useRef(false);
    const loading = !config && !error;
    useEffect(() => {
-      if (config && page) void pruneThumbnails(items, config.space?.id ?? 'legacy');
+      if (config && page && page !== 'proyectos')
+         void pruneThumbnails(items, config.space?.id ?? 'legacy');
    }, [config, items, page]);
    useLayoutEffect(
       /** Remove the static loading screen after the library or error renders. No inputs.
@@ -155,11 +164,15 @@ export function App() {
          if (sequence !== current.current) return;
          const info = initial?.config;
          const [next, published, index] = await Promise.all([
-            route ? projects(open, requested) : switching ? [] : undefined,
+            route && route !== 'proyectos' ? projects(open, requested) : undefined,
             route === 'contenido' || route.startsWith('modelos')
                ? modelGallery(requested).catch(message)
                : undefined,
-            initial?.directory ?? (!route ? spaces() : undefined),
+            !route
+               ? libraryIndex()
+               : route === 'proyectos'
+                 ? (initial?.directory ?? spaces())
+                 : undefined,
          ]);
          if (sequence !== current.current) return;
          bindSpace(requested);
@@ -181,6 +194,8 @@ export function App() {
          if (index)
             setDirectory((previous) =>
                previous &&
+               !('contents' in index) &&
+               !('contents' in previous) &&
                previous.spaces.length === index.spaces.length &&
                index.spaces.every(
                   (space, i) =>
@@ -401,8 +416,13 @@ export function App() {
                   </a>
                </div>
             )
-         ) : !section && directory ? (
-            <ProjectHome app={app} directory={directory} />
+         ) : (!section || section === 'proyectos') && directory ? (
+            <ProjectHome
+               key={section}
+               app={app}
+               directory={directory}
+               contents={'contents' in directory ? directory.contents : undefined}
+            />
          ) : section === 'contenido' && config.space ? (
             <ProjectGrid
                space={config.space}

@@ -300,3 +300,34 @@
       margin-bottom: 14px;
    }
 }
+.home-section {
+   margin-top: clamp(30px, 4vw, 54px);
+}
+.home-section h2 {
+   display: flex;
+   align-items: baseline;
+   gap: 12px;
+   font-size: clamp(24px, 2.5vw, 32px);
+   letter-spacing: -0.035em;
+   margin-bottom: 18px;
+}
+.home-section h2 span {
+   color: var(--muted);
+   font-size: 16px;
+   font-weight: 500;
+   letter-spacing: 0;
+}
+.home-section .card {
+   background: var(--panel);
+}
+.home-empty {
+   padding-block: 12px;
+}
+.tile-caption .owner {
+   font-size: 13px;
+   color: var(--muted);
+}
+.owner svg {
+   vertical-align: -2px;
+   margin-right: 6px;
+}

@@ -1,13 +1,15 @@
 import { Box, Plus, SearchX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import type { ProjectSpace, SpaceDirectory } from '@shared/spaces.ts';
+import type { LibraryContents, ProjectSpace, SpaceDirectory } from '@shared/spaces.ts';
+import { versionLabel } from '@shared/versions.ts';
 import { spaceLink, spacePreview } from '@/api/client.ts';
 import { CreateSpaceDialog, releaseLabel } from '@/app/CreateSpaceDialog.tsx';
 import { Header } from '@/app/Header.tsx';
 import { fold, type Workspace } from '@/app/workspace.ts';
 import { SearchBox, Select } from '@/components/Controls.tsx';
 import { ModelIcon } from '@/workshop/ModelCard.tsx';
+import { ContentGrid, type ContentEntry } from './ContentGrid.tsx';
 import { Preview } from './Preview.tsx';
 import { SpaceActions } from './SpaceActions.tsx';
 import './banner.css';
@@ -18,17 +20,26 @@ type CardInfo = ProjectSpace & { release: string };
 /** Load model covers and supplemental build previews for a visible workspace.
  * @param props Card context.
  * @param props.project Workspace identity and version.
+ * @param props.contents Summaries already available on the aggregated homepage.
  * @param props.app Thumbnail lighting and clipboard actions.
  * @returns A square project link with four preview slots and an action menu.
  */
-function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
+function SpaceCard({
+   project,
+   app,
+   contents,
+}: {
+   project: CardInfo;
+   app: Workspace;
+   contents?: LibraryContents;
+}) {
    const { id, name, release } = project;
    const card = useRef<HTMLElement>(null);
-   const [cover, set] = useState<Awaited<ReturnType<typeof spacePreview>>>();
+   const [preview, set] = useState<Awaited<ReturnType<typeof spacePreview>>>();
    const [failed, fail] = useState(false);
    useEffect(() => {
       const element = card.current;
-      if (!element) return;
+      if (!element || contents) return;
       let timer: number | undefined;
       let request: AbortController | undefined;
       let visible = false;
@@ -68,22 +79,25 @@ function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
          request?.abort();
          window.clearTimeout(timer);
       };
-   }, [id]);
+   }, [id, contents]);
+   const cover = contents ?? preview;
    const cells = cover
       ? [
-           ...cover.models.map((item) => (
+           ...cover.models.slice(0, 4).map((item) => (
               <div className="preview workspace-model" key={item.id + item.revision}>
                  <ModelIcon item={item} workspace={id} />
               </div>
            )),
-           ...cover.builds.map((item) => (
-              <Preview
-                 key={item.id + item.snapshot}
-                 project={item}
-                 workspace={id}
-                 display={app.renderMode}
-              />
-           )),
+           ...cover.builds
+              .slice(0, Math.max(0, 4 - cover.models.length))
+              .map((item) => (
+                 <Preview
+                    key={item.id + item.snapshot}
+                    project={item}
+                    workspace={id}
+                    display={app.renderMode}
+                 />
+              )),
         ]
       : [];
    return (
@@ -118,10 +132,19 @@ function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
 /** Browse versioned projects without opening one or changing an agent session.
  * @param props Project directory state.
  * @param props.app Page settings and clipboard actions.
+ * @param props.contents Optional complete homepage inventory across all projects.
  * @param props.directory Registered projects and supported releases.
  * @returns Creation, search, ordering and a grid of project cards.
  */
-export function ProjectHome({ app, directory }: { app: Workspace; directory: SpaceDirectory }) {
+export function ProjectHome({
+   app,
+   directory,
+   contents,
+}: {
+   app: Workspace;
+   directory: SpaceDirectory;
+   contents?: LibraryContents[];
+}) {
    const [creating, create] = useState(false);
    const [query, search] = useState('');
    const [order, sort] = useState('recent');
@@ -142,9 +165,38 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
    const matches = projects.filter(
       (s) => fold(s.name + ' ' + s.release).includes(term) || s.id === term
    );
+   const byId = new Map(contents?.map((entry) => [entry.space?.id, entry]));
+   const entries: ContentEntry[] = (contents ?? []).flatMap(({ space, builds, models }) => [
+      ...builds.map((item) => ({ type: 'build' as const, item, space })),
+      ...models.map((item) => ({ type: 'model' as const, item, space })),
+   ]);
+   const visible = entries.filter(
+      ({ item, space }) =>
+         !term ||
+         item.id === term ||
+         space?.id === term ||
+         fold(
+            [
+               item.name,
+               space?.name ?? 'Sin proyecto',
+               space ? releaseLabel(space.target) : '',
+               'version' in item ? versionLabel(item.version) : '',
+            ].join(' ')
+         ).includes(term)
+   );
+   visible.sort((a, b) => {
+      if (order === 'name') return a.item.name.localeCompare(b.item.name, 'es', { numeric: true });
+      if (order === 'release')
+         return (a.space?.target ?? ('version' in a.item ? a.item.version : '')).localeCompare(
+            b.space?.target ?? ('version' in b.item ? b.item.version : ''),
+            'es',
+            { numeric: true }
+         );
+      return (a.item.updated - b.item.updated) * (order === 'old' ? 1 : -1);
+   });
    return (
       <>
-         <Header section="projects" space={null} />
+         <Header section={contents ? 'home' : 'projects'} space={null} />
          <main className="wrap gallery project-home">
             <section className="banner">
                <h1>Mis proyectos</h1>
@@ -153,14 +205,18 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
                   Nuevo proyecto
                </button>
             </section>
-            {projects.length > 0 && (
+            {(projects.length > 0 || entries.length > 0) && (
                <div className="row library-bar">
                   <SearchBox
                      value={query}
                      change={search}
                      label="Buscar por nombre, versión o ID"
                   />
-                  <Select label="Ordenar proyectos" value={order} change={sort}>
+                  <Select
+                     label={contents ? 'Ordenar elementos' : 'Ordenar proyectos'}
+                     value={order}
+                     change={sort}
+                  >
                      <option value="recent">Más nuevos</option>
                      <option value="old">Más antiguos</option>
                      <option value="name">Nombre A–Z</option>
@@ -168,7 +224,11 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
                   </Select>
                </div>
             )}
-            {!projects.length ? (
+            {!matches.length && contents ? (
+               <p className="muted home-empty">
+                  {term ? 'No se encontraron proyectos.' : 'Aún no hay proyectos.'}
+               </p>
+            ) : !projects.length ? (
                <div className="center">
                   <h2>Aún no hay proyectos</h2>
                   <p>
@@ -186,7 +246,12 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
             ) : matches.length ? (
                <section className="space-list" aria-label="Proyectos">
                   {matches.map((project) => (
-                     <SpaceCard key={project.id} project={project} app={app} />
+                     <SpaceCard
+                        contents={byId.get(project.id)}
+                        key={project.id}
+                        project={project}
+                        app={app}
+                     />
                   ))}
                </section>
             ) : (
@@ -198,6 +263,34 @@ export function ProjectHome({ app, directory }: { app: Workspace; directory: Spa
                   </button>
                </div>
             )}
+            {contents &&
+               (
+                  [
+                     ['build', 'Construcciones'],
+                     ['model', 'Modelos 3D'],
+                  ] as const
+               ).map(([type, title]) => {
+                  const cards = visible.filter((entry) => entry.type === type);
+                  return (
+                     <section key={type} className="home-section">
+                        <h2>
+                           {title}
+                           <span>{cards.length}</span>
+                        </h2>
+                        {cards.length ? (
+                           <ContentGrid entries={cards} label={title} app={app} />
+                        ) : (
+                           <p className="muted home-empty">
+                              {term
+                                 ? 'Sin resultados'
+                                 : type === 'build'
+                                   ? 'Aún no hay construcciones.'
+                                   : 'Aún no hay modelos.'}
+                           </p>
+                        )}
+                     </section>
+                  );
+               })}
             {creating && (
                <CreateSpaceDialog targets={directory.targets} close={() => create(false)} />
             )}

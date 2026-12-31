@@ -1,43 +1,20 @@
-import { ArrowDownWideNarrow, Box, Boxes, FolderOpen, Plus, Upload } from 'lucide-react';
+import { ArrowDownWideNarrow, FolderOpen, Plus, Upload } from 'lucide-react';
 import { useState } from 'react';
 
 import type { LibraryProject } from '@shared/api.ts';
 import type { PlanCard } from '@shared/model-plan.ts';
-import { terrainChunks } from '@shared/overworld.ts';
 import type { ProjectSpace } from '@shared/spaces.ts';
 import { versionLabel } from '@shared/versions.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
 import { message } from '@/api/client.ts';
-import { fold, number, projectLink, type Workspace } from '@/app/workspace.ts';
+import { fold, number, type Workspace } from '@/app/workspace.ts';
 import { releaseLabel } from '@/app/CreateSpaceDialog.tsx';
 import { Header } from '@/app/Header.tsx';
 import { SearchBox, Select } from '@/components/Controls.tsx';
-import { ModelIcon } from '@/workshop/ModelCard.tsx';
 import { ModelImportDialog } from '@/workshop/ModelImportDialog.tsx';
 import { matchingPlans, PlanShelf } from '@/workshop/ModelPlan.tsx';
-import { Preview } from './Preview.tsx';
+import { ContentGrid } from './ContentGrid.tsx';
 import { SpaceActions } from './SpaceActions.tsx';
-
-/** Describe the main contents of a workshop family, including active previews.
- * @param item Published model or provisional activity.
- * @returns Compact status or available media counts.
- */
-function modelDetail(item: ModelSummary) {
-   if (item.temporary) return 'En creación';
-   if (item.activity) return 'En edición';
-   const media = [
-      [item.animationCount, 'animación', 'animaciones'],
-      [item.soundCount, 'sonido', 'sonidos'],
-      [item.effectCount, 'efecto', 'efectos'],
-   ] as const;
-   return (
-      media
-         .flatMap(([count, one, many]) =>
-            count ? [number(count) + ' ' + (count === 1 ? one : many)] : []
-         )
-         .join(' · ') || (item.stage === 'sketch' ? 'Boceto' : 'Terminado')
-   );
-}
 
 /** Browse all the active project's builds and model families together.
  * @param props Project data and supported actions.
@@ -154,57 +131,7 @@ export function ProjectGrid({
             </div>
             <PlanShelf plans={visiblePlans} />
             {entries.length ? (
-               <ul className="workspace-grid" aria-label="Elementos del proyecto">
-                  {entries.map((entry) => {
-                     const build = entry.type === 'build' ? entry.item : undefined;
-                     const item = entry.item;
-                     const chunks = terrainChunks(build?.world);
-                     const detail =
-                        entry.type === 'model'
-                           ? modelDetail(entry.item)
-                           : !entry.item.count && chunks
-                             ? number(chunks) + (chunks === 1 ? ' chunk' : ' chunks')
-                             : number(entry.item.count) +
-                               (entry.item.count === 1 ? ' bloque' : ' bloques');
-                     const href =
-                        entry.type === 'build'
-                           ? projectLink(entry.item.id)
-                           : entry.item.temporary
-                             ? undefined
-                             : '#modelos/' + entry.item.id;
-                     const Element = href ? 'a' : 'div';
-                     return (
-                        <li className="card" key={entry.type + item.id}>
-                           <Element href={href} className="workspace-tile" title={item.name}>
-                              <div className="cover">
-                                 {entry.type === 'build' ? (
-                                    <Preview
-                                       key={
-                                          entry.item.snapshot + ':' + chunks + ':' + app.renderMode
-                                       }
-                                       project={entry.item}
-                                       display={app.renderMode}
-                                    />
-                                 ) : (
-                                    <div className="preview workspace-model">
-                                       <ModelIcon key={entry.item.revision} item={entry.item} />
-                                    </div>
-                                 )}
-                              </div>
-                              <div className="tile-caption">
-                                 <h3>{item.name}</h3>
-                                 <p>
-                                    {build ? <Boxes size={16} /> : <Box size={16} />}
-                                    {build ? (build.world ? 'Mundo' : 'Construcción') : 'Modelo 3D'}
-                                    <span aria-hidden="true">·</span>
-                                    {detail}
-                                 </p>
-                              </div>
-                           </Element>
-                        </li>
-                     );
-                  })}
-               </ul>
+               <ContentGrid entries={entries} app={app} label="Elementos del proyecto" />
             ) : visiblePlans.length ? null : (
                <div className="workspace-empty">
                   <FolderOpen size={30} />

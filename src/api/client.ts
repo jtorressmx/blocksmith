@@ -1,5 +1,6 @@
 import type {
    ProjectSpace,
+   LibraryIndex,
    RemovalMode,
    SpaceDirectory,
    SpaceRemoval,
@@ -84,15 +85,19 @@ export async function spaces(): Promise<SpaceDirectory> {
    return (await request('spaces')).json();
 }
 
+/** Read the homepage across projects without fetching editable files. No inputs.
+ * @returns Directory and scoped summaries, including the global library.
+ */
+export async function libraryIndex(): Promise<LibraryIndex> {
+   return (await request('library-index', undefined, 'legacy')).json();
+}
+
 /** Resolve a navigable project URL that also survives reloads.
  * @param id Registered project UUID.
  * @param section Project grid or a dedicated gallery inside it.
  * @returns Relative project URL.
  */
-export function spaceLink(
-   id: string,
-   section: 'contenido' | 'construcciones' | 'modelos' = 'contenido'
-) {
+export function spaceLink(id: string, section: string = 'contenido') {
    return '?workspace=' + encodeURIComponent(id) + '#' + section;
 }
 

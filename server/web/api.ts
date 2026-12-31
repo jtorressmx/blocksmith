@@ -29,6 +29,7 @@ import { listModels, modelCover, modelPreviews, workshopModel } from '../core/wo
 import {
    createSpace,
    currentSpace,
+   inSpace,
    renameSpace,
    spaceDirectory,
    spaceInput,
@@ -71,6 +72,17 @@ export async function api(req: Request, url: URL): Promise<Response> {
       case 'GET /api/space-preview': {
          const models = modelPreviews();
          return json({ models, builds: buildPreviews(4 - models.length) });
+      }
+      case 'GET /api/library-index': {
+         const directory = spaceDirectory();
+         const contents = [null, ...directory.spaces].map((space) =>
+            inSpace(space, () => ({
+               space,
+               builds: list(),
+               models: galleryModels(listModels()),
+            }))
+         );
+         return json({ ...directory, contents });
       }
       case 'GET /api/spaces':
          return json(spaceDirectory());

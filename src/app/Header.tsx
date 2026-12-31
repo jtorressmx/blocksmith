@@ -39,19 +39,24 @@ export function Header({
    onHome,
 }: {
    space: ProjectSpace | null;
-   section: 'projects' | 'content' | 'builds' | 'models';
+   section: 'home' | 'projects' | 'content' | 'builds' | 'models';
    onHome?: () => void;
 }) {
    return (
       <header className="top">
          <div className="wrap row">
-            <a className="brand" href="/" aria-label="Blocksmith">
+            <a
+               className="brand"
+               href="/"
+               aria-current={section === 'home' ? 'page' : undefined}
+               aria-label="Blocksmith"
+            >
                <img src="/block.svg" width="36" height="40" alt="" />
                <span>Blocksmith</span>
             </a>
             <nav aria-label="Principal">
                <a
-                  href="/"
+                  href="/#proyectos"
                   aria-current={section === 'projects' ? 'page' : space ? 'location' : undefined}
                >
                   Proyectos
