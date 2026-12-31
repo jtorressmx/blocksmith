@@ -2,10 +2,10 @@ import type { z } from 'zod';
 
 import { checkEntityHeights, entities } from './entity-schema.ts';
 import { save } from '../projects/history.ts';
-import { UserError } from '../limits.ts';
+import { checkMapCell, UserError } from '../limits.ts';
 import { stored } from '../projects/queries.ts';
 
-/** Replace the population while preserving map authorship, world layers and block instructions.
+/** Replace the population inside the playable area while preserving places and block instructions.
  * @param id Project identifier.
  * @param revision Last observed revision.
  * @param placements Complete requested population, including any existing entities to keep.
@@ -33,9 +33,10 @@ export function setEntities(
    if (project.revision !== revision)
       throw new UserError('La revisión cambió. Consulta inspect_project antes de editar.');
    const next = entities.parse(placements);
-   if (next.length && !blocks.length)
+   if (next.length && !blocks.length && !project.world?.biomeMap)
       throw new UserError('Añade bloques antes de colocar entidades.');
    checkEntityHeights(next, layers);
+   for (const entity of next) checkMapCell(project.world, ...entity.position);
    if (dryRun || JSON.stringify(next) === JSON.stringify(previous))
       return { saved: false, project: { ...project, layers }, entities: next };
    const updated = save(id, revision, {

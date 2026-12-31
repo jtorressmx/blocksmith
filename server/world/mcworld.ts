@@ -111,19 +111,20 @@ function layer(values: Buffer[]) {
    return storage(cells, [...indices.keys()]);
 }
 
-/** Encode the local header and the generator used beyond the saved columns.
+/** Encode the local header, playable mode and generator beyond the saved columns.
  * @param plan Reviewed project, absolute spawn and original seed when available.
  * @returns Versioned level.dat with a little-endian NBT payload.
  */
 function level({ build, spawn, layers, seed, type, site }: WorldPlan) {
    const normal = type === 'terrain' && !site?.flat;
+   const creative = !build.world?.biomeMap;
    const version = new Int32Array([...build.release.split('.').map(Number), 0, 0]);
    const tags = nbt(
       {
          LevelName: build.name,
          StorageVersion: 10,
          WorldVersion: 1,
-         GameType: 1,
+         GameType: creative ? 1 : 2,
          Difficulty: 2,
          RandomSeed: BigInt(seed ?? 0),
          Generator: normal ? 1 : 2,
@@ -150,9 +151,9 @@ function level({ build, spawn, layers, seed, type, site }: WorldPlan) {
          baseGameVersion: '*',
          MinimumCompatibleClientVersion: version,
          lastOpenedWithVersion: version,
-         commandsEnabled: true,
-         cheatsEnabled: true,
-         hasBeenLoadedInCreative: true,
+         commandsEnabled: creative,
+         cheatsEnabled: creative,
+         hasBeenLoadedInCreative: creative,
          dofiretick: false,
          MultiplayerGame: false,
          LANBroadcast: false,

@@ -2,6 +2,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import { z } from 'zod';
 
+import { mapRadius } from '../../shared/biome.ts';
 import {
    type FlatSource,
    caveAir,
@@ -101,7 +102,7 @@ export function packTerrain(
    flat?: FlatSource
 ) {
    const side = Math.sqrt(cells.length / (384 * 2));
-   if (!side || side % 32 || side > maxRadius * 32)
+   if (!side || side % 32 || side > mapRadius * 32)
       throw new UserError('El generador devolvió un terreno incompleto.');
    const assets = resources(version);
    const entries = index(assets);
@@ -239,7 +240,7 @@ export function groundFor(build: Pick<Build, 'id' | 'version' | 'world' | 'excav
       cache.set(key, current);
       return current;
    }
-   return { at, remove, change, excavated, state };
+   return { at, remove, change, excavated, state, world };
 }
 
 /** Reuse a generated fragment for any target in the same central chunk.

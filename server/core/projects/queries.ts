@@ -7,6 +7,7 @@ import type { Build, Project, ProjectMap } from '../../../shared/types.ts';
 import { minecraftVersion } from '../../../shared/versions.ts';
 import { installations } from '../../game/resources/installations.ts';
 import { discover } from '../../live/registry.ts';
+import { biomeSource } from '../../world/biome.ts';
 import { chunkList } from '../../world/storage.ts';
 import { database } from './database.ts';
 import type { Blueprint } from '../geometry.ts';
@@ -30,6 +31,7 @@ const origin = {
 const fragment = z.union([
    z.strictObject({ seed: z.string(), ...origin }),
    z.strictObject({ save: z.string(), ...origin }),
+   biomeSource,
 ]);
 const row = z.object({
    settings: z.string().nullable(),

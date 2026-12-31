@@ -5,7 +5,7 @@ import { resources } from '../game/resources/resources.ts';
 import { formatState, parse } from '../game/states/state.ts';
 import type { groundFor } from '../world/storage.ts';
 import type { Blueprint } from './geometry.ts';
-import { MAX_BLOCKS, position, UserError } from './limits.ts';
+import { checkMapCell, MAX_BLOCKS, position, UserError } from './limits.ts';
 
 /**
  * Normalize block defaults and map explicit air to empty cells.
@@ -84,7 +84,7 @@ export class Grid {
       return base;
    }
 
-   /** Validate a direct or implicit write against this project's layer and zone bounds.
+   /** Validate a direct or implicit write against this project's layers, perimeter and zone.
     * @param x East coordinate.
     * @param y Elevation.
     * @param z South coordinate.
@@ -92,6 +92,7 @@ export class Grid {
     */
    private checkCell(x: number, y: number, z: number) {
       this.checkLayer(y);
+      checkMapCell(this.ground?.world, x, y, z);
       if (this.area && !inside(this.area, x, y, z))
          throw new UserError('La edición sale de la zona en [' + [x, y, z].join(', ') + '].');
    }

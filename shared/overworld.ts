@@ -1,3 +1,4 @@
+import { type BiomeMap, biomeMask, mapRadius, playable } from './biome.ts';
 import type { Build } from './types.ts';
 
 export const worldVersion = '26.4.1';
@@ -5,7 +6,7 @@ export const bedrockWorldVersion = 'bedrock:1.26.70';
 export const defaultRadius = 2;
 export const maxRadius = 4;
 export const width = defaultRadius * 32;
-export const maxVolume = (maxRadius * 32) ** 2 * 384;
+export const maxVolume = (mapRadius * 32) ** 2 * 384;
 export const terrainMarker = 0x42535732;
 
 /** Resolve the side in blocks, preserving old four-by-four chunk snapshots.
@@ -89,7 +90,11 @@ export type Overworld = {
    x: number;
    z: number;
    target?: [number, number];
-} & ({ seed: string; save?: never } | { save: string; seed?: never });
+} & (
+   | { seed: string; save?: never; biomeMap?: never }
+   | { save: string; seed?: never; biomeMap?: never }
+   | { biomeMap: BiomeMap; seed?: never; save?: never; target: [number, number]; radius: number }
+);
 export type TerrainData = {
    palette: string[];
    states: string[];
@@ -170,6 +175,8 @@ export function cellIndex(world: Overworld, x: number, y: number, z: number) {
    z -= world.z;
    if (x < 0 || x >= width || z < 0 || z >= width || y < -64 || y > 319) return -1;
    if (world.chunks && !includesChunk(world, (z >> 4) * (width / 16) + (x >> 4))) return -1;
+   if (world.biomeMap && biomeMask(world.biomeMap.outline, width)[z * width + x] !== playable)
+      return -1;
    return (y + 64) * width * width + z * width + x;
 }
 
@@ -181,7 +188,7 @@ export function unpackTerrain(bytes: Uint8Array): TerrainData {
    const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
    const start = header.getUint32(0, true) === terrainMarker ? 8 : 0;
    const size = start ? header.getUint32(4, true) : width;
-   if (!size || size % 32 || size > maxRadius * 32) throw new Error('Radio de terreno no válido.');
+   if (!size || size % 32 || size > mapRadius * 32) throw new Error('Radio de terreno no válido.');
    const volume = size * size * 384;
    const end = start + volume * 2;
    const keys: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(end)));

@@ -17,7 +17,7 @@ import { terrainData } from './storage.ts';
  * @param revision Required revision of the complete project, including its entities.
  * @param signal Cancellation from HTTP or MCP.
  * @param type Optional terrain selection for the exported world.
- * @returns A playable native archive with a generated preview and placement information.
+ * @returns A native archive, preview, placement and any protected map boundary details.
  */
 export async function exportWorld(
    id: string,
@@ -63,5 +63,10 @@ export async function exportWorld(
       type: layout.type,
       spawn: layout.spawn,
       offsetY: layout.shift,
+      ...(build.world?.biomeMap && {
+         biome: build.world.biomeMap.biome,
+         mode: 'adventure',
+         boundary: { block: 'minecraft:barrier', minY: -64, maxY: 319, outside: 'void' },
+      }),
    };
 }

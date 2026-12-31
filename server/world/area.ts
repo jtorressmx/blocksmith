@@ -118,7 +118,7 @@ export async function readArea(
  * @param flat Validated world preset.
  * @param world Selected region.
  * @param missing Row-major chunk indices awaiting terrain.
- * @returns A sparse layer volume with native states and the correct biome.
+ * @returns A sparse volume with native states and uniform biome records for the full selection.
  */
 export function flatArea(flat: FlatSource, world: Overworld, missing: number[]): Area {
    const width = terrainWidth(world),
@@ -151,23 +151,26 @@ export function flatArea(flat: FlatSource, world: Overworld, missing: number[]):
       }
       y += layer.height;
    }
-   if (typeof flat.biome === 'string')
-      return {
-         cells,
-         states,
-         missing: [],
-         biomes: Array<string>(side * side * 24).fill(flat.biome + '|'),
-      };
-   const biome = Buffer.alloc(28, 255);
-   biome[0] = 1;
-   biome.writeUInt32LE(flat.biome, 1);
    return {
       cells,
       states,
-      placements,
+      placements: catalog ? placements : undefined,
       missing: [],
-      biomes: Array<string>(side * side).fill(biome.toString('base64')),
+      biomes: uniformBiomes(flat.biome, side * side),
    };
+}
+
+/** Encode one native climate throughout all 24 sections of each Overworld chunk.
+ * @param id Namespaced Java biome key or numeric Bedrock storage ID.
+ * @param chunks Number of chunk columns in the terrain buffer.
+ * @returns Java section records or Bedrock Data3D payloads in row order.
+ */
+export function uniformBiomes(id: string | number, chunks: number) {
+   if (typeof id === 'string') return Array<string>(chunks * 24).fill(id + '|');
+   const biome = Buffer.alloc(28, 255);
+   biome[0] = 1;
+   biome.writeUInt32LE(id, 1);
+   return Array<string>(chunks).fill(biome.toString('base64'));
 }
 
 /** Merge native palettes and copy only missing columns, including all air and biome samples.
