@@ -24,6 +24,7 @@ import {
    planStyle,
    styleReview,
 } from '../core/workshop/art-direction.ts';
+import { materialEdit, paintMaterial } from '../core/workshop/material-edit.ts';
 import { tiling, vanillaReference } from '../core/workshop/material-review.ts';
 import {
    effectOptions,
@@ -583,6 +584,26 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
             );
          } catch (error) {
             return failure(error instanceof AppearanceError ? new UserError(error.message) : error);
+         }
+      }
+   );
+   server.registerTool(
+      'apply_model_material',
+      {
+         description:
+            'Tile a rectangular opaque material (palette and rows) or copy a published model face (id, revision, selection?, cuboid, face) onto base cuboids of a private preview. Specify indices starting at 0 and individual faces. Preserves fill, remaps conflicting colors and carries through inherited appearances. Returns a new previewId and PNG. Review before publishing.',
+         annotations: addition,
+         inputSchema: materialEdit.extend({ previewId }),
+      },
+      ({ previewId, ...edit }) => {
+         try {
+            const { draft } = find(previewId);
+            return retain(
+               prepareModel({ design: paintMaterial(draft.design, edit) }, draft),
+               previewId
+            );
+         } catch (error) {
+            return failure(error);
          }
       }
    );

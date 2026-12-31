@@ -38,7 +38,10 @@ export const modelRevision = z
    .positive()
    .describe('Current model revision from inspect_model.');
 export const modelTarget = z.strictObject({ id: modelId, revision: modelRevision });
-const palette = z.record(z.string().regex(/^[a-zA-Z0-9]$/), z.string().regex(/^#[0-9a-fA-F]{6}$/));
+export const palette = z.record(
+   z.string().regex(/^[a-zA-Z0-9]$/),
+   z.string().regex(/^#[0-9a-fA-F]{6}$/)
+);
 const box = z.strictObject({
    at,
    color: z
@@ -62,7 +65,7 @@ const stamp = z.strictObject({
       ),
    depth: length.optional().describe('Extrude along the remaining positive axis. Default 1.'),
 });
-const faceRows = z
+export const faceRows = z
    .array(z.string().regex(/^[a-zA-Z0-9]{1,128}$/))
    .min(1)
    .max(128);
