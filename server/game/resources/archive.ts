@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { unzipSync, type UnzipFileInfo } from 'fflate';
 
-import { skins, villagerLayer, woolLayers } from './skins.ts';
+import { copper, heads, pottery, skins, villagerLayer, woolLayers } from './skins.ts';
 
 const block = /^assets\/minecraft\/blockstates\/([a-z0-9_]+)\.json$/;
 const tag = /^data\/minecraft\/tags\/blocks?\/[\w/-]+\.json$/;
@@ -10,9 +10,14 @@ const art =
    /^assets\/minecraft\/(?:models\/block\/[\w/-]+\.json|textures\/(?:block|item)\/[\w/-]+\.png)$/;
 const furniture = /^assets\/minecraft\/textures\/entity\/(?:chest|bed)\/[a-z0-9_]+\.png$/;
 const skin = new Set(
-   [...Object.values(skins).flat(), ...woolLayers, villagerLayer].map(
-      (name) => 'assets/minecraft/textures/entity/' + name + '.png'
-   )
+   [
+      ...Object.values(skins).flat(),
+      ...woolLayers,
+      villagerLayer,
+      ...copper,
+      ...heads.values(),
+      ...pottery,
+   ].map((name) => 'assets/minecraft/textures/entity/' + name + '.png')
 );
 const excluded = new Set(['air', 'cave_air', 'void_air', 'item_frame', 'glow_item_frame']);
 

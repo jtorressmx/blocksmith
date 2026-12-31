@@ -20,3 +20,20 @@ export const skins: Record<Mob['id'], string[]> = {
 };
 export const woolLayers = ['sheep/sheep_wool', 'sheep/sheep_fur'];
 export const villagerLayer = 'villager/type/plains';
+
+export const heads = new Map([
+   ['skeleton', 'skeleton/skeleton'],
+   ['wither_skeleton', 'skeleton/wither_skeleton'],
+   ['zombie', 'zombie/zombie'],
+   ['creeper', 'creeper/creeper'],
+   ['player', 'player/wide/steve'],
+   ['piglin', 'piglin/piglin'],
+   ['dragon', 'enderdragon/dragon'],
+]);
+export const copper = [
+   'copper_golem',
+   'copper_golem_exposed',
+   'copper_golem_weathered',
+   'copper_golem_oxidized',
+].map((name) => 'copper_golem/' + name);
+export const pottery = ['decorated_pot/decorated_pot_base', 'decorated_pot/decorated_pot_side'];

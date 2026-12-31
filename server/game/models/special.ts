@@ -2,6 +2,10 @@ import type { CollisionBox, Point } from '../../../shared/types.ts';
 import { bed } from './bed.ts';
 import { chest } from './chest.ts';
 import { sides, type Element, type Shape } from './shapes.ts';
+import { heads } from '../resources/skins.ts';
+import { pixels } from '../resources/texture.ts';
+import { skinBox } from './skin-box.ts';
+import { statue } from './statue.ts';
 import type { State } from '../states/state.ts';
 
 /**
@@ -95,6 +99,59 @@ function furniture(state: State): Element[] {
    ]);
 }
 
+/** Fit the installed face, ears and muzzle to a standing or wall-mounted head.
+ * @param state Decorative head and its mounting properties.
+ * @returns North-facing pieces, using a particle cube for unavailable skins.
+ */
+function head(state: State): Element[] {
+   const kind = state.id.replace(/_(?:wall_)?(?:head|skull)$/, '');
+   const texture = 'entity/' + heads.get(kind);
+   const wall = state.id.includes('_wall_');
+   const y = wall ? 8 : 4,
+      z = wall ? 12 : 8;
+   if (!pixels(state.entry.assets, texture)) return [box([4, y - 4, z - 4], [12, y + 4, z + 4])];
+   if (kind === 'dragon') {
+      const parts = [
+         skinBox(texture, [8, y, z], [16, 16, 16], 112, 30, 0.5, 256, 256),
+         skinBox(texture, [8, y - 1, z - 8], [12, 5, 16], 176, 44, 0.5, 256, 256),
+         skinBox(texture, [8, y - 3.25, z - 8], [12, 4, 16], 176, 65, 0.5, 256, 256),
+      ];
+      for (const x of [5, 11]) {
+         parts.push(skinBox(texture, [x, y + 5, z + 1], [2, 4, 6], 0, 0, 0.5, 256, 256));
+         parts.push(skinBox(texture, [x, y + 0.75, z - 10], [2, 2, 4], 112, 0, 0.5, 256, 256));
+      }
+      return parts;
+   }
+   if (kind === 'piglin')
+      return [
+         skinBox(texture, [8, y, z], [10, 8, 8], 0, 0),
+         skinBox(texture, [8, y - 1.5, z - 4.5], [4, 4, 1], 31, 1),
+         skinBox(texture, [2.5, y + 0.5, z], [1, 5, 4], 39, 6),
+         skinBox(texture, [13.5, y + 0.5, z], [1, 5, 4], 51, 6),
+      ];
+   const height = kind.endsWith('skeleton') || kind === 'creeper' ? 32 : 64;
+   return [skinBox(texture, [8, y, z], [8, 8, 8], 0, 0, 1, 64, height)];
+}
+
+/** Map the plain pottery side and neck sheets without requiring custom sherd data.
+ * @param state Decorated pot from the current installation.
+ * @returns A raised rim and textured sides, or particle geometry for missing sheets.
+ */
+function pot(state: State): Element[] {
+   const base = 'entity/decorated_pot/decorated_pot_base';
+   const side = 'entity/decorated_pot/decorated_pot_side';
+   const body = box([1, 0, 1], [15, 13, 15]);
+   if (!pixels(state.entry.assets, base) || !pixels(state.entry.assets, side))
+      return [body, box([5, 13, 5], [11, 16, 11])];
+   for (const face of ['north', 'east', 'south', 'west'] as const)
+      body.faces[face] = { texture: side, uv: [1, 0, 15, 13] };
+   body.faces.up = { texture: base, uv: [0, 6.5, 7, 13.5] };
+   body.faces.down = { texture: base, uv: [7, 6.5, 14, 13.5] };
+   const neck = skinBox(base, [8, 13.5, 8], [6, 1, 6], 0, 5, 1, 32, 32);
+   const lip = skinBox(base, [8, 15, 8], [8, 2, 8], 0, 0, 1, 32, 32);
+   return [body, neck, lip];
+}
+
 /**
  * Resolve static liquid surfaces for Java states normally drawn by a dedicated renderer.
  * @param state Effective level, with sources and falling streams taking the high surface.
@@ -121,7 +178,9 @@ export function special(state: State, source: Shape): Shape {
    if (['water', 'bubble_column', 'lava'].includes(id)) elements.push(fluid(state));
    if (id === 'snow')
       elements.push(box([0, 0, 0], [16, 2 * Number(state.fields.layers), 16], 'block/snow'));
-   if (id.endsWith('copper_golem_statue')) {
+   const metalStatue = id.endsWith('copper_golem_statue') && statue(state);
+   if (metalStatue && metalStatue.length) elements.push(...metalStatue);
+   else if (id.endsWith('copper_golem_statue')) {
       const pose = state.fields.copper_golem_pose;
       const seated = pose === 'sitting';
       const star = pose === 'star';
@@ -162,21 +221,10 @@ export function special(state: State, source: Shape): Shape {
       );
    }
    if (id === 'conduit') elements.push(box([5, 5, 5], [11, 11, 11]));
-   if (id === 'decorated_pot')
-      elements.push(box([1, 0, 1], [15, 13, 15]), box([5, 13, 5], [11, 16, 11]));
+   if (id === 'decorated_pot') elements.push(...pot(state));
    if (id === 'end_gateway') elements.push(box([0, 0, 0], [16, 16, 16]));
    if (id === 'end_portal') elements.push(box([0, 0, 0], [16, 12, 16]));
-   if (id.endsWith('_skull') || id.endsWith('_head')) {
-      const sprite = id.startsWith('skeleton')
-         ? 'block/bone_block_side'
-         : id.startsWith('creeper') || id.startsWith('zombie')
-           ? 'block/green_wool'
-           : '#particle';
-      const head = id.includes('_wall_')
-         ? box([4, 4, 8], [12, 12, 16], sprite)
-         : box([4, 0, 4], [12, 8, 12], sprite);
-      elements.push(...orient(state, [head]));
-   }
+   if (id.endsWith('_skull') || id.endsWith('_head')) elements.push(...orient(state, head(state)));
    return { ...source, elements };
 }
 
