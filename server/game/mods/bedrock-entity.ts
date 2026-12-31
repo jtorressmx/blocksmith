@@ -24,7 +24,7 @@ const faceSource: Record<Side, Side> = {
  * @param mesh Rest cuboids and native per-face atlas rectangles in workshop pixels.
  * @returns A static root or a hierarchy of pivoted bones using the same six UV mappings per cube.
  */
-function geometry(identifier: string, mesh: EntityMesh): Buffer {
+export function bedrockGeometry(identifier: string, mesh: EntityMesh): Buffer {
    const [width, height, depth] = mesh.size;
    const cubes: {
       origin: number[];
@@ -177,7 +177,7 @@ export function bedrockEntity(
       loot,
       mesh.motion
    );
-   assets['models/entity/' + key + '.geo.json'] = geometry(model, mesh);
+   assets['models/entity/' + key + '.geo.json'] = bedrockGeometry(model, mesh);
    assets[texture + '.png'] = mesh.png;
    const motion = mesh.motion && bedrockMotion(key, spec.namespace, mesh.motion, assets);
    const animate = [...(spec.look ? ['look'] : []), ...(motion ? ['bs_motion'] : [])];

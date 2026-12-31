@@ -18,5 +18,5 @@
       "noUnusedParameters": true,
       "skipLibCheck": true
    },
-   "include": ["shared", "src", "server", "desktop", "vite.config.ts"]
+   "include": ["shared", "src", "server", "desktop", "examples/nimbo/bedrock", "vite.config.ts"]
 }

@@ -81,7 +81,7 @@ function controllerInputs(namespace: string, clips: GameClip[]) {
  * @param motion Hierarchy matching the geometry document.
  * @returns Resource-pack animation with local rigid transforms in pixels and degrees.
  */
-function animation(clip: GameClip, motion: GameMotion) {
+export function bedrockAnimation(clip: GameClip, motion: GameMotion) {
    const bones: Record<string, object> = {};
    for (const [index, joint] of motion.joints.entries()) {
       if (!index) continue;
@@ -133,7 +133,7 @@ export function bedrockMotion(
          const clip = motion.clips[index - 1];
          const id = 'animation.' + key + '.' + clip.trigger;
          aliases[name] = id;
-         animations[id] = animation(clip, motion);
+         animations[id] = bedrockAnimation(clip, motion);
       }
       states[name] = {
          animations: index ? [name] : undefined,
