@@ -1,13 +1,7 @@
-import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { promisify } from 'node:util';
-
 import { type BlockSpec, blockSpec } from '../../../shared/block-mod.ts';
 import { UserError } from '../../core/limits.ts';
+import { compileFabric } from './fabric-compiler.ts';
 
-const compile = promisify(execFile);
 const soundGroups = {
    moss: 'field_28697',
    grass: 'field_11535',
@@ -16,13 +10,6 @@ const soundGroups = {
 } satisfies Record<BlockSpec['sound'], string>;
 
 const intermediary1211 = {
-   class_2960:
-      'class class_2960 { public static native class_2960 method_60655(String namespace, String path); }',
-   class_2378: `interface class_2378 {
-      static Object method_10230(class_2378 registry, class_2960 id, Object entry) { throw new AssertionError(); }
-   }`,
-   class_7922: 'interface class_7922 extends class_2378 {}',
-   class_7923: 'class class_7923 { public static class_7922 field_41175, field_41178; }',
    class_2498: `class class_2498 { public static class_2498 ${Object.values(soundGroups).join(', ')}; }`,
    class_4970$class_2251: `class class_4970$class_2251 {
       public static native class_4970$class_2251 method_9637();
@@ -41,7 +28,6 @@ const intermediary1211 = {
 };
 
 const signatures = {
-   'net.minecraft': intermediary1211,
    'net.fabricmc.fabric.api.event': {
       Event: 'abstract class Event<T> { public abstract void register(T callback); }',
    },
@@ -66,7 +52,6 @@ export function entrypoint(namespace: string): string {
 }
 
 /** Compile a single initializer against disposable Minecraft 1.21.1 intermediary declarations.
- * @param loaderJar Absolute local Fabric Loader JAR providing ModInitializer.
  * @param spec Portable block settings validated before generating source code.
  * @param spec.namespace Unique mod ID used to own the block and item.
  * @param spec.path Block and item path within the namespace.
@@ -76,10 +61,7 @@ export function entrypoint(namespace: string): string {
  * @param spec.light Constant light level between 0 and 15.
  * @returns Only the initializer bytecode, keyed by its relative JAR entry.
  */
-export async function fabricClasses(
-   loaderJar: string,
-   spec: BlockSpec
-): Promise<Record<string, Uint8Array>> {
+export async function fabricClasses(spec: BlockSpec): Promise<Record<string, Uint8Array>> {
    const checked = blockSpec.safeParse(spec);
    if (!checked.success)
       throw new UserError('Revisa las propiedades del bloque antes de compilarlo.');
@@ -108,41 +90,5 @@ public final class ${className} implements ModInitializer {
          .register(entries -> entries.method_45421(item));
    }
 }`;
-   const cwd = await mkdtemp(join(tmpdir(), 'blocksmith-fabric-'));
-   try {
-      for (const [owner, types] of Object.entries(signatures)) {
-         const stubs = join(cwd, ...owner.split('.'));
-         await mkdir(stubs, { recursive: true });
-         for (const [type, declaration] of Object.entries(types)) {
-            await writeFile(join(stubs, type + '.java'), `package ${owner}; public ${declaration}`);
-         }
-      }
-      await writeFile(join(cwd, className + '.java'), source);
-      await compile(
-         'javac',
-         [
-            '--release',
-            '21',
-            '-g:none',
-            '-proc:none',
-            '-implicit:none',
-            '-classpath',
-            loaderJar,
-            '-sourcepath',
-            '.',
-            '-d',
-            '.',
-            className + '.java',
-         ],
-         { cwd, timeout: 30_000, windowsHide: true }
-      );
-      const file = name.replaceAll('.', '/') + '.class';
-      return { [file]: await readFile(join(cwd, file)) };
-   } catch {
-      throw new UserError(
-         'No se pudo compilar el mod. Comprueba que javac del JDK 21 o posterior esté en el PATH y que Fabric Loader esté instalado.'
-      );
-   } finally {
-      await rm(cwd, { recursive: true, force: true });
-   }
+   return compileFabric({ [className]: source }, intermediary1211, signatures);
 }

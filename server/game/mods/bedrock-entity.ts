@@ -1,0 +1,165 @@
+import { PNG } from 'pngjs';
+
+import { type Side, sides } from '../../../shared/faces.ts';
+import type { EntitySpec } from '../../../shared/mod-rules.ts';
+import { bedrockPacks } from './bedrock-pack.ts';
+import type { EntityMesh } from './entity-mesh.ts';
+import { json } from './pack.ts';
+
+const faceSource: Record<Side, Side> = {
+   north: 'south',
+   south: 'north',
+   east: 'west',
+   west: 'east',
+   up: 'up',
+   down: 'down',
+};
+
+/** Turn the workshop's +Z front toward Bedrock's -Z front. Bedrock reverses the model
+ * X axis and both UV axes of the horizontal faces, cancelling those parts of the half turn.
+ * @param identifier Geometry key referenced by the client entity.
+ * @param mesh Rest cuboids and native per-face atlas rectangles in workshop pixels.
+ * @returns A single grounded rigid bone with all six face mappings per cube.
+ */
+function geometry(identifier: string, mesh: EntityMesh): Buffer {
+   const [width, height, depth] = mesh.size;
+   const cubes = [];
+   for (const {
+      at: [x, y, z],
+      size,
+      faces,
+   } of mesh.boxes) {
+      const uv: Partial<Record<Side, { uv: number[]; uv_size: number[] }>> = {};
+      for (const side of sides) {
+         const face = faces[faceSource[side]];
+         uv[side] = { uv: [face.u, face.v], uv_size: [face.width, face.height] };
+      }
+      cubes.push({ origin: [x - width / 2, y, depth / 2 - z - size[2]], size, uv });
+   }
+   return json({
+      format_version: '1.12.0',
+      'minecraft:geometry': [
+         {
+            description: {
+               identifier,
+               texture_width: mesh.atlas,
+               texture_height: mesh.atlas,
+               visible_bounds_width: Math.ceil(Math.hypot(width, depth) / 16),
+               visible_bounds_height: Math.ceil(height / 16),
+               visible_bounds_offset: [0, height / 32, 0],
+            },
+            bones: [{ name: 'root', pivot: [0, 0, 0], cubes }],
+         },
+      ],
+   });
+}
+
+/** Choose spawn egg colors from the most common opaque texels, excluding empty atlas space.
+ * @param png Native RGBA atlas with at least one painted face.
+ * @returns The two dominant colors, using a white overlay for monochrome models.
+ */
+function eggColors(png: Uint8Array) {
+   const { data } = PNG.sync.read(Buffer.from(png));
+   const palette = new Map<number, number>();
+   for (let pixel = 0; pixel < data.length; pixel += 4) {
+      if (!data[pixel + 3]) continue;
+      const color = data.readUIntBE(pixel, 3);
+      palette.set(color, (palette.get(color) ?? 0) + 1);
+   }
+   const [base, overlay] = [...palette].sort((a, b) => b[1] - a[1]);
+   return {
+      base_color: '#' + base[0].toString(16).padStart(6, '0'),
+      overlay_color: overlay ? '#' + overlay[0].toString(16).padStart(6, '0') : '#ffffff',
+   };
+}
+
+/** Register a passive creature without attack goals or automatic world spawning.
+ * @param identifier Namespaced entity ID shared with the client.
+ * @param spec Validated collision dimensions, attributes and optional goals.
+ * @param version Supported behavior format for the selected engine.
+ * @returns A behavior document usable with /summon and a creative spawn egg.
+ */
+function entityBehavior(identifier: string, spec: EntitySpec, version: string): Buffer {
+   const { width, height, health, speed, swim, wander, look } = spec;
+   return json({
+      format_version: version,
+      'minecraft:entity': {
+         description: { identifier, is_spawnable: true, is_summonable: true },
+         components: {
+            'minecraft:type_family': { family: [spec.namespace, 'mob'] },
+            'minecraft:health': { value: health, max: health },
+            'minecraft:collision_box': { width, height },
+            'minecraft:physics': {},
+            'minecraft:breathable': { total_supply: 15, suffocate_time: 0 },
+            'minecraft:nameable': {},
+            'minecraft:movement': { value: speed },
+            'minecraft:movement.basic': {},
+            'minecraft:jump.static': {},
+            'minecraft:navigation.walk': {
+               avoid_damage_blocks: true,
+               avoid_water: !swim,
+               can_swim: swim,
+               can_path_over_water: swim,
+            },
+            'minecraft:behavior.float': swim ? { priority: 1 } : undefined,
+            'minecraft:behavior.random_stroll': wander ? { priority: 2 } : undefined,
+            'minecraft:behavior.look_at_player': look ? { priority: 3 } : undefined,
+         },
+      },
+   });
+}
+
+/** Export one rigid passive entity with optional horizontal tracking of nearby players.
+ * @param spec Validated identity, dimensions, movement and behavior settings.
+ * @param mesh Resolved static appearance in sixteenth-block units.
+ * @param version Unqualified supported catalog release.
+ * @param revision Published model revision for upgrading both packs together.
+ * @returns An installable .mcaddon linking the entity definition to its visible resources.
+ */
+export function bedrockEntity(
+   spec: EntitySpec,
+   mesh: EntityMesh,
+   version: string,
+   revision: number
+): Buffer {
+   const { identifier, assets, behavior, archive } = bedrockPacks(
+      'entity',
+      spec,
+      version,
+      revision
+   );
+   const key = spec.namespace + '.' + spec.path;
+   const model = 'geometry.' + key;
+   const texture = 'textures/entity/' + key;
+   const look = 'animation.' + key + '.look';
+   behavior['entities/' + key + '.json'] = entityBehavior(identifier, spec, version);
+   assets['models/entity/' + key + '.geo.json'] = geometry(model, mesh);
+   assets[texture + '.png'] = mesh.png;
+   assets['entity/' + key + '.entity.json'] = json({
+      format_version: '1.10.0',
+      'minecraft:client_entity': {
+         description: {
+            identifier,
+            materials: { default: 'entity' },
+            textures: { default: texture },
+            geometry: { default: model },
+            render_controllers: ['controller.render.default'],
+            spawn_egg: eggColors(mesh.png),
+            animations: spec.look ? { look } : undefined,
+            scripts: spec.look ? { animate: ['look'] } : undefined,
+         },
+      },
+   });
+   if (spec.look) {
+      assets['animations/' + key + '.animation.json'] = json({
+         format_version: '1.8.0',
+         animations: {
+            [look]: {
+               loop: true,
+               bones: { root: { rotation: [0, 'query.target_y_rotation', 0] } },
+            },
+         },
+      });
+   }
+   return archive();
+}

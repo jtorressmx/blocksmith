@@ -1,0 +1,224 @@
+import { corners, normals, sides } from '../../../shared/faces.ts';
+import { type EntitySpec, entitySpec } from '../../../shared/mod-rules.ts';
+import type { Point } from '../../../shared/types.ts';
+import { UserError } from '../../core/limits.ts';
+import type { EntityMesh } from './entity-mesh.ts';
+import { compileFabric } from './fabric-compiler.ts';
+import { entityApi, entityIntermediary1211 } from './fabric-entity-signatures.ts';
+
+/** Separate server-safe registration from client-only rendering.
+ * @param namespace Validated mod ID.
+ * @returns Fabric initializer names grouped by loading environment.
+ */
+export function entityEntrypoints(namespace: string): { main: string[]; client: string[] } {
+   return {
+      main: ['blocksmith.generated.Entity_' + namespace],
+      client: ['blocksmith.generated.Render_' + namespace],
+   };
+}
+
+/** Create the passive entity factory and the selected native AI goals.
+ * @param name Simple class name for the common initializer.
+ * @param spec Validated identity, hitbox, attributes and movement settings.
+ * @returns Server-safe Java source without client classes.
+ */
+function creature(name: string, spec: EntitySpec): string {
+   const goals = [
+      spec.swim && 'field_6201.method_6277(0, new class_1347(this));',
+      spec.wander && 'field_6201.method_6277(1, new class_1394(this, 1.0));',
+      spec.look && 'field_6201.method_6277(2, new class_1361(this, class_1657.class, 8f, 1f));',
+   ].filter(Boolean);
+   return `package blocksmith.generated;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
+import net.minecraft.*;
+
+public final class ${name} implements ModInitializer {
+   static final class_1299 TYPE = class_1299$class_1300.method_5903(Creature::new, class_1311.field_6294)
+      .method_17687(${spec.width}f, ${spec.height}f)
+      .method_5905("${spec.namespace}:${spec.path}");
+
+   /** Register the type and its living attributes. No inputs or return value. */
+   @Override
+   public void onInitialize() {
+      var id = class_2960.method_60655("${spec.namespace}", "${spec.path}");
+      class_2378.method_10230(class_7923.field_41177, id, TYPE);
+      var attributes = class_1308.method_26828()
+         .method_26868(class_5134.field_23716, ${spec.health}d)
+         .method_26868(class_5134.field_23719, ${spec.speed}d);
+      FabricDefaultAttributeRegistry.register(TYPE, attributes);
+   }
+
+   public static final class Creature extends class_1314 {
+      /** Construct a persistent creature for a summoned or saved entity.
+       * @param type Registered entity type.
+       * @param world World containing the creature.
+       */
+      public Creature(class_1299 type, class_1937 world) {
+         super(type, world);
+         method_5971();
+      }
+
+      /** Install the selected goals in priority order. No inputs or return value. */
+      @Override
+      protected void method_5959() {
+         ${goals.join('\n         ')}
+      }
+   }
+}`;
+}
+
+/** Bake the workshop's outward corners, UVs and normals in bounded JVM methods.
+ * @param mesh Validated rest cuboids with an opaque, square texture atlas.
+ * @returns Java constants split before reaching the 64 KiB method limit.
+ */
+function vertexData(mesh: EntityMesh): string {
+   const batches: number[][] = [];
+   const [width, , depth] = mesh.size;
+   for (const [index, box] of mesh.boxes.entries()) {
+      if (index % 16 === 0) batches.push([]);
+      const batch = batches[batches.length - 1];
+      const [x, y, z] = box.at;
+      const [w, h, d] = box.size;
+      const end: Point = [x + w, y + h, z + d];
+      for (const side of sides) {
+         const tile = box.faces[side];
+         for (const [i, [a, b, c]] of corners(side, box.at, end).entries()) {
+            const u = tile.u + (i >= 2 ? tile.width : 0);
+            const v = tile.v + (i === 1 || i === 2 ? tile.height : 0);
+            batch.push(
+               (a - width / 2) / 16,
+               b / 16,
+               (c - depth / 2) / 16,
+               u / mesh.atlas,
+               v / mesh.atlas,
+               ...normals[side]
+            );
+         }
+      }
+   }
+   const methods = batches.map(
+      (values, i) => `
+      /** Load one batch of static vertices. No inputs.
+       * @return XYZ, UV and normal components for each vertex.
+       */
+      private static float[] batch${i}() {
+         return new float[] { ${values.join('f,')}f };
+      }`
+   );
+   const calls = batches.map((_, i) => `batch${i}()`);
+   return `private static final float[][] VERTICES = { ${calls.join(', ')} };${methods.join('\n')}`;
+}
+
+/** Generate a client-only renderer that applies the entity pose to the rest mesh.
+ * @param name Simple client initializer name.
+ * @param common Common initializer that owns the registered type.
+ * @param spec Validated identity and hitbox size for the texture and shadow.
+ * @param mesh Atlas coordinates and geometry in sixteenths of a block.
+ * @returns Java source for renderer registration and drawing.
+ */
+function renderer(name: string, common: string, spec: EntitySpec, mesh: EntityMesh): string {
+   const heading = spec.look
+      ? 'class_3532.method_17821(delta, ((class_1309) entity).field_6259, ((class_1309) entity).field_6241)'
+      : 'yaw';
+   return `package blocksmith.generated;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.minecraft.*;
+
+public final class ${name} implements ClientModInitializer {
+   /** Bind the entity to its renderer. No inputs or return value. */
+   @Override
+   public void onInitializeClient() {
+      EntityRendererRegistry.register(${common}.TYPE, Renderer::new);
+   }
+
+   private static final class Renderer extends class_897 {
+      private static final class_2960 TEXTURE = class_2960.method_60655("${spec.namespace}", "textures/entity/${spec.path}.png");
+      ${vertexData(mesh)}
+
+      /** Set up the shadow and vanilla dispatcher.
+       * @param context Render services for the active client.
+       */
+      Renderer(class_5617$class_5618 context) {
+         super(context);
+         field_4673 = ${spec.width / 2}f;
+      }
+
+      /** Resolve the entity texture.
+       * @param entity Rendered creature.
+       * @return Resource ID of the exported atlas.
+       */
+      @Override
+      public class_2960 method_3931(class_1297 entity) { return TEXTURE; }
+
+      /** Draw the static model, retaining vanilla name and leash rendering.
+       * @param entity Rendered creature.
+       * @param yaw Interpolated heading in degrees, zero toward +Z.
+       * @param delta Tick interpolation factor.
+       * @param matrices Camera-relative model stack.
+       * @param buffers Active frame's vertex consumers.
+       * @param light Packed sky and block light.
+       */
+      @Override
+      public void method_3936(class_1297 entity, float yaw, float delta, class_4587 matrices, class_4597 buffers, int light) {
+         super.method_3936(entity, yaw, delta, matrices, buffers, light);
+         if (entity.method_5767()) return;
+         matrices.method_22903();
+         try {
+            float heading = ${heading};
+            matrices.method_22907(class_7833.field_40716.rotationDegrees(-heading));
+            var pose = matrices.method_23760();
+            var out = buffers.getBuffer(class_1921.method_23578(TEXTURE));
+            for (float[] data : VERTICES) {
+               for (int i = 0; i < data.length; i += 8) {
+                  out.method_56824(pose, data[i], data[i+1], data[i+2])
+                     .method_39415(-1)
+                     .method_22913(data[i+3], data[i+4])
+                     .method_22922(class_4608.field_21444)
+                     .method_60803(light)
+                     .method_60831(pose, data[i+5], data[i+6], data[i+7]);
+               }
+            }
+         } finally {
+            matrices.method_22909();
+         }
+      }
+   }
+}`;
+}
+
+/** Generate a summonable Fabric 1.21.1 creature and its client-side renderer.
+ * @param spec Identity, dimensions, attributes and AI choices from the catalog.
+ * @param spec.namespace Unique Fabric and Minecraft registry namespace.
+ * @param spec.path Local entity identifier and texture name.
+ * @param spec.name Display name reserved for localization.
+ * @param spec.width Square collision footprint in blocks.
+ * @param spec.height Collision height above the feet in blocks.
+ * @param spec.health Maximum health points.
+ * @param spec.speed Movement speed attribute.
+ * @param spec.swim Enable floating in water.
+ * @param spec.wander Enable land navigation to nearby positions.
+ * @param spec.look Track nearby players with the entire rigid model.
+ * @param mesh Selected workshop appearance with precomputed atlas rectangles.
+ * @returns Only generated Java 21 classes keyed by relative JAR path.
+ */
+export async function fabricEntityClasses(
+   spec: EntitySpec,
+   mesh: EntityMesh
+): Promise<Record<string, Uint8Array>> {
+   const checked = entitySpec.safeParse(spec);
+   if (!checked.success)
+      throw new UserError('Revisa las propiedades de la criatura antes de compilarla.');
+   const entries = entityEntrypoints(checked.data.namespace);
+   const common = entries.main[0].slice('blocksmith.generated.'.length);
+   const client = entries.client[0].slice('blocksmith.generated.'.length);
+   return compileFabric(
+      {
+         [common]: creature(common, checked.data),
+         [client]: renderer(client, common, checked.data, mesh),
+      },
+      entityIntermediary1211,
+      entityApi
+   );
+}

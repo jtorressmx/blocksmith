@@ -2,45 +2,37 @@ import { PNG } from 'pngjs';
 import { z } from 'zod';
 
 import { localId } from '../../../shared/animation-schema.ts';
-import {
-   blockCommands,
-   blockFilename,
-   blockProblem,
-   type BlockRequest,
-   blockSpec,
-   type ModTarget,
-} from '../../../shared/block-mod.ts';
+import { blockCommands, type BlockRequest, blockSpec } from '../../../shared/block-mod.ts';
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
+import {
+   entitySpec,
+   fabric1211,
+   modConfiguration,
+   modFilename,
+   rulesKey,
+   summonCommand,
+} from '../../../shared/mod-rules.ts';
 import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
-import { readModel, readModelSnapshot } from './models.ts';
-import { bedrockAddon, supportsBedrock } from '../../game/mods/bedrock.ts';
-import { fabricApi, fabricMod, fabricProfiles } from '../../game/mods/fabric.ts';
-import { bedrockInstallations } from '../../game/resources/bedrock.ts';
+import { readModelSnapshot } from './models.ts';
+import { bedrockAddon, bedrockEntity } from '../../game/mods/bedrock.ts';
+import { entityMesh } from '../../game/mods/entity-mesh.ts';
+import { fabricEntity, fabricMod } from '../../game/mods/fabric.ts';
+import { contract, modStatus } from '../../game/mods/rules.ts';
 import { UserError } from '../limits.ts';
 
-export const blockRequest = modelTarget.extend({
-   target: z.string().min(1).max(80).describe('Exact id from list_mod_targets.'),
+const appearance = modelTarget.extend({
    variantId: localId.optional(),
    stateId: localId.optional(),
-   spec: blockSpec,
 });
-
-/** List only supported native Bedrock catalogs. No inputs.
- * @returns Targets with the catalog key and unprefixed engine release.
- */
-function bedrockTargets(): ModTarget[] {
-   return bedrockInstallations()
-      .filter(({ release }) => supportsBedrock(release))
-      .map(({ id, edition, release }) => ({ id, edition, version: release }));
-}
-
-/** Return public targets without disclosing loader paths. No inputs.
- * @returns Installed Fabric profiles followed by available Bedrock catalogs.
- */
-export function modTargets(): ModTarget[] {
-   return [...fabricProfiles().map(({ target }) => target), ...bedrockTargets()];
-}
+export const blockRequest = appearance.extend({ target: rulesKey.shape.target, spec: blockSpec });
+export const modelModRequest = appearance.extend({
+   mod: modConfiguration
+      .optional()
+      .describe(
+         'Omit to build the published configuration. Supply a complete spec for an unpinned family or a one-off edit of the same profile.'
+      ),
+});
 
 /** Paint each face separately so the game can tile adjacent blocks and generate mipmaps.
  * @param box One validated solid 16³ cuboid.
@@ -77,55 +69,103 @@ function blockTextures(box: Cuboid, palette: Record<string, string>): Record<Sid
    };
 }
 
-/** Compile one reviewed appearance into an installable block without changing the game or gallery.
- * @param request Validated revision, appearance, exact target and block properties.
+/** Resolve the published pin or an explicit one-off configuration before building any files.
+ * @param request Revision-bound appearance and optional one-off settings.
  * @param request.id Published family UUID.
- * @param request.revision Expected gallery revision.
- * @param request.target Exact local profile or catalog ID.
- * @param request.spec Validated block identity and gameplay settings.
- * @param request.variantId Selected variant, defaulting to the original appearance.
+ * @param request.revision Expected revision, checked again after asynchronous compilation.
+ * @param request.variantId Selected variant, defaulting to the original.
  * @param request.stateId Optional compatible condition.
- * @returns Archive bytes, runtime requirements, identity and opt-in test commands.
+ * @param request.mod Exact target, rule version, registry and complete settings if overriding.
+ * @returns Archive bytes, pinned compatibility requirements and game test commands.
  */
-export async function exportBlock(request: BlockRequest) {
-   const { id, revision, target: targetId, spec, variantId, stateId } = request;
-   const model = readModel(id, revision);
-   const { design, variant, state } = selectModel(model, { variantId, stateId });
-   const issue = blockProblem(model, design);
-   if (issue) throw new UserError(issue);
-   const { cuboids, palette } = checkDesign(design);
-   if (!cuboids) throw new UserError('Selecciona un bloque de Minecraft con caras pintadas.');
-   const bedrock = targetId.startsWith('bedrock:');
-   const profile = bedrock
-      ? undefined
-      : fabricProfiles().find(({ target }) => target.id === targetId);
-   const target = bedrock ? bedrockTargets().find((item) => item.id === targetId) : profile?.target;
-   if (!target)
+export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
+   const { id, revision, variantId, stateId } = request;
+   const { family } = readModelSnapshot(id, revision);
+   const mod = request.mod ?? family.mod;
+   if (!mod)
       throw new UserError(
-         'Destino no disponible. Elige un perfil de Fabric o una versión de Bedrock de la lista actual.'
+         'Fija el destino y las reglas con preview_model o envía una configuración completa.'
       );
-   const textures = blockTextures(cuboids[0], palette);
-   const bytes = profile
-      ? await fabricMod(profile, spec, textures, revision)
-      : bedrockAddon(spec, textures, target.version, revision);
-   if (profile) readModelSnapshot(id, revision);
-   const identifier = spec.namespace + ':' + spec.path;
-   return {
-      bytes,
+   const pin = family.mod;
+   if (
+      pin &&
+      (pin.target !== mod.target || pin.rulesVersion !== mod.rulesVersion || pin.kind !== mod.kind)
+   )
+      throw new UserError(
+         'El perfil no coincide con el guardado. Publica una revisión con las nuevas reglas.'
+      );
+   const { target, adapter, requirements } = contract(mod);
+   const { design, variant, state } = selectModel(family, { variantId, stateId });
+   const status = modStatus({ ...family, mod }, design);
+   if (status?.geometry) throw new UserError(status.geometry);
+   if (status?.missing.length)
+      throw new UserError(
+         'Completa los campos del mod antes de exportar. Faltan ' + status.missing.join(', ') + '.'
+      );
+   const { cuboids, palette, size } = checkDesign(design);
+   if (!cuboids) throw new UserError('Selecciona un modelo de prismas pintados.');
+   const java = adapter === 'fabric-1.21.1-v1';
+   const details = {
       revision,
       target,
-      identifier,
+      kind: mod.kind,
+      rulesVersion: target.rulesVersion,
+      adapter,
+      requirements,
+      identifier: mod.spec.namespace + ':' + mod.spec.path,
       variantId: variant?.id ?? 'base',
       stateId: state?.id,
-      filename: blockFilename(spec, target, revision),
-      format: profile ? ('jar' as const) : ('mcaddon' as const),
-      requirements: profile
-         ? ['Java 21', 'Fabric API >= ' + fabricApi + ' for Minecraft ' + target.version]
-         : ['Activate the behavior and resource packs in the world.'],
+      format: java ? ('jar' as const) : ('mcaddon' as const),
+   };
+   if (mod.kind === 'entity') {
+      const spec = entitySpec.parse(mod.spec);
+      const mesh = entityMesh(size, cuboids, palette);
+      const bytes = java
+         ? await fabricEntity(spec, mesh, revision)
+         : bedrockEntity(spec, mesh, target.version, revision);
+      if (java) readModelSnapshot(id, revision);
+      return {
+         ...details,
+         bytes,
+         filename: modFilename(spec, target, revision),
+         summon: summonCommand(spec),
+         scope: 'rigid-passive-entity',
+         spec,
+      };
+   }
+   const spec = blockSpec.parse(mod.spec);
+   const textures = blockTextures(cuboids[0], palette);
+   const bytes = java
+      ? await fabricMod(spec, textures, revision)
+      : bedrockAddon(spec, textures, target.version, revision);
+   if (java) readModelSnapshot(id, revision);
+   return {
+      ...details,
+      bytes,
+      filename: modFilename(spec, target, revision),
       sound: spec.sound,
+      spec,
       ...blockCommands(spec, target.edition),
       warning:
          'Use a fresh flat world with commands enabled. The function replaces a 5 × 11 floor underfoot toward +Z and adds a display block at ~ ~ ~12.',
       scope: 'static-full-block',
    };
+}
+
+/** Adapt the original single-block request to its first rules revision.
+ * @param request Published appearance and block settings from the legacy HTTP or MCP tool.
+ * @returns The same package produced by the versioned exporter.
+ */
+export function exportBlock(request: BlockRequest) {
+   const { target, spec, ...selection } = request;
+   const legacy = fabric1211.id + ':' + fabric1211.loader;
+   return exportModelMod({
+      ...selection,
+      mod: {
+         target: target === legacy ? fabric1211.id : target,
+         rulesVersion: 1,
+         kind: 'block',
+         spec,
+      },
+   });
 }

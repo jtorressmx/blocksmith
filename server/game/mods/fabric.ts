@@ -1,120 +1,90 @@
-import { lstatSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-
-import { compareVersions } from 'compare-versions';
 import { zipSync } from 'fflate';
 
-import type { BlockSpec, ModTarget } from '../../../shared/block-mod.ts';
+import type { BlockSpec } from '../../../shared/block-mod.ts';
 import { type Side, sides } from '../../../shared/faces.ts';
+import { fabric1211, type EntitySpec } from '../../../shared/mod-rules.ts';
+import type { EntityMesh } from './entity-mesh.ts';
+import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
 import { entrypoint, fabricClasses } from './fabric-runtime.ts';
 import { json, testFunction } from './pack.ts';
-import { clients } from '../resources/installations.ts';
-import { manifest, record } from '../resources/json.ts';
 
-const version = '1.21.1';
-const minLoader = '0.19.3';
-export const fabricApi = '0.116.13';
-type FabricProfile = { target: ModTarget; loaderJar: string };
-
-/** Resolve a launcher library using validated coordinates, independent of profile URLs.
- * @param root Configured game directory.
- * @param artifact Fabric library name.
- * @param release Numeric version from the supported game or loader.
- * @returns Path to a locally installed archive or undefined for incomplete profiles.
+/** Stamp Fabric metadata and localized names for a single game registry.
+ * @param spec Registered element and display name.
+ * @param revision Published workshop revision.
+ * @returns Shared JAR manifest and language files with version-locked game requirements.
  */
-function library(root: string, artifact: string, release: string) {
-   const path = join(
-      root,
-      'libraries',
-      'net',
-      'fabricmc',
-      artifact,
-      release,
-      artifact + '-' + release + '.jar'
-   );
-   const info = lstatSync(path, { throwIfNoEntry: false });
-   if (info?.isFile() && info.size > 0 && info.size <= 16 * 1024 * 1024) return path;
-}
-
-/** Match complete local Java clients with their installed Fabric launcher profiles. No inputs.
- * @returns One trusted compiler classpath per supported game and loader pair.
- */
-export function fabricProfiles(): FabricProfile[] {
-   const client = clients().find(({ installation }) => installation.id === version);
-   if (!client || !library(client.root, 'intermediary', version)) return [];
-   const directory = join(client.root, 'versions');
-   const profiles = new Map<string, FabricProfile>();
-   for (const folder of readdirSync(directory, { withFileTypes: true })) {
-      if (!folder.isDirectory()) continue;
-      const meta = manifest(join(directory, folder.name, folder.name + '.json'));
-      if (
-         meta.inheritsFrom !== version ||
-         meta.mainClass !== 'net.fabricmc.loader.impl.launch.knot.KnotClient' ||
-         !Array.isArray(meta.libraries)
-      )
-         continue;
-      const entries: unknown[] = meta.libraries;
-      const libraries = entries.flatMap((entry) =>
-         record(entry) && typeof entry.name === 'string' ? [entry.name] : []
-      );
-      if (!libraries.includes('net.fabricmc:intermediary:' + version)) continue;
-      const loader = libraries
-         .find((name) => /^net\.fabricmc:fabric-loader:\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(name))
-         ?.split(':')[2];
-      if (!loader || compareVersions(loader, minLoader) < 0) continue;
-      const loaderJar = library(client.root, 'fabric-loader', loader);
-      if (!loaderJar) continue;
-      const id = 'fabric:' + version + ':' + loader;
-      profiles.set(id, { target: { id, edition: 'java', version, loader, fabricApi }, loaderJar });
-   }
-   return [...profiles.values()];
-}
-
-/** Register a placeable full block, its inventory model, native sounds and survival drop.
- * @param profile Local loader and matching Java version.
- * @param spec Validated registration, physics and display settings.
- * @param textures Unshaded 16-pixel PNG for each outward face.
- * @param revision Published workshop revision used for the mod version.
- * @returns A ready-to-install mod archive with no third-party classes.
- */
-export async function fabricMod(
-   profile: FabricProfile,
-   spec: BlockSpec,
-   textures: Record<Side, Uint8Array>,
-   revision: number
-) {
-   const { namespace, path, sound, name } = spec;
-   const id = namespace + ':' + path;
-   const model = namespace + ':block/' + path;
-   const assets = 'assets/' + namespace + '/';
-   const data = 'data/' + namespace + '/';
-   const language = json({ ['block.' + namespace + '.' + path]: name });
-   const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
-   const files: Record<string, Uint8Array> = {
-      ...(await fabricClasses(profile.loaderJar, spec)),
+function metadata(spec: BlockSpec | EntitySpec, revision: number): Record<string, Uint8Array> {
+   const { namespace, path, name } = spec;
+   const block = 'sound' in spec;
+   const assets = 'assets/' + namespace + '/lang/';
+   const language = json({ [(block ? 'block.' : 'entity.') + namespace + '.' + path]: name });
+   const { loader, fabricApi, version, java, rulesVersion, id } = fabric1211;
+   return {
       'fabric.mod.json': json({
          schemaVersion: 1,
          id: namespace,
          version: '1.0.' + revision,
          name,
          environment: '*',
-         entrypoints: { main: [entrypoint(namespace)] },
+         entrypoints: block ? { main: [entrypoint(namespace)] } : entityEntrypoints(namespace),
          depends: {
-            fabricloader: '>=' + minLoader,
+            fabricloader: '>=' + loader,
             'fabric-api': '>=' + fabricApi,
             minecraft: version,
-            java: '>=21',
+            java: '>=' + java,
+         },
+         custom: {
+            'blocksmith:rules': { target: id, rulesVersion, kind: block ? 'block' : 'entity' },
          },
       }),
+      [assets + 'en_us.json']: language,
+      [assets + 'es_mx.json']: language,
+      [assets + 'es_es.json']: language,
+   };
+}
+
+/** Build a summonable creature with server-side AI and a client-only renderer.
+ * @param spec Validated attributes and behavior settings.
+ * @param mesh Selected rigid geometry and native texture.
+ * @param revision Published workshop revision.
+ * @returns Installable JAR containing only generated resources and classes.
+ */
+export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision: number) {
+   return Buffer.from(
+      zipSync({
+         ...metadata(spec, revision),
+         ...(await fabricEntityClasses(spec, mesh)),
+         ['assets/' + spec.namespace + '/textures/entity/' + spec.path + '.png']: mesh.png,
+      })
+   );
+}
+
+/** Register a placeable full block, its inventory model, native sounds and survival drop.
+ * @param spec Validated registration, physics and display settings.
+ * @param textures Unshaded 16-pixel PNG for each outward face.
+ * @param revision Published workshop revision used for the mod version.
+ * @returns A ready-to-install mod archive with no third-party classes.
+ */
+export async function fabricMod(
+   spec: BlockSpec,
+   textures: Record<Side, Uint8Array>,
+   revision: number
+) {
+   const { namespace, path, sound } = spec;
+   const id = namespace + ':' + path;
+   const model = namespace + ':block/' + path;
+   const assets = 'assets/' + namespace + '/';
+   const data = 'data/' + namespace + '/';
+   const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
+   const files: Record<string, Uint8Array> = {
+      ...metadata(spec, revision),
+      ...(await fabricClasses(spec)),
       [assets + 'blockstates/' + path + '.json']: json({ variants: { '': { model } } }),
       [assets + 'models/block/' + path + '.json']: json({
          parent: 'minecraft:block/cube',
          textures: { ...faces, particle: faces.up },
       }),
       [assets + 'models/item/' + path + '.json']: json({ parent: model }),
-      [assets + 'lang/en_us.json']: language,
-      [assets + 'lang/es_mx.json']: language,
-      [assets + 'lang/es_es.json']: language,
       [data + 'loot_table/blocks/' + path + '.json']: json({
          type: 'minecraft:block',
          pools: [
