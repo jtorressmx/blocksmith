@@ -26,6 +26,7 @@ import {
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import type { runEvent } from '@shared/behavior.ts';
 import { blockProblem } from '@shared/block-mod.ts';
 import type { Cuboid } from '@shared/cuboids.ts';
 import { entityProblem, entitySpec } from '@shared/mod-rules.ts';
@@ -44,6 +45,7 @@ import { availableSounds } from '@shared/sound-engine.ts';
 import { modelStyles } from '@shared/voxels.ts';
 import { downloadModelProject, message } from '@/api/client.ts';
 import { Select } from '@/components/Controls.tsx';
+import { BehaviorPanel, behaviorDesign } from './BehaviorPanel.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { ModelMod, useModExport } from './ModelMod.tsx';
@@ -368,15 +370,19 @@ export function ModelWorkshop({
       model.variants.length ||
       states.length
    );
-   const [tiled, tile] = useState(overview);
+   const [tiled, tile] = useState(overview && !model.mod?.spec.behavior);
    const modExport = useModExport(model, design.size);
+   const [result, show] = useState<ReturnType<typeof runEvent>>();
+   const program = model.mod?.spec.behavior;
    const block = purpose?.category === 'block';
    const tabs = [
       { name: 'Modelo', icon: Box, available: overview },
       {
          name: 'Minecraft',
          icon: Blocks,
-         available: model.style === 'minecraft' && (block || purpose?.category === 'creature'),
+         available:
+            model.style === 'minecraft' &&
+            (block || purpose?.category === 'creature' || model.mod?.kind === 'item'),
       },
       { name: 'Estructura', icon: GitFork, available: structure },
       { name: 'Eventos', icon: Zap, available: events.length },
@@ -394,9 +400,18 @@ export function ModelWorkshop({
    const tab = requestedTab === 'Modelo' && !overview ? tabs[0].name : requestedTab;
    const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
    const problem =
-      tab === 'Minecraft' && (block ? blockProblem(model, design) : entityProblem(model, design));
+      tab === 'Minecraft' &&
+      model.mod?.kind !== 'item' &&
+      (block ? blockProblem(model, design) : entityProblem(model, design));
    const floor = tab === 'Minecraft' && !problem && block && tiled;
-   const preview = useMemo(() => (floor ? testFloor(design) : design), [design, floor]);
+   const preview = useMemo(() => {
+      const painted = behaviorDesign(
+         design,
+         program,
+         tab === 'Minecraft' ? result?.state : undefined
+      );
+      return floor ? testFloor(painted) : painted;
+   }, [design, floor, program, result, tab]);
    const hitbox =
       tab === 'Minecraft' &&
       !problem &&
@@ -578,6 +593,14 @@ export function ModelWorkshop({
                                        </div>
                                     )}
                                  </section>
+                              )}
+                              {program && model.mod && (
+                                 <BehaviorPanel
+                                    program={program}
+                                    kind={model.mod.kind}
+                                    result={result}
+                                    show={show}
+                                 />
                               )}
                               <ModelMod
                                  model={model}

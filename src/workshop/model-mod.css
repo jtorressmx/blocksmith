@@ -27,6 +27,26 @@
    min-inline-size: 0;
    grid-template-columns: minmax(0, 1fr);
 }
+.behavior-panel {
+   grid-template-columns: minmax(0, 1fr);
+   overflow-wrap: anywhere;
+}
+.behavior-panel .behavior-event {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) 98px;
+}
+.behavior-panel p,
+.behavior-panel .error,
+.behavior-result {
+   font-size: 13px;
+}
+.behavior-result strong {
+   display: block;
+   margin-block: 8px 4px;
+}
+.behavior-panel summary {
+   cursor: pointer;
+}
 .mod-settings .row {
    align-items: start;
 }
