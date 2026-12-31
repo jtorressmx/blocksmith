@@ -1,3 +1,4 @@
+import type { BlockSpec } from '../../../shared/block-mod.ts';
 import type { Appearance, WorkshopModel } from '../../../shared/model-family.ts';
 import {
    type Action,
@@ -8,6 +9,7 @@ import {
 import type { Recording } from '../../../shared/sound-schema.ts';
 import type { Point } from '../../../shared/types.ts';
 import { volume } from '../../preferences/volume.ts';
+import { sampler } from '../environment/samples.ts';
 
 type State = {
    status: 'idle' | 'loading' | 'playing' | 'paused';
@@ -47,6 +49,8 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
       rate = 1,
       ending = false;
    let current: Action | undefined;
+   let material: ReturnType<typeof sampler> | undefined;
+   let materialEnd = 0;
    let takeRate = 1,
       wait = 0;
    let prior: { time: number; rate: number } | undefined;
@@ -81,12 +85,15 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
          ? offset
          : offset + Math.max(0, context.currentTime - origin) * 1000 * rate;
    }
-   /** Release a playback and ramp down the outgoing node. No inputs.
+   /** Release the active model or material preview and ramp down the outgoing node. No inputs.
     * @returns Nothing.
     */
    function stop() {
       token++;
       window.clearInterval(timer);
+      window.clearTimeout(materialEnd);
+      material?.stop();
+      material = undefined;
       pump = undefined;
       if (context && output) {
          const node = output;
@@ -98,6 +105,56 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
       current = undefined;
       prior = undefined;
       set({ status: 'idle', label: undefined, warning: '' });
+   }
+   /** Connect each new voice to the same volume and mute controls.
+    * @param ctx Workshop audio context resumed by a user gesture.
+    * @returns Existing gain during transitions, or a fresh output.
+    */
+   function channel(ctx: AudioContext) {
+      if (!output) {
+         output = ctx.createGain();
+         output.gain.value = 0;
+         output.connect(ctx.destination);
+      }
+      return output;
+   }
+   /** Audition a native Java step independently of the model's own sound links.
+    * @param version Exact installed Java version.
+    * @param sound Selected native material group.
+    * @returns Completion after starting playback, cancellation or a visible error.
+    */
+   async function footstep(version: string, sound: BlockSpec['sound']) {
+      stop();
+      const run = token;
+      set({ status: 'loading' });
+      let warning = 'No se pudo reproducir el paso. Revisa la salida de sonido.';
+      try {
+         const ctx = (context ??= new AudioContext());
+         await ctx.resume();
+         if (run !== token) return;
+         const node = channel(ctx);
+         node.gain.value = state.muted ? 0 : state.level;
+         material = sampler(ctx, version, abort.signal, (text) => {
+            warning = text;
+         });
+         const duration = await material.play(
+            `block.${sound}.step`,
+            node,
+            1,
+            6,
+            () => run === token,
+            1
+         );
+         if (run !== token) return;
+         if (!duration) throw new Error(warning);
+         set({ status: 'playing' });
+         materialEnd = window.setTimeout(stop, duration * 1000);
+      } catch {
+         if (run === token) {
+            stop();
+            set({ warning });
+         }
+      }
    }
    /** Obtain one canonical PCM file. Concurrent requests share the same transfer.
     * @param id Content-addressed resource.
@@ -190,12 +247,7 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
          if (run !== token) return;
          if (loaded.some((r) => r.status === 'rejected'))
             set({ warning: 'Hay muestras ausentes o dañadas.' });
-         if (!output) {
-            output = ctx.createGain();
-            output.gain.value = 0;
-            output.connect(ctx.destination);
-         }
-         const node = output;
+         const node = channel(ctx);
          let primary = true;
          const mix = (engine ??= soundEngine(model, selection, resources, (p) => {
             if (!action.soundId || !primary) return;
@@ -281,11 +333,11 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
          }
       }
    }
-   /** Freeze scheduled buffers and the active effect at the current sample. No inputs.
+   /** Freeze model playback or cancel a one-shot material preview. No inputs.
     * @returns Nothing.
     */
    function pause() {
-      if (state.status === 'loading') {
+      if (state.status === 'loading' || material) {
          stop();
          return;
       }
@@ -337,6 +389,7 @@ export function workshopAudio(model: WorkshopModel, direction: () => Point | und
    }
    return {
       start,
+      footstep,
       stop,
       pause,
       resume,

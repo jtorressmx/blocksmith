@@ -14,6 +14,8 @@ export type Panel =
    | { kind: 'import' }
    | { kind: 'rename' | 'remove'; project: Project };
 
+export type ClipboardKind = 'id' | 'resource' | 'command';
+
 export type Workspace = {
    config: Setup;
    display: DisplayStyle;
@@ -27,7 +29,7 @@ export type Workspace = {
    show: (panel: Panel | null) => void;
    refresh: (settings?: boolean) => Promise<void>;
    notify: (text: string) => void;
-   copyId: (id: string, kind?: 'id' | 'resource') => Promise<void>;
+   copyId: (id: string, kind?: ClipboardKind) => Promise<void>;
 };
 
 export const workingTitle = 'Construcción en curso';

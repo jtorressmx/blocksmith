@@ -14,7 +14,16 @@ import { SessionProvider } from '@/settings/Sessions.tsx';
 import { Settings } from '@/settings/Settings.tsx';
 import { pruneThumbnails } from '@/gallery/thumbnails.ts';
 import { Viewer } from '@/viewer/Viewer.tsx';
-import type { Panel, Workspace } from '@/app/workspace.ts';
+import type { ClipboardKind, Panel, Workspace } from '@/app/workspace.ts';
+
+const clipboard = {
+   id: { title: 'Copiar ID', success: 'ID copiado' },
+   resource: {
+      title: 'Copiar referencia',
+      success: 'Referencia copiada. Pégala en tu mensaje al agente.',
+   },
+   command: { title: 'Copiar comando', success: 'Comando copiado' },
+};
 
 /** Restore the lighting preference on this device. No inputs.
  * @returns The selected mode or Vanilla for legacy, missing or unreadable settings.
@@ -82,7 +91,7 @@ export function App() {
    const [panel, show] = useState<Panel | null>(null);
    const [error, fail] = useState('');
    const [toast, notify] = useState('');
-   const [manualId, setManualId] = useState<{ value: string; kind: 'id' | 'resource' }>();
+   const [manualId, setManualId] = useState<{ value: string; kind: ClipboardKind }>();
    const current = useRef(0);
    const loading = !config && !error;
    useEffect(() => {
@@ -268,19 +277,15 @@ export function App() {
       configure((previous) => previous && { ...previous, locale: code });
       saveLanguage(code);
    }
-   /** Copy a stable identifier independently of its name or revision.
-    * @param id Exact project, model or library ID, or a serialized game reference.
+   /** Copy a stable identifier, game reference or command to the clipboard.
+    * @param id Exact text to copy.
     * @param kind Clipboard content for the confirmation and manual fallback.
     * @returns Completion after notifying the player or offering manual selection.
     */
-   async function copyId(id: string, kind: 'id' | 'resource' = 'id') {
+   async function copyId(id: string, kind: ClipboardKind = 'id') {
       try {
          await navigator.clipboard.writeText(id);
-         notify(
-            kind === 'resource'
-               ? 'Referencia copiada. Pégala en tu mensaje al agente.'
-               : 'ID copiado'
-         );
+         notify(clipboard[kind].success);
       } catch {
          setManualId({ value: id, kind });
       }
@@ -339,14 +344,9 @@ export function App() {
          )}
          {panel && <ProjectDialog items={items} app={app} panel={panel} />}
          {manualId && (
-            <Dialog
-               title={manualId.kind === 'resource' ? 'Copiar referencia' : 'Copiar ID'}
-               close={() => setManualId(undefined)}
-            >
+            <Dialog title={clipboard[manualId.kind].title} close={() => setManualId(undefined)}>
                <label>
-                  {manualId.kind === 'resource'
-                     ? 'Selecciona la referencia y cópiala manualmente.'
-                     : 'No se pudo copiar el ID. Selecciónalo y cópialo manualmente.'}
+                  Selecciona el texto y cópialo manualmente.
                   <input
                      readOnly
                      value={manualId.value}

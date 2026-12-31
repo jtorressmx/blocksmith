@@ -1,0 +1,55 @@
+.block-preview button,
+.block-step button {
+   flex: 1;
+   font-size: 13px;
+}
+.block-step {
+   margin-top: 10px;
+}
+.block-settings {
+   border: 0;
+   padding: 0;
+   margin: 0;
+   min-inline-size: 0;
+   grid-template-columns: minmax(0, 1fr);
+}
+.block-settings .row {
+   align-items: start;
+}
+.block-settings .block-material {
+   align-items: end;
+   gap: 8px;
+}
+.block-settings summary {
+   cursor: pointer;
+   font-weight: 550;
+}
+.block-settings details[open] summary {
+   margin-bottom: 12px;
+}
+.block-settings p,
+.block-test p,
+.block-settings .error {
+   font-size: 13px;
+   font-weight: 400;
+}
+.block-test button {
+   width: 100%;
+   text-align: left;
+   white-space: normal;
+   padding: 10px 12px;
+   margin-top: 10px;
+   border-radius: var(--small);
+   background: var(--surface);
+   border: 1px solid var(--line);
+}
+.block-test button:hover {
+   background: var(--hover);
+}
+.block-test button code {
+   display: block;
+   word-break: break-all;
+   font-size: 13px;
+   margin-top: 4px;
+   color: var(--muted);
+}

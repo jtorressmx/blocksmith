@@ -46,7 +46,7 @@ function balance(buffer: AudioBuffer) {
  * @param version Project version key. Java audio is optional for Bedrock.
  * @param signal Cancels fetches and scheduled effects when the viewer closes.
  * @param warn Receives a localized message for unavailable game files.
- * @returns Playback for individual sounds and recurring positional sources.
+ * @returns Timed auditions, short interaction triggers and recurring positional sources.
  */
 export function sampler(
    context: AudioContext,
@@ -223,5 +223,5 @@ export function sampler(
       };
    }
 
-   return { trigger, stop, repeat };
+   return { play, trigger, stop, repeat };
 }

@@ -142,16 +142,19 @@ export function SoundMix({ audio, spatial }: { audio: WorkshopAudio; spatial: bo
  * @param props Inspector inputs.
  * @param props.audio Local player.
  * @param props.eventId Declarative event, omitted for the selected state alone.
+ * @param props.label Optional action label for a known event.
  * @param props.selection Appearance used for preview.
  * @returns Play or stop button.
  */
 export function EventSound({
    audio,
    eventId,
+   label,
    selection,
 }: {
    audio: WorkshopAudio;
    eventId?: string;
+   label?: string;
    selection: Appearance;
 }) {
    const state = useSyncExternalStore(audio.subscribe, audio.get);
@@ -159,7 +162,7 @@ export function EventSound({
    return (
       <button onClick={() => (active ? audio.stop() : void audio.start({ eventId }, selection))}>
          {active ? <Square size={16} /> : <AudioLines size={16} />}
-         {active ? 'Detener' : eventId ? 'Escuchar evento' : 'Escuchar estado'}
+         {active ? 'Detener' : (label ?? (eventId ? 'Escuchar evento' : 'Escuchar estado'))}
       </button>
    );
 }

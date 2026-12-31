@@ -1,5 +1,6 @@
 import type { AgentId, AgentStatus, McpSession } from '@shared/agents.ts';
 import type { LibraryProject, Setup } from '@shared/api.ts';
+import { blockFilename, type BlockRequest, type ModTarget } from '@shared/block-mod.ts';
 import { exportName } from '@shared/filename.ts';
 import type { LiveCursor, LiveEvent } from '@shared/live.ts';
 import { serializeMap } from '@shared/map.ts';
@@ -250,6 +251,14 @@ export async function readModel(id: string, signal: AbortSignal): Promise<Worksh
    return (await request('voxel-models?' + new URLSearchParams({ id }), { signal })).json();
 }
 
+/** Refresh the compatible installations when the workshop's Minecraft tab opens.
+ * @param signal Cancel discovery when the tab closes.
+ * @returns Installed export targets with their exact versions.
+ */
+export async function modTargets(signal: AbortSignal): Promise<ModTarget[]> {
+   return (await request('mod-targets', { cache: 'no-store', signal })).json();
+}
+
 /** Read a revision.
  * @param id Project identifier.
  * @param support Include placement checks for the export dialog.
@@ -355,6 +364,20 @@ export async function downloadModelProject(model: Pick<ModelSummary, 'id' | 'nam
    const query = new URLSearchParams({ id: model.id, revision: String(model.revision) });
    const response = await request('model-project?' + query);
    offer(await response.blob(), model.name, modelProjectExtension);
+}
+
+/** Package the selected appearance against one installed target.
+ * @param block Published revision, appearance and requested game properties.
+ * @param target Verified client and loader for packaging and naming the file.
+ * @returns Completion once the browser has offered the mod or add-on.
+ */
+export async function downloadBlockMod(block: Omit<BlockRequest, 'target'>, target: ModTarget) {
+   const response = await request('block-mod', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...block, target: target.id }),
+   });
+   offer(await response.blob(), blockFilename(block.spec, target, block.revision), '');
 }
 
 /** Import a selected workshop archive as a new published model.

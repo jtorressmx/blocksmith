@@ -1,5 +1,6 @@
 import {
    ArrowLeft,
+   Blocks,
    Box,
    Check,
    CircleCheck,
@@ -25,6 +26,8 @@ import {
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import { blockProblem } from '@shared/block-mod.ts';
+import type { Cuboid } from '@shared/cuboids.ts';
 import {
    type Appearance,
    appearance,
@@ -40,6 +43,7 @@ import { availableSounds } from '@shared/sound-engine.ts';
 import { modelStyles } from '@shared/voxels.ts';
 import { downloadModelProject, message } from '@/api/client.ts';
 import { Select } from '@/components/Controls.tsx';
+import { BlockMod } from './BlockMod.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { ModelResources } from './ModelResources.tsx';
@@ -57,6 +61,25 @@ const categories = {
    creature: 'Criatura',
    decoration: 'Decoración',
 };
+
+/** Repeat the selected unit cube across the game's test floor without changing the publication.
+ * @param design Validated single-cube appearance with independent surface artwork.
+ * @returns A solid preview grid for the existing orbit renderer.
+ */
+function testFloor(design: StaticDesign): StaticDesign {
+   const cube = design.cuboids?.[0];
+   if (!cube) return design;
+   const [width, height, depth] = cube.size;
+   const cuboids: Cuboid[] = [];
+   for (let z = 0; z < 11; z++)
+      for (let x = 0; x < 5; x++) cuboids.push({ ...cube, at: [x * width, 0, z * depth] });
+   return {
+      size: [width * 5, height, depth * 11],
+      palette: design.palette,
+      cells: design.cells.repeat(cuboids.length),
+      cuboids,
+   };
+}
 
 /** Show the model category and any explanation for a custom category.
  * @param props Published classification.
@@ -270,7 +293,7 @@ function ModelViewport({
    );
 }
 
-/** Explore the style and contents of one published family without changing its design.
+/** Explore and export one published family without changing its design.
  * @param props Workshop inputs.
  * @param props.model One published revision, remounted on replacement.
  * @param props.app Shared clipboard and project export feedback.
@@ -320,9 +343,8 @@ export function ModelWorkshop({
       [model, selection]
    );
    const variantId = variant?.id ?? 'base';
-   const stateSounds = availableSounds(model, selection).filter(
-      ({ link }) => 'stateId' in link.trigger
-   );
+   const sounds = availableSounds(model, selection);
+   const stateSounds = sounds.filter(({ link }) => 'stateId' in link.trigger);
    /** Stop state audio before showing a new model selection.
     * @param next Variant or condition chosen in the model tab.
     * @returns Nothing.
@@ -345,8 +367,14 @@ export function ModelWorkshop({
       model.variants.length ||
       states.length
    );
+   const [tiled, tile] = useState(overview);
    const tabs = [
       { name: 'Modelo', icon: Box, available: overview },
+      {
+         name: 'Minecraft',
+         icon: Blocks,
+         available: model.style === 'minecraft' && purpose?.category === 'block',
+      },
       { name: 'Estructura', icon: GitFork, available: structure },
       { name: 'Eventos', icon: Zap, available: events.length },
       { name: 'Animaciones', icon: Film, resources: model.animations },
@@ -362,6 +390,9 @@ export function ModelWorkshop({
       !!model.minecraftResources;
    const tab = requestedTab === 'Modelo' && !overview ? tabs[0].name : requestedTab;
    const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
+   const problem = tab === 'Minecraft' && blockProblem(model, design);
+   const floor = tab === 'Minecraft' && !problem && tiled;
+   const preview = useMemo(() => (floor ? testFloor(design) : design), [design, floor]);
 
    /** Open a tool with a compatible appearance and clear transient playback.
     * @param next Visible tool selected from either navigation layout.
@@ -459,10 +490,10 @@ export function ModelWorkshop({
          <div className="workbench">
             <ModelViewport
                view={view}
-               design={design}
-               label={label}
+               design={preview}
+               label={floor ? 'Suelo de prueba de 5 × 11 · ' + label : label}
                caption={details ? appearanceName : design.size.join(' × ') + ' px'}
-               structure={structure}
+               structure={floor ? undefined : structure}
                display={display}
                pick={pick}
                sequence={model.animations?.length ? toggleSequence : undefined}
@@ -499,6 +530,47 @@ export function ModelWorkshop({
                      </div>
                   )}
                   <div className="inspector-body" key={tab}>
+                     {tab === 'Minecraft' &&
+                        (problem ? (
+                           <p role="status">{problem}</p>
+                        ) : (
+                           <>
+                              <section>
+                                 <h2>Área de pruebas</h2>
+                                 <div
+                                    className="segment block-preview"
+                                    role="group"
+                                    aria-label="Vista previa"
+                                 >
+                                    <button aria-pressed={!tiled} onClick={() => tile(false)}>
+                                       Bloque
+                                    </button>
+                                    <button aria-pressed={tiled} onClick={() => tile(true)}>
+                                       Suelo 5 × 11
+                                    </button>
+                                 </div>
+                                 {sounds.some(
+                                    ({ link }) =>
+                                       'eventId' in link.trigger && link.trigger.eventId === 'step'
+                                 ) && (
+                                    <div className="model-options block-step">
+                                       <EventSound
+                                          audio={audio}
+                                          eventId="step"
+                                          selection={selection}
+                                          label="Escuchar paso del modelo"
+                                       />
+                                    </div>
+                                 )}
+                              </section>
+                              <BlockMod
+                                 model={model}
+                                 selection={selection}
+                                 audio={audio}
+                                 copy={copy}
+                              />
+                           </>
+                        ))}
                      {tab === 'Secuencia' && structure && (
                         <ModelSequence
                            transport={transport}
