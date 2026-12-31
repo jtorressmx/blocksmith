@@ -58,6 +58,7 @@
       "lint": "eslint .",
       "format": "prettier --check .",
       "check": "tsc --noEmit",
+      "example:cempasuchil": "node examples/cempasuchil/build.ts",
       "example:nimbo": "node examples/nimbo/bedrock/build.ts",
       "catalog:bedrock": "node server/game/mods/catalog/bedrock/generate.ts",
       "catalog:fabric": "node server/game/mods/catalog/generate.ts",
