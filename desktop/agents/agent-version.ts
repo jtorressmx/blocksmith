@@ -100,17 +100,17 @@ async function localVersion(file: string): Promise<McpIdentity | undefined> {
       if (!source?.includes('new McpServer(')) return;
       const modules = [];
       const files = new Set(
-         [...source.matchAll(/from ['"]\.\/core\/([a-z-]+\.ts)['"]/g)].map((m) => m[1])
+         [...source.matchAll(/from ['"]\.\/((?:core|mcp)\/[a-z-]+\.ts)['"]/g)].map((m) => m[1])
       );
       if (files.size > 32) return;
       for (const fileName of files) {
-         const module = await readProfile(join(parent, 'core', fileName), 512 * 1024);
+         const module = await readProfile(join(parent, fileName), 512 * 1024);
          if (!module) return;
          const text = module.toString('utf8');
          modules.push(text);
          // A registrar can delegate to a sibling module, such as the workshop's sound tools.
          for (const [, sibling] of text.matchAll(/from ['"]\.\/([a-z-]+-tools\.ts)['"]/g)) {
-            files.add(sibling);
+            files.add(join(dirname(fileName), sibling));
             if (files.size > 32) return;
          }
       }

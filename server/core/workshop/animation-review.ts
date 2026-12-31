@@ -1,4 +1,4 @@
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { PNG } from 'pngjs';
 import { Box3, Vector3 } from 'three';
 import { z } from 'zod';

@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { bedrockLinks } from '../../shared/api.ts';
@@ -67,7 +67,7 @@ export function registerLibrary(server: McpServer): void {
             confirmRemoval: z.literal(true).optional(),
          },
       },
-      async (input, { signal }) => {
+      async (input, { mcpReq: { signal } }) => {
          try {
             const request = dependencyRequest.safeParse(input);
             if (!request.success)
@@ -89,7 +89,7 @@ export function registerLibrary(server: McpServer): void {
          inputSchema: { path: z.string().min(1).max(4096) },
          annotations: addition,
       },
-      async ({ path }, { signal }) => {
+      async ({ path }, { mcpReq: { signal } }) => {
          try {
             const info = await openWorld(path, signal);
             return reply(() => ({
@@ -109,7 +109,7 @@ export function registerLibrary(server: McpServer): void {
          inputSchema: previewInput.shape,
          annotations: query,
       },
-      (input, { signal }) => areaReply(previewArea(input, signal))
+      (input, { mcpReq: { signal } }) => areaReply(previewArea(input, signal))
    );
    server.registerTool(
       'prepare_world_area',
@@ -119,7 +119,7 @@ export function registerLibrary(server: McpServer): void {
          inputSchema: prepareInput.shape,
          annotations: addition,
       },
-      (input, { signal }) => areaReply(prepareArea(input, signal))
+      (input, { mcpReq: { signal } }) => areaReply(prepareArea(input, signal))
    );
    server.registerTool(
       'close_world',
@@ -209,7 +209,10 @@ export function registerLibrary(server: McpServer): void {
                ),
          },
       },
-      async ({ name, version, edition, map, world, template, guide = true }, { signal }) => {
+      async (
+         { name, version, edition, map, world, template, guide = true },
+         { mcpReq: { signal } }
+      ) => {
          try {
             const selected = targetVersion(version, edition);
             if (template && (world || !templates(selected).includes(template)))
@@ -257,7 +260,7 @@ export function registerLibrary(server: McpServer): void {
             save: z.string().min(1).max(255).optional(),
          },
       },
-      async ({ id, revision, chunks, save }, { signal }) => {
+      async ({ id, revision, chunks, save }, { mcpReq: { signal } }) => {
          try {
             const updated = await loadSavedChunks(id, revision, signal, chunks, save);
             return reply(() => updated);

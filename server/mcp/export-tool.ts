@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { compareVersions } from 'compare-versions';
 import { z } from 'zod';
 
@@ -97,7 +97,7 @@ export function registerExport(server: McpServer): void {
                ),
          },
       },
-      async ({ id, revision, type }, { signal }) => {
+      async ({ id, revision, type }, { mcpReq: { signal } }) => {
          try {
             const { bytes, format, ...details } = await exportWorld(id, revision, signal, type);
             return reply(() => ({ ...publish(id, `.${format}`, bytes), ...details, revision }));

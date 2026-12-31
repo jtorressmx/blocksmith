@@ -1,5 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult, ImageContent } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult, ImageContent, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import manifest from '../../package.json' with { type: 'json' };
@@ -199,7 +198,7 @@ export function registerReferences(server: McpServer): void {
                .describe('Wikipedia language matching the keywords, default en.'),
          }),
       },
-      ({ query, compare = [], language = 'en' }, { signal }) =>
+      ({ query, compare = [], language = 'en' }, { mcpReq: { signal } }) =>
          search([query, ...compare], language, signal)
    );
 }
