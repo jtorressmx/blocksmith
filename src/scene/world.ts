@@ -140,12 +140,13 @@ export function loadPalette(build: Build, signal?: AbortSignal, previous?: Asset
 }
 
 /**
- * Configure a transparent antialiased drawing surface. Takes no inputs.
+ * Configure a transparent drawing surface.
+ * @param antialias Enable native multisampling for fixed renderers.
  * @returns A WebGL renderer that can be shared between display modes.
  */
-export function createRenderer() {
+export function createRenderer(antialias = true) {
    try {
-      return new WebGLRenderer({ alpha: true, antialias: true });
+      return new WebGLRenderer({ alpha: true, antialias });
    } catch {
       throw new Error('WebGL 2 no está disponible. Activa la aceleración gráfica del navegador.');
    }

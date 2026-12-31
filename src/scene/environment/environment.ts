@@ -15,6 +15,7 @@ import {
 } from 'three';
 
 import { type Climate, dayMinutes, skyColors } from './climate.ts';
+import { solarFragment, type solarUniforms } from '../rendering/shadows.ts';
 import type { Space } from '../space.ts';
 
 const colors = skyColors.map(([hour, palette]) => ({
@@ -176,6 +177,7 @@ const gridVertex = `
    }
 `;
 const gridFragment = `
+   ${solarFragment}
    uniform vec3 ink;
    uniform float lift;
    uniform float radius;
@@ -194,7 +196,8 @@ const gridFragment = `
       float elevation = abs(normalize(point - cameraPosition).y);
       fade *= smoothstep(-0.025, 0.1, elevation - lift);
       float strength = grid(point.xz) * 0.18 + grid(point.xz / 8.0) * 0.12;
-      gl_FragColor = vec4(ink, fade * strength);
+      float shaded = shadowAt(point);
+      gl_FragColor = vec4(ink * (1.0 - shaded), fade * min(1.0, strength + shaded));
       #include <colorspace_fragment>
    }
 `;
@@ -262,11 +265,17 @@ function gridGeometry({ surface, rows }: Space['terrain'], center: Vector3, radi
 /**
  * Shade the sky behind opaque geometry and add a fading grid matching the walking surface.
  * @param scene Main viewport scene.
- * @param surroundings Rendered exterior, composited once behind the active zone.
  * @param space Project bounds and sparse terrain used to position the grid.
+ * @param solar Shared daylight shadow projection from the active world.
+ * @param surroundings Rendered exterior, composited once behind the active zone.
  * @returns Sky animation, grid visibility, layer and GPU cleanup controls.
  */
-export function environment(scene: Scene, space: Space, surroundings?: Texture) {
+export function environment(
+   scene: Scene,
+   space: Space,
+   solar: ReturnType<typeof solarUniforms>,
+   surroundings?: Texture
+) {
    const { bounds, terrain } = space;
    const palette = colors[0].palette.map(() => new Color());
    const [zenith, haze, floorColor, ink] = palette;
@@ -306,6 +315,7 @@ export function environment(scene: Scene, space: Space, surroundings?: Texture) 
          fragmentShader: gridFragment,
          uniforms: {
             level,
+            ...solar,
             ink: { value: ink },
             lift: uniforms.lift,
             radius: { value: radius },

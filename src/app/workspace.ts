@@ -3,7 +3,7 @@ import type { Biome } from '@shared/biome.ts';
 import type { WorldType } from '@shared/overworld.ts';
 import type { Project } from '@shared/types.ts';
 import { pageSpace } from '@/api/space.ts';
-import type { DisplayMode, DisplayStyle } from '@/scene/display.ts';
+import type { DisplayMode, DisplayStyle, Graphics } from '@/scene/display.ts';
 
 export const biomeNames: Record<Biome, string> = {
    snowy_plains: 'Llanura nevada',
@@ -41,6 +41,8 @@ export type Workspace = {
    display: DisplayStyle;
    renderMode: DisplayMode;
    setDynamicLight: (enabled: boolean) => void;
+   graphics: Graphics;
+   setGraphics: (graphics: Graphics) => void;
    brightness: number;
    setBrightness: (value: number) => void;
    locale: string;

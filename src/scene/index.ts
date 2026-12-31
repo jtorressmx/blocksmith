@@ -1,3 +1,5 @@
+import { antialiasing } from './rendering/antialias.ts';
+import { solarShadows } from './rendering/shadows.ts';
 import { PerspectiveCamera, Vector3, WebGLRenderTarget } from 'three';
 
 import type { Build, Point, Zone } from '../../shared/types.ts';
@@ -5,7 +7,7 @@ import { createAudio } from './environment/audio.ts';
 import { createClimate } from './environment/climate.ts';
 import { ContextLostError } from './context.ts';
 import { controls } from './navigation/controls.ts';
-import { defaultBrightness, type DisplayMode } from './display.ts';
+import { defaultBrightness, defaultGraphics, type Graphics, type DisplayMode } from './display.ts';
 import { environment } from './environment/environment.ts';
 import { frameScheduler } from './frames.ts';
 import type { OrbitTarget } from './rendering/framing.ts';
@@ -118,7 +120,12 @@ async function prepare(
    const background = context.value;
    const exterior = background?.world;
    const reference = background?.reference;
-   const backdrop = environment(world.scene, world.space, reference?.texture);
+   const backdrop = environment(
+      world.scene,
+      world.space,
+      world.chunks.shadows.uniforms,
+      reference?.texture
+   );
    const particles = precipitation(world.scene, world.space, world.chunks.table.texture);
    const effects = ambientParticles(world, model.build.release);
    const water = waterFlow(world.space, world.shapes, world.indices, model.zone);
@@ -198,7 +205,7 @@ export async function mountScene(
    let surface: ReturnType<typeof createRenderer> | undefined;
    try {
       signal.throwIfAborted();
-      surface = createRenderer();
+      surface = createRenderer(false);
       const canvas = surface.domElement;
       const compiling = new AbortController();
       const interrupted = new Promise<never>((_, reject) => {
@@ -223,6 +230,9 @@ export async function mountScene(
       throw error;
    }
    const renderer = surface;
+   const smoothing = antialiasing(renderer);
+   const shadows = solarShadows(renderer);
+   let graphics: Graphics = defaultGraphics;
    const canvas = renderer.domElement;
    const lens = document.createElement('div');
    lens.className = 'focus-lens';
@@ -264,6 +274,7 @@ export async function mountScene(
    function contextRestored() {
       window.clearTimeout(recoveryTimer);
       recoveryTimer = undefined;
+      shadows.clear();
       refresh();
    }
    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -616,7 +627,9 @@ export async function mountScene(
          renderer.render(exterior.scene, camera);
          renderer.setRenderTarget(null);
       }
-      renderer.render(world.scene, camera);
+      if (moving) world.chunks.shadows.dirty = true;
+      shadows.update(world, graphics, { ...conditions, minute });
+      smoothing.render(world.scene, camera, graphics.antialias);
       if (firstFrame) {
          if (renderer.getContext().isContextLost()) return false;
          firstFrame = false;
@@ -652,7 +665,9 @@ export async function mountScene(
          frames.pause();
          return;
       }
-      const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
+      const ratio =
+         Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height))) *
+         graphics.scale;
       if (
          width === lastWidth &&
          height === lastHeight &&
@@ -693,6 +708,16 @@ export async function mountScene(
       refresh();
    }
 
+   /** Apply the local resolution, smoothing and solar shadow settings.
+    * @param next Updated graphics preferences.
+    * @returns Nothing.
+    */
+   function quality(next: Graphics) {
+      graphics = next;
+      resize();
+      refresh();
+   }
+
    /**
     * Stage a cutoff for the incoming build, applying it directly only to the matching view.
     * @param height Highest visible Y coordinate, inclusive, or Infinity to show every layer.
@@ -725,6 +750,8 @@ export async function mountScene(
       current.dispose();
       saved?.dispose();
       overview?.dispose();
+      smoothing.dispose();
+      shadows.dispose();
       renderer.dispose();
       if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
       canvas.remove();
@@ -749,6 +776,7 @@ export async function mountScene(
       },
       update,
       appearance,
+      quality,
       climate,
       grid,
       layer,

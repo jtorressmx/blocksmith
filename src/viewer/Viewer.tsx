@@ -806,6 +806,7 @@ export function Viewer({
                   pick={selection && pick}
                   display={app.renderMode}
                   brightness={app.brightness}
+                  graphics={app.graphics}
                   hidden={hidden || guide || empty}
                   retry={startRetry}
                />

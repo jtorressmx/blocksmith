@@ -22,6 +22,7 @@ import { changeBedrockServer, command, message, selectFolder } from '@/api/clien
 import { Connect } from './Connect.tsx';
 import { ControlSettings } from '@/preferences/ControlSettings.tsx';
 import { EditionTabs, Percentage } from '@/components/Controls.tsx';
+import { GraphicsControls } from '@/preferences/GraphicsControls.tsx';
 import { DisplayOptions } from '@/preferences/DisplayOptions.tsx';
 import { SoundControls } from '@/preferences/SoundControls.tsx';
 import { saveTheme, type Theme } from '@/styles/theme.ts';
@@ -95,6 +96,11 @@ function DisplaySettings({ app }: { app: Workspace }) {
          <section className="settings-surface display-settings" aria-labelledby="appearance-title">
             <h3 id="appearance-title">Iluminación</h3>
             <DisplayOptions display={app.display} setDisplay={app.setDisplay} />
+            <GraphicsControls
+               display={app.display}
+               graphics={app.graphics}
+               change={app.setGraphics}
+            />
             {app.display === 'lit' && (
                <label className="row dynamic-light">
                   <span className="grow">

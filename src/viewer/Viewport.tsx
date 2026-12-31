@@ -52,7 +52,7 @@ import { MaterialList } from '@/blocks/Materials.tsx';
 import { ModelError } from '@/workshop/ModelError.tsx';
 import { ProjectsLink } from '@/app/ProjectsLink.tsx';
 import { ContextLostError } from '@/scene/context.ts';
-import type { DisplayMode } from '@/scene/display.ts';
+import type { DisplayMode, Graphics } from '@/scene/display.ts';
 import type { OrbitTarget } from '@/scene/rendering/framing.ts';
 import type { Scene } from '@/scene/index.ts';
 import type { Inspection } from '@/scene/inspection.ts';
@@ -109,6 +109,7 @@ function fullscreenMode() {
  * @param props.mapAction Map launcher or active coordinate selection controls.
  * @param props.build Snapshot to visualize, never mutated.
  * @param props.display Lighting mode for the 3D model.
+ * @param props.graphics Local resolution, antialiasing and solar shadow preferences.
  * @param props.brightness Global shadow brightness from zero to one.
  * @param props.hidden Keep the scene mounted while consulting the guide or application settings.
  * @param props.retry Recreate the renderer after a failed load. No inputs.
@@ -143,6 +144,7 @@ export function Viewport({
    build,
    display,
    brightness,
+   graphics,
    hidden,
    retry,
    target,
@@ -179,6 +181,7 @@ export function Viewport({
    build: Build;
    display: DisplayMode;
    brightness: number;
+   graphics: Graphics;
    hidden: boolean;
    retry: () => void;
    target?: OrbitTarget;
@@ -447,6 +450,10 @@ export function Viewport({
    useLayoutEffect(() => {
       scene?.appearance(display, brightness);
    }, [scene, display, brightness]);
+
+   useEffect(() => {
+      scene?.quality(graphics);
+   }, [scene, graphics]);
    useEffect(() => {
       if (choosing) select('orbit');
    }, [choosing, select]);

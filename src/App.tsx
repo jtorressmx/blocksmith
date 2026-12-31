@@ -22,7 +22,13 @@ import { ModelGallery } from '@/workshop/ModelGallery.tsx';
 import { ProjectGrid } from '@/gallery/ProjectGrid.tsx';
 import { ProjectHome } from '@/gallery/ProjectHome.tsx';
 import { ProjectDialog } from '@/gallery/ProjectDialog.tsx';
-import { defaultBrightness, type DisplayStyle, displayStyles } from '@/scene/display.ts';
+import {
+   defaultBrightness,
+   type DisplayStyle,
+   displayStyles,
+   type Graphics,
+   savedGraphics,
+} from '@/scene/display.ts';
 import { SessionProvider } from '@/settings/Sessions.tsx';
 import { Settings } from '@/settings/Settings.tsx';
 import { pruneThumbnails } from '@/gallery/thumbnails.ts';
@@ -112,6 +118,7 @@ export function App() {
    const [libraries, setLibraries] = useState<ModelLibrary[]>([]);
    const [display, setMode] = useState(savedDisplay);
    const [dynamicLight, setEmission] = useState(savedDynamicLight);
+   const [graphics, setQuality] = useState(savedGraphics);
    const [brightness, setLevel] = useState(savedBrightness);
    const languageWrites = useRef(Promise.resolve());
    const [panel, show] = useState<Panel | null>(null);
@@ -334,6 +341,19 @@ export function App() {
          notify('El ajuste de luz dinámica solo se aplicará durante esta sesión.');
       }
    }
+   /** Set the viewport quality and remember it for this device.
+    * @param next Updated graphics preferences.
+    * @returns Nothing.
+    */
+   function setGraphics(next: Graphics) {
+      setQuality(next);
+      try {
+         localStorage.setItem('graphics', JSON.stringify(next));
+      } catch {
+         // The active view can still use these settings if persistence is unavailable.
+      }
+   }
+
    /** Apply shadow brightness to all models and remember it across launches.
     * @param value Normalized brightness from zero to one.
     * @returns Nothing. Storage failures leave the session preference active.
@@ -375,6 +395,8 @@ export function App() {
       setDisplay,
       renderMode: display === 'lit' && !dynamicLight ? 'sky' : display,
       setDynamicLight,
+      graphics,
+      setGraphics,
       brightness,
       setBrightness,
       show,

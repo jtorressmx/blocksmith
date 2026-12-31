@@ -19,6 +19,7 @@ import { meshSurfaces } from './geometry.ts';
 import type { Lighting } from './lighting.ts';
 import { lightmap } from './lightmap.ts';
 import { blockMaterial } from './material.ts';
+import { casterLayer, solarUniforms } from './shadows.ts';
 import { cornerSampler } from './occlusion.ts';
 import type { Shape } from './palette.ts';
 import { type Block, type Region, type Space, unchangedRegions } from '../space.ts';
@@ -55,6 +56,7 @@ export class ChunkMesh extends Mesh {
    constructor(surfaces: Surfaces, material: ShaderMaterial, source?: ChunkMesh) {
       const { geometry, positions, lighting } = source ?? meshSurfaces(surfaces);
       super(geometry, material);
+      if (!material.transparent) this.layers.enable(casterLayer);
       this.positions = positions;
       this.surfaces = surfaces;
       this.lighting = lighting;
@@ -185,13 +187,30 @@ export function* chunkSteps(
    deferLight = false
 ) {
    const root = new Group();
+   const shadows = { uniforms: solarUniforms(), dirty: true };
    const table = lightmap();
    const unlit = { value: display === 'unlit' };
    const blockLight = { value: display === 'lit' };
    const glow = { value: 0 };
    let firstFrame: number | undefined;
-   const solid = blockMaterial(atlas.texture, table.texture, false, unlit, blockLight, glow);
-   const blend = blockMaterial(atlas.texture, table.texture, true, unlit, blockLight, glow);
+   const solid = blockMaterial(
+      atlas.texture,
+      table.texture,
+      false,
+      unlit,
+      blockLight,
+      glow,
+      shadows.uniforms
+   );
+   const blend = blockMaterial(
+      atlas.texture,
+      table.texture,
+      true,
+      unlit,
+      blockLight,
+      glow,
+      shadows.uniforms
+   );
    const chunks = new Map<Region, ChunkMesh[]>();
    const population: Region = { cells: figures, bottom: -Infinity, top: Infinity };
    const streams: Region = { cells: [], bottom: -Infinity, top: Infinity };
@@ -273,6 +292,7 @@ export function* chunkSteps(
     * @returns Nothing.
     */
    function rebuild(region: Region, maxY: number) {
+      shadows.dirty = true;
       remove(region);
       if (region.bottom > maxY) return;
       const surfaces = visibleSurfaces(region, space, palette, maxY);
@@ -407,6 +427,7 @@ export function* chunkSteps(
     * @returns Nothing.
     */
    function layer(maxY: number) {
+      shadows.dirty = true;
       complete(slice(maxY));
       relight();
    }
@@ -519,6 +540,7 @@ export function* chunkSteps(
       table,
       unlit,
       blockLight,
+      shadows,
       dispose,
    };
 }

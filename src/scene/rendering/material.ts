@@ -1,5 +1,7 @@
 import { ShaderMaterial, type Texture } from 'three';
 
+import { solarFragment, type solarUniforms } from './shadows.ts';
+
 const vertexShader = `
    attribute vec3 lighting;
    attribute float placed;
@@ -10,12 +12,14 @@ const vertexShader = `
    uniform bool blockLight;
    varying vec2 tile;
    varying vec3 multiplier;
+   varying vec3 point;
 
    /** Combine biome tint, face shading and the selected light channels per vertex. No inputs.
     * @returns Nothing. Writes the clip position and interpolated surface attributes.
     */
    void main() {
       tile = uv;
+      point = (modelMatrix * vec4(position, 1.0)).xyz;
       highlight = placed * glow;
       multiplier = color;
       if (!unlit) {
@@ -33,6 +37,8 @@ const fragmentShader = `
    varying float highlight;
    varying vec2 tile;
    varying vec3 multiplier;
+   varying vec3 point;
+   ${solarFragment}
 
    /** Apply lighting directly to the original display-space texels. No inputs.
     * @returns Nothing. Writes a shaded texel or discards an empty pixel.
@@ -40,7 +46,7 @@ const fragmentShader = `
    void main() {
       vec4 texel = texture2D(atlas, tile);
       if (texel.a < cutoff) discard;
-      vec3 color = mix(texel.rgb * multiplier, vec3(1.0, 0.96, 0.78), 0.34 * highlight);
+      vec3 color = mix(texel.rgb * multiplier * (1.0 - shadowAt(point)), vec3(1.0, 0.96, 0.78), 0.34 * highlight);
       gl_FragColor = vec4(color, texel.a);
    }
 `;
@@ -55,6 +61,7 @@ const fragmentShader = `
  * @param blockLight.value Whether to sample the baked block level alongside skylight.
  * @param glow Shared highlight for one accepted live batch.
  * @param glow.value Remaining highlight intensity from zero to one.
+ * @param solar Active world shadow projection, dormant for noninteractive renders.
  * @returns A material that borrows both textures.
  */
 export function blockMaterial(
@@ -63,7 +70,8 @@ export function blockMaterial(
    blend: boolean,
    unlit: { value: boolean },
    blockLight: { value: boolean },
-   glow: { value: number }
+   glow: { value: number },
+   solar: ReturnType<typeof solarUniforms>
 ) {
    return new ShaderMaterial({
       vertexShader,
@@ -78,6 +86,7 @@ export function blockMaterial(
          unlit,
          blockLight,
          glow,
+         ...solar,
       },
    });
 }
