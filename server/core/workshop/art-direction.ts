@@ -4,6 +4,7 @@ import type { ModelFamily } from '../../../shared/model-family.ts';
 import type { ModelPlan } from '../../../shared/model-plan.ts';
 import { UserError } from '../limits.ts';
 import { currentSpace, database, transaction } from '../projects/database.ts';
+import { materialFeedback } from './material-review.ts';
 import { listModels, readModelSnapshot } from './models.ts';
 
 const label = z.string().trim().min(1).max(80);
@@ -144,6 +145,25 @@ export function artFeedback(
       );
    if (model?.style === 'minecraft') {
       const category = model.purpose?.category;
+      if (category === 'block') {
+         issues.push(...materialFeedback(model.design, group?.role));
+         if (model.mod?.kind === 'block') {
+            const light = model.mod.spec.light;
+            if (group?.role === 'light' && !light)
+               issues.push('La fuente de luz carece de emisión configurada.');
+            if (
+               light &&
+               group &&
+               ['terrain', 'paving', 'interactive'].includes(group.role) &&
+               !group.exception
+            )
+               issues.push('Comprueba si el material debe emitir luz por sí mismo.');
+            if (group && ['interactive', 'effect', 'ornament'].includes(group.role))
+               issues.push(
+                  'El perfil de cubo tiene colisión completa. Comprueba si necesitas otra geometría, interacción o efecto.'
+               );
+         }
+      }
       if (category === 'block' && !group?.exception && title.split(' ').length >= 4)
          issues.push('Comprueba si basta un nombre cotidiano de material y acabado.');
       if (category === 'creature' && 'cuboids' in model.design && model.design.cuboids.length > 24)

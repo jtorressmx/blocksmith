@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { unzipSync } from 'fflate';
 import { PNG } from 'pngjs';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import { type Side, sides } from '../../../shared/faces.ts';
 import type { ModelFamily } from '../../../shared/model-family.ts';
@@ -10,7 +10,7 @@ import type { VoxelDesign } from '../../../shared/voxels.ts';
 import { UserError } from '../limits.ts';
 import { currentSpace } from '../projects/database.ts';
 import { clients } from '../../game/resources/installations.ts';
-import { artFeedback, materialRole } from './art-direction.ts';
+import type { materialRole } from './art-direction.ts';
 import { blockTextures } from './block-mod.ts';
 
 /** Measure painted pixels, consecutive borders and repeat joins in the first square frame.
@@ -135,29 +135,31 @@ export function stamp(output: PNG, tile: PNG, x: number, y: number, scale: numbe
       }
 }
 
-export type Sample = { name: string; family: ModelFamily; design: VoxelDesign };
+type Role = z.infer<typeof materialRole>;
+export type Sample = { name: string; family: ModelFamily; design: VoxelDesign; plannedRole?: Role };
 
 /** Evaluate a block before repetition with data from the actual face, not the sketch.
- * @param sample Named effective model.
+ * @param faces Six exported textures of one complete cube.
+ * @param name Model label.
  * @param side Visible direction of the test surface.
+ * @param planned Intended family usage.
  * @param role Optional intended use for comparison against the project.
  * @returns Encoded faces, selected tile and advisory measurements.
  */
-function measure(sample: Sample, side: Side, role?: z.infer<typeof materialRole>) {
-   const { name, family, design } = sample;
-   const faces = cube(design);
-   if (!faces)
-      throw new UserError(
-         '«' + name + '» requiere un cubo sólido de 16 × 16 × 16 para probar superficies.'
-      );
+function measure(
+   faces: Record<Side, Uint8Array>,
+   name: string,
+   side: Side,
+   planned?: Role,
+   role?: Role
+) {
    const tile = PNG.sync.read(Buffer.from(faces[side]));
    const stats = textureMetrics(tile);
-   const art = artFeedback(name, family.plan, family);
-   const intended = role ?? art.role;
+   const intended = role ?? planned;
    const issues: string[] = [];
    const uniqueFaces = new Set(sides.map((s) => Buffer.from(faces[s]).toString('base64'))).size;
-   if (role && art.role && role !== art.role)
-      issues.push('El uso propuesto difiere de la familia ' + art.role + '.');
+   if (role && planned && role !== planned)
+      issues.push('El uso propuesto difiere de la familia ' + planned + '.');
    if (!intended || ['terrain', 'building', 'paving', 'structural'].includes(intended)) {
       if (stats.contrast >= 45)
          issues.push(
@@ -181,6 +183,20 @@ function measure(sample: Sample, side: Side, role?: z.infer<typeof materialRole>
    return { tile, faces, report: { name, role: intended, uniqueFaces, ...stats, issues } };
 }
 
+/** Review distinct top and front artwork even when a client skips a tiled preview.
+ * @param design Effective appearance being inspected.
+ * @param role Planned use, if present.
+ * @returns Deduplicated surface warnings for full cubes only.
+ */
+export function materialFeedback(design: VoxelDesign, role?: Role) {
+   const faces = cube(design);
+   if (!faces) return [];
+   const issues = measure(faces, '', 'up', role).report.issues;
+   if (!Buffer.from(faces.up).equals(faces.south))
+      issues.push(...measure(faces, '', 'south', role).report.issues);
+   return [...new Set(issues)];
+}
+
 /** Draw neighboring blocks, repeated surfaces and all six faces.
  * @param samples One primary model followed by up to three neighboring materials.
  * @param side Surface used for both repeat tests.
@@ -188,7 +204,14 @@ function measure(sample: Sample, side: Side, role?: z.infer<typeof materialRole>
  * @returns PNG sheet and ordered quantitative comparisons.
  */
 export function tiling(samples: Sample[], side: Side, role?: z.infer<typeof materialRole>) {
-   const tiles = samples.map((s, i) => measure(s, side, i === 0 ? role : undefined));
+   const tiles = samples.map((s, i) => {
+      const faces = cube(s.design);
+      if (!faces)
+         throw new UserError(
+            '«' + s.name + '» requiere un cubo sólido de 16 × 16 × 16 para probar superficies.'
+         );
+      return measure(faces, s.name, side, s.plannedRole, i === 0 ? role : undefined);
+   });
    const first = tiles[0];
    const alternate = side === 'up' ? 'south' : 'up';
    const second = PNG.sync.read(Buffer.from(first.faces[alternate]));

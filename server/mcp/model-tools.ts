@@ -136,7 +136,7 @@ function review(
       style: draft.style,
       cuboidCount: 'cuboids' in design ? design.cuboids.length : undefined,
       purpose: draft.purpose,
-      art: artFeedback(draft.name, draft.plan, draft),
+      art: artFeedback(draft.name, draft.plan, { ...draft, design }),
       planId: draft.planId,
       pending: checkPlannedResources(draft),
       mod: draft.mod,
@@ -227,7 +227,12 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
          'previewId' in source
             ? find(source.previewId).draft
             : readModel(source.id, source.revision);
-      return { name: family.name, family, design: selectModel(family, source.selection).design };
+      return {
+         name: family.name,
+         family,
+         design: selectModel(family, source.selection).design,
+         plannedRole: artFeedback(family.name).role,
+      };
    }
    server.registerTool(
       'review_model_context',

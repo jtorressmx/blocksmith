@@ -8,6 +8,8 @@
 
 ## Individual plans
 
+- Review the automatic top and front checks in `art.issues` as well as the selected face in the tiling sheet. For interactive blocks, check full-cube collision and actual interaction. For luminaires verify emission at the source and near the player. Check any unexpected emission on ordinary materials.
+
 - Compare common Java materials with `get_vanilla_reference` using local texture names. Measurements describe the first square frame. Compare role and finish, keep original artwork, and report missing references. For Bedrock stick to the selected native catalog.
 - Before repeating a cube call `review_texture_tiling` with `samples:[{previewId},{id,revision}]` and the actual use, e.g. `role:"paving", side:"up"`. Each sample accepts a variant or state in `selection`. Inspect the 8×8 field and mixture, then verify all six faces. With one sample the second panel shows a perpendicular surface. Look for repeated symbols, contrast at joins, and frames that overpower the path. Change the design when the pattern competes with the architecture. Review again before publishing.
 
