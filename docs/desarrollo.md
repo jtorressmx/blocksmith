@@ -3,6 +3,7 @@
 Blocksmith es una aplicación local para preparar construcciones de Minecraft Java y Bedrock y revisar modelos 3D. La aplicación muestra bibliotecas y vistas previas. El servidor MCP permite que un asistente inspeccione, edite y revise el contenido mediante herramientas. Ambos comparten la biblioteca local.
 
 - [Planos y mundos](planos-y-mundos.md) cubre edición, historial, mapas, vista en vivo y formatos de Minecraft.
+- [Taller y galería 3D](taller-3d.md) cubre familias de modelos, publicación, medios y exportación.
 
 ## Arranque local
 
