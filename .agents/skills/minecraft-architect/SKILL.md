@@ -12,6 +12,7 @@ Use the tool parameters advertised by the connected server. If it lacks guide to
 ## Choose the workflow
 
 - For a 3D model, its animation or sound, load `get_design_guide` with `topic:"workshop"`. An explicit model for Minecraft uses `style:"minecraft"` and the base Minecraft criteria in that guide. An explicit request for free voxel art uses `style:"free"`. For edits, preserve the existing style unless the player asks to change it.
+- For a base Minecraft model, start with mostly flat face textures and keep solid parts attached in the rest pose. Free voxel art can use denser textures and sculpted surface detail.
 - For a construction made of placed blocks, continue with the project workflow below.
 
 ## Select the project and design from evidence
