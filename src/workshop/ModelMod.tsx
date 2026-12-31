@@ -2,7 +2,14 @@ import { Copy, Download, Footprints } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { behaviorProblem, neutralBehavior } from '@shared/animal-behavior.ts';
-import { blockCommands, type BlockSpec, blockSpec, defaultBlock } from '@shared/block-mod.ts';
+import {
+   blockCommands,
+   blockLevels,
+   usesColumn,
+   type BlockSpec,
+   blockSpec,
+   defaultBlock,
+} from '@shared/block-mod.ts';
 import { motionProblem, rigProblem } from '@shared/entity-motion.ts';
 import {
    animatedSpec,
@@ -12,6 +19,10 @@ import {
    type EntitySpec,
    entitySpec,
    type ModTarget,
+   type ItemSpec,
+   reactiveBlock,
+   reactiveEntity,
+   reactiveItem,
    summonCommand,
 } from '@shared/mod-rules.ts';
 import { appearance, type Appearance, type WorkshopModel } from '@shared/model-family.ts';
@@ -84,34 +95,39 @@ function profileKey(profile: ModTarget) {
  * @param props Validated package selection.
  * @param props.target Exact game and rules profile.
  * @param props.spec Effective block or entity properties.
+ * @param props.column Whether the test function only grants an assembly item.
  * @param props.copy Receives an exact command and its clipboard category.
  * @returns Installation instructions with the commands for this content kind.
  */
 function GameTest({
    target,
    spec,
+   column,
    copy,
 }: {
    target: ModTarget;
-   spec: BlockSpec | EntitySpec;
+   spec: BlockSpec | EntitySpec | ItemSpec;
+   column: boolean;
    copy: Workspace['copyId'];
 }) {
    const block = 'sound' in spec;
    const commands = [];
    if (block) {
       const { give, test } = blockCommands(spec, target.edition);
-      commands.push(
-         { label: 'Obtener el bloque', text: give },
-         { label: 'Crear el área de pruebas', text: test }
-      );
-   } else {
+      commands.push({ label: 'Obtener el bloque', text: give });
+      if (!column) commands.push({ label: 'Crear el área de pruebas', text: test });
+   } else if ('width' in spec) {
       commands.push({ label: 'Invocar la criatura', text: summonCommand(spec) });
       if ('panic' in spec)
          commands.push({
             label: spec.paddle ? 'Crear estanque con dos adultos' : 'Probar con dos adultos',
             text: animalTestCommand(spec, target),
          });
-   }
+   } else
+      commands.push({
+         label: 'Obtener el objeto',
+         text: '/give @s ' + spec.namespace + ':' + spec.path,
+      });
    return (
       <section className="mod-test">
          <h2>Probar en Minecraft</h2>
@@ -137,7 +153,8 @@ function GameTest({
                   {spec.milk && ' Recibirás una cubeta.'}
                </>
             )}
-            {block && (
+            {column && ' Coloca el objeto con espacio libre encima.'}
+            {block && !column && (
                <>
                   {' '}
                   La función reemplaza el suelo bajo tus pies en un área de 5 × 11 hacia +Z y coloca
@@ -205,13 +222,19 @@ export function ModelMod({
    }, [fail, scan]);
 
    const block = 'sound' in spec;
-   const kind = block ? 'block' : 'entity';
-   const title = block ? 'Exportar bloque' : 'Exportar criatura pasiva';
+   const item = model.mod?.kind === 'item';
+   const design = block ? appearance(model, selection).design : undefined;
+   const column = !!design && usesColumn(model, design, model.mod?.spec.behavior);
+   const reactive = model.mod?.rulesVersion === 4 || column;
+   const kind = item ? 'item' : block ? 'block' : 'entity';
+   const title = item ? 'Exportar objeto' : block ? 'Exportar bloque' : 'Exportar criatura';
    const hasClips = model.animations?.some((clip) => clip.eventIds?.length);
    const profiles = targets
       ?.filter(
          (item) =>
             item.kinds.includes(kind) &&
+            (!column || item.rulesVersion === 4) &&
+            (item.rulesVersion !== 4 || reactive) &&
             (item.rulesVersion !== 3 || hasClips || model.mod?.rulesVersion === 3)
       )
       .sort((a, b) => b.rulesVersion - a.rulesVersion);
@@ -259,29 +282,46 @@ export function ModelMod({
       ? 'Escuchar paso de ' + materials[spec.sound].toLowerCase() + ' en Java'
       : undefined;
    const animal =
-      !block && (target?.rulesVersion === 2 || target?.rulesVersion === 3)
+      !block && (target?.rulesVersion === 2 || target?.rulesVersion === 3 || reactive)
          ? { ...neutralBehavior, ...spec }
          : undefined;
-   const animated = animal && target?.rulesVersion === 3 ? { bindings: [], ...animal } : undefined;
+   const animated =
+      animal &&
+      (target?.rulesVersion === 3 || (reactive && 'bindings' in animal && animal.bindings))
+         ? { bindings: [], ...animal }
+         : undefined;
    const effective = animated ? appearance(model, selection) : undefined;
    const chosen = { variantId: effective?.variant?.id ?? 'base', stateId: effective?.state?.id };
    const partial =
       saved &&
+      !item &&
       Object.keys(animated ?? animal ?? spec).some((key) => !Object.hasOwn(saved.spec, key));
    const conflict =
+      (column &&
+      target &&
+      ((preferred?.edition && target.edition !== preferred.edition) ||
+         (preferred?.version && target.version !== preferred.version))
+         ? 'La geometría necesita Fabric 1.21.1 v4, incompatible con el destino del modelo. Conserva el diseño y revisa el perfil antes de exportar.'
+         : undefined) ??
       (animal && behaviorProblem(animal)) ??
       (animated &&
          (!animated.bindings.length
             ? 'Elige al menos una animación en «Animaciones en el juego».'
             : (motionProblem(model, animated, chosen) ??
               rigProblem(effective?.structure, model.animations, animated.bindings))));
-   const parsed = block
-      ? blockSpec.safeParse(spec)
-      : animated
-        ? animatedSpec.safeParse(animated)
-        : animal
-          ? animalSpec.strip().safeParse(animal)
-          : entitySpec.strip().safeParse(spec);
+   const parsed = item
+      ? reactiveItem.safeParse(saved?.spec)
+      : reactive
+        ? block
+           ? reactiveBlock.safeParse(saved ? spec : { ...spec, behavior: { objects: [] } })
+           : reactiveEntity.safeParse(animal)
+        : block
+          ? blockSpec.safeParse(spec)
+          : animated
+            ? animatedSpec.safeParse(animated)
+            : animal
+              ? animalSpec.strip().safeParse(animal)
+              : entitySpec.strip().safeParse(spec);
    const invalid = new Set(parsed.error?.issues.map((issue) => issue.path[0]));
 
    /** Offer the current appearance as a mod without writing to a game profile. No inputs.
@@ -295,7 +335,9 @@ export function ModelMod({
          const content =
             'sound' in parsed.data
                ? { kind: 'block' as const, spec: parsed.data }
-               : { kind: 'entity' as const, spec: parsed.data };
+               : 'width' in parsed.data
+                 ? { kind: 'entity' as const, spec: parsed.data }
+                 : { kind: 'item' as const, spec: parsed.data };
          await downloadModelMod(
             {
                id: model.id,
@@ -383,7 +425,7 @@ export function ModelMod({
                      El perfil está incompleto. Revisa los valores sugeridos antes de descargar.
                   </p>
                )}
-               {block ? (
+               {item ? null : block ? (
                   <div className="row block-material">
                      <label className="grow">
                         Material en el juego
@@ -439,19 +481,41 @@ export function ModelMod({
                      {animal && <AnimalProperties spec={animal} change={change} />}
                   </>
                )}
-               <ModProperties spec={spec} change={change} invalid={invalid} java={java} />
+               {!item && (
+                  <ModProperties spec={spec} change={change} invalid={invalid} java={java} />
+               )}
                <p>
-                  {block
-                     ? 'Se exporta la apariencia actual en reposo con los sonidos del material.'
-                     : animated
-                       ? 'Se exportan la apariencia actual y las animaciones vinculadas a las acciones del juego.'
-                       : 'La criatura usa el modelo en reposo y el comportamiento nativo que elijas.'}
+                  {column && design?.cuboids && (
+                     <>
+                        La selección y la colisión siguen el modelo en reposo. Ocupa{' '}
+                        {blockLevels(design.cuboids) === 1
+                           ? 'un bloque'
+                           : blockLevels(design.cuboids) + ' bloques de altura'}
+                        .{' '}
+                     </>
+                  )}
+                  {block &&
+                  (model.animations?.length ||
+                     model.sounds?.length ||
+                     model.visuals?.effects?.length)
+                     ? 'Las animaciones, los sonidos personalizados y los efectos del bloque solo se reproducen en el taller. '
+                     : ''}
+                  {reactive && saved?.spec.behavior?.objects.length
+                     ? 'El mod incluye las reglas guardadas. Los eventos de prueba no cambian el estado inicial.'
+                     : block
+                       ? 'Se exporta la apariencia actual en reposo con los sonidos del material.'
+                       : animated
+                         ? 'Se exportan la apariencia actual y las animaciones vinculadas a las acciones del juego.'
+                         : 'La criatura usa el modelo en reposo y el comportamiento nativo que elijas.'}
                   {java && ' Para generar el archivo necesitas JDK ' + target.java + '.'}
-                  {saved && ' Los ajustes solo se aplican a esta exportación.'}
+                  {saved && !item && ' Los ajustes solo se aplican a esta exportación.'}
                </p>
                {(!parsed.success || conflict) && (
                   <span className="error" role="alert">
-                     {conflict ?? 'Revisa las propiedades del modelo.'}
+                     {conflict ??
+                        (reactive && !saved?.spec.behavior
+                           ? 'Falta definir el comportamiento en el taller.'
+                           : 'Revisa las propiedades del modelo.')}
                   </span>
                )}
                {error && (
@@ -470,7 +534,7 @@ export function ModelMod({
             </fieldset>
          </section>
          {parsed.success && !conflict && (
-            <GameTest target={target} spec={parsed.data} copy={copy} />
+            <GameTest column={column} target={target} spec={parsed.data} copy={copy} />
          )}
       </>
    );

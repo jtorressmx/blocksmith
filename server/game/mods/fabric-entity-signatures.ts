@@ -30,7 +30,7 @@ export const entityIntermediary1211 = {
       public native void method_5408(float fraction);
    }`,
    class_1937:
-      'class class_1937 { public boolean field_9236; public native void method_8421(class_1297 entity,byte status); public native class_3610 method_8316(class_2338 pos); }',
+      'class class_1937 { public boolean field_9236; public native class_1657 method_18459(double x,double y,double z,double range,boolean excludeCreative); public native void method_8421(class_1297 entity,byte status); public native class_3610 method_8316(class_2338 pos); }',
    class_3218:
       'class class_3218 extends class_1937 { public native int method_14199(class_2394 particle,double x,double y,double z,int count,double dx,double dy,double dz,double speed); }',
    class_2394: 'interface class_2394 {}',
@@ -49,7 +49,7 @@ export const entityIntermediary1211 = {
    class_1792: 'class class_1792 implements class_1935 {}',
    class_1802:
       'class class_1802 {public static class_1792 field_8317,field_8861,field_8179,field_8567,field_8309,field_8803,field_8550,field_8103;}',
-   class_1268: 'class class_1268 {}',
+   class_1268: 'class class_1268 {public static class_1268 field_5808;}',
    class_1269:
       'class class_1269 {public native boolean method_23665(); public static native class_1269 method_29236(boolean client);}',
    class_5328:
@@ -65,11 +65,32 @@ export const entityIntermediary1211 = {
       public native int method_10550(String key);
       public native boolean method_10545(String key);
    }`,
+   class_2940: 'class class_2940 {}',
+   class_2941: 'interface class_2941 {}',
+   class_2943: 'class class_2943 {public static class_2941 field_13327;}',
+   class_2945$class_9222:
+      'class class_2945$class_9222 {public native class_2945$class_9222 method_56912(class_2940 key,Object value);}',
+   class_2945: `class class_2945 {
+      public static native class_2940 method_12791(Class<?> type,class_2941 handler);
+      public native Object method_12789(class_2940 key);
+      public native void method_12778(class_2940 key,Object value);
+   }`,
+   class_1282: 'class class_1282 {}',
+   class_8109: 'class class_8109 {public native class_1282 method_48812(class_1309 mob);}',
+   class_1408:
+      'class class_1408 {public native void method_6340(); public native boolean method_6335(class_1297 target,double speed);}',
    class_1297: `class class_1297 {
       public native class_2561 method_5476();
       public native void method_5837(class_3222 player);
       public native void method_5742(class_3222 player);
       public int field_6012;
+      protected native void method_5693(class_2945$class_9222 builder);
+      public native class_2945 method_5841();
+      public native boolean method_7325();
+      public native boolean method_31481();
+      public native class_8109 method_48923();
+      public native float method_5739(class_1297 other);
+      public native boolean method_5643(class_1282 source,float amount);
       public native void method_5711(byte status);
       public native void method_5773();
       public native boolean method_5767();
@@ -94,6 +115,7 @@ export const entityIntermediary1211 = {
        public int field_6235;
        public class_8080 field_42108;
        public native boolean method_6109();
+       public native boolean method_6057(class_1297 entity);
        public native void method_6007();
        public native class_1799 method_5998(class_1268 hand);
        public native void method_6122(class_1268 hand,class_1799 stack);
@@ -106,6 +128,8 @@ export const entityIntermediary1211 = {
       protected class_1355 field_6201;
       protected native void method_5959();
       public native void method_5971();
+      public native class_1408 method_5942();
+      public native void method_5980(class_1309 target);
       public native boolean method_5987();
       public native void method_5941(class_7 type,float cost);
       public native class_1269 method_5992(class_1657 player,class_1268 hand);
@@ -144,7 +168,8 @@ export const entityIntermediary1211 = {
    class_1355:
       'class class_1355 { public native void method_6277(int priority, class_1352 goal); }',
    class_1347: 'class class_1347 extends class_1352 { public class_1347(class_1308 mob) {} }',
-   class_1657: 'abstract class class_1657 extends class_1309 {}',
+   class_1657:
+      'abstract class class_1657 extends class_1309 {public native boolean method_7337();}',
    class_1361: `class class_1361 extends class_1352 {
       public class_1361(class_1308 mob, Class<? extends class_1309> target, float range, float chance) {}
    }`,

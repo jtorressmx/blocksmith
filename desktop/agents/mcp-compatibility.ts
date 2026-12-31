@@ -63,6 +63,7 @@ const workshop = [
       ],
    ],
    ['animaciones', ['edit_animation', 'review_animation']],
+   ['comportamientos', ['edit_behavior', 'review_behavior']],
    [
       'mods y complementos',
       [

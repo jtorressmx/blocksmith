@@ -7,12 +7,12 @@ import {
    blockProblem,
    type BlockRequest,
    blockSpec,
+   usesColumn,
 } from '../../../shared/block-mod.ts';
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
    animalTestCommand,
-   animatedSpec,
    type EntitySpec,
    fabric1211,
    modConfiguration,
@@ -22,17 +22,25 @@ import {
    summonCommand,
 } from '../../../shared/mod-rules.ts';
 import { bedrockAddon, bedrockEntity } from '../../game/mods/bedrock.ts';
+import { blockMesh } from '../../game/mods/block-mesh.ts';
 import { entityMesh } from '../../game/mods/entity-mesh.ts';
 import { gameMotion } from '../../game/mods/entity-motion.ts';
 import { fabricEntity, fabricMod, fabricSet } from '../../game/mods/fabric.ts';
-import { contract, modStatus } from '../../game/mods/rules.ts';
+import {
+   fabricItem,
+   fabricObjectBlock,
+   fabricObjectEntity,
+} from '../../game/mods/fabric-object.ts';
+import { contract, modStatus, validateModFamily } from '../../game/mods/rules.ts';
 import { currentSpace, requireTarget } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
+import { modelGeometry } from './model-export.ts';
 import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
 import { readModelSnapshot } from './models.ts';
 
 const builders = {
    'fabric-1.21.11-v1': { block: fabricMod },
+   'fabric-1.21.1-v4': { entity: fabricObjectEntity, block: fabricObjectBlock, item: fabricItem },
    'fabric-1.21.1-v3': { entity: fabricEntity },
    'bedrock-v3': { entity: bedrockEntity },
    'fabric-1.21.1-v2': { entity: fabricEntity },
@@ -43,7 +51,8 @@ const builders = {
    ModTarget['adapter'],
    {
       block?: typeof fabricMod | typeof bedrockAddon;
-      entity?: typeof fabricEntity | typeof bedrockEntity;
+      entity?: typeof fabricEntity | typeof bedrockEntity | typeof fabricObjectEntity;
+      item?: typeof fabricItem;
    }
 >;
 
@@ -236,7 +245,7 @@ function entityCommands(spec: EntitySpec, target: ModTarget) {
  */
 export function prepareMod(request: z.infer<typeof modelModRequest>) {
    const { id, revision, variantId, stateId } = request;
-   const { family } = readModelSnapshot(id, revision);
+   const { family, info } = readModelSnapshot(id, revision);
    const mod = request.mod ?? family.mod;
    if (!mod)
       throw new UserError(
@@ -252,6 +261,7 @@ export function prepareMod(request: z.infer<typeof modelModRequest>) {
       );
    requireTarget(mod.target);
    const { target, adapter, requirements, rules } = contract(mod);
+   if (mod.spec.behavior || target.rulesVersion === 4) validateModFamily(family, mod);
    const resolved = selectModel(family, { variantId, stateId });
    const { design, variant, state, structure } = resolved;
    const selected = { variantId: variant?.id ?? 'base', stateId: state?.id };
@@ -284,15 +294,33 @@ export function prepareMod(request: z.infer<typeof modelModRequest>) {
    const spec = parsed.data;
    if ('width' in spec) {
       if (!('entity' in builder)) throw new UserError('Selecciona un perfil de entidad.');
-      const mesh = entityMesh(size, cuboids, palette);
-      if (target.rulesVersion === 3) {
-         const { bindings } = animatedSpec.parse(spec);
-         mesh.motion = gameMotion(family, selected, structure, grid, bindings);
+      const mesh = entityMesh(size, cuboids, palette, mod.spec.behavior);
+      if (mod.kind === 'entity' && mod.spec.bindings) {
+         mesh.motion = gameMotion(family, selected, structure, grid, mod.spec.bindings);
       }
       return { spec, mesh, build: builder.entity, details };
    }
-   if (!('block' in builder)) throw new UserError('Selecciona un perfil de bloque.');
-   return { spec, textures: blockTextures(cuboids[0], palette), build: builder.block, details };
+   if (!('sound' in spec)) {
+      if (!('item' in builder)) throw new UserError('Selecciona un perfil de artículo.');
+      return {
+         spec,
+         item: modelGeometry({ ...info, ...family }, 'java', selected),
+         build: builder.item,
+         details,
+      };
+   }
+   const program = mod.spec.behavior;
+   const shape =
+      program && usesColumn(family, design, program)
+         ? blockMesh(size, cuboids, palette, program, structure)
+         : undefined;
+   return {
+      spec,
+      textures: shape ? undefined : blockTextures(cuboids[0], palette),
+      shape,
+      status,
+      details,
+   };
 }
 
 /** Package a single workshop publication with a saved profile or complete override.
@@ -332,11 +360,37 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
                  },
               }
             : {}),
+         ...('behavior' in spec ? { scope: 'reactive-entity' } : {}),
          spec,
       };
    }
-   const { spec, textures, build } = prepared;
-   const bytes = await build(spec, textures, revision, target.version);
+   if (prepared.item) {
+      const {
+         spec,
+         item: { geometry, png },
+         build,
+      } = prepared;
+      const bytes = await build(spec, geometry, png, revision);
+      readModelSnapshot(id, revision);
+      return {
+         ...details,
+         bytes,
+         filename: modFilename(spec, target, revision),
+         give: '/give @s ' + details.identifier,
+         scope: 'inventory-item',
+         spec,
+      };
+   }
+   const { spec, textures, shape, status } = prepared;
+   const artwork = shape ?? textures;
+   if (!artwork) throw new UserError('Falta la apariencia del bloque.');
+   let bytes: Buffer;
+   if (target.rulesVersion === 4) bytes = await fabricObjectBlock(spec, artwork, revision);
+   else {
+      if (!textures) throw new UserError('Faltan las texturas del bloque.');
+      const pack = target.edition === 'java' ? fabricMod : bedrockAddon;
+      bytes = await pack(spec, textures, revision, target.version);
+   }
    readModelSnapshot(id, revision);
    return {
       ...details,
@@ -345,9 +399,16 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       sound: spec.sound,
       spec,
       ...blockCommands(spec, target.edition),
-      warning:
-         'Use a fresh flat world with commands enabled. The function replaces a 5 × 11 floor underfoot toward +Z and adds a display block at ~ ~ ~12.',
-      scope: 'static-full-block',
+      workshopOnly: status?.workshopOnly,
+      levels: shape?.sections.length ?? 1,
+      warning: shape
+         ? 'The test function gives the item. Place it with clear space above. Selection and collision follow the rest geometry.'
+         : 'Use a fresh flat world with commands enabled. The function replaces a 5 × 11 floor underfoot toward +Z and adds a display block at ~ ~ ~12.',
+      scope: shape
+         ? 'block-column'
+         : 'behavior' in spec
+           ? 'reactive-full-block'
+           : 'static-full-block',
    };
 }
 

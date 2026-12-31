@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { animalBehavior } from './animal-behavior.ts';
+import { behaviorSchema } from './behavior.ts';
 import { blockSpec, defaultBlock, type BlockSpec } from './block-mod.ts';
 import { motionBindings } from './entity-motion.ts';
 import {
@@ -17,7 +18,12 @@ export type ModTarget = {
    kinds: ModKind[];
 } & (
    | (FabricRelease & {
-        adapter: 'fabric-1.21.1-v1' | 'fabric-1.21.1-v2' | 'fabric-1.21.1-v3' | 'fabric-1.21.11-v1';
+        adapter:
+           | 'fabric-1.21.1-v1'
+           | 'fabric-1.21.1-v2'
+           | 'fabric-1.21.1-v3'
+           | 'fabric-1.21.1-v4'
+           | 'fabric-1.21.11-v1';
      })
    | {
         id: string;
@@ -44,8 +50,25 @@ export const animalSpec = entitySpec.extend(animalBehavior.shape);
 export const animatedSpec = animalSpec.extend({ bindings: motionBindings });
 export type AnimatedSpec = z.infer<typeof animatedSpec>;
 export type AnimalSpec = z.infer<typeof animalSpec>;
-export type EntitySpec = z.infer<typeof entitySpec> | AnimalSpec | AnimatedSpec;
-export const modKind = z.enum(['block', 'entity']);
+export const reactiveEntity = animalSpec.extend({
+   bindings: motionBindings.optional(),
+   behavior: behaviorSchema,
+});
+export const reactiveBlock = blockSpec.extend({
+   behavior: behaviorSchema.extend({
+      objects: z
+         .array(behaviorSchema.shape.objects.element)
+         .max(16)
+         .describe('Use an empty list for a static assembly.'),
+   }),
+});
+export const reactiveItem = blockSpec
+   .pick({ namespace: true, path: true, name: true })
+   .extend({ behavior: behaviorSchema });
+export type ItemSpec = z.infer<typeof reactiveItem>;
+export type EntitySpec =
+   z.infer<typeof entitySpec> | AnimalSpec | AnimatedSpec | z.infer<typeof reactiveEntity>;
+export const modKind = z.enum(['block', 'entity', 'item']);
 export type ModKind = z.infer<typeof modKind>;
 export const rulesKey = z.strictObject({
    target: z.string().min(1).max(80).describe('Exact target ID returned by list_mod_targets.'),
@@ -55,8 +78,9 @@ export const rulesKey = z.strictObject({
       .describe('Pinned rules revision for this target, independent of the model revision.'),
 });
 export const modConfiguration = z.discriminatedUnion('kind', [
-   rulesKey.extend({ kind: z.literal('block'), spec: blockSpec.partial() }),
-   rulesKey.extend({ kind: z.literal('entity'), spec: animatedSpec.partial() }),
+   rulesKey.extend({ kind: z.literal('block'), spec: reactiveBlock.partial() }),
+   rulesKey.extend({ kind: z.literal('entity'), spec: reactiveEntity.partial() }),
+   rulesKey.extend({ kind: z.literal('item'), spec: reactiveItem.partial() }),
 ]);
 export type ModConfiguration = z.infer<typeof modConfiguration>;
 export type ModelModRequest = z.infer<typeof rulesKey> & {
@@ -64,7 +88,11 @@ export type ModelModRequest = z.infer<typeof rulesKey> & {
    revision: number;
    variantId?: string;
    stateId?: string;
-} & ({ kind: 'block'; spec: BlockSpec } | { kind: 'entity'; spec: EntitySpec });
+} & (
+      | { kind: 'block'; spec: BlockSpec }
+      | { kind: 'entity'; spec: EntitySpec }
+      | { kind: 'item'; spec: ItemSpec }
+   );
 
 export const fabric1211 = {
    ...fabric1_21_1,
@@ -84,6 +112,12 @@ export const modProfiles: ModTarget[] = [
    fabric1211,
    fabricAnimals,
    { ...fabricAnimals, adapter: 'fabric-1.21.1-v3', rulesVersion: 3 },
+   {
+      ...fabric1211,
+      adapter: 'fabric-1.21.1-v4',
+      rulesVersion: 4,
+      kinds: ['block', 'entity', 'item'],
+   },
    { ...fabric1_21_11, adapter: 'fabric-1.21.11-v1', rulesVersion: 1, kinds: ['block'] },
    ...bedrockReleases
       .flatMap(({ version, rules }) =>

@@ -1,9 +1,9 @@
 ---
 name: minecraft-architect
-description: Design and review Minecraft Java and Bedrock builds, maps, and 3D workshop models in Blocksmith. Use for construction, terrain, .bsmap exchange, and Minecraft or free-style models and their media.
+description: Design and review Minecraft Java and Bedrock constructions made of placed blocks in Blocksmith. Use for structures, terrain, maps, worlds and .bsmap exchange. For custom models and mods use minecraft-workshop.
 ---
 
-# Minecraft builds and 3D models in Blocksmith
+# Minecraft builds in Blocksmith
 
 Use the player's language. Describe what changed, what was verified and where to find the result. Keep tool output, build IDs and runtime versions internal unless requested or relevant to a problem the player needs to resolve. Use the project's edition and release when selecting compatible blocks and exports.
 

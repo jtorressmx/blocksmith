@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/model-family.ts';
 import type { ModelPart } from '../../../shared/model-parts.ts';
 import type { ModelSummary, VoxelDesign } from '../../../shared/voxels.ts';
+import { modStatus } from '../../game/mods/rules.ts';
 import { type AnimationEdit, editAnimation } from './animation-edit.ts';
 import { database, transaction } from '../projects/database.ts';
 import { UserError } from '../limits.ts';
@@ -315,7 +316,7 @@ export function prepareModel(changes: Changes, source?: Target | Draft) {
       design,
       purpose:
          mod && !purpose?.category
-            ? { ...purpose, category: mod.kind === 'entity' ? 'creature' : 'block' }
+            ? { ...purpose, category: mod.kind === 'entity' ? 'creature' : mod.kind }
             : purpose,
       variants: changes.variants ?? previous?.variants ?? [],
       states: changes.states ?? previous?.states ?? [],
@@ -362,6 +363,15 @@ export function publishModel(
       checkPlannedResources(family, stage === 'final');
       if (family.planId) discardPlan(family.planId);
       else if (family.replace) requireNoPlan(family.replace.id);
+      if (family.mod?.rulesVersion === 4) {
+         const status = modStatus(family);
+         if (status && !status.ready)
+            throw new UserError(
+               status.conflict ??
+                  status.geometry ??
+                  'Completa el perfil antes de publicar. Faltan ' + status.missing.join(', ') + '.'
+            );
+      }
       storeAssets(family, bank);
       sprites(family, textures, true);
       const saved = writeModel(candidate, stage);

@@ -58,7 +58,10 @@ export function mcpSource(root: string) {
       build: read(skill + 'SKILL.md'),
       review: read(skill + 'references/review.md'),
       worlds: read(skill + 'references/worlds.md'),
-      workshop: read('server/mcp/workshop-guide.md'),
+      workshop: [
+         read('server/mcp/workshop-guide.md'),
+         read('.agents/skills/minecraft-workshop/SKILL.md'),
+      ].join('\n\n'),
    };
    const lock = z
       .object({

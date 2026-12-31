@@ -96,6 +96,27 @@ export function modelTexture(frame: Frame) {
  * @returns ZIP bytes, appearance IDs, resource paths, identifier and pixel scale.
  */
 export function modelArchive(model: PublishedModel, edition: Edition, selection?: Appearance) {
+   const { geometryPath, texturePath, geometry, png, ...info } = modelGeometry(
+      model,
+      edition,
+      selection
+   );
+   const bytes = Buffer.from(
+      zipSync({
+         [geometryPath]: Buffer.from(JSON.stringify(geometry)),
+         [texturePath]: png,
+      })
+   );
+   return { bytes, geometryPath, texturePath, ...info };
+}
+
+/** Resolve native static geometry for a standalone package or registered item.
+ * @param model Published source including its gallery identity.
+ * @param edition Target coordinate and texture conventions.
+ * @param selection Requested compatible appearance.
+ * @returns Uncompressed geometry, atlas and resource metadata.
+ */
+export function modelGeometry(model: PublishedModel, edition: Edition, selection?: Appearance) {
    const { design, variant, state } = selectModel(model, selection);
    const frame = checkDesign(design);
    const { elements: boxes, size: atlas, png } = modelTexture(frame);
@@ -159,14 +180,9 @@ export function modelArchive(model: PublishedModel, edition: Edition, selection?
               },
            ],
         };
-   const bytes = Buffer.from(
-      zipSync({
-         [geometryPath]: Buffer.from(JSON.stringify(geometry)),
-         [texturePath]: png,
-      })
-   );
    return {
-      bytes,
+      geometry,
+      png,
       geometryPath,
       texturePath,
       identifier,

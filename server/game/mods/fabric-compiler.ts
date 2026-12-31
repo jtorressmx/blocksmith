@@ -12,11 +12,20 @@ const registries = {
    class_2960:
       'class class_2960 { public static native class_2960 method_60655(String namespace, String path); }',
    class_2378: `interface class_2378 {
+      Object method_10223(class_2960 id);
       static Object method_10230(class_2378 registry, class_2960 id, Object entry) { throw new AssertionError(); }
    }`,
    class_7922: 'interface class_7922 extends class_2378 {}',
    class_7923:
-      'class class_7923 { public static class_7922 field_41175, field_41177, field_41178; }',
+      'class class_7923 { public static class_7922 field_41175, field_41177, field_41178;public static class_2378 field_41181; }',
+   class_2520: 'interface class_2520 {}',
+   class_2487: `class class_2487 implements class_2520 {
+      public native void method_10569(String key,int ticks);
+      public native int method_10550(String key);
+      public native boolean method_10545(String key);
+      public native class_2520 method_10566(String key,class_2520 data);
+      public native class_2487 method_10562(String key);
+   }`,
 };
 
 /** Compile trusted templates against the selected Fabric and Minecraft declarations.

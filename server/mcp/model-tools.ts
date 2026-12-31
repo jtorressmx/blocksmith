@@ -33,6 +33,12 @@ import {
    reviewAnimation,
    reviewOptions,
 } from '../core/workshop/animation-review.ts';
+import {
+   behaviorEdit,
+   behaviorReview,
+   editBehavior,
+   reviewBehavior,
+} from '../core/workshop/behavior.ts';
 import { modelLibraries } from '../core/workshop/model-libraries.ts';
 import {
    checkPlannedResources,
@@ -515,7 +521,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'preview_model',
       {
          description:
-            'Start with plan_model, then pass planId and design, or useInventorySprite:true for a planned 16×16 Minecraft item. Inspect review_model_context before publishing. The plan binds name and optional replace. Existing planned models can reuse their saved plan. Revise the plan before adding IDs. Returns pending IDs. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use configure_entity for animal presets and actions under entity rules v2 or v3. For animated animals link events and clips, then bind native triggers with v3. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+            'Start with plan_model, then pass planId and design, or useInventorySprite:true for a planned 16×16 Minecraft item. Inspect review_model_context before publishing. The plan binds name and optional replace. Existing planned models can reuse their saved plan. Revise the plan before adding IDs. Returns pending IDs. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use edit_behavior and review_behavior for v4 object rules. Use configure_entity for animal presets and actions under entity rules v2 or v3. For animated animals link events and clips, then bind native triggers with v3. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: listedInput(
             z.strictObject({
@@ -618,6 +624,32 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
             return failure(error);
          }
       }
+   );
+   server.registerTool(
+      'edit_behavior',
+      {
+         description:
+            'Edit a private v4 program. Upsert complete objects by ID, or remove existing IDs. State and rules are local to each object. Use get_mod_rules.behavior for supported events, data and operations. Returns a new validated previewId. Review before publication.',
+         annotations: addition,
+         inputSchema: behaviorEdit.extend({ previewId }),
+      },
+      ({ previewId, ...edit }) => {
+         try {
+            return retain(editBehavior(find(previewId).draft, edit), previewId);
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
+   server.registerTool(
+      'review_behavior',
+      {
+         description:
+            'Validate the draft or a proposed full behavior without writing. Optionally rehearse up to 4000 events in 32 steps. Returns ordered rule counts, state changes, action requests and export readiness. Block use accepts hit.at (cuboid origin), face and local u,v. Supply heldCount with held for a stack. The exposed surface selects its part and pixel together. No Minecraft physics.',
+         annotations: query,
+         inputSchema: behaviorReview.extend({ previewId }),
+      },
+      ({ previewId, ...review }) => reply(() => reviewBehavior(find(previewId).draft, review))
    );
    server.registerTool(
       'configure_entity',
@@ -735,7 +767,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'publish_model',
       {
          description:
-            'Requires a current plan. Sketch permits pending IDs. Final requires every planned ID. When art.requiresContext, final also requires an individual study and review_model_context of this base preview under the current direction. Resolve issues or explain intentional choices in reviewNote. Atomically publish the reviewed family and assets. Edits update only the bound revision. Consumes plan and preview on success. Final means visually finished, never installed or verified in Minecraft.',
+            'Requires a current plan. Sketch permits pending IDs. Final requires every planned ID. When art.requiresContext, final also requires an individual study and review_model_context of this base preview under the current direction. Resolve issues or explain intentional choices in reviewNote. Rules v4 require modStatus.ready. Atomically publish the reviewed family and assets. Edits update only the bound revision. Consumes plan and preview on success. Final means visually finished, never installed or verified in Minecraft.',
          annotations: modification,
          inputSchema: z.strictObject({
             previewId,

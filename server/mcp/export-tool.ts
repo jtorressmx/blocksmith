@@ -123,7 +123,7 @@ export function registerExport(server: McpServer): void {
       'get_mod_rules',
       {
          description:
-            'Read the exact spec JSON Schema, geometry, action bindings, units, dependencies, animal presets, v3 animation triggers, constraints and example for a target, rulesVersion and kind from list_mod_targets. Use the example shape in preview_model.mod and replace its identifiers. Catalog links to the release-specific API or component bindings. Additional discoveries do not extend this contract.',
+            'Read the exact spec JSON Schema, geometry, action bindings, units, dependencies, animal presets, v3 animation triggers, v4 object behavior and stack operations, constraints and example for a target, rulesVersion and kind from list_mod_targets. Use the example shape in preview_model.mod and replace its identifiers. Catalog links to the release-specific API or component bindings. Additional discoveries do not extend this contract.',
          annotations: query,
          inputSchema: ruleQuery,
       },
@@ -133,7 +133,7 @@ export function registerExport(server: McpServer): void {
       'export_model_mod',
       {
          description:
-            'Build one published block, passive entity or animal with native actions and loot (v2) or event-driven joint animations (v3) as a Fabric JAR or Bedrock MCADDON. Omit mod to use its saved target, rulesVersion and spec. An explicit mod must be complete and respect any pin. dryRun compiles without publishing a file. Returns requirements and test commands. Never installs or edits worlds.',
+            'Build one published block, item or creature with native actions and loot (v2), joint animations (v3) or offline object rules (Fabric v4) as a Fabric JAR or Bedrock MCADDON. Omit mod to use its saved target, rulesVersion and spec. An explicit mod must be complete and respect any pin. dryRun compiles without publishing a file. Returns requirements and test commands. Fabric v4 block assemblies preserve native dimensions, expose levels and report workshopOnly media. Never installs or edits worlds.',
          annotations: addition,
          inputSchema: modelModRequest.extend({ dryRun }),
       },

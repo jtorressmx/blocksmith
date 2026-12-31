@@ -27,7 +27,8 @@ import {
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { blockProblem } from '@shared/block-mod.ts';
+import type { runEvent } from '@shared/behavior.ts';
+import { blockProblem, columnProblem, usesColumn } from '@shared/block-mod.ts';
 import type { Cuboid } from '@shared/cuboids.ts';
 import { entityProblem, entitySpec } from '@shared/mod-rules.ts';
 import {
@@ -45,6 +46,7 @@ import { availableSounds } from '@shared/sound-engine.ts';
 import { modelStyles } from '@shared/voxels.ts';
 import { downloadModelProject, message } from '@/api/client.ts';
 import { Select } from '@/components/Controls.tsx';
+import { BehaviorPanel, behaviorDesign } from './BehaviorPanel.tsx';
 import { ModelAnimations, type SceneRef } from './ModelAnimations.tsx';
 import { ModelEffects } from './ModelEffects.tsx';
 import { ModelMod, useModExport } from './ModelMod.tsx';
@@ -371,8 +373,10 @@ export function ModelWorkshop({
       model.variants.length ||
       model.states.length
    );
-   const [tiled, tile] = useState(overview);
+   const [tiled, tile] = useState(overview && !model.mod?.spec.behavior);
    const modExport = useModExport(model, design.size);
+   const [result, show] = useState<ReturnType<typeof runEvent>>();
+   const program = model.mod?.spec.behavior;
    const block = purpose?.category === 'block';
    const tabs = [
       { name: 'Ficha', icon: ClipboardList, available: true },
@@ -380,7 +384,9 @@ export function ModelWorkshop({
       {
          name: 'Minecraft',
          icon: Blocks,
-         available: model.style === 'minecraft' && (block || purpose?.category === 'creature'),
+         available:
+            model.style === 'minecraft' &&
+            (block || purpose?.category === 'creature' || model.mod?.kind === 'item'),
       },
       { name: 'Estructura', icon: GitFork, available: structure },
       { name: 'Eventos', icon: Zap, available: events.length },
@@ -397,10 +403,24 @@ export function ModelWorkshop({
       !!model.minecraftResources;
    const tab = requestedTab === 'Modelo' && !overview ? tabs[0].name : requestedTab;
    const ActiveIcon = tabs.find((entry) => entry.name === tab)?.icon ?? Box;
+   const fullBlock = block && !usesColumn(model, design, program);
    const problem =
-      tab === 'Minecraft' && (block ? blockProblem(model, design) : entityProblem(model, design));
-   const floor = tab === 'Minecraft' && !problem && block && tiled;
-   const preview = useMemo(() => (floor ? testFloor(design) : design), [design, floor]);
+      tab === 'Minecraft' &&
+      model.mod?.kind !== 'item' &&
+      (block
+         ? model.mod?.rulesVersion === 1
+            ? blockProblem(model, design)
+            : columnProblem(model, design)
+         : entityProblem(model, design));
+   const floor = tab === 'Minecraft' && !problem && fullBlock && tiled;
+   const preview = useMemo(() => {
+      const painted = behaviorDesign(
+         design,
+         program,
+         tab === 'Minecraft' ? result?.state : undefined
+      );
+      return floor ? testFloor(painted) : painted;
+   }, [design, floor, program, result, tab]);
    const hitbox =
       tab === 'Minecraft' &&
       !problem &&
@@ -578,7 +598,7 @@ export function ModelWorkshop({
                            <p role="status">{problem}</p>
                         ) : (
                            <>
-                              {block && (
+                              {fullBlock && (
                                  <section>
                                     <h2>Área de pruebas</h2>
                                     <div
@@ -608,6 +628,16 @@ export function ModelWorkshop({
                                        </div>
                                     )}
                                  </section>
+                              )}
+                              {!!program?.objects.length && model.mod && (
+                                 <BehaviorPanel
+                                    program={program}
+                                    boxes={design.cuboids}
+                                    structure={structure}
+                                    kind={model.mod.kind}
+                                    result={result}
+                                    show={show}
+                                 />
                               )}
                               <ModelMod
                                  model={model}
