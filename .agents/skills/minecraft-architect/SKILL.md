@@ -11,6 +11,9 @@ Use the tool parameters advertised by the connected server. If it lacks guide to
 
 ## Choose the workflow
 
+- Before a multi-model project, read `review_project_style` and use `plan_project_style` for a shared brief. Keep existing families and constraints. When unavailable, apply the same decisions in the working context. For Minecraft, ground each family in a functional counterpart from the exact release. Preserve ordinary naming, scale, interaction and material behavior. Reserve lore for exceptional objects.
+- Prototype one representative scene in context before repeating it. Check connected surfaces, furniture, lighting and object silhouettes from player height. Revisit `art.issues` in plans and previews. Reconcile the actual exported gameplay, sounds and appearance with the plan. Distinguish intentional changes to vanilla rules from missing implementation.
+
 - For a 3D model, its animation or sound, load `get_design_guide` with `topic:"workshop"`. An explicit model for Minecraft uses `style:"minecraft"` and the base Minecraft criteria in that guide. An explicit request for free voxel art uses `style:"free"`. For edits, preserve the existing style unless the player asks to change it.
 - For a base Minecraft model, start with mostly flat face textures and keep solid parts attached in the rest pose. Free voxel art can use denser textures and sculpted surface detail.
 - For a construction made of placed blocks, continue with the project workflow below.

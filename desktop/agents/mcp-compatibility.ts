@@ -48,6 +48,8 @@ const workshop = [
          'list_models',
          'inspect_model',
          'plan_model',
+         'plan_project_style',
+         'review_project_style',
          'inspect_model_plan',
          'discard_model_plan',
          'preview_model',
