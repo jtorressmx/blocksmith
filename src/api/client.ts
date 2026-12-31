@@ -5,7 +5,7 @@ import type {
    SpaceSource,
    SpaceTarget,
 } from '@shared/spaces.ts';
-import { apiUrl, bindSpace } from './space.ts';
+import { apiUrl, navigateLibrary } from './space.ts';
 import type { AgentId, AgentStatus, McpSession } from '@shared/agents.ts';
 import type { LibraryProject, Setup } from '@shared/api.ts';
 import { exportName } from '@shared/filename.ts';
@@ -110,7 +110,7 @@ export async function openSpace(selection: { name: string; target: SpaceTarget }
          body: JSON.stringify(selection),
       })
    ).json();
-   location.assign(spaceLink(created.id));
+   navigateLibrary(spaceLink(created.id));
 }
 
 /** Rename an existing project without changing its target.
@@ -169,20 +169,17 @@ export async function spacePreview(
    return (await request('space-preview', { signal }, id)).json();
 }
 
-/** Read the latest server configuration. No inputs.
+/** Read the latest server configuration.
+ * @param requested Destination captured before any asynchronous reads.
  * @returns Profile settings and the directory used to resolve the initial project.
  */
-export async function setup(): Promise<{ config: Setup; directory: SpaceDirectory }> {
+export async function setup(
+   requested: string
+): Promise<{ config: Setup; directory: SpaceDirectory }> {
    const directory = await spaces();
-   const requested = new URLSearchParams(location.search).get('workspace');
-   if (
-      requested !== null &&
-      requested !== 'legacy' &&
-      !directory.spaces.some((item) => item.id === requested)
-   )
+   if (requested !== 'legacy' && !directory.spaces.some((item) => item.id === requested))
       throw new Error('Este proyecto no está disponible.');
-   bindSpace(requested ?? 'legacy');
-   return { config: await (await request('setup')).json(), directory };
+   return { config: await (await request('setup', undefined, requested)).json(), directory };
 }
 
 /** Install or remove the optional server after an explicit user decision.
@@ -312,10 +309,17 @@ export async function selectFolder(): Promise<string | null> {
 
 /** List project metadata and current MCP activity.
  * @param open Optional project being viewed, including a provisional workspace.
+ * @param workspace Destination for a pending navigation.
  * @returns Library entries ordered by most recent project update.
  */
-export async function projects(open?: string): Promise<LibraryProject[]> {
-   return (await request(open ? 'projects?open=' + encodeURIComponent(open) : 'projects')).json();
+export async function projects(open?: string, workspace?: string): Promise<LibraryProject[]> {
+   return (
+      await request(
+         open ? 'projects?open=' + encodeURIComponent(open) : 'projects',
+         undefined,
+         workspace
+      )
+   ).json();
 }
 
 /** Read a public preconstruction sheet without fetching any private design.
@@ -327,15 +331,16 @@ export async function readPlan(planId: string, signal: AbortSignal): Promise<Sav
    return (await request('model-plan?' + new URLSearchParams({ planId }), { signal })).json();
 }
 
-/** Read the local workshop gallery without transferring full designs. No inputs.
+/** Read the local workshop gallery without transferring full designs.
+ * @param workspace Destination for a pending navigation.
  * @returns Pending plans, recent publications and their gallery groups.
  */
-export async function modelGallery(): Promise<{
+export async function modelGallery(workspace?: string): Promise<{
    plans: PlanCard[];
    models: ModelSummary[];
    libraries: ModelLibrary[];
 }> {
-   return (await request('model-gallery')).json();
+   return (await request('model-gallery', undefined, workspace)).json();
 }
 
 /** Apply an action to a published model.

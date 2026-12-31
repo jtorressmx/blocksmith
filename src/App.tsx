@@ -7,6 +7,7 @@ import type { PlanCard } from '@shared/model-plan.ts';
 import type { SpaceDirectory } from '@shared/spaces.ts';
 import type { ModelSummary } from '@shared/voxels.ts';
 import { command, message, modelGallery, projects, setup, spaces } from '@/api/client.ts';
+import { bindSpace, pageSpace, followLibraryLink } from '@/api/space.ts';
 import { Dialog } from '@/components/Controls.tsx';
 import { Gallery } from '@/gallery/Gallery.tsx';
 import { ModelGallery } from '@/workshop/ModelGallery.tsx';
@@ -79,7 +80,7 @@ function legacyLocale() {
 }
 
 /** Map legacy mixed-library links to standalone builds and bare project URLs to their contents. No inputs.
- * @returns Route within the document's fixed workspace.
+ * @returns Route for the requested workspace.
  */
 function galleryRoute() {
    const id = new URLSearchParams(location.search).get('workspace');
@@ -110,6 +111,7 @@ export function App() {
    const [toast, notify] = useState('');
    const [manualId, setManualId] = useState<{ value: string; kind: ClipboardKind }>();
    const current = useRef(0);
+   const initialized = useRef(false);
    const loading = !config && !error;
    useEffect(() => {
       if (config && page) void pruneThumbnails(items, config.space?.id ?? 'legacy');
@@ -143,23 +145,38 @@ export function App() {
    const refresh = useCallback(
       async (settings = false) => {
          const sequence = ++current.current;
-         if (settings) await languageWrites.current;
-         const initial = settings ? await setup() : undefined;
-         const info = initial?.config;
+         const requested = new URLSearchParams(location.search).get('workspace') ?? 'legacy';
+         const switching = requested !== pageSpace();
          const open = /^#proyecto\/([0-9a-f-]{36})(?:\/|$)/i.exec(location.hash)?.[1];
          const route = galleryRoute();
+         const loadSettings = settings || switching || !initialized.current;
+         if (loadSettings) await languageWrites.current;
+         const initial = loadSettings ? await setup(requested) : undefined;
+         if (sequence !== current.current) return;
+         const info = initial?.config;
          const [next, published, index] = await Promise.all([
-            route ? projects(open) : undefined,
+            route ? projects(open, requested) : switching ? [] : undefined,
             route === 'contenido' || route.startsWith('modelos')
-               ? modelGallery().catch(message)
+               ? modelGallery(requested).catch(message)
                : undefined,
             initial?.directory ?? (!route ? spaces() : undefined),
          ]);
+         if (sequence !== current.current) return;
+         bindSpace(requested);
+         initialized.current = true;
+         navigate(route);
+         if (switching) {
+            setPlans([]);
+            setObjects([]);
+            setLibraries([]);
+            set([]);
+            show(null);
+            setManualId(undefined);
+         }
          if (info && !info.locale) {
             info.locale = legacyLocale();
             if (info.locale) saveLanguage(info.locale);
          }
-         if (sequence !== current.current) return;
          if (info) configure(info);
          if (index)
             setDirectory((previous) =>
@@ -225,15 +242,19 @@ export function App() {
          for (const popup of document.querySelectorAll<HTMLElement>(':popover-open')) {
             popup.hidePopover();
          }
-         navigate(galleryRoute());
+         void refresh().catch((error) => fail(message(error)));
          show(null);
          setManualId(undefined);
          const page = location.protocol === 'app:' ? document.getElementById('root') : window;
          page?.scrollTo(0, 0);
       }
-      window.addEventListener('hashchange', update);
+      window.addEventListener('popstate', update);
+      document.addEventListener('click', followLibraryLink);
       void refresh(true).catch((e) => fail(message(e)));
-      return () => window.removeEventListener('hashchange', update);
+      return () => {
+         window.removeEventListener('popstate', update);
+         document.removeEventListener('click', followLibraryLink);
+      };
    }, [refresh]);
    useEffect(() => {
       if (!config) return;
@@ -245,13 +266,11 @@ export function App() {
       }
       const id = setInterval(poll, 2000);
       import.meta.hot?.on('blocksmith:library', poll);
-      window.addEventListener('hashchange', poll);
       window.addEventListener('focus', poll);
       document.addEventListener('visibilitychange', poll);
       return () => {
          clearInterval(id);
          import.meta.hot?.off('blocksmith:library', poll);
-         window.removeEventListener('hashchange', poll);
          window.removeEventListener('focus', poll);
          document.removeEventListener('visibilitychange', poll);
       };
@@ -353,7 +372,7 @@ export function App() {
    const project = items.find((p) => p.id === id);
    const settings = (id ? subpage : section) === 'ajustes';
    return (
-      <SessionProvider app={app}>
+      <SessionProvider key={config.space?.id ?? 'legacy'} app={app}>
          {project && (
             <Viewer
                key={project.id}
