@@ -11,6 +11,7 @@ import { schedule } from '../../shared/work.ts';
 import { command, locale } from './commands.ts';
 import { configuration } from './configuration.ts';
 import { list, read, UserError } from '../core/index.ts';
+import { textureQuery } from '../core/texture-input.ts';
 import {
    blockRequest,
    exportBlock,
@@ -45,6 +46,7 @@ import { bedrock, nativeState } from '../game/resources/bedrock.ts';
 import { entityModel } from '../game/models/entity.ts';
 import { blockNames, catalog, model, sound, texture } from '../game/index.ts';
 import { stackSizes } from '../game/resources/registry.ts';
+import { generateTexture } from '../game/resources/texture-gen.ts';
 import { bytes, json, payload } from './http.ts';
 import { observe } from '../live/observers.ts';
 import { projectActivity } from '../live/registry.ts';
@@ -319,6 +321,12 @@ export async function api(req: Request, url: URL): Promise<Response> {
          const key = state ? model(release, state).faces[0]?.texture : q.get('key');
          if (!key) throw new UserError('Este bloque no tiene una textura visible.');
          const png = texture(release, key);
+         return new Response(new Uint8Array(png), {
+            headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private,max-age=3600' },
+         });
+      }
+      case 'GET /api/texture-gen': {
+         const png = generateTexture(textureQuery(q));
          return new Response(new Uint8Array(png), {
             headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private,max-age=3600' },
          });

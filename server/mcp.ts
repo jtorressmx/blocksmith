@@ -30,6 +30,7 @@ import { registerModels } from './mcp/model-tools.ts';
 import { instructions, registerPrompt } from './mcp/prompt.ts';
 import { addition, agentAudience, failure, query, reply } from './mcp/protocol.ts';
 import { registerReferences } from './mcp/reference-tools.ts';
+import { registerTextures } from './mcp/texture-tools.ts';
 
 const unscopedTools = new Set([
    'list_workspaces',
@@ -46,6 +47,10 @@ const unscopedTools = new Set([
    'search_blocks',
    'plan_palette',
    'search_references',
+   'list_texture_patterns',
+   'generate_texture',
+   'compose_texture',
+   'preview_block_texture',
 ]);
 
 /** Register the same Blocksmith tools, including mod discovery, for both stdio protocol eras.
@@ -111,6 +116,7 @@ function createHost({ era }: McpRequestContext): McpServer {
    registerInspection(host);
    registerEdits(host);
    registerExport(host);
+   registerTextures(host);
    registerPrompt(host);
 
    let session: ReturnType<typeof announce> | undefined;
