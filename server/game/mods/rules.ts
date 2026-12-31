@@ -8,6 +8,13 @@ import {
    reservedNamespaces,
 } from '../../../shared/block-mod.ts';
 import {
+   motionProblem,
+   motionTriggers,
+   repeating,
+   rigProblem,
+} from '../../../shared/entity-motion.ts';
+import {
+   animatedSpec,
    animalSpec,
    defaultEntity,
    entityProblem,
@@ -20,7 +27,7 @@ import {
    type ModKind,
    type ModTarget,
 } from '../../../shared/mod-rules.ts';
-import type { ModelFamily } from '../../../shared/model-family.ts';
+import { appearance, type ModelFamily } from '../../../shared/model-family.ts';
 import { UserError } from '../../core/limits.ts';
 
 export const ruleQuery = rulesKey.extend({ kind: modKind });
@@ -93,37 +100,71 @@ const animalV2 = {
    actions: [...creatureV1.actions, ...Object.keys(animalBehavior.shape)],
    units: { ...creatureV1.units, eggSeconds: 'seconds', loot: 'items per adult' },
 };
+const javaActions = {
+   ...fabric.entity,
+   wander: 'WanderAroundGoal',
+   panic: 'EscapeDangerGoal',
+   paddle: 'EntityNavigation + water targets',
+   food: 'TemptGoal',
+   breed: 'AnimalMateGoal + FollowParentGoal',
+   milk: 'interactMob + ItemUsage.exchangeStack',
+   eggSeconds: 'saved egg timer',
+   loot: 'entity loot table',
+};
+const bedrockActions = {
+   ...bedrock.entity,
+   panic: 'minecraft:behavior.panic',
+   paddle: 'minecraft:behavior.random_swim',
+   food: 'minecraft:behavior.tempt',
+   breed: 'minecraft:breedable',
+   milk: 'minecraft:interact',
+   eggSeconds: 'minecraft:spawn_entity',
+   loot: 'minecraft:loot',
+};
+const animalV3 = {
+   ...animalV2,
+   schema: animatedSpec,
+   actions: [...animalV2.actions, 'bindings'],
+   automatic: [
+      'registration',
+      'articulated renderer',
+      'physics',
+      'summon',
+      'test function',
+      'animation controller',
+   ],
+   geometry: {
+      category: 'creature',
+      design:
+         'One joint owner per painted cuboid. Axis-aligned rest frames, absolute pivots, front +Z. Unassigned cuboids stay fixed.',
+   },
+};
 const elements = {
-   'fabric-1.21.1-v2': {
+   'fabric-1.21.1-v3': {
       entity: {
-         ...animalV2,
+         ...animalV3,
          bindings: {
-            ...fabric.entity,
-            wander: 'WanderAroundGoal',
-            panic: 'EscapeDangerGoal',
-            paddle: 'EntityNavigation + water targets',
-            food: 'TemptGoal',
-            breed: 'AnimalMateGoal + FollowParentGoal',
-            milk: 'interactMob + ItemUsage.exchangeStack',
-            eggSeconds: 'saved egg timer',
-            loot: 'entity loot table',
+            ...javaActions,
+            bindings: 'Client pose sampler + server entity status events',
          },
       },
    },
+   'bedrock-v3': {
+      entity: {
+         ...animalV3,
+         automatic: [...animalV3.automatic, 'spawn egg'],
+         bindings: {
+            ...bedrockActions,
+            bindings: 'Resource pack animation controller and synced properties',
+         },
+      },
+   },
+   'fabric-1.21.1-v2': { entity: { ...animalV2, bindings: javaActions } },
    'bedrock-v2': {
       entity: {
          ...animalV2,
          automatic: [...animalV2.automatic, 'spawn egg'],
-         bindings: {
-            ...bedrock.entity,
-            panic: 'minecraft:behavior.panic',
-            paddle: 'minecraft:behavior.random_swim',
-            food: 'minecraft:behavior.tempt',
-            breed: 'minecraft:breedable',
-            milk: 'minecraft:interact',
-            eggSeconds: 'minecraft:spawn_entity',
-            loot: 'minecraft:loot',
-         },
+         bindings: bedrockActions,
       },
    },
    'fabric-1.21.1-v1': {
@@ -216,9 +257,26 @@ export function describeRules(query: Query) {
    const { schema, geometry, bindings, actions, units, automatic } = rules;
    const defaults =
       query.kind === 'entity' ? defaultEntity('Example', [16, 16, 16]) : defaultBlock('Example');
-   const animals = schema === animalSpec;
+   const animated = schema === animatedSpec;
+   const animals = animated || schema === animalSpec;
+   const exampleBinding = { trigger: 'walk', eventId: 'walking', animationId: 'stride' };
    return {
       ...resolved,
+      animation: animated
+         ? {
+              priority: motionTriggers,
+              repeating: motionTriggers.filter(repeating),
+              single: motionTriggers.filter((trigger) => !repeating(trigger)),
+              instructions:
+                 'Create structure, events and clips first. A clip must include eventId in eventIds. Bind each trigger at most once. Use loop or pingPong for repeating states and once, rest or hold for single actions. Replace the full bindings list. Only scoped events and clips available in the exported appearance can play.',
+              sampling:
+                 '20 Hz with linear interpolation, up to 100000 joint samples including the static root. Includes layers and variant overrides. Single actions return to locomotion after one clip. Death holds the last frame.',
+              detection:
+                 resolved.target.edition === 'java'
+                    ? 'Server signals for feeding, milking, laying and panic. Movement, water, hurt and death from the entity.'
+                    : 'Feeding uses entry into love mode. Panic uses movement after injury or while burning. Milk and eggs use synchronized events.',
+           }
+         : undefined,
       presets: animals ? animalPresets : undefined,
       constraints: animals
          ? [
@@ -237,11 +295,22 @@ export function describeRules(query: Query) {
       units,
       automatic,
       excluded: [
-         'workshop animations, effects and audio clips',
+         animated
+            ? 'workshop effects, audio, markers and authored transitions'
+            : 'workshop animations, effects and audio clips',
          'automatic world spawning',
          'custom code',
       ],
-      example: { ...query, spec: animals ? { ...defaults, ...animalPresets.duck } : defaults },
+      example: {
+         ...query,
+         spec: animals
+            ? {
+                 ...defaults,
+                 ...animalPresets.duck,
+                 ...(animated ? { bindings: [exampleBinding] } : {}),
+              }
+            : defaults,
+      },
    };
 }
 
@@ -253,7 +322,8 @@ export function describeRules(query: Query) {
 export function validateModFamily(family: ModelFamily, mod: ModConfiguration): void {
    const { target, rules } = contract(mod);
    const intent = family.purpose?.target;
-   const conflict = mod.kind === 'entity' && behaviorProblem(mod.spec);
+   const conflict =
+      mod.kind === 'entity' && (behaviorProblem(mod.spec) ?? motionProblem(family, mod.spec));
    if (conflict) throw new UserError(conflict);
    if (!rules.schema.partial().safeParse(mod.spec).success)
       throw new UserError('Revisa los campos admitidos por el perfil con get_mod_rules.');
@@ -270,17 +340,26 @@ export function validateModFamily(family: ModelFamily, mod: ModConfiguration): v
 
 /** Check the current selection without filling missing fields or running a compiler.
  * @param family Validated private or published family.
- * @param design Selected appearance to check, defaulting to the original.
+ * @param resolved Effective geometry, rig and appearance identity for the requested selection.
  * @returns Explicit pending fields and geometry problem when the family has a mod configuration.
  */
-export function modStatus(family: ModelFamily, design = family.design) {
+export function modStatus(family: ModelFamily, resolved = appearance(family)) {
+   const { design, variant, state, structure } = resolved;
+   const selected = { variantId: variant?.id ?? 'base', stateId: state?.id };
    const { mod } = family;
    if (!mod) return;
    const {
       rules: { schema, problem },
    } = contract(mod);
    const missing = Object.keys(schema.shape).filter((key) => !Object.hasOwn(mod.spec, key));
-   const geometry = problem(family, design);
-   const conflict = mod.kind === 'entity' ? behaviorProblem(mod.spec) : undefined;
+   const geometry =
+      problem(family, design) ??
+      (mod.kind === 'entity' && mod.spec.bindings
+         ? rigProblem(structure, family.animations, mod.spec.bindings)
+         : undefined);
+   const conflict =
+      mod.kind === 'entity'
+         ? (behaviorProblem(mod.spec) ?? motionProblem(family, mod.spec, selected))
+         : undefined;
    return { ready: !missing.length && !geometry && !conflict, missing, geometry, conflict };
 }

@@ -1,11 +1,17 @@
 import { corners, normals, sides } from '../../../shared/faces.ts';
-import { animalSpec, type EntitySpec, entitySpec } from '../../../shared/mod-rules.ts';
+import {
+   animatedSpec,
+   animalSpec,
+   type EntitySpec,
+   entitySpec,
+} from '../../../shared/mod-rules.ts';
 import type { Point } from '../../../shared/types.ts';
 import { UserError } from '../../core/limits.ts';
 import type { EntityMesh } from './entity-mesh.ts';
 import { animalGoals, animalMethods } from './fabric-animal.ts';
 import { compileFabric } from './fabric-compiler.ts';
 import { entityApi, entityIntermediary1211 } from './fabric-entity-signatures.ts';
+import { motionRenderer, playback } from './fabric-motion.ts';
 
 /** Separate server-safe registration from client-only rendering.
  * @param namespace Validated mod ID.
@@ -21,9 +27,10 @@ export function entityEntrypoints(namespace: string): { main: string[]; client: 
 /** Create the passive entity factory and the selected native AI goals.
  * @param name Simple class name for the common initializer.
  * @param spec Validated identity, hitbox, attributes and movement settings.
+ * @param mesh Selected geometry with optional gameplay clips.
  * @returns Server-safe Java source without client classes.
  */
-function creature(name: string, spec: EntitySpec): string {
+function creature(name: string, spec: EntitySpec, mesh: EntityMesh): string {
    const animal = 'panic' in spec;
    const goals = animal
       ? animalGoals(spec)
@@ -73,6 +80,7 @@ public final class ${name} implements ModInitializer {
          ${goals}
       }
       ${animal ? animalMethods(spec) : ''}
+      ${mesh.motion ? playback(mesh.motion) : ''}
    }
 }`;
 }
@@ -145,6 +153,27 @@ public final class ${name} implements ClientModInitializer {
    private static final class Renderer extends class_897 {
       private static final class_2960 TEXTURE = class_2960.method_60655("${spec.namespace}", "textures/entity/${spec.path}.png");
       ${vertexData(mesh)}
+      ${mesh.motion ? motionRenderer(mesh.motion, mesh.size, common, spec.namespace) : ''}
+
+      /** Emit a contiguous range from one baked vertex batch.
+       * @param data XYZ, UV and face normal tuples.
+       * @param first First float offset.
+       * @param end Exclusive float offset.
+       * @param matrices Current joint transform.
+       * @param out Texture consumer.
+       * @param light Packed lighting value.
+       */
+      private static void draw(float[] data,int first,int end,class_4587 matrices,class_4588 out,int light) {
+         var pose = matrices.method_23760();
+         for (int i=first;i<end;i+=8) {
+            out.method_56824(pose, data[i], data[i+1], data[i+2])
+               .method_39415(-1)
+               .method_22913(data[i+3], data[i+4])
+               .method_22922(class_4608.field_21444)
+               .method_60803(light)
+               .method_60831(pose, data[i+5], data[i+6], data[i+7]);
+         }
+      }
 
       /** Set up the shadow and vanilla dispatcher.
        * @param context Render services for the active client.
@@ -161,7 +190,7 @@ public final class ${name} implements ClientModInitializer {
       @Override
       public class_2960 method_3931(class_1297 entity) { return TEXTURE; }
 
-      /** Draw the static model, retaining vanilla name and leash rendering.
+      /** Draw the selected pose, retaining vanilla name and leash rendering.
        * @param entity Rendered creature.
        * @param yaw Interpolated heading in degrees, zero toward +Z.
        * @param delta Tick interpolation factor.
@@ -178,18 +207,8 @@ public final class ${name} implements ClientModInitializer {
             ${'panic' in spec ? 'if (((class_1309)entity).method_6109()) matrices.method_22905(0.5f,0.5f,0.5f);' : ''}
             float heading = ${heading};
             matrices.method_22907(class_7833.field_40716.rotationDegrees(-heading));
-            var pose = matrices.method_23760();
             var out = buffers.getBuffer(class_1921.method_23578(TEXTURE));
-            for (float[] data : VERTICES) {
-               for (int i = 0; i < data.length; i += 8) {
-                  out.method_56824(pose, data[i], data[i+1], data[i+2])
-                     .method_39415(-1)
-                     .method_22913(data[i+3], data[i+4])
-                     .method_22922(class_4608.field_21444)
-                     .method_60803(light)
-                     .method_60831(pose, data[i+5], data[i+6], data[i+7]);
-               }
-            }
+            ${mesh.motion ? 'animate((' + common + '.Creature)entity,delta,matrices,out,light);' : 'for(float[] data:VERTICES) draw(data,0,data.length,matrices,out,light);'}
          } finally {
             matrices.method_22909();
          }
@@ -217,7 +236,9 @@ export async function fabricEntityClasses(
    spec: EntitySpec,
    mesh: EntityMesh
 ): Promise<Record<string, Uint8Array>> {
-   const checked = ('panic' in spec ? animalSpec : entitySpec).safeParse(spec);
+   const checked = (
+      mesh.motion ? animatedSpec : 'panic' in spec ? animalSpec : entitySpec
+   ).safeParse(spec);
    if (!checked.success)
       throw new UserError('Revisa las propiedades de la criatura antes de compilarla.');
    const entries = entityEntrypoints(checked.data.namespace);
@@ -225,7 +246,7 @@ export async function fabricEntityClasses(
    const client = entries.client[0].slice('blocksmith.generated.'.length);
    return compileFabric(
       {
-         [common]: creature(common, checked.data),
+         [common]: creature(common, checked.data, mesh),
          [client]: renderer(client, common, checked.data, mesh),
       },
       entityIntermediary1211,

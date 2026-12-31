@@ -86,9 +86,10 @@ export function animalGoals(spec: AnimalSpec): string {
 
 /** Generate a persistent, server-owned egg timer, pausing while the animal is young.
  * @param seconds Lower bound of the allowed adult interval.
+ * @param animated Whether the client listens for laying events.
  * @returns Java members for one registered species or an empty string.
  */
-function laying(seconds: number): string {
+function laying(seconds: number, animated: boolean): string {
    if (!seconds) return '';
    const ticks = seconds * 20;
    return `
@@ -106,6 +107,7 @@ function laying(seconds: number): string {
          if (!method_37908().field_9236 && method_5805() && !method_5987() && !method_6109() && --eggTicks<=0) {
             method_5706(class_1802.field_8803);
             method_5783(class_3417.field_15219,1f,1f);
+            ${animated ? 'signal(LAY);' : ''}
             eggTicks=nextEgg();
          }
       }
@@ -130,8 +132,27 @@ function laying(seconds: number): string {
       }`;
 }
 
-const milk = `
-      /** Exchange buckets only on adults and delegate feeding and normal interactions.
+/** Hook accepted player interactions without treating a rejected feeding as a reaction.
+ * @param milk Whether an adult can fill a bucket.
+ * @param animated Whether the client consumes event signals.
+ * @returns A native interaction override, or nothing for a static non-dairy animal.
+ */
+function interaction(milk: boolean, animated: boolean) {
+   if (!milk && !animated) return '';
+   const exchange = milk
+      ? `
+         if(!method_6109() && stack.method_31574(class_1802.field_8550)) {
+            boolean client=method_37908().field_9236;
+            if(!client) {
+               player.method_6122(hand,class_5328.method_30012(stack,player,new class_1799(class_1802.field_8103)));
+               method_5783(class_3417.field_14691,1f,1f);
+               ${animated ? 'signal(MILK);' : ''}
+            }
+            return class_1269.method_29236(client);
+         }`
+      : '';
+   return `
+      /** Exchange buckets and delegate feeding to the native animal.
        * @param player Interacting player.
        * @param hand Selected hand.
        * @return Sided success for milking or the native interaction result.
@@ -139,22 +160,20 @@ const milk = `
       @Override
       public class_1269 method_5992(class_1657 player,class_1268 hand) {
          var stack=player.method_5998(hand);
-         if(!method_6109() && stack.method_31574(class_1802.field_8550)) {
-            boolean client=method_37908().field_9236;
-            if(!client) {
-               player.method_6122(hand,class_5328.method_30012(stack,player,new class_1799(class_1802.field_8103)));
-               method_5783(class_3417.field_14691,1f,1f);
-            }
-            return class_1269.method_29236(client);
-         }
-         return super.method_5992(player,hand);
+         ${exchange}
+         ${animated ? 'boolean food=method_6481(stack);' : ''}
+         var result=super.method_5992(player,hand);
+         ${animated ? 'if(food && result.method_23665()) signal(EAT);' : ''}
+         return result;
       }`;
+}
 
 /** Build native animal overrides for breeding, production and optional bucket interactions.
  * @param spec Validated rules for this species.
  * @returns Trusted members of the generated animal subclass.
  */
 export function animalMethods(spec: AnimalSpec): string {
+   const animated = 'bindings' in spec;
    const accepts =
       spec.breed && spec.food !== 'none'
          ? 'stack.method_31574(class_1802.' + foods[spec.food] + ')'
@@ -176,6 +195,6 @@ export function animalMethods(spec: AnimalSpec): string {
       public class_1296 method_5613(class_3218 world,class_1296 mate) {
          return ${spec.breed ? 'new Creature(TYPE,world)' : 'null'};
       }
-      ${spec.milk ? milk : ''}
-      ${laying(spec.eggSeconds)}`;
+      ${interaction(spec.milk, animated)}
+      ${laying(spec.eggSeconds, animated)}`;
 }

@@ -150,3 +150,23 @@ export function partition(grid: Grid, structure?: Structure) {
       throw new AppearanceError('La separación de piezas genera demasiadas caras internas.');
    return { owner, counts, contacts };
 }
+
+/** Check the rigid ownership invariant once per cuboid and return its joint key.
+ * @param grid Validated model frame with final occupancy and painted boxes.
+ * @param structure Joint selection regions for this appearance.
+ * @returns One owner ID per cuboid, with an empty ID for static geometry.
+ */
+export function cuboidOwners(grid: Grid, structure: Structure) {
+   const { owner } = partition(grid, structure);
+   return (grid.cuboids ?? []).map(({ at: [x, y, z], size: [w, h, d] }) => {
+      const piece = owner(x, y, z);
+      for (let j = y; j < y + h; j++)
+         for (let k = z; k < z + d; k++)
+            for (let i = x; i < x + w; i++)
+               if (owner(i, j, k) !== piece)
+                  throw new AppearanceError(
+                     'Cada prisma debe moverse como una sola pieza. Revisa sus regiones.'
+                  );
+      return piece;
+   });
+}

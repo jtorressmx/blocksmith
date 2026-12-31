@@ -10,16 +10,15 @@ import { libraryId } from '../../shared/model-libraries.ts';
 import type { Pose } from '../../shared/model-parts.ts';
 import { soundLinks, sounds } from '../../shared/sound-schema.ts';
 import { visualEdit, visuals } from '../../shared/visual-schema.ts';
+import { UserError } from '../core/limits.ts';
 import { modelActivity } from '../core/workshop/activity.ts';
 import { animalEdit, configureAnimal } from '../core/workshop/animal-edit.ts';
-import { modStatus } from '../game/mods/rules.ts';
 import { animationEdit } from '../core/workshop/animation-edit.ts';
 import {
    effectOptions,
    reviewAnimation,
    reviewOptions,
 } from '../core/workshop/animation-review.ts';
-import { UserError } from '../core/limits.ts';
 import { modelLibraries } from '../core/workshop/model-libraries.ts';
 import { modelPreview } from '../core/workshop/model-preview.ts';
 import {
@@ -48,9 +47,7 @@ import {
    readModel,
    resourceInfo,
 } from '../core/workshop/models.ts';
-import { addition, failure, modification, name, offset, query, reply } from './protocol.ts';
 import { assetWave, referencedAssets, type SoundBank } from '../core/workshop/sound-assets.ts';
-import { registerSounds } from './sound-tools.ts';
 import {
    importTexture,
    sprites,
@@ -59,6 +56,9 @@ import {
    type TextureBank,
 } from '../core/workshop/visual-assets.ts';
 import { editVisuals } from '../core/workshop/visual-validation.ts';
+import { modStatus } from '../game/mods/rules.ts';
+import { addition, failure, modification, name, offset, query, reply } from './protocol.ts';
+import { registerSounds } from './sound-tools.ts';
 
 type Candidate = ReturnType<typeof prepareModel>;
 const previewId = z.uuid().describe('Private preview_model ID from this session.');
@@ -105,7 +105,8 @@ function review(
    isolated?: string
 ): CallToolResult {
    const { draft, count, cover } = candidate;
-   const { design, variant, state, source, structure } = selectModel(draft, selected);
+   const resolved = selectModel(draft, selected);
+   const { design, variant, state, source, structure } = resolved;
    const frame = selected || offsets.length || isolated ? checkDesign(design) : undefined;
    const { image, parts, contactFaces } = frame
       ? modelPreview(frame, structure, offsets, isolated)
@@ -118,7 +119,7 @@ function review(
       cuboidCount: 'cuboids' in design ? design.cuboids.length : undefined,
       purpose: draft.purpose,
       mod: draft.mod,
-      modStatus: modStatus(draft, design),
+      modStatus: modStatus(draft, resolved),
       ...resourceInfo(draft, bank),
       bytes: Buffer.byteLength(candidate.document),
       warnings: candidate.warnings,
@@ -320,7 +321,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'preview_model',
       {
          description:
-            'Create a private draft with name and design. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use configure_entity for animal presets and actions under entity rules v2. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+            'Create a private draft with name and design. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use configure_entity for animal presets and actions under entity rules v2 or v3. For animated animals link events and clips, then bind native triggers with v3. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: listedInput(
             z.strictObject({
@@ -385,7 +386,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'configure_entity',
       {
          description:
-            'Configure a private Minecraft creature with entity rules v2. Use get_mod_rules first. Start with duck, chicken or cow actions or use changes alone. Fills missing identity and bounds from the model and enables panic by default. A preset resets movement, interactions and loot. Omit preset to keep prior settings. Requires the same pin or an unpinned model. Review the returned previewId before publication.',
+            'Configure a private Minecraft creature with entity rules v2 or v3. For v3 use changes.bindings with {trigger,eventId,animationId} after creating events and matching clips. Replace all bindings together. Use get_mod_rules first. Start with duck, chicken or cow actions or use changes alone. Fills missing identity and bounds from the model and enables panic by default. A preset resets movement, interactions and loot. Omit preset to keep prior settings. Requires the same pin or an unpinned model. Review the returned previewId before publication.',
          annotations: addition,
          inputSchema: animalEdit.extend({ previewId }),
       },

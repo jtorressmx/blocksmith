@@ -7,6 +7,7 @@ import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
    animalTestCommand,
+   animatedSpec,
    type EntitySpec,
    fabric1211,
    modConfiguration,
@@ -15,15 +16,18 @@ import {
    rulesKey,
    summonCommand,
 } from '../../../shared/mod-rules.ts';
-import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
-import { readModelSnapshot } from './models.ts';
 import { bedrockAddon, bedrockEntity } from '../../game/mods/bedrock.ts';
 import { entityMesh } from '../../game/mods/entity-mesh.ts';
+import { gameMotion } from '../../game/mods/entity-motion.ts';
 import { fabricEntity, fabricMod } from '../../game/mods/fabric.ts';
 import { contract, modStatus } from '../../game/mods/rules.ts';
 import { UserError } from '../limits.ts';
+import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
+import { readModelSnapshot } from './models.ts';
 
 const builders = {
+   'fabric-1.21.1-v3': { entity: fabricEntity },
+   'bedrock-v3': { entity: bedrockEntity },
    'fabric-1.21.1-v2': { entity: fabricEntity },
    'bedrock-v2': { entity: bedrockEntity },
    'fabric-1.21.1-v1': { block: fabricMod, entity: fabricEntity },
@@ -128,15 +132,18 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          'El perfil no coincide con el guardado. Publica una revisión con las nuevas reglas.'
       );
    const { target, adapter, requirements, rules } = contract(mod);
-   const { design, variant, state } = selectModel(family, { variantId, stateId });
-   const status = modStatus({ ...family, mod }, design);
+   const resolved = selectModel(family, { variantId, stateId });
+   const { design, variant, state, structure } = resolved;
+   const selected = { variantId: variant?.id ?? 'base', stateId: state?.id };
+   const status = modStatus({ ...family, mod }, resolved);
    if (status?.conflict) throw new UserError(status.conflict);
    if (status?.geometry) throw new UserError(status.geometry);
    if (status?.missing.length)
       throw new UserError(
          'Completa los campos del mod antes de exportar. Faltan ' + status.missing.join(', ') + '.'
       );
-   const { cuboids, palette, size } = checkDesign(design);
+   const grid = checkDesign(design);
+   const { cuboids, palette, size } = grid;
    if (!cuboids) throw new UserError('Selecciona un modelo de prismas pintados.');
    const builder = builders[adapter];
    const details = {
@@ -157,6 +164,10 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
    const spec = parsed.data;
    if ('width' in spec) {
       const mesh = entityMesh(size, cuboids, palette);
+      if (target.rulesVersion === 3) {
+         const { bindings } = animatedSpec.parse(spec);
+         mesh.motion = gameMotion(family, selected, structure, grid, bindings);
+      }
       const bytes = await builder.entity(spec, mesh, revision, target.version);
       readModelSnapshot(id, revision);
       return {
@@ -164,6 +175,20 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          bytes,
          filename: modFilename(spec, target, revision),
          ...entityCommands(spec, target),
+         ...(mesh.motion
+            ? {
+                 scope: 'animated-animal',
+                 animation: {
+                    joints: mesh.motion.joints.length - 1,
+                    clips: mesh.motion.clips.map(({ trigger, eventId, animationId, duration }) => ({
+                       trigger,
+                       eventId,
+                       animationId,
+                       durationMs: duration,
+                    })),
+                 },
+              }
+            : {}),
          spec,
       };
    }

@@ -3,8 +3,10 @@ import { PNG } from 'pngjs';
 import { type Side, sides } from '../../../shared/faces.ts';
 import type { EntitySpec } from '../../../shared/mod-rules.ts';
 import { bedrockGoals, bedrockLoot, lifeStages } from './bedrock-animal.ts';
+import { bedrockMotion, bedrockSignals } from './bedrock-motion.ts';
 import { bedrockPacks } from './bedrock-pack.ts';
 import type { EntityMesh } from './entity-mesh.ts';
+import type { GameMotion } from './entity-motion.ts';
 import { animalTest, json } from './pack.ts';
 
 const faceSource: Record<Side, Side> = {
@@ -20,11 +22,15 @@ const faceSource: Record<Side, Side> = {
  * X axis and both UV axes of the horizontal faces, cancelling those parts of the half turn.
  * @param identifier Geometry key referenced by the client entity.
  * @param mesh Rest cuboids and native per-face atlas rectangles in workshop pixels.
- * @returns A single grounded rigid bone with all six face mappings per cube.
+ * @returns A static root or a hierarchy of pivoted bones using the same six UV mappings per cube.
  */
 function geometry(identifier: string, mesh: EntityMesh): Buffer {
    const [width, height, depth] = mesh.size;
-   const cubes = [];
+   const cubes: {
+      origin: number[];
+      size: number[];
+      uv: Partial<Record<Side, { uv: number[]; uv_size: number[] }>>;
+   }[] = [];
    for (const {
       at: [x, y, z],
       size,
@@ -49,7 +55,18 @@ function geometry(identifier: string, mesh: EntityMesh): Buffer {
                visible_bounds_height: Math.ceil(height / 16),
                visible_bounds_offset: [0, height / 32, 0],
             },
-            bones: [{ name: 'root', pivot: [0, 0, 0], cubes }],
+            bones: mesh.motion
+               ? mesh.motion.joints.map(({ id, parent, pivot: [x, y, z], boxes }, index) => {
+                    const parentName =
+                       parent > 0 ? 'part_' + mesh.motion?.joints[parent].id : 'root';
+                    return {
+                       name: index ? 'part_' + id : 'root',
+                       parent: index ? parentName : undefined,
+                       pivot: index ? [x - width / 2, y, depth / 2 - z] : [0, 0, 0],
+                       cubes: boxes.length ? boxes.map((box) => cubes[box]) : undefined,
+                    };
+                 })
+               : [{ name: 'root', pivot: [0, 0, 0], cubes }],
          },
       ],
    });
@@ -79,21 +96,24 @@ function eggColors(png: Uint8Array) {
  * @param spec Validated collision dimensions, attributes and optional goals.
  * @param version Supported behavior format for the selected engine.
  * @param loot Relative path for the adult death drops.
+ * @param motion Optional programs using synchronized action signals.
  * @returns A behavior document usable with /summon and a creative spawn egg.
  */
 function entityBehavior(
    identifier: string,
    spec: EntitySpec,
    version: string,
-   loot: string
+   loot: string,
+   motion?: GameMotion
 ): Buffer {
    const { width, height, health, speed, swim, wander, look } = spec;
    const animal = 'panic' in spec;
+   const { properties, events } = bedrockSignals(spec.namespace, motion);
    return json({
       format_version: animal ? '1.21.80' : version,
       'minecraft:entity': {
-         description: { identifier, is_spawnable: true, is_summonable: true },
-         ...(animal ? lifeStages(identifier, spec, loot) : {}),
+         description: { identifier, is_spawnable: true, is_summonable: true, properties },
+         ...(animal ? lifeStages(identifier, spec, loot, events) : {}),
          components: {
             'minecraft:type_family': { family: [spec.namespace, 'mob'] },
             'minecraft:health': { value: health, max: health },
@@ -123,7 +143,7 @@ function entityBehavior(
    });
 }
 
-/** Export one rigid passive entity with optional horizontal tracking of nearby players.
+/** Export a passive entity with optional joint animations with optional horizontal tracking of nearby players.
  * @param spec Validated identity, dimensions, movement and behavior settings.
  * @param mesh Resolved static appearance in sixteenth-block units.
  * @param revision Published model revision for upgrading both packs together.
@@ -150,9 +170,17 @@ export function bedrockEntity(
       behavior['functions/' + spec.namespace + '/test.mcfunction'] = animalTest(spec);
    const loot = 'loot_tables/entities/' + key + '.json';
    if ('panic' in spec && spec.loot.length) behavior[loot] = bedrockLoot(spec);
-   behavior['entities/' + key + '.json'] = entityBehavior(identifier, spec, version, loot);
+   behavior['entities/' + key + '.json'] = entityBehavior(
+      identifier,
+      spec,
+      version,
+      loot,
+      mesh.motion
+   );
    assets['models/entity/' + key + '.geo.json'] = geometry(model, mesh);
    assets[texture + '.png'] = mesh.png;
+   const motion = mesh.motion && bedrockMotion(key, spec.namespace, mesh.motion, assets);
+   const animate = [...(spec.look ? ['look'] : []), ...(motion ? ['bs_motion'] : [])];
    assets['entity/' + key + '.entity.json'] = json({
       format_version: '1.10.0',
       'minecraft:client_entity': {
@@ -163,8 +191,10 @@ export function bedrockEntity(
             geometry: { default: model },
             render_controllers: ['controller.render.default'],
             spawn_egg: eggColors(mesh.png),
-            animations: spec.look ? { look } : undefined,
-            scripts: spec.look ? { animate: ['look'] } : undefined,
+            animations: animate.length
+               ? { ...(spec.look ? { look } : {}), ...motion?.aliases }
+               : undefined,
+            scripts: animate.length ? { ...motion?.scripts, animate } : undefined,
          },
       },
    });

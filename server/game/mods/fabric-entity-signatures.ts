@@ -10,7 +10,7 @@ export const entityIntermediary1211 = {
    }`,
    class_1311: 'class class_1311 { public static class_1311 field_6294; }',
    class_1937:
-      'class class_1937 { public boolean field_9236; public native class_3610 method_8316(class_2338 pos); }',
+      'class class_1937 { public boolean field_9236; public native void method_8421(class_1297 entity,byte status); public native class_3610 method_8316(class_2338 pos); }',
    class_3218: 'class class_3218 extends class_1937 {}',
    class_2338:
       'class class_2338 { public static native class_2338 method_49637(double x,double y,double z); }',
@@ -25,7 +25,8 @@ export const entityIntermediary1211 = {
    class_1802:
       'class class_1802 {public static class_1792 field_8317,field_8861,field_8179,field_8567,field_8309,field_8803,field_8550,field_8103;}',
    class_1268: 'class class_1268 {}',
-   class_1269: 'class class_1269 {public static native class_1269 method_29236(boolean client);}',
+   class_1269:
+      'class class_1269 {public native boolean method_23665(); public static native class_1269 method_29236(boolean client);}',
    class_5328:
       'class class_5328 {public static native class_1799 method_30012(class_1799 stack,class_1657 player,class_1799 output);}',
    class_1799:
@@ -39,6 +40,9 @@ export const entityIntermediary1211 = {
       public native boolean method_10545(String key);
    }`,
    class_1297: `class class_1297 {
+      public int field_6012;
+      public native void method_5711(byte status);
+      public native void method_5773();
       public native boolean method_5767();
       public native boolean method_5799();
       public native boolean method_5805();
@@ -52,8 +56,11 @@ export const entityIntermediary1211 = {
       public native void method_5652(class_2487 tag);
       public native void method_5749(class_2487 tag);
    }`,
+   class_8080: 'class class_8080 { public native float method_48566(); }',
    class_1309: `abstract class class_1309 extends class_1297 {
        public float field_6259,field_6241;
+       public int field_6235;
+       public class_8080 field_42108;
        public native boolean method_6109();
        public native void method_6007();
        public native class_1799 method_5998(class_1268 hand);
@@ -69,6 +76,7 @@ export const entityIntermediary1211 = {
       public native class_1269 method_5992(class_1657 player,class_1268 hand);
    }`,
    class_1314: `abstract class class_1314 extends class_1308 {
+      public native boolean method_52546();
       protected class_1314(class_1299 type, class_1937 world) {}
    }`,
    class_1296: `abstract class class_1296 extends class_1314 {
@@ -124,6 +132,7 @@ export const entityIntermediary1211 = {
    class_4608: 'class class_4608 { public static int field_21444; }',
    class_4587: `class class_4587 {
       public native void method_22903();
+      public native void method_46416(float x,float y,float z);
       public native void method_22905(float x,float y,float z);
       public native void method_22909();
       public native void method_22907(org.joml.Quaternionf rotation);
@@ -131,7 +140,7 @@ export const entityIntermediary1211 = {
    }`,
    class_4587$class_4665: 'class class_4587$class_4665 {}',
    class_7833: `interface class_7833 {
-      class_7833 field_40716 = null;
+      class_7833 field_40716 = null, field_40714 = null, field_40718 = null;
       org.joml.Quaternionf rotationDegrees(float degrees);
    }`,
    class_4588: `interface class_4588 {

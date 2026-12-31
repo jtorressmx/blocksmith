@@ -12,7 +12,7 @@ import {
    type Scope,
    structureOf,
 } from '../../../shared/model-family.ts';
-import { partition, unique } from '../../../shared/model-parts.ts';
+import { cuboidOwners, unique } from '../../../shared/model-parts.ts';
 import { bindRig, modelPose } from '../../../shared/model-pose.ts';
 import type { Origin } from '../../../shared/sound-schema.ts';
 import { UserError } from '../limits.ts';
@@ -502,20 +502,7 @@ export function checkGeometry(family: ModelFamily) {
          const grid = variant && !('colors' in variant) ? checkDesign(design) : base;
          if (!structure) continue;
          modelPose(structure);
-         const { owner } = partition(grid, structure);
-         for (const {
-            at: [x, y, z],
-            size: [w, h, d],
-         } of grid.cuboids ?? []) {
-            const piece = owner(x, y, z);
-            for (let j = y; j < y + h; j++)
-               for (let k = z; k < z + d; k++)
-                  for (let i = x; i < x + w; i++)
-                     if (owner(i, j, k) !== piece)
-                        throw new AppearanceError(
-                           'Cada prisma debe moverse como una sola pieza. Revisa sus regiones.'
-                        );
-         }
+         cuboidOwners(grid, structure);
       }
    } catch (error) {
       if (error instanceof AppearanceError) throw new UserError(error.message);

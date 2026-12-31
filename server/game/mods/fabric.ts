@@ -6,6 +6,7 @@ import { fabric1211, type EntitySpec } from '../../../shared/mod-rules.ts';
 import type { EntityMesh } from './entity-mesh.ts';
 import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
+import { motionBytes } from './fabric-motion.ts';
 import { entrypoint, fabricClasses } from './fabric-runtime.ts';
 import { animalTest, json, testFunction } from './pack.ts';
 
@@ -20,7 +21,7 @@ function metadata(spec: BlockSpec | EntitySpec, revision: number): Record<string
    const assets = 'assets/' + namespace + '/lang/';
    const language = json({ [(block ? 'block.' : 'entity.') + namespace + '.' + path]: name });
    const { loader, fabricApi, version, java, id } = fabric1211;
-   const rulesVersion = 'panic' in spec ? 2 : 1;
+   const rulesVersion = 'bindings' in spec ? 3 : 'panic' in spec ? 2 : 1;
    return {
       'fabric.mod.json': json({
          schemaVersion: 1,
@@ -56,6 +57,9 @@ export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision:
       zipSync({
          ...metadata(spec, revision),
          ...(await fabricEntityClasses(spec, mesh)),
+         ...(mesh.motion
+            ? { ['assets/' + spec.namespace + '/motion.bin']: motionBytes(mesh.motion) }
+            : {}),
          ...('panic' in spec
             ? {
                  ...animalLoot(spec),

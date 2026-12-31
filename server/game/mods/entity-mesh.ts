@@ -1,12 +1,15 @@
 import { PNG } from 'pngjs';
+
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import type { Point } from '../../../shared/types.ts';
+import type { GameMotion } from './entity-motion.ts';
 
 type Rect = { u: number; v: number; width: number; height: number };
 export type EntityMesh = {
    size: Point;
    atlas: number;
+   motion?: GameMotion;
    png: Uint8Array;
    boxes: { at: Point; size: Point; faces: Record<Side, Rect> }[];
 };

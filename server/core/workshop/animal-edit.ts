@@ -1,20 +1,20 @@
 import { z } from 'zod';
 
 import { neutralBehavior, presetActions, presetName } from '../../../shared/animal-behavior.ts';
-import { animalSpec, defaultEntity, rulesKey } from '../../../shared/mod-rules.ts';
+import { animatedSpec, defaultEntity, rulesKey } from '../../../shared/mod-rules.ts';
 import { UserError } from '../limits.ts';
 import { prepareModel } from './models.ts';
 
 export const animalEdit = rulesKey.extend({
-   rulesVersion: z.literal(2),
+   rulesVersion: z.literal([2, 3]),
    preset: presetName
       .optional()
       .describe('Apply these animal actions before changes. Omit for incremental edits.'),
-   changes: animalSpec
+   changes: animatedSpec
       .partial()
       .optional()
       .describe(
-         'Overrides for identity, attributes, AI, drops and interactions. Replace loot as a complete list.'
+         'Overrides for identity, attributes, AI, drops and interactions. Replace loot and v3 bindings as complete lists.'
       ),
 });
 

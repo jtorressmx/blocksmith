@@ -25,9 +25,15 @@ export function bedrockLoot(spec: AnimalSpec): Buffer {
  * @param id Namespaced entity type shared by mates and offspring.
  * @param spec Validated behavior options and resource settings.
  * @param loot Relative path of the species loot table.
+ * @param signals Client-visible event handlers for interactions without native queries.
  * @returns Native age groups and the events switching between them.
  */
-export function lifeStages(id: string, spec: AnimalSpec, loot: string) {
+export function lifeStages(
+   id: string,
+   spec: AnimalSpec,
+   loot: string,
+   signals: Record<string, object>
+) {
    const { breed, food, milk, eggSeconds } = spec;
    const adult = {
       'minecraft:loot': spec.loot.length ? { table: loot } : undefined,
@@ -48,6 +54,9 @@ export function lifeStages(id: string, spec: AnimalSpec, loot: string) {
               interactions: [
                  {
                     on_interact: {
+                       ...(signals[spec.namespace + ':milk']
+                          ? { event: spec.namespace + ':milk', target: 'self' }
+                          : {}),
                        filters: {
                           all_of: [
                              { test: 'is_family', subject: 'other', value: 'player' },
@@ -77,6 +86,9 @@ export function lifeStages(id: string, spec: AnimalSpec, loot: string) {
                     max_wait_time: eggSeconds * 2,
                     spawn_sound: 'plop',
                     spawn_item: 'egg',
+                    spawn_item_event: signals[spec.namespace + ':lay']
+                       ? { event: spec.namespace + ':lay', target: 'self' }
+                       : undefined,
                  },
               ],
            }
@@ -102,6 +114,7 @@ export function lifeStages(id: string, spec: AnimalSpec, loot: string) {
             : undefined,
       },
       events: {
+         ...signals,
          'minecraft:entity_spawned': { add: { component_groups: [group] } },
          'minecraft:entity_born': breed
             ? { remove: { component_groups: [group] }, add: { component_groups: [young] } }
