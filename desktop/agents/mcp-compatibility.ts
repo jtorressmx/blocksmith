@@ -9,7 +9,7 @@ export type McpIdentity = {
    development: boolean;
 };
 
-const supportedContracts = new Set([1, 2, 3, 4]);
+const supportedContracts = new Set([1, 2, 3, 4, 5]);
 const base = [
    'create_project',
    'duplicate_project',
