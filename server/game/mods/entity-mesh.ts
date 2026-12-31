@@ -1,5 +1,6 @@
 import { PNG } from 'pngjs';
 
+import { type Behavior, pixels } from '../../../shared/behavior.ts';
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import type { Point } from '../../../shared/types.ts';
@@ -17,9 +18,15 @@ export type EntityMesh = {
 /** Pack distinct surface paintings into a square atlas without subdividing the cuboids.
  * @param boxes Disjoint boxes with a solid fill and optional independent faces.
  * @param palette Effective palette after appearance selection.
+ * @param program Separate mutable regions even when their initial colors coincide.
  * @returns One static part per box with face rectangles in native texels.
  */
-export function paintedTexture(boxes: Cuboid[], palette: Record<string, string>) {
+export function paintedTexture(
+   boxes: Cuboid[],
+   palette: Record<string, string>,
+   program?: Behavior
+) {
+   const mutable = pixels(program);
    const tiles = new Map<string, Rect & { rows: string[] }>();
    const elements: { at: Point; size: Point; regions: Record<Side, Rect> }[] = [];
    let area = 0,
@@ -32,7 +39,9 @@ export function paintedTexture(boxes: Cuboid[], palette: Record<string, string>)
       function region(side: Side): Rect {
          const { width, height, rows } = surface(box, side);
          const pixels = rows ?? Array<string>(height).fill(box.color.repeat(width));
-         const key = pixels.join('\n');
+         const key = mutable.some((p) => p.face === side && p.at.every((n, i) => n === box.at[i]))
+            ? box.at.join(',') + ':' + side
+            : pixels.join('\n');
          let tile = tiles.get(key);
          if (!tile) {
             tile = { u: 0, v: 0, width, height, rows: pixels };
@@ -90,14 +99,16 @@ export function paintedTexture(boxes: Cuboid[], palette: Record<string, string>)
  * @param size Full canvas dimensions including empty margins.
  * @param boxes Non-overlapping painted cuboids.
  * @param palette Resolved appearance colors.
+ * @param program Optional behavior with independently mutable face colors.
  * @returns Atlas and the six native UV rectangles of each part.
  */
 export function entityMesh(
    size: Point,
    boxes: Cuboid[],
-   palette: Record<string, string>
+   palette: Record<string, string>,
+   program?: Behavior
 ): EntityMesh {
-   const texture = paintedTexture(boxes, palette);
+   const texture = paintedTexture(boxes, palette, program);
    return {
       size,
       atlas: texture.size,

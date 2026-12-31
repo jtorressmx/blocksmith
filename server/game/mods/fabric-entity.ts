@@ -1,9 +1,11 @@
+import { pixels } from '../../../shared/behavior.ts';
 import { corners, normals, sides } from '../../../shared/faces.ts';
 import {
    animatedSpec,
    animalSpec,
    type EntitySpec,
    entitySpec,
+   reactiveEntity,
 } from '../../../shared/mod-rules.ts';
 import type { Point } from '../../../shared/types.ts';
 import { UserError } from '../../core/limits.ts';
@@ -135,6 +137,7 @@ function vertexData(mesh: EntityMesh): string {
  * @returns Java source for renderer registration and drawing.
  */
 function renderer(name: string, common: string, spec: EntitySpec, mesh: EntityMesh): string {
+   const visual = 'behavior' in spec && pixels(spec.behavior).length > 0;
    const heading = spec.look
       ? 'class_3532.method_17821(delta, ((class_1309) entity).field_6259, ((class_1309) entity).field_6241)'
       : 'yaw';
@@ -188,7 +191,15 @@ public final class ${name} implements ClientModInitializer {
        * @return Resource ID of the exported atlas.
        */
       @Override
-      public class_2960 method_3931(class_1297 entity) { return TEXTURE; }
+      public class_2960 method_3931(class_1297 entity) {
+         ${
+            visual
+               ? `int color=((${common}.Creature)entity).color();
+         if(color!=0)return class_2960.method_60655("${spec.namespace}","textures/entity/${spec.path}_"+color+".png");`
+               : ''
+         }
+         return TEXTURE;
+      }
 
       /** Draw the selected pose, retaining vanilla name and leash rendering.
        * @param entity Rendered creature.
@@ -207,7 +218,7 @@ public final class ${name} implements ClientModInitializer {
             ${'panic' in spec ? 'if (((class_1309)entity).method_6109()) matrices.method_22905(0.5f,0.5f,0.5f);' : ''}
             float heading = ${heading};
             matrices.method_22907(class_7833.field_40716.rotationDegrees(-heading));
-            var out = buffers.getBuffer(class_1921.method_23578(TEXTURE));
+            var out = buffers.getBuffer(class_1921.method_23578(method_3931(entity)));
             ${mesh.motion ? 'animate((' + common + '.Creature)entity,delta,matrices,out,light);' : 'for(float[] data:VERTICES) draw(data,0,data.length,matrices,out,light);'}
          } finally {
             matrices.method_22909();
@@ -237,7 +248,13 @@ export async function fabricEntityClasses(
    mesh: EntityMesh
 ): Promise<Record<string, Uint8Array>> {
    const checked = (
-      mesh.motion ? animatedSpec : 'panic' in spec ? animalSpec : entitySpec
+      'behavior' in spec
+         ? reactiveEntity
+         : mesh.motion
+           ? animatedSpec
+           : 'panic' in spec
+             ? animalSpec
+             : entitySpec
    ).safeParse(spec);
    if (!checked.success)
       throw new UserError('Revisa las propiedades de la criatura antes de compilarla.');

@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import { animalBehavior, animalPresets, behaviorProblem } from '../../../shared/animal-behavior.ts';
+import {
+   animalBehavior,
+   animalPresets,
+   behaviorProblem,
+   neutralBehavior,
+} from '../../../shared/animal-behavior.ts';
+import type { Behavior } from '../../../shared/behavior.ts';
 import {
    blockProblem,
    blockSpec,
@@ -22,6 +28,9 @@ import {
    modKind,
    modProfile,
    modProfiles,
+   reactiveBlock,
+   reactiveEntity,
+   reactiveItem,
    rulesKey,
    type ModConfiguration,
    type ModKind,
@@ -29,6 +38,7 @@ import {
 } from '../../../shared/mod-rules.ts';
 import { appearance, type ModelFamily } from '../../../shared/model-family.ts';
 import { UserError } from '../../core/limits.ts';
+import { addressProblem, capabilities, validateBehavior } from './behavior.ts';
 
 export const ruleQuery = rulesKey.extend({ kind: modKind });
 type Query = z.infer<typeof ruleQuery>;
@@ -140,6 +150,32 @@ const animalV3 = {
    },
 };
 const elements = {
+   'fabric-1.21.1-v4': {
+      block: {
+         ...blockV1,
+         schema: reactiveBlock,
+         bindings: { ...fabric.block, behavior: 'BlockEntity + BlockItem' },
+         units: { hardness: 'block hardness', light: 'light level' },
+      },
+      entity: {
+         ...animalV3,
+         schema: reactiveEntity,
+         bindings: {
+            ...javaActions,
+            bindings: 'Optional v3 motion controller',
+            behavior: 'Server entity events + tracked texture',
+         },
+      },
+      item: {
+         schema: reactiveItem,
+         problem: () => undefined,
+         geometry: { category: 'item', design: 'Painted cuboids scaled to fit one block.' },
+         automatic: ['registration', 'inventory model'],
+         actions: [],
+         units: {},
+         bindings: { behavior: 'Item.inventoryTick + custom data' },
+      },
+   },
    'fabric-1.21.1-v3': {
       entity: {
          ...animalV3,
@@ -225,7 +261,15 @@ export function contract(query: Query) {
       );
    const adapter = elements[target.adapter];
    const rules =
-      query.kind === 'entity' ? adapter.entity : 'block' in adapter ? adapter.block : undefined;
+      query.kind === 'entity'
+         ? adapter.entity
+         : query.kind === 'item'
+           ? 'item' in adapter
+              ? adapter.item
+              : undefined
+           : 'block' in adapter
+             ? adapter.block
+             : undefined;
    if (!rules) throw new UserError('El perfil no incluye este tipo de elemento.');
    return {
       target,
@@ -257,11 +301,31 @@ export function describeRules(query: Query) {
    const { schema, geometry, bindings, actions, units, automatic } = rules;
    const defaults =
       query.kind === 'entity' ? defaultEntity('Example', [16, 16, 16]) : defaultBlock('Example');
-   const animated = schema === animatedSpec;
+   const animated = schema === animatedSpec || schema === reactiveEntity;
+   const behavior = capabilities(resolved.adapter, query.kind);
+   const exampleProgram: Behavior = {
+      objects: [
+         {
+            id: 'self',
+            target: { kind: query.kind },
+            state: [{ id: 'age', initial: 0 }],
+            rules: [
+               {
+                  id: 'count',
+                  event: query.kind === 'item' ? 'inventoryTick' : 'tick',
+                  priority: 0,
+                  when: [],
+                  actions: [{ op: 'add', state: 'age', value: 1 }],
+               },
+            ],
+         },
+      ],
+   };
    const animals = animated || schema === animalSpec;
    const exampleBinding = { trigger: 'walk', eventId: 'walking', animationId: 'stride' };
    return {
       ...resolved,
+      behavior,
       animation: animated
          ? {
               priority: motionTriggers,
@@ -277,7 +341,7 @@ export function describeRules(query: Query) {
                     : 'Feeding uses entry into love mode. Panic uses movement after injury or while burning. Milk and eggs use synchronized events.',
            }
          : undefined,
-      presets: animals ? animalPresets : undefined,
+      presets: animals && !behavior.supported ? animalPresets : undefined,
       constraints: animals
          ? [
               'paddle requires swim',
@@ -303,13 +367,21 @@ export function describeRules(query: Query) {
       ],
       example: {
          ...query,
-         spec: animals
+         spec: behavior.supported
             ? {
-                 ...defaults,
-                 ...animalPresets.duck,
-                 ...(animated ? { bindings: [exampleBinding] } : {}),
+                 ...(query.kind === 'item'
+                    ? { name: defaults.name, namespace: defaults.namespace, path: defaults.path }
+                    : defaults),
+                 ...(query.kind === 'entity' ? neutralBehavior : {}),
+                 behavior: exampleProgram,
               }
-            : defaults,
+            : animals
+              ? {
+                   ...defaults,
+                   ...animalPresets.duck,
+                   ...(animated ? { bindings: [exampleBinding] } : {}),
+                }
+              : defaults,
       },
    };
 }
@@ -325,6 +397,10 @@ export function validateModFamily(family: ModelFamily, mod: ModConfiguration): v
    const conflict =
       mod.kind === 'entity' && (behaviorProblem(mod.spec) ?? motionProblem(family, mod.spec));
    if (conflict) throw new UserError(conflict);
+   if (mod.spec.behavior && !capabilities(target.adapter, mod.kind).supported)
+      throw new UserError(
+         'Falta la capacidad behavior en ' + target.adapter + '. Consulta get_mod_rules.'
+      );
    if (!rules.schema.partial().safeParse(mod.spec).success)
       throw new UserError('Revisa los campos admitidos por el perfil con get_mod_rules.');
    if (family.style !== 'minecraft' || family.purpose?.category !== rules.geometry.category)
@@ -336,6 +412,7 @@ export function validateModFamily(family: ModelFamily, mod: ModConfiguration): v
       (intent?.version && intent.version !== target.version)
    )
       throw new UserError('El destino de purpose.target no coincide con el perfil del mod.');
+   validateBehavior(family, mod, target);
 }
 
 /** Check the current selection without filling missing fields or running a compiler.
@@ -351,9 +428,12 @@ export function modStatus(family: ModelFamily, resolved = appearance(family)) {
    const {
       rules: { schema, problem },
    } = contract(mod);
-   const missing = Object.keys(schema.shape).filter((key) => !Object.hasOwn(mod.spec, key));
+   const missing = Object.keys(schema.shape).filter(
+      (key) => !(schema === reactiveEntity && key === 'bindings') && !Object.hasOwn(mod.spec, key)
+   );
    const geometry =
       problem(family, design) ??
+      (mod.spec.behavior ? addressProblem(mod.spec.behavior, resolved) : undefined) ??
       (mod.kind === 'entity' && mod.spec.bindings
          ? rigProblem(structure, family.animations, mod.spec.bindings)
          : undefined);

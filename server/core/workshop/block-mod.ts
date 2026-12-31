@@ -7,7 +7,6 @@ import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
    animalTestCommand,
-   animatedSpec,
    type EntitySpec,
    fabric1211,
    modConfiguration,
@@ -19,13 +18,15 @@ import {
 import { bedrockAddon, bedrockEntity } from '../../game/mods/bedrock.ts';
 import { entityMesh } from '../../game/mods/entity-mesh.ts';
 import { gameMotion } from '../../game/mods/entity-motion.ts';
-import { fabricEntity, fabricMod } from '../../game/mods/fabric.ts';
-import { contract, modStatus } from '../../game/mods/rules.ts';
+import { fabricEntity, fabricMod, fabricItem } from '../../game/mods/fabric.ts';
+import { contract, modStatus, validateModFamily } from '../../game/mods/rules.ts';
 import { UserError } from '../limits.ts';
+import { modelGeometry } from './model-export.ts';
 import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
 import { readModelSnapshot } from './models.ts';
 
 const builders = {
+   'fabric-1.21.1-v4': { entity: fabricEntity, block: fabricMod, item: fabricItem },
    'fabric-1.21.1-v3': { entity: fabricEntity },
    'bedrock-v3': { entity: bedrockEntity },
    'fabric-1.21.1-v2': { entity: fabricEntity },
@@ -36,6 +37,7 @@ const builders = {
    ModTarget['adapter'],
    {
       block?: typeof fabricMod | typeof bedrockAddon;
+      item?: typeof fabricItem;
       entity: typeof fabricEntity | typeof bedrockEntity;
    }
 >;
@@ -117,7 +119,7 @@ function entityCommands(spec: EntitySpec, target: ModTarget) {
  */
 export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
    const { id, revision, variantId, stateId } = request;
-   const { family } = readModelSnapshot(id, revision);
+   const { family, info } = readModelSnapshot(id, revision);
    const mod = request.mod ?? family.mod;
    if (!mod)
       throw new UserError(
@@ -132,6 +134,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          'El perfil no coincide con el guardado. Publica una revisión con las nuevas reglas.'
       );
    const { target, adapter, requirements, rules } = contract(mod);
+   if (mod.spec.behavior || target.rulesVersion === 4) validateModFamily(family, mod);
    const resolved = selectModel(family, { variantId, stateId });
    const { design, variant, state, structure } = resolved;
    const selected = { variantId: variant?.id ?? 'base', stateId: state?.id };
@@ -163,10 +166,9 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       throw new UserError('Revisa los campos de la entidad y la versión elegida.');
    const spec = parsed.data;
    if ('width' in spec) {
-      const mesh = entityMesh(size, cuboids, palette);
-      if (target.rulesVersion === 3) {
-         const { bindings } = animatedSpec.parse(spec);
-         mesh.motion = gameMotion(family, selected, structure, grid, bindings);
+      const mesh = entityMesh(size, cuboids, palette, mod.spec.behavior);
+      if (mod.kind === 'entity' && mod.spec.bindings) {
+         mesh.motion = gameMotion(family, selected, structure, grid, mod.spec.bindings);
       }
       const bytes = await builder.entity(spec, mesh, revision, target.version);
       readModelSnapshot(id, revision);
@@ -189,6 +191,21 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
                  },
               }
             : {}),
+         ...('behavior' in spec ? { scope: 'reactive-entity' } : {}),
+         spec,
+      };
+   }
+   if (!('sound' in spec)) {
+      if (!('item' in builder)) throw new UserError('Selecciona un perfil de artículo.');
+      const { geometry, png } = modelGeometry({ ...info, ...family }, 'java', selected);
+      const bytes = await builder.item(spec, geometry, png, revision);
+      readModelSnapshot(id, revision);
+      return {
+         ...details,
+         bytes,
+         filename: modFilename(spec, target, revision),
+         give: '/give @s ' + details.identifier,
+         scope: 'inventory-item',
          spec,
       };
    }
@@ -205,7 +222,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       ...blockCommands(spec, target.edition),
       warning:
          'Use a fresh flat world with commands enabled. The function replaces a 5 × 11 floor underfoot toward +Z and adds a display block at ~ ~ ~12.',
-      scope: 'static-full-block',
+      scope: 'behavior' in spec ? 'reactive-full-block' : 'static-full-block',
    };
 }
 
