@@ -242,7 +242,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'review_model_context',
       {
          description:
-            'Review the base sample {previewId} before final publication of Minecraft project items and creatures. Compare inventory sprites or rest projections against player height. Creature comparisons show front and right silhouette overlap percentages at equal height against up to 12 recent publications. Estimates only. A selection or published sample does not review a private base.',
+            'Review {previewId} before final publication of Minecraft project items and creatures. Inspect standalone sketches before export too. Compare inventory sprites or rest projections at player scale. For pinned entities collision.overhangBlocks measures maximum visible extension beyond each horizontal axis and above the box at rest. Check art.unboundAnimations for clips without native bindings. Compare front and right silhouette overlap against up to 12 recent creatures at equal height. Estimates only. A selection or publication does not review a private base.',
          annotations: query,
          inputSchema: { sample },
       },
@@ -432,7 +432,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'plan_model',
       {
          description:
-            'Required before geometry for new and unplanned families. Check art.study and resolve art.issues before geometry. Save a public design in this workspace. Include base sketch, inventory icon, all alternate sketches, states, clips, events, sounds, effects, behavior and illustrated dependencies. Use [] only for absent sections. Use replace for an existing model. Pass planId to revise a pending plan. Returns a new planId for preview_model.',
+            'Required before geometry for new and unplanned families. Even for one boss sketch, compare two locomotion and posture options before choosing an outline. Check art.study and resolve art.issues. Save a public design in this workspace. Include base sketch, inventory icon, all alternate sketches, states, clips, events, sounds, effects, behavior and illustrated dependencies. Use [] only for absent sections. Use replace for an existing model. Pass planId to revise a pending plan. Returns a new planId for preview_model.',
          annotations: modification,
          inputSchema: listedInput(
             z.strictObject({

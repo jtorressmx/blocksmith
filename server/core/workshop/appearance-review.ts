@@ -78,6 +78,11 @@ export function projections(design: VoxelDesign) {
       front,
       right,
       occupied: [maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1],
+      extent: {
+         x: Math.max(w / 2 - minX, maxX + 1 - w / 2),
+         z: Math.max(d / 2 - minZ, maxZ + 1 - d / 2),
+         top: maxY + 1,
+      },
       floorGap: minY,
    };
 }
@@ -150,17 +155,30 @@ function panel(png: PNG, x: number, y: number, width: number, height: number, rg
 
 /** Compare a single model against inventory sizes or a player-height reference.
  * @param sample Selected rest appearance.
- * @returns Ordered panel labels, occupied size and a pixel-aligned comparison PNG.
+ * @returns Panel labels, occupied size, optional collision comparison at rest and a pixel-aligned PNG.
  */
 export function modelContext(sample: Sample) {
    const { name, design, family } = sample;
-   const { front, right, occupied, floorGap } = projections(design);
+   const { front, right, occupied, extent, floorGap } = projections(design);
    const ppb = family.pixelsPerBlock ?? (family.style === 'minecraft' ? 16 : undefined);
+   const { width, height } = family.mod?.kind === 'entity' ? family.mod.spec : {};
    const info = {
       name,
       occupied,
       floorGap,
       blocks: ppb ? occupied.map((n) => n / ppb) : undefined,
+      collision:
+         ppb && width && height
+            ? {
+                 width,
+                 height,
+                 overhangBlocks: {
+                    x: Math.max(0, extent.x / ppb - width / 2),
+                    z: Math.max(0, extent.z / ppb - width / 2),
+                    top: Math.max(0, extent.top / ppb - height),
+                 },
+              }
+            : undefined,
    };
    if (family.purpose?.category === 'item' && front.width === 16 && front.height === 16) {
       const sheet = new PNG({ width: 672, height: 288 });

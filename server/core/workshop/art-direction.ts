@@ -219,6 +219,10 @@ export function artFeedback(
    const minecraft = style.direction?.style === 'minecraft' && model?.style !== 'free';
    const needsStudy = minecraft && individual && (!entry || group?.role !== role);
    const issues: string[] = [];
+   if (!style.direction && model?.style === 'minecraft' && role === 'creature')
+      issues.push(
+         'Incluso para un único boceto, compara dos formas de desplazarse y define postura, apoyos y alcance según su acción. Revisa la silueta en review_model_context antes de exportar.'
+      );
    if (style.direction && !group)
       issues.push('Sin familia asignada. Comprueba el nombre y la función en el proyecto.');
    if (group && model?.style && style.direction?.style !== model.style && !group.exception)
@@ -316,9 +320,16 @@ export function artFeedback(
             );
       }
    }
+   const entity = model?.mod?.kind === 'entity' ? model.mod : undefined;
+   const bound = new Set(
+      entity?.rulesVersion === 3 ? entity.spec.bindings?.map((b) => b.animationId) : []
+   );
+   const unbound =
+      entity && model?.animations?.map((clip) => clip.id).filter((id) => !bound.has(id));
    return {
       revision: style.revision,
       family: group?.name,
+      unboundAnimations: unbound?.length ? unbound : undefined,
       role: group?.role,
       study: entry,
       needsStudy,
