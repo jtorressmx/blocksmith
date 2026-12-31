@@ -23,7 +23,7 @@
    opacity: 0.5;
    cursor: default;
 }
-.viewer-nav > .settings-trigger {
+.viewer-nav .settings-trigger {
    margin-left: 4px;
    transition:
       color var(--motion),
@@ -33,7 +33,7 @@
    display: none;
 }
 .viewer-nav > .guide-link[href]:hover,
-.viewer-nav > .settings-trigger:hover {
+.viewer-nav .settings-trigger:hover {
    background: var(--surface);
    color: var(--ink);
 }

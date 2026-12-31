@@ -86,3 +86,92 @@
       padding-inline: 2px;
    }
 }
+.header-tools {
+   display: flex;
+   flex: none;
+   align-items: center;
+   gap: 4px;
+}
+.header-tools .settings-trigger {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+}
+.header-tools .session-trigger {
+   anchor-name: --session-trigger;
+   position: relative;
+   color: var(--green);
+}
+.session-trigger span {
+   position: absolute;
+   top: 0;
+   right: 0;
+   min-width: 16px;
+   padding: 0 4px;
+   border-radius: 10px;
+   background: var(--green);
+   color: var(--header);
+   font-size: 11px;
+   font-weight: 700;
+   line-height: 16px;
+}
+.session-trigger:has(+ :popover-open) {
+   background: var(--accent-surface);
+}
+.session-popup:not(:popover-open) {
+   display: none;
+}
+.session-popup {
+   position: fixed;
+   position-anchor: --session-trigger;
+   inset: anchor(bottom) max(10px, min(anchor(right), 100vw - 435px)) auto auto;
+   margin: 6px 0;
+   position-try-fallbacks: flip-block;
+   width: min(425px, 100vw - 20px);
+   max-height: min(70dvh, 490px);
+   overflow: auto;
+   padding: 10px 16px;
+   border: 1px solid var(--line);
+   border-radius: var(--radius);
+   background: var(--panel);
+   color: var(--ink);
+   box-shadow: var(--shadow);
+}
+.session-popup > .row {
+   border-bottom: 1px solid var(--line);
+   padding-bottom: 6px;
+}
+.session-popup .icon {
+   width: 32px;
+   height: 32px;
+}
+@media (max-width: 640px) {
+   .top:has(.session-trigger) .brand span {
+      display: none;
+   }
+   .top:has(.session-trigger) > .wrap,
+   .top:has(.session-trigger) nav {
+      gap: 8px;
+   }
+   .header-tools:has(.session-trigger) .icon {
+      width: 32px;
+      height: 34px;
+   }
+}
+@media (max-width: 400px) {
+   .session-popup.agent-list li > .grow {
+      min-width: 100%;
+   }
+   .session-popup.agent-list li {
+      gap: 6px;
+   }
+}
+@media (max-width: 360px) {
+   .top:has(.session-trigger) .brand img {
+      width: 22px;
+   }
+   .top:has(.session-trigger) nav a {
+      font-size: 12px;
+      padding-inline: 0;
+   }
+}

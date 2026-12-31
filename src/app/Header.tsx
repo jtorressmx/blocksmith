@@ -1,23 +1,27 @@
 import { Settings } from 'lucide-react';
 
+import { SessionButton } from '@/settings/Sessions.tsx';
 import { settingsLink } from './workspace.ts';
 import './header.css';
 
 /** Open the common settings page from either application header.
  * @param props Navigation context.
  * @param props.projectId Project to resume, omitted for the library.
- * @returns An icon link with an accessible label.
+ * @returns The live MCP shortcut and accessible settings link.
  */
 export function SettingsLink({ projectId }: { projectId?: string }) {
    return (
-      <a
-         className="icon settings-trigger"
-         href={settingsLink(projectId)}
-         aria-label="Ajustes"
-         title="Ajustes"
-      >
-         <Settings size={20} aria-hidden="true" />
-      </a>
+      <div className="header-tools">
+         <SessionButton />
+         <a
+            className="icon settings-trigger"
+            href={settingsLink(projectId)}
+            aria-label="Ajustes"
+            title="Ajustes"
+         >
+            <Settings size={20} aria-hidden="true" />
+         </a>
+      </div>
    );
 }
 

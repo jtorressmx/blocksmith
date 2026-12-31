@@ -10,6 +10,7 @@ import { Gallery } from '@/gallery/Gallery.tsx';
 import { ModelGallery } from '@/workshop/ModelGallery.tsx';
 import { ProjectDialog } from '@/gallery/ProjectDialog.tsx';
 import { defaultBrightness, type DisplayStyle, displayStyles } from '@/scene/display.ts';
+import { SessionProvider } from '@/settings/Sessions.tsx';
 import { Settings } from '@/settings/Settings.tsx';
 import { pruneThumbnails } from '@/gallery/thumbnails.ts';
 import { Viewer } from '@/viewer/Viewer.tsx';
@@ -304,7 +305,7 @@ export function App() {
    const project = items.find((p) => p.id === id);
    const settings = (id ? subpage : section) === 'ajustes';
    return (
-      <>
+      <SessionProvider app={app}>
          {project && (
             <Viewer
                key={project.id}
@@ -364,6 +365,6 @@ export function App() {
                )}
             </div>
          )}
-      </>
+      </SessionProvider>
    );
 }
