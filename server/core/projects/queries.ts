@@ -30,6 +30,7 @@ const origin = {
 const fragment = z.union([
    z.strictObject({ seed: z.string(), ...origin }),
    z.strictObject({ save: z.string(), ...origin }),
+   z.strictObject({ ...origin, radius: z.int().positive().optional(), biomeMap: z.json() }),
 ]);
 const row = z.object({
    settings: z.string().nullable(),
@@ -58,11 +59,13 @@ const columns = `p.*, (SELECT settings FROM overworlds WHERE id=p.id) AS setting
  * Normalize database lengths to the shared project tuple.
  * @param record One project row with its active snapshot metadata.
  * @returns A public project summary with edition and release derived from the stored key.
+ * Legacy biome maps without a terrain source are omitted from the summary.
  */
 function summary(record: unknown): Project {
    if (!record) throw new UserError('El proyecto no existe.');
    const { x, y, z: depth, settings, ...project } = row.parse(record);
-   const world = settings ? fragment.parse(JSON.parse(settings)) : undefined;
+   const terrain = settings ? fragment.parse(JSON.parse(settings)) : undefined;
+   const world = terrain && !('biomeMap' in terrain) ? terrain : undefined;
    return { ...project, world, ...minecraftVersion(project.version), size: [x, y, depth] };
 }
 
