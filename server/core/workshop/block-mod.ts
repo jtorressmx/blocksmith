@@ -6,10 +6,10 @@ import { blockCommands, type BlockRequest, blockSpec } from '../../../shared/blo
 import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
-   entitySpec,
    fabric1211,
    modConfiguration,
    modFilename,
+   type ModTarget,
    rulesKey,
    summonCommand,
 } from '../../../shared/mod-rules.ts';
@@ -20,6 +20,17 @@ import { entityMesh } from '../../game/mods/entity-mesh.ts';
 import { fabricEntity, fabricMod } from '../../game/mods/fabric.ts';
 import { contract, modStatus } from '../../game/mods/rules.ts';
 import { UserError } from '../limits.ts';
+
+const builders = {
+   'fabric-1.21.1-v1': { block: fabricMod, entity: fabricEntity },
+   'bedrock-v1': { block: bedrockAddon, entity: bedrockEntity },
+} satisfies Record<
+   ModTarget['adapter'],
+   {
+      block: typeof fabricMod | typeof bedrockAddon;
+      entity: typeof fabricEntity | typeof bedrockEntity;
+   }
+>;
 
 const appearance = modelTarget.extend({
    variantId: localId.optional(),
@@ -94,7 +105,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       throw new UserError(
          'El perfil no coincide con el guardado. Publica una revisión con las nuevas reglas.'
       );
-   const { target, adapter, requirements } = contract(mod);
+   const { target, adapter, requirements, rules } = contract(mod);
    const { design, variant, state } = selectModel(family, { variantId, stateId });
    const status = modStatus({ ...family, mod }, design);
    if (status?.geometry) throw new UserError(status.geometry);
@@ -104,7 +115,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       );
    const { cuboids, palette, size } = checkDesign(design);
    if (!cuboids) throw new UserError('Selecciona un modelo de prismas pintados.');
-   const java = adapter === 'fabric-1.21.1-v1';
+   const builder = builders[adapter];
    const details = {
       revision,
       target,
@@ -115,15 +126,13 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       identifier: mod.spec.namespace + ':' + mod.spec.path,
       variantId: variant?.id ?? 'base',
       stateId: state?.id,
-      format: java ? ('jar' as const) : ('mcaddon' as const),
+      format: target.edition === 'java' ? ('jar' as const) : ('mcaddon' as const),
    };
-   if (mod.kind === 'entity') {
-      const spec = entitySpec.parse(mod.spec);
+   const spec = rules.schema.parse(mod.spec);
+   if ('width' in spec) {
       const mesh = entityMesh(size, cuboids, palette);
-      const bytes = java
-         ? await fabricEntity(spec, mesh, revision)
-         : bedrockEntity(spec, mesh, target.version, revision);
-      if (java) readModelSnapshot(id, revision);
+      const bytes = await builder.entity(spec, mesh, revision, target.version);
+      readModelSnapshot(id, revision);
       return {
          ...details,
          bytes,
@@ -133,12 +142,9 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          spec,
       };
    }
-   const spec = blockSpec.parse(mod.spec);
    const textures = blockTextures(cuboids[0], palette);
-   const bytes = java
-      ? await fabricMod(spec, textures, revision)
-      : bedrockAddon(spec, textures, target.version, revision);
-   if (java) readModelSnapshot(id, revision);
+   const bytes = await builder.block(spec, textures, revision, target.version);
+   readModelSnapshot(id, revision);
    return {
       ...details,
       bytes,

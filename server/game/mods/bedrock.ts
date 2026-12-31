@@ -21,15 +21,15 @@ function legacyBottom(bytes: Uint8Array): Buffer {
 /** Package a static full block and a manual demonstration function as two linked Bedrock packs.
  * @param spec Validated portable block settings.
  * @param textures Opaque native-resolution PNGs indexed by outward face.
- * @param version Unqualified supported catalog release.
  * @param revision Published model revision used to update both packs together.
+ * @param version Unqualified supported catalog release.
  * @returns A .mcaddon containing the resource and behavior .mcpack archives.
  */
 export function bedrockAddon(
    spec: BlockSpec,
    textures: Record<Side, Uint8Array>,
-   version: string,
-   revision: number
+   revision: number,
+   version: string
 ): Buffer {
    const { namespace, sound, hardness, light } = spec;
    const { identifier, assets, behavior, archive } = bedrockPacks('block', spec, version, revision);

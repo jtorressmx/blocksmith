@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { modConfiguration } from '../../../shared/mod-rules.ts';
 
 import { animations } from '../../../shared/animation-schema.ts';
 import { surface } from '../../../shared/cuboids.ts';
 import { sides } from '../../../shared/faces.ts';
+import { modConfiguration } from '../../../shared/mod-rules.ts';
 import {
    type Appearance,
    appearance,

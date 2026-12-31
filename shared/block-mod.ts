@@ -3,16 +3,15 @@ import { z } from 'zod';
 import type { ModelFamily, StaticDesign } from './model-family.ts';
 import type { Edition } from './versions.ts';
 
-export type ModTarget = {
-   id: string;
-   edition: Edition;
-   version: string;
-   rulesVersion: number;
-   kinds: ('block' | 'entity')[];
-   java?: number;
-   loader?: string;
-   fabricApi?: string;
-};
+export const reservedNamespaces = [
+   'minecraft',
+   'java',
+   'fabric',
+   'fabricloader',
+   'fabric_api',
+   'brigadier',
+   'realms',
+];
 
 const identifier = z
    .string()
@@ -22,18 +21,7 @@ const identifier = z
 export const blockSpec = z.strictObject({
    namespace: identifier
       .min(2)
-      .refine(
-         (id) =>
-            ![
-               'minecraft',
-               'java',
-               'fabric',
-               'fabricloader',
-               'fabric_api',
-               'brigadier',
-               'realms',
-            ].includes(id)
-      )
+      .refine((id) => !reservedNamespaces.includes(id))
       .describe('Unique mod ID per element. Keep it stable across updates.'),
    path: identifier.describe('Local registry ID.'),
    name: z
@@ -111,25 +99,4 @@ export function blockProblem(
       boxes[0].size.some((n) => n !== 16)
    )
       return 'La apariencia debe ser un único cubo sólido que llene todo el bloque.';
-}
-
-/** Name an installable package using only validated portable identifiers.
- * @param spec Block registration settings.
- * @param target Selected game edition and release.
- * @param revision Published family revision.
- * @returns File name with the edition-specific extension.
- */
-export function blockFilename(
-   spec: Pick<BlockSpec, 'namespace'>,
-   target: ModTarget,
-   revision: number
-): string {
-   return (
-      spec.namespace +
-      '-' +
-      target.version +
-      '-r' +
-      revision +
-      (target.edition === 'java' ? '.jar' : '.mcaddon')
-   );
 }

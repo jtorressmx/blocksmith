@@ -1,10 +1,24 @@
 import { z } from 'zod';
 
-import { blockSpec, defaultBlock, type BlockSpec, type ModTarget } from './block-mod.ts';
+import { blockSpec, defaultBlock, type BlockSpec } from './block-mod.ts';
 import type { ModelFamily, StaticDesign } from './model-family.ts';
 import type { Point } from './types.ts';
 
-export { blockFilename as modFilename, type ModTarget } from './block-mod.ts';
+export type ModTarget = {
+   id: string;
+   version: string;
+   rulesVersion: number;
+   kinds: ModKind[];
+} & (
+   | {
+        edition: 'java';
+        adapter: 'fabric-1.21.1-v1';
+        java: number;
+        loader: string;
+        fabricApi: string;
+     }
+   | { edition: 'bedrock'; adapter: 'bedrock-v1' }
+);
 
 export const entitySpec = blockSpec.pick({ namespace: true, path: true, name: true }).extend({
    width: z
@@ -43,6 +57,7 @@ export type ModelModRequest = z.infer<typeof rulesKey> & {
 
 export const fabric1211 = {
    id: 'fabric:1.21.1',
+   adapter: 'fabric-1.21.1-v1',
    edition: 'java',
    version: '1.21.1',
    java: 21,
@@ -59,6 +74,7 @@ export const modProfiles: ModTarget[] = [
    ...bedrockV1.map((version): ModTarget => ({
       id: 'bedrock:' + version,
       edition: 'bedrock',
+      adapter: 'bedrock-v1',
       version,
       rulesVersion: 1,
       kinds: ['block', 'entity'],
@@ -132,4 +148,26 @@ export function entityProblem(
  */
 export function summonCommand(spec: EntitySpec): string {
    return '/summon ' + spec.namespace + ':' + spec.path + ' ~ ~ ~';
+}
+
+/** Name an installable package using only validated portable identifiers.
+ * @param spec Validated registration settings.
+ * @param target Selected game edition and release.
+ * @param revision Published family revision.
+ * @returns File name with the edition-specific extension.
+ */
+export function modFilename(
+   spec: Pick<BlockSpec, 'namespace'>,
+   target: ModTarget,
+   revision: number
+): string {
+   return (
+      spec.namespace +
+      '-' +
+      target.version +
+      (target.rulesVersion === 1 ? '' : '-v' + target.rulesVersion) +
+      '-r' +
+      revision +
+      (target.edition === 'java' ? '.jar' : '.mcaddon')
+   );
 }

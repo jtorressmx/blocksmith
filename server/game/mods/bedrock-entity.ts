@@ -112,15 +112,15 @@ function entityBehavior(identifier: string, spec: EntitySpec, version: string): 
 /** Export one rigid passive entity with optional horizontal tracking of nearby players.
  * @param spec Validated identity, dimensions, movement and behavior settings.
  * @param mesh Resolved static appearance in sixteenth-block units.
- * @param version Unqualified supported catalog release.
  * @param revision Published model revision for upgrading both packs together.
+ * @param version Unqualified supported catalog release.
  * @returns An installable .mcaddon linking the entity definition to its visible resources.
  */
 export function bedrockEntity(
    spec: EntitySpec,
    mesh: EntityMesh,
-   version: string,
-   revision: number
+   revision: number,
+   version: string
 ): Buffer {
    const { identifier, assets, behavior, archive } = bedrockPacks(
       'entity',
