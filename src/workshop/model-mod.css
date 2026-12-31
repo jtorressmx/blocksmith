@@ -56,6 +56,26 @@
    min-height: 32px;
    cursor: pointer;
 }
+.animal-presets {
+   flex-wrap: wrap;
+   gap: 6px;
+}
+.animal-presets button {
+   flex: 1;
+   padding-inline: 8px;
+}
+.animal-drop {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) 76px auto;
+   gap: 8px;
+   align-items: end;
+}
+.animal-drop > label {
+   min-width: 0;
+}
+.animal-drop button {
+   padding-inline: 10px;
+}
 .mod-settings .mod-target {
    font-size: 13px;
 }

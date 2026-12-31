@@ -22,7 +22,7 @@ const goals = [
  * @param props.change Receives the new number or NaN when the field is empty.
  * @returns A labeled input with its correction next to the field.
  */
-function NumberField({
+export function NumberField({
    label,
    value,
    rule,

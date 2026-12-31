@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { animalPresets, neutralBehavior, presetName } from '../../../shared/animal-behavior.ts';
+import { neutralBehavior, presetActions, presetName } from '../../../shared/animal-behavior.ts';
 import { animalSpec, defaultEntity, rulesKey } from '../../../shared/mod-rules.ts';
 import { UserError } from '../limits.ts';
 import { prepareModel } from './models.ts';
@@ -46,7 +46,7 @@ export function configureAnimal(
       ...defaultEntity(draft.name, draft.design.size),
       ...neutralBehavior,
       ...previous?.spec,
-      ...(preset ? { ...animalPresets[preset], swim: true, wander: true, look: true } : {}),
+      ...(preset ? presetActions(preset) : {}),
       ...changes,
    };
    return prepareModel({ mod: { kind: 'entity', target, rulesVersion, spec } }, draft);

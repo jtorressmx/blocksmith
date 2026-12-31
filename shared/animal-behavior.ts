@@ -19,6 +19,7 @@ export const lootItems = [
    'rabbit',
    'porkchop',
 ] as const;
+export const maxDrops = 6;
 export const animalBehavior = z.strictObject({
    panic: z.boolean().describe('Flee after taking damage or catching fire.'),
    paddle: z.boolean().describe('Navigate across water at the surface. Requires swim.'),
@@ -42,7 +43,7 @@ export const animalBehavior = z.strictObject({
       ),
    loot: z
       .array(z.strictObject({ item: z.enum(lootItems), count: z.int().min(1).max(16) }))
-      .max(6)
+      .max(maxDrops)
       .describe('Independent guaranteed adult death drops. Empty disables drops.'),
 });
 export type AnimalBehavior = z.infer<typeof animalBehavior>;
@@ -85,6 +86,14 @@ export const animalPresets = {
       ],
    },
 } satisfies Record<z.infer<typeof presetName>, AnimalBehavior>;
+/** Apply the same movement and interaction defaults in the workshop and MCP.
+ * @param name Selected species template.
+ * @returns Behavior fields that preserve the creature's identity and physical properties.
+ */
+export function presetActions(name: keyof typeof animalPresets) {
+   return { ...animalPresets[name], swim: true, wander: true, look: true };
+}
+
 export const neutralBehavior: AnimalBehavior = {
    panic: true,
    paddle: false,

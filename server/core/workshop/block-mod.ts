@@ -7,6 +7,7 @@ import { type Cuboid, surface } from '../../../shared/cuboids.ts';
 import type { Side } from '../../../shared/faces.ts';
 import {
    animalTestCommand,
+   type EntitySpec,
    fabric1211,
    modConfiguration,
    modFilename,
@@ -83,6 +84,24 @@ function blockTextures(box: Cuboid, palette: Record<string, string>): Record<Sid
    };
 }
 
+/** Provide opt-in test instructions for each validated creature profile.
+ * @param spec Complete entity settings for the selected rule revision.
+ * @param target Versioned installation profile.
+ * @returns A summon command plus the test function and its effects when available.
+ */
+function entityCommands(spec: EntitySpec, target: ModTarget) {
+   const summon = summonCommand(spec);
+   if (!('panic' in spec)) return { summon, scope: 'rigid-passive-entity' };
+   return {
+      summon,
+      scope: 'animal',
+      test: animalTestCommand(spec, target),
+      warning: spec.paddle
+         ? 'Use a fresh flat world. The test replaces a 13 × 15 × 3 volume below ground toward +Z with a pond, spawns two adults and supplies enabled interaction items.'
+         : 'The test spawns two adults and supplies enabled interaction items.',
+   };
+}
+
 /** Resolve the published pin or an explicit one-off configuration before building any files.
  * @param request Revision-bound appearance and optional one-off settings.
  * @param request.id Published family UUID.
@@ -144,16 +163,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
          ...details,
          bytes,
          filename: modFilename(spec, target, revision),
-         summon: summonCommand(spec),
-         ...('panic' in spec
-            ? {
-                 test: animalTestCommand(spec, target),
-                 warning: spec.paddle
-                    ? 'Use a fresh flat world. The test replaces a 13 × 15 × 3 volume below ground toward +Z with a pond, spawns two adults and gives test items.'
-                    : 'The test spawns two adults and supplies enabled interaction items.',
-              }
-            : {}),
-         scope: 'panic' in spec ? 'animal' : 'rigid-passive-entity',
+         ...entityCommands(spec, target),
          spec,
       };
    }

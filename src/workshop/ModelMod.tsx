@@ -1,8 +1,11 @@
 import { Copy, Download, Footprints } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { behaviorProblem, neutralBehavior } from '@shared/animal-behavior.ts';
 import { blockCommands, type BlockSpec, blockSpec, defaultBlock } from '@shared/block-mod.ts';
 import {
+   animalSpec,
+   animalTestCommand,
    defaultEntity,
    type EntitySpec,
    entitySpec,
@@ -15,6 +18,7 @@ import { downloadModelMod, message, modTargets } from '@/api/client.ts';
 import type { Workspace } from '@/app/workspace.ts';
 import { Select } from '@/components/Controls.tsx';
 import type { WorkshopAudio } from '@/scene/workshop/workshopAudio.ts';
+import { AnimalProperties, AnimalPresets } from './AnimalProperties.tsx';
 import { SoundMix } from './ModelSounds.tsx';
 import { CreatureProperties, type ModChanges, ModProperties } from './ModProperties.tsx';
 import './model-mod.css';
@@ -97,7 +101,14 @@ function GameTest({
          { label: 'Obtener el bloque', text: give },
          { label: 'Crear el área de pruebas', text: test }
       );
-   } else commands.push({ label: 'Invocar la criatura', text: summonCommand(spec) });
+   } else {
+      commands.push({ label: 'Invocar la criatura', text: summonCommand(spec) });
+      if ('panic' in spec)
+         commands.push({
+            label: spec.paddle ? 'Crear estanque con dos adultos' : 'Probar con dos adultos',
+            text: animalTestCommand(spec, target),
+         });
+   }
    return (
       <section className="mod-test">
          <h2>Probar en Minecraft</h2>
@@ -113,6 +124,16 @@ function GameTest({
          </p>
          <p>
             Usa un mundo plano nuevo con trucos.
+            {'panic' in spec && (
+               <>
+                  {' '}
+                  La función invoca dos adultos.
+                  {spec.paddle &&
+                     ' Reemplaza 13 × 15 bloques de terreno a tres bloques de profundidad hacia +Z para crear un estanque.'}
+                  {spec.food !== 'none' && ' Recibirás su alimento.'}
+                  {spec.milk && ' Recibirás una cubeta.'}
+               </>
+            )}
             {block && (
                <>
                   {' '}
@@ -183,9 +204,10 @@ export function ModelMod({
    const block = 'sound' in spec;
    const kind = block ? 'block' : 'entity';
    const title = block ? 'Exportar bloque' : 'Exportar criatura pasiva';
-   const profiles = targets?.filter((item) => item.kinds.includes(kind));
+   const profiles = targets
+      ?.filter((item) => item.kinds.includes(kind))
+      .sort((a, b) => b.rulesVersion - a.rulesVersion);
    const saved = model.mod;
-   const partial = saved && Object.keys(spec).some((key) => !Object.hasOwn(saved.spec, key));
    const preferred = model.purpose?.target;
    const target = saved
       ? profiles?.find(
@@ -204,14 +226,23 @@ export function ModelMod({
    const audition = block
       ? 'Escuchar paso de ' + materials[spec.sound].toLowerCase() + ' en Java'
       : undefined;
-   const parsed = block ? blockSpec.safeParse(spec) : entitySpec.safeParse(spec);
+   const animal =
+      !block && target?.rulesVersion === 2 ? { ...neutralBehavior, ...spec } : undefined;
+   const partial =
+      saved && Object.keys(animal ?? spec).some((key) => !Object.hasOwn(saved.spec, key));
+   const conflict = animal && behaviorProblem(animal);
+   const parsed = block
+      ? blockSpec.safeParse(spec)
+      : animal
+        ? animalSpec.safeParse(animal)
+        : entitySpec.strip().safeParse(spec);
    const invalid = new Set(parsed.error?.issues.map((issue) => issue.path[0]));
 
    /** Offer the current appearance as a mod without writing to a game profile. No inputs.
     * @returns Completion after download or an actionable error.
     */
    async function save() {
-      if (!target || busy || !parsed.success) return;
+      if (!target || busy || !parsed.success || conflict) return;
       exporting(true);
       fail('');
       try {
@@ -344,6 +375,7 @@ export function ModelMod({
                   </div>
                ) : (
                   <>
+                     {animal && <AnimalPresets change={change} />}
                      <CreatureProperties spec={spec} change={change} />
                      <button
                         className="rig-toggle"
@@ -352,6 +384,7 @@ export function ModelMod({
                      >
                         Mostrar caja de colisión
                      </button>
+                     {animal && <AnimalProperties spec={animal} change={change} />}
                   </>
                )}
                <ModProperties spec={spec} change={change} invalid={invalid} java={java} />
@@ -362,9 +395,9 @@ export function ModelMod({
                   {java && ' Para generar el archivo necesitas JDK ' + target.java + '.'}
                   {saved && ' Los ajustes solo se aplican a esta exportación.'}
                </p>
-               {!parsed.success && (
+               {(!parsed.success || conflict) && (
                   <span className="error" role="alert">
-                     Revisa las propiedades del modelo.
+                     {conflict ?? 'Revisa las propiedades del modelo.'}
                   </span>
                )}
                {error && (
@@ -374,7 +407,7 @@ export function ModelMod({
                )}
                <button
                   className="btn primary"
-                  disabled={!parsed.success || busy}
+                  disabled={!parsed.success || !!conflict || busy}
                   onClick={() => void save()}
                >
                   <Download size={16} />
@@ -382,7 +415,9 @@ export function ModelMod({
                </button>
             </fieldset>
          </section>
-         {parsed.success && <GameTest target={target} spec={parsed.data} copy={copy} />}
+         {parsed.success && !conflict && (
+            <GameTest target={target} spec={parsed.data} copy={copy} />
+         )}
       </>
    );
 }
