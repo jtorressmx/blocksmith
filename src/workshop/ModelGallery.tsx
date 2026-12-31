@@ -22,7 +22,7 @@ import { ModelCard } from './ModelCard.tsx';
 import { ModelImportDialog } from './ModelImportDialog.tsx';
 import { ModelLibraryDialog } from './ModelLibraryDialog.tsx';
 import { matchingPlans, PlanShelf } from './ModelPlan.tsx';
-import { fold, settingsLink, type Workspace } from '@/app/workspace.ts';
+import { fold, settingsLink, viewerParent, type Workspace } from '@/app/workspace.ts';
 import './model-gallery.css';
 
 /** Load Three.js and the workshop only for an open model. No inputs.
@@ -86,8 +86,8 @@ function OpenModel({
                >
                   Reintentar
                </button>
-               <a className="library-filter" href="#modelos">
-                  Volver a modelos
+               <a className="library-filter" href={viewerParent('model').href}>
+                  {viewerParent('model').label}
                </a>
             </>
          ) : (

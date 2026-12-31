@@ -1,6 +1,7 @@
 import type { McpStatus, Setup } from '@shared/api.ts';
 import type { WorldType } from '@shared/overworld.ts';
 import type { Project } from '@shared/types.ts';
+import { pageSpace } from '@/api/space.ts';
 import type { DisplayMode, DisplayStyle } from '@/scene/display.ts';
 
 export const worldLabels: Record<WorldType, string> = {
@@ -63,6 +64,23 @@ export function blockLocale(options: Setup['languages'][string], preferred: stri
       [preferred, 'es_mx', 'es_es'].find((code) => options.some((item) => item.code === code)) ??
       'en_us'
    );
+}
+
+/** Resolve the parent of a viewer, including a model opened inside a library.
+ * @param kind Type of content in the viewer.
+ * @returns Scoped gallery hash, short title and accessible return label.
+ */
+export function viewerParent(kind: 'model' | 'build') {
+   if (pageSpace() !== 'legacy') {
+      const group =
+         kind === 'model' && /^#modelos\/[\da-f-]{36}\/([\da-f-]{36})$/i.exec(location.hash)?.[1];
+      if (group)
+         return { href: '#contenido/' + group, title: 'Librería', label: 'Volver a la librería' };
+      return { href: '#contenido', title: 'Proyecto', label: 'Volver al proyecto' };
+   }
+   return kind === 'model'
+      ? { href: '#modelos', title: 'Modelos 3D', label: 'Volver a la galería de modelos' }
+      : { href: '#construcciones', title: 'Construcciones', label: 'Volver a Construcciones' };
 }
 
 /** Get a page for the active project.

@@ -50,6 +50,7 @@ import {
    blockLocale,
    constructionStatus,
    projectLink,
+   viewerParent,
    settingsLink,
    type Workspace,
 } from '@/app/workspace.ts';
@@ -105,7 +106,7 @@ function ModelLoading({
       function leave(event: KeyboardEvent) {
          if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
          event.preventDefault();
-         window.location.hash = '#construcciones';
+         window.location.hash = viewerParent('build').href;
       }
       window.addEventListener('keydown', leave);
       const timer = window.setTimeout(() => setSlow(attempt), 30_000);

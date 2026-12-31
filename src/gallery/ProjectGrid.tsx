@@ -235,14 +235,17 @@ export function ProjectGrid({
                <h2 className="loose-heading">
                   {term
                      ? 'Resultados'
-                     : kind === 'model'
+                     : entries.every((entry) => entry.type === 'model')
                        ? 'Modelos sin librería'
-                       : 'Construcciones y modelos sin librería'}
+                       : entries.every((entry) => entry.type === 'build')
+                         ? 'Construcciones'
+                         : 'Construcciones y modelos sin librería'}
                </h2>
             )}
             {entries.length ? (
                <ContentGrid
                   entries={entries}
+                  groupId={group?.id}
                   app={app}
                   libraries={libraries}
                   label={group?.name ?? 'Elementos del proyecto'}

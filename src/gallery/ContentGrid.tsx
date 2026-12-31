@@ -39,6 +39,7 @@ export type ContentEntry = (
  * @param props Gallery context.
  * @param props.entries Filtered and sorted items with optional ownership labels.
  * @param props.app Preview and display settings.
+ * @param props.groupId Open library to restore after viewing a model.
  * @param props.libraries Supply only inside the owning project to enable editing.
  * @param props.label Accessible section name.
  * @returns Responsive cards with scoped links, or activity-only previews for drafts.
@@ -48,7 +49,9 @@ export function ContentGrid({
    app,
    label,
    libraries,
+   groupId,
 }: {
+   groupId?: string;
    libraries?: ModelLibrary[];
    entries: ContentEntry[];
    app: Workspace;
@@ -71,7 +74,7 @@ export function ContentGrid({
                   ? projectLink(entry.item.id)
                   : entry.item.temporary
                     ? undefined
-                    : '#modelos/' + entry.item.id;
+                    : '#modelos/' + entry.item.id + (groupId ? '/' + groupId : '');
             const workspace = entry.space?.id;
             const href = workspace && path ? spaceLink(workspace, path.slice(1)) : path;
             const Element = href ? 'a' : 'div';

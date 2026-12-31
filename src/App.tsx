@@ -27,7 +27,7 @@ import { SessionProvider } from '@/settings/Sessions.tsx';
 import { Settings } from '@/settings/Settings.tsx';
 import { pruneThumbnails } from '@/gallery/thumbnails.ts';
 import { Viewer } from '@/viewer/Viewer.tsx';
-import type { ClipboardKind, Panel, Workspace } from '@/app/workspace.ts';
+import { viewerParent, type ClipboardKind, type Panel, type Workspace } from '@/app/workspace.ts';
 
 const clipboard = {
    id: { title: 'Copiar ID', success: 'ID copiado' },
@@ -411,8 +411,8 @@ export function App() {
             !project && (
                <div className="center">
                   <h2>Construcción no disponible</h2>
-                  <a className="btn" href="#construcciones">
-                     Volver a construcciones
+                  <a className="btn" href={viewerParent('build').href}>
+                     {viewerParent('build').label}
                   </a>
                </div>
             )

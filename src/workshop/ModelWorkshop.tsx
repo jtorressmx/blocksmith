@@ -55,7 +55,7 @@ import { EventSound, ModelSounds, SoundMix } from './ModelSounds.tsx';
 import { ModelStructure, ModelEvents } from './ModelStructure.tsx';
 import { type DisplayPose, modelView } from '@/scene/workshop/modelView.ts';
 import { workshopAudio } from '@/scene/workshop/workshopAudio.ts';
-import type { Workspace } from '@/app/workspace.ts';
+import { viewerParent, type Workspace } from '@/app/workspace.ts';
 import './model-workshop.css';
 
 const categories = {
@@ -309,6 +309,7 @@ export function ModelWorkshop({
    model: WorkshopModel;
    app: Pick<Workspace, 'copyId' | 'notify'>;
 }) {
+   const parent = viewerParent('model');
    const copy = app.copyId;
    const [exporting, setExporting] = useState(false);
    const view = useRef<ReturnType<typeof modelView> | null>(null);
@@ -456,12 +457,7 @@ export function ModelWorkshop({
    return (
       <main className="workshop">
          <div className="row workshop-heading">
-            <a
-               className="icon"
-               href="#modelos"
-               aria-label="Volver a la galería de modelos"
-               title="Volver a la galería de modelos"
-            >
+            <a className="icon" href={parent.href} aria-label={parent.label} title={parent.label}>
                <ArrowLeft size={21} />
             </a>
             <div className="model-identity grow">
