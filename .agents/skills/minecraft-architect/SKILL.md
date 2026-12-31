@@ -13,6 +13,7 @@ Use the tool parameters advertised by the connected server. If it lacks guide to
 
 - For a 3D model, its animation or sound, load `get_design_guide` with `topic:"workshop"`. An explicit model for Minecraft uses `style:"minecraft"` and the base Minecraft criteria in that guide. An explicit request for free voxel art uses `style:"free"`. For edits, preserve the existing style unless the player asks to change it.
 - For a base Minecraft model, start with mostly flat face textures and keep solid parts attached in the rest pose. Free voxel art can use denser textures and sculpted surface detail.
+- For a playable biome or hand-built world, load [Terrain and worlds](references/worlds.md) or guide topic `worlds`. Use `create_biome_map` to shape the land and enclose it, then build the requested landmarks and routes with the project workflow below. Deliver the requested world with `export_world`. Use `edit_map` and `.bsmap` for places only.
 - For a construction made of placed blocks, continue with the project workflow below.
 
 ## Select the project and design from evidence
@@ -24,7 +25,7 @@ Use the tool parameters advertised by the connected server. If it lacks guide to
 
 ## Places, drafts and live view
 
-- Use `get_map` for existing places, including imported maps on empty projects. Follow `nextOffset` as needed. Preserve IDs, coordinates and notes and check `heightWarnings`. For map-only requests use `edit_map` and leave the model alone. Import a complete supplied `.bsmap` through `create_project.map` or `import_map`. Preview existing-project imports with `dryRun:true`, preserve the declared minimum and replace places only when authorized.
+- Use `get_map` for existing places, including imported maps on empty projects. Follow `nextOffset` as needed. Preserve IDs, coordinates and notes and check `heightWarnings`. For requests limited to zones and waypoints use `edit_map` and leave the model alone. Import a complete supplied `.bsmap` through `create_project.map` or `import_map`. Preview existing-project imports with `dryRun:true`, preserve the declared minimum and replace places only when authorized.
 - Add useful zones and waypoints together before drafting. Place waypoints at reachable feet positions. The first point inside an inclusive zone is its default destination. Check `get_map.destinations` when zones overlap. Use `zone` on each constrained batch. `origin` translates root placements and stamp positions for that batch. Repeats stay relative, and reads, routes and entities use project coordinates.
 - On edits use `report_activity` with the selected ID and saved revision. For a build in progress use one connection and `edit_blocks` with `dryRun:true`, `compact:true` and coherent batches. Reuse the latest `previewId` and the saved revision. Stage point changes with `edit_map` using that token and `dryRun:true`. Independent saves invalidate block drafts.
 - Send short, public activity captions in the player's language when streaming useful stages. Keep prompts, notes and secrets out of captions. The player can watch in Free flight with **Live view** enabled. Continue even without observers. A block save ends activity. Use `finish_activity` when stopping without a block save and `discardEmpty:true` only when abandoning a new empty workspace.

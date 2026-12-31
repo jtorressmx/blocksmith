@@ -40,7 +40,7 @@ function publish(
 }
 
 /**
- * Register edition-specific model, world, schematic and map exports.
+ * Register edition-specific models, playable worlds, schematics and place exports.
  * @param server Host for handlers receiving an ID, appearance, edition, zone, revision or map requirement.
  * @returns Nothing.
  */
@@ -84,7 +84,7 @@ export function registerExport(server: McpServer): void {
       'export_world',
       {
          description:
-            'Export the complete reviewed project as a new Creative world in its own edition. Java returns a ZIP with one folder for saves. Bedrock returns an importable .mcworld. Includes saved blocks and figures. Defaults to the saved terrain with edits when present, otherwise flat. Other chunks generate on play. Does not copy player data, notes, live physics or the rest of a source save. Returns the path, spawn and vertical offset for the project.',
+            'Export the reviewed revision in its own edition as a Java ZIP for saves or an importable Bedrock .mcworld. Biome maps always use their terrain, fixed spawn, Adventure mode, full-height barriers and void exterior. Other projects use Creative with saved terrain or flat by default. Includes construction and entities. Excludes player data and notes. Returns path, spawn and vertical offset.',
          annotations: addition,
          inputSchema: {
             id,
@@ -93,7 +93,7 @@ export function registerExport(server: McpServer): void {
                .enum(worldTypes)
                .optional()
                .describe(
-                  'Use terrain for the saved fragment including cuts, flat for grass with four base layers plus underground depth, or void for no ground.'
+                  'Use terrain for saved ground with cuts. Required for biome maps if specified. Other projects also allow flat grass or void.'
                ),
          },
       },

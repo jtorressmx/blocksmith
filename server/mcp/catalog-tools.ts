@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
+import { mapLimit } from '../../shared/biome.ts';
 import { worldLayers } from '../../shared/layers.ts';
 import { worldFormat } from '../../shared/overworld.ts';
 import { type BlockInfo, species } from '../../shared/types.ts';
@@ -74,7 +75,7 @@ function lookup(version: string, ids: string[]) {
 }
 
 /**
- * Register installation and export format discovery, material planning and localized block searches.
+ * Register installation, biome map and export discovery, material planning and block searches.
  * @param server Local MCP host. Handlers receive edition filters, exact IDs, a version ID or material roles.
  * @returns Nothing.
  */
@@ -94,7 +95,7 @@ export function registerCatalog(server: McpServer): void {
       'list_versions',
       {
          description:
-            'List installed Java clients and built-in Bedrock targets with layers, compatible flat templates and terrain capabilities. Reuse id as version. Only entries with terrain support create_project.world.',
+            'List installed Java clients and built-in Bedrock targets. Reuse id as version. biomeMap enables create_biome_map for hand-authored worlds. terrain enables create_project.world for seeds and saves.',
          annotations: query,
          inputSchema: { edition },
       },
@@ -106,6 +107,9 @@ export function registerCatalog(server: McpServer): void {
                   ...client,
                   format: formats[client.edition],
                   worldFormat: worldFormat(client.id),
+                  biomeMap: worldFormat(client.id)
+                     ? { maxSpan: mapLimit * 2, boundary: 'barrier', mode: 'adventure' }
+                     : undefined,
                   layers: worldLayers(client),
                   templates: templates(client.id),
                   terrain: terrainSupport(client.id),
