@@ -10,6 +10,7 @@ import {
    type TerrainData,
 } from '../../../shared/overworld.ts';
 import type { Build, Model, Point } from '../../../shared/types.ts';
+import { figureKey, workshopShape } from '../../../shared/workshop-placement.ts';
 import { layout, normalizeTiles } from '../../../src/scene/rendering/atlas.ts';
 import { dayMinutes } from '../../../src/scene/environment/climate.ts';
 import { defaultBrightness } from '../../../src/scene/display.ts';
@@ -72,14 +73,18 @@ const directions: Record<z.infer<typeof view>, Vector3> = {
  * Decode bounded block frames and entity sheets into the viewer's texture layout.
  * @param version Java installation providing the sprites.
  * @param models Resolved block meshes in palette order.
+ * @param workshop Embedded sheets keyed by frozen appearance.
  * @returns CPU texture sheet and normalized palette coordinates.
  */
-function sheet(version: string, models: Model[]) {
-   const { side: size, tiles } = layout(models);
+function sheet(version: string, models: Model[], workshop?: Build['workshop']) {
+   const { side: size, tiles } = layout(models, false, undefined, workshop);
    if (size > 2048) throw new UserError('Demasiadas texturas. Elige una región más pequeña.');
    const rgba = new Uint8ClampedArray(size * size * 4);
    for (const [key, tile] of tiles) {
-      const bitmap = sprite(version, key);
+      const embedded = workshop?.[key];
+      const bitmap = embedded
+         ? { ...PNG.sync.read(Buffer.from(embedded.png, 'base64')), stride: embedded.side }
+         : sprite(version, key);
       const pixels = tile.size;
       const scaleX = bitmap.width / pixels;
       const scaleY = bitmap.height / pixels;
@@ -227,14 +232,21 @@ function prepare(build: Blueprint & { modelCount?: number; buried?: Buried }, ve
       throw new UserError('No hay bloques en la selección.');
    if (build.palette.length > 4096)
       throw new UserError('Demasiados estados de bloque. Selecciona una región más pequeña.');
-   const models = build.palette.map((state) => model(version, state));
+   const models = build.palette.map((state) => {
+      const asset = build.workshop?.[state.split('[')[0]];
+      return asset ? workshopShape(state, asset) : model(version, state);
+   });
    const states = build.palette.slice();
    const entities = build.entities ?? [];
-   for (const { id } of entities) {
-      states.push('entity:' + id);
-      models.push(entityModel(version, id));
+   for (const figure of entities) {
+      const key = figureKey(figure);
+      states.push(key);
+      const asset = build.workshop?.[key];
+      if ('id' in figure) models.push(entityModel(version, figure.id));
+      else if (asset) models.push(workshopShape(key, asset));
+      else throw new UserError('Falta la figura del taller en la construcción.');
    }
-   const atlas = sheet(version, models);
+   const atlas = sheet(version, models, build.workshop);
    const shapes = bakePalette(models, atlas, states);
    const space = indexSpace(build.blocks, 0, undefined, undefined, build.buried);
    const regions = space.regions.slice();

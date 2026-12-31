@@ -6,6 +6,7 @@ import { maxVolume } from '../../shared/overworld.ts';
 import { entities } from '../core/editing/entity-schema.ts';
 import { MAX_BLOCKS, MAX_COORD, MAX_VOLUME, MIN_COORD } from '../core/limits.ts';
 import { placeId } from '../core/editing/map-schema.ts';
+import { workshopPalette } from '../core/editing/workshop.ts';
 
 const message = z
    .string()
@@ -48,7 +49,9 @@ const length = z
 const state = z
    .string()
    .max(512)
-   .regex(/^(?:minecraft:)?[a-z0-9_]+(?:\[[a-z0-9_=,]+\])?$/);
+   .regex(
+      /^(?:(?:minecraft:)?[a-z0-9_]+(?:\[[a-z0-9_=,]+\])?|workshop:[a-zA-Z0-9_/-]+(?:\[turn=[1-3]\])?)$/
+   );
 
 /** Validate packed coordinates in place on a freshly decoded transport message.
  * @param value Unknown list from the local channel.
@@ -71,6 +74,7 @@ function validPositions(value: unknown, width: 3 | 4): boolean {
 }
 
 const cells = {
+   workshop: workshopPalette.optional(),
    excavated: z.array(z.int().min(0).lt(maxVolume)).max(maxVolume).optional(),
    size: z.tuple([length, length, length]),
    palette: z.array(state).max(MAX_BLOCKS),
@@ -89,7 +93,9 @@ const geometry = z.strictObject({
  */
 function validCells(event: LiveEvent): boolean {
    if (event.type !== 'segment' && event.type !== 'snapshot') return true;
-   const { palette, blocks, size } = event.type === 'segment' ? event : event.geometry;
+   const { palette, blocks, size, workshop } = event.type === 'segment' ? event : event.geometry;
+   if (palette.some((key) => key.startsWith('workshop:') && !workshop?.[key.split('[')[0]]))
+      return false;
    if (new Set(palette).size !== palette.length || size[0] * size[1] * size[2] > MAX_VOLUME)
       return false;
    const seen = new Set<number>();

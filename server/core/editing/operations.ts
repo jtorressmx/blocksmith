@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { box } from '../../../shared/map.ts';
 import type { Point } from '../../../shared/types.ts';
+import { workshopTurns } from '../../../shared/workshop-placement.ts';
 import { resources } from '../../game/resources/resources.ts';
 import { rotateState } from '../../game/states/rotation.ts';
 import { parse } from '../../game/states/state.ts';
@@ -11,8 +12,17 @@ import { position, UserError } from '../limits.ts';
 import { distance, profile, profileGuide, profiles } from '../inspection/profiles.ts';
 import { point } from '../selection.ts';
 import { writer } from '../projects/write.ts';
+import { modelReference, pinModel } from './workshop.ts';
 
-const state = z.string().min(1).max(512);
+const state = z.union([
+   z.string().min(1).max(512),
+   modelReference.extend({
+      rotate: z
+         .literal([0, 90, 180, 270])
+         .optional()
+         .describe('Clockwise rotation before any pattern rotation.'),
+   }),
+]);
 const shape = z.enum([
    'solid',
    'shell',
@@ -40,7 +50,7 @@ const block = z.strictObject({
       .optional()
       .describe('Inclusive opposite corner in the same frame as from. Omit for one cell.'),
    state: state.describe(
-      'Use the project version and search_blocks group IDs with optional properties, e.g. oak_stairs[facing=east]. Bedrock also accepts mapped native states such as oak_stairs[weirdo_direction=0]. Omit half or part to place both cells of tall plants, doors or beds. Specify it for single-cell edits. Use air to erase.'
+      'Use a native ID with optional properties, e.g. oak_stairs[facing=east], or {id,revision,selection?,rotate?} for a published Minecraft workshop block (one solid 16³ cube). Bedrock also accepts mapped native states such as oak_stairs[weirdo_direction=0]. Omit half or part to place both cells of tall plants, doors or beds. Specify it for single-cell edits. Use air to erase.'
    ),
    stack: z
       .boolean()
@@ -202,15 +212,29 @@ function prepare(grid: Grid, version: string, edit: z.infer<typeof block>, degre
     * @param exact Whether all default properties belong to a replacement mask.
     * @returns The instruction in world orientation.
     */
-   function orient(input: string, exact: boolean): string {
+   function orient(input: z.infer<typeof state>, exact: boolean): string {
+      if (typeof input !== 'string' || input.startsWith('workshop:')) {
+         let key: string;
+         let turns = degrees / 90;
+         if (typeof input === 'string') {
+            key = placement(version, input, grid.workshop)[0];
+            turns += workshopTurns(input);
+         } else {
+            const { rotate = 0, ...reference } = input;
+            key = pinModel(grid.workshop, version, reference, false);
+            turns += rotate / 90;
+         }
+         turns %= 4;
+         return key.split('[')[0] + (turns ? '[turn=' + turns + ']' : '');
+      }
       if (!degrees || !placement(version, input)[1]) return input;
       return rotateState(parse(resources(version), input), degrees / 90, exact);
    }
-   const state = orient(edit.state, false);
+   const targetState = orient(edit.state, false);
    const replace = edit.replace === undefined ? undefined : orient(edit.replace, true);
-   const write = writer(grid, version, state, replace, edit.stack);
+   const write = writer(grid, version, targetState, replace, edit.stack);
    let salt = 1;
-   const target = chance < 1 ? placement(version, state)[0] : '';
+   const target = chance < 1 ? placement(version, targetState, grid.workshop)[0] : '';
    if (chance < 1) for (const char of target) salt = Math.imul(salt, 31) + char.charCodeAt(0);
    const area = box(from, to);
    const { x0, x1, y0, y1, z0, z1, total } = area;

@@ -97,10 +97,11 @@ export function writer(
    replace?: string,
    stack = false
 ) {
-   const target = placement(version, input);
-   const expected = replace === undefined ? undefined : placement(version, replace)[0];
+   const target = placement(version, input, grid.workshop);
+   const expected =
+      replace === undefined ? undefined : placement(version, replace, grid.workshop)[0];
    const assets = resources(version);
-   const state = target[1] ? parse(assets, target[1]) : undefined;
+   const state = target[1] ? parse(assets, target[1], grid.workshop) : undefined;
    if (state?.fields.type === 'double' && state.fields.waterlogged === 'true')
       throw new UserError('Una losa doble ocupa toda la celda y no admite agua.');
    if (
@@ -119,7 +120,7 @@ export function writer(
     */
    function pair(key: string) {
       if (!key) return;
-      if (!pairs.has(key)) pairs.set(key, companion(parse(assets, key)));
+      if (!pairs.has(key)) pairs.set(key, companion(parse(assets, key, grid.workshop)));
       return pairs.get(key);
    }
 
@@ -138,7 +139,12 @@ export function writer(
          const previous = cell[4];
          let known = combinations.get(previous);
          if (!known) {
-            const combined = combine(parse(assets, previous), state, stack, expected !== undefined);
+            const combined = combine(
+               parse(assets, previous, grid.workshop),
+               state,
+               stack,
+               expected !== undefined
+            );
             known = combined ? placement(version, combined) : target;
             combinations.set(previous, known);
          }

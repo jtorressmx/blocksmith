@@ -87,7 +87,7 @@ export function resolveBuild(
    const source = legacy
       ? seed.palette.map((key) => legacyInput(parse(assets, key)))
       : seed.palette;
-   const states = source.map((key) => parse(assets, key));
+   const states = source.map((key) => parse(assets, key, seed.workshop));
    const caches = states.map(() => new Map<string, State>());
    const world = new Map<number, State>();
    const stairs: Block[] = [];

@@ -1,6 +1,7 @@
 import type { Layers } from './layers.ts';
 import type { Overworld } from './overworld.ts';
 import type { Edition } from './versions.ts';
+import type { ModelReference, WorkshopPalette } from './workshop-placement.ts';
 
 export type Point = [number, number, number];
 export type Corners = { from: Point; to: Point };
@@ -98,6 +99,7 @@ export const species = [
    'fox',
 ] as const;
 export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
+export type Figure = Entity | { model: ModelReference; position: Point; yaw: number };
 
 export type Build = Project & {
    excavated?: number[];
@@ -105,7 +107,8 @@ export type Build = Project & {
    layers?: Layers;
    map?: ProjectMap;
    agentPlaces?: string[];
-   entities?: Entity[];
+   entities?: Figure[];
+   workshop?: WorkshopPalette;
    guideRevision?: number;
    support?: SupportReview;
    stackSizes?: Record<string, number>;

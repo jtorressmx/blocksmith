@@ -29,6 +29,7 @@ import { project, read, stored } from '../projects/queries.ts';
 import { resolveBuild } from './resolve.ts';
 import { guidance, review } from '../inspection/review.ts';
 import { reviewSupport } from '../inspection/support.ts';
+import { usedWorkshop } from './workshop.ts';
 
 type Stops = { entrance: Point | string; destinations: (Point | string)[] };
 type Preview = {
@@ -223,6 +224,7 @@ function matchesSaved(draft: Build, revision: number): boolean {
          isDeepStrictEqual(saved.excavated, draft.excavated) &&
          JSON.stringify(saved.map) === JSON.stringify(draft.map) &&
          JSON.stringify(saved.entities) === JSON.stringify(draft.entities) &&
+         isDeepStrictEqual(saved.workshop, draft.workshop) &&
          saved.blocks.length === draft.blocks.length &&
          saved.blocks.every(([x, y, z, state], i) => {
             const [a, b, c, index] = draft.blocks[i];
@@ -354,6 +356,7 @@ export function edit(
       inputs,
       layers,
       entities,
+      workshop: previousWorkshop,
       guideRevision,
       map,
       agentPlaces,
@@ -370,15 +373,35 @@ export function edit(
          ? undefined
          : (map?.zones.find((entry) => entry.id === origin)?.from ?? resolvePoint(map, origin));
    const ground = groundFor({ ...info, excavated: previousCuts });
-   const grid = new Grid({ blocks, palette, inputs, layers }, undefined, area, ground);
+   const grid = new Grid(
+      { blocks, palette, inputs, layers, workshop: previousWorkshop },
+      undefined,
+      area,
+      ground
+   );
    const writes = apply(grid, info.version, edits, anchor);
    const updated = writes
-      ? resolveBuild(info.version, grid.compact(true), false, ground)
+      ? resolveBuild(
+           info.version,
+           { ...grid.compact(true), workshop: grid.workshop },
+           false,
+           ground
+        )
       : { blocks, palette, inputs, guideRevision };
+   const workshop = usedWorkshop(updated.palette, entities, grid.workshop);
    const { min, size } = bounds(updated.blocks);
    const builtWithMcp = writes ? mcpBuild : info.builtWithMcp;
    const excavated = ground?.excavated.size ? [...ground.excavated] : undefined;
-   const seed = { ...updated, entities, layers, map, agentPlaces, builtWithMcp, excavated };
+   const seed = {
+      ...updated,
+      workshop,
+      entities,
+      layers,
+      map,
+      agentPlaces,
+      builtWithMcp,
+      excavated,
+   };
    const proposed = { ...info, builtWithMcp, layers, count: updated.blocks.length, size };
    const effective =
       new Set(updated.palette).size === updated.palette.length
@@ -387,6 +410,7 @@ export function edit(
    const build = {
       ...proposed,
       ...effective,
+      workshop,
       entities,
       map,
       excavated,

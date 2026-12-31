@@ -140,6 +140,7 @@ function section(build: Blueprint, throughY?: number, area?: ReturnType<typeof b
       ? { blocks, palette: build.palette }
       : new Grid({ blocks, palette: build.palette }).compact();
    selected.entities = build.entities?.filter(({ position }) => visible(position));
+   selected.workshop = build.workshop;
    return selected;
 }
 
@@ -339,7 +340,7 @@ export function registerInspection(server: McpServer): void {
       'inspect_project',
       {
          description:
-            'Inspect a saved project or draft. Returns revision, bounds, layers, entities, support and up to 100 material states per page. Follow nextOffset for more states. Use zone for local bounds and materials, get_map for places and read_region for exact cells.',
+            'Inspect a saved project or draft. Returns revision, bounds, layers, entities, support and up to 100 material states per page. Workshop materials include their pinned model reference and name. Reuse the state string to preserve rotation. Follow nextOffset for more states. Use zone for local bounds and materials, get_map for places and read_region for exact cells.',
          annotations: query,
          inputSchema: { id, offset, previewId: previewId.optional(), zone: zoneId },
       },

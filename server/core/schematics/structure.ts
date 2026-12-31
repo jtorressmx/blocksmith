@@ -9,6 +9,7 @@ import {
 import { normalize } from '../../game/states/state.ts';
 import { bounds } from '../geometry.ts';
 import { UserError, volume } from '../limits.ts';
+import { requireNative } from '../editing/workshop.ts';
 import { type Compound, nbt } from './nbt.ts';
 
 export const dyes = [
@@ -86,6 +87,7 @@ export function bedrockMaterial(catalog: BedrockCatalog, state: string) {
  * @returns Uncompressed little-endian NBT with Z-fastest primary and liquid layers.
  */
 export function structure(build: Build): Buffer {
+   const figures = requireNative(build);
    const catalog = structureCatalog(build.version);
    if (!build.blocks.length) throw new UserError('Añade bloques antes de exportar.');
    const { min, size } = bounds(build.blocks);
@@ -122,7 +124,7 @@ export function structure(build: Build): Buffer {
          BlocksmithOriginY: build.layers?.seaLevel ?? 0,
          structure: {
             block_indices: [primary, secondary],
-            entities: (build.entities ?? []).map(({ id, position, yaw }) => ({
+            entities: figures.map(({ id, position, yaw }) => ({
                identifier: 'minecraft:' + (id === 'villager' ? 'villager_v2' : id),
                Pos: new Float32Array(position),
                Rotation: new Float32Array([yaw, 0]),

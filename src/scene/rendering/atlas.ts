@@ -1,6 +1,7 @@
 import { CanvasTexture, NearestFilter, NearestMipmapLinearFilter } from 'three';
 
 import type { Model } from '../../../shared/types.ts';
+import type { WorkshopPalette } from '../../../shared/workshop-placement.ts';
 
 const pixels = 16;
 const gutter = 4;
@@ -10,15 +11,21 @@ type Tile = { x: number; y: number; size: number; translucent: boolean };
  * @param models Resolved palette entries sharing the same atlas.
  * @param viewer Reserve rows and columns in the viewer without enlarging server renders.
  * @param previous Normalized tile positions in the viewer's previous atlas.
+ * @param workshop Frozen texture sizes for local appearances.
  * @returns One slot per texture and a square canvas side, in pixels.
  */
-export function layout(models: Model[], viewer = false, previous?: Map<string, Tile>) {
+export function layout(
+   models: Model[],
+   viewer = false,
+   previous?: Map<string, Tile>,
+   workshop?: WorkshopPalette
+) {
    const tiles = new Map<string, Tile>();
    let area = 0;
    for (const model of models) {
       for (const { texture } of model.faces) {
          if (tiles.has(texture)) continue;
-         const size = texture.startsWith('entity/') ? 64 : pixels;
+         const size = workshop?.[texture]?.side ?? (texture.startsWith('entity/') ? 64 : pixels);
          area += (size + 2 * gutter) ** 2;
          tiles.set(texture, { x: 0, y: 0, size, translucent: false });
       }
@@ -60,6 +67,7 @@ export function layout(models: Model[], viewer = false, previous?: Map<string, T
  * @param key Texture name from the model.
  * @param tile Image-space tile origin and alpha classification.
  * @param signal Stops fetching or painting a superseded texture.
+ * @param png Embedded square workshop sheet in base64, absent for native resources.
  * @returns A promise resolved after releasing the source bitmap.
  */
 async function drawTile(
@@ -67,13 +75,22 @@ async function drawTile(
    version: string,
    key: string,
    tile: Tile,
-   signal?: AbortSignal
+   signal?: AbortSignal,
+   png?: string
 ) {
-   const response = await fetch('/api/texture?' + new URLSearchParams({ version, key }), {
-      signal,
-   });
-   if (!response.ok) throw new Error('No se pudo leer una textura de la instalación.');
-   const bitmap = await createImageBitmap(await response.blob());
+   let source: Blob;
+   if (png) {
+      source = new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], {
+         type: 'image/png',
+      });
+   } else {
+      const response = await fetch('/api/texture?' + new URLSearchParams({ version, key }), {
+         signal,
+      });
+      if (!response.ok) throw new Error('No se pudo leer una textura de la instalación.');
+      source = await response.blob();
+   }
+   const bitmap = await createImageBitmap(source);
    try {
       signal?.throwIfAborted();
       const { x, y, size } = tile;
@@ -117,16 +134,18 @@ async function drawTile(
  * @param models Resolved palette entries.
  * @param signal Cancels pending work when the draft is replaced or closed.
  * @param previous Decoded atlas from the same Java installation.
+ * @param workshop Embedded sheets from the active snapshot.
  * @returns GPU texture, texels, normalized tile rectangles and guide resolution.
  */
 export async function loadAtlas(
    version: string,
    models: Model[],
    signal?: AbortSignal,
-   previous?: Atlas
+   previous?: Atlas,
+   workshop?: WorkshopPalette
 ) {
    signal?.throwIfAborted();
-   const { tiles, side } = layout(models, true, previous?.tiles);
+   const { tiles, side } = layout(models, true, previous?.tiles, workshop);
    const atlas = document.createElement('canvas');
    atlas.width = atlas.height = side;
    const context = atlas.getContext('2d', { willReadFrequently: true });
@@ -150,7 +169,7 @@ export async function loadAtlas(
          );
          continue;
       }
-      pending.push(drawTile(context, version, key, tile, signal));
+      pending.push(drawTile(context, version, key, tile, signal, workshop?.[key]?.png));
       if (pending.length === 8) await Promise.all(pending.splice(0));
    }
    await Promise.all(pending);

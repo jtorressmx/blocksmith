@@ -465,7 +465,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'list_models',
       {
          description:
-            'List up to 100 gallery models by recency and a separate page of pending plans (unfiltered). Filter by style and/or libraryId from the gallery or list_model_libraries before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery.',
+            'List up to 100 gallery models by recency and a separate page of pending plans (unfiltered). Filter by style and/or libraryId from the gallery or list_model_libraries before pagination. Entries include style, animationCount, soundCount and effectCount. Legacy models use free. Final means complete in the gallery. Inspect a family to reuse its id and revision in edit_blocks or set_entities.',
          annotations: query,
          inputSchema: { offset, style: modelStyle.optional(), libraryId: libraryId.optional() },
       },
@@ -488,7 +488,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'inspect_model',
       {
          description:
-            'Read a published family, design plan if present, saved mod and modStatus, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model.',
+            'Read a published family, design plan if present, saved mod and modStatus, style, editable design including cuboid faces or voxel brush steps, purpose, scale, variants, states, rig, events, animations, sounds, soundLinks, visuals and revision. minecraftResources maps direct game dependencies by assetId to their exact release and source. Preserve those references when reusing a sketch. Do not assume a version from its style. Use its ID and revision as replace in preview_model. For builds use the same pair in set_entities.model or edit_blocks state for full Minecraft cubes.',
          annotations: query,
          inputSchema: { id: modelId },
       },

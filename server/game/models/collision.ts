@@ -84,6 +84,7 @@ function posts(state: State): CollisionBox[] {
  * @returns Local collision boxes, empty for passable blocks and shared by convention.
  */
 export function collision(state: State): CollisionBox[] {
+   if (state.id.startsWith('workshop:')) return [[0, 0, 0, 1, 1, 1]];
    if (state.entry.assets.bedrock && /(?:_wall|_fence|_bars|_pane)$/.test(state.id))
       return posts(state);
    const exact = registered(state);

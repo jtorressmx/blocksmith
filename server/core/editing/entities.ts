@@ -4,6 +4,7 @@ import { checkEntityHeights, entities } from './entity-schema.ts';
 import { save } from '../projects/history.ts';
 import { UserError } from '../limits.ts';
 import { stored } from '../projects/queries.ts';
+import { pinModel, usedWorkshop } from './workshop.ts';
 
 /** Replace the population while preserving map authorship, world layers and block instructions.
  * @param id Project identifier.
@@ -25,6 +26,7 @@ export function setEntities(
       layers,
       excavated,
       entities: previous = [],
+      workshop,
       guideRevision,
       map,
       agentPlaces,
@@ -36,6 +38,10 @@ export function setEntities(
    if (next.length && !blocks.length)
       throw new UserError('Añade bloques antes de colocar entidades.');
    checkEntityHeights(next, layers);
+   const assets = { ...workshop };
+   for (const figure of next)
+      if ('model' in figure) pinModel(assets, project.version, figure.model, true);
+   const selected = usedWorkshop(palette, next, assets);
    if (dryRun || JSON.stringify(next) === JSON.stringify(previous))
       return { saved: false, project: { ...project, layers }, entities: next };
    const updated = save(id, revision, {
@@ -45,6 +51,7 @@ export function setEntities(
       layers,
       excavated,
       entities: next,
+      workshop: selected,
       builtWithMcp: project.builtWithMcp,
       map,
       agentPlaces,

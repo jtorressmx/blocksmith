@@ -27,7 +27,7 @@ export function* supportSteps(version: string, build: Blueprint & { id?: string 
    const review: SupportReview = { count: 0, examples: [] };
    if (!build.blocks.length) return review;
    const assets = resources(version);
-   const states = build.palette.map((key) => parse(assets, key));
+   const states = build.palette.map((key) => parse(assets, key, build.workshop));
    const world = new Map<number, State>();
    let base = Infinity;
    for (const [i, cell] of build.blocks.entries()) {

@@ -184,6 +184,7 @@ export function interactions(
    function interact(block: Block, fits?: (block: Block) => boolean) {
       const [x, y, z, index] = block;
       const state = states[index];
+      if (state.startsWith('entity:workshop:')) return;
       const key = [x, y, z].join(',');
       if (pending.has(key)) return;
       const { next, event, passive, pitch, release } = action(state);

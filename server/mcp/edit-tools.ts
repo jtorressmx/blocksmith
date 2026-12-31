@@ -74,7 +74,7 @@ export function registerEdits(server: McpServer): void {
       'edit_blocks',
       {
          description:
-            'Apply 1–2048 ordered edits atomically. Use dryRun for design batches and carry the latest previewId until review_project and commit_preview. Stamp local patterns with automatic state rotation. Check version-specific states with search_blocks. Omit dependent fields for automatic connections, and part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. In terrain projects use terrain:clear or terrain:restore to edit the base independently of the model.',
+            'Apply 1–2048 ordered edits atomically. Use dryRun for design batches and carry the latest previewId until review_project and commit_preview. Stamp local patterns with automatic state rotation. Use search_blocks for native states. For published workshop cubes use state:{id,revision,selection?,rotate?} from list_models and inspect_model, or a pinned state from inspect_project. Native structures and worlds cannot include workshop appearances. Omit dependent fields for automatic connections, and part/half to place beds from the foot and doors or tall plants from the base. Opposite slabs merge unless using replace. Limit 1,000,000 visited cells per batch, 250,000 blocks and 16,777,216 enclosing cells per project. In terrain projects use terrain:clear or terrain:restore to edit the base independently of the model.',
          annotations: modification,
          inputSchema: z.strictObject({
             id,
@@ -152,7 +152,7 @@ export function registerEdits(server: McpServer): void {
       'set_entities',
       {
          description:
-            'Replace all static decorative entities across the saved project, including armor_stand and minecart. Read inspect_project without zone and preserve all entries to keep. Pass [] only to clear. No inventories or gameplay. Maximum 128 placements. Saving changes invalidates block drafts.',
+            'Replace all static decorative entities across the saved project. Use id for native species or model:{id,revision,selection?} from list_models for a published workshop figure. Read inspect_project without zone and preserve all entries to keep. Pass [] only to clear. No inventories or gameplay. Maximum 128 placements. Saving changes invalidates block drafts. Native structures and world exports require selections without workshop figures.',
          annotations: modification,
          inputSchema: z.strictObject({ id, revision, entities, dryRun: z.boolean().optional() }),
       },

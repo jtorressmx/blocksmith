@@ -11,6 +11,7 @@ export type Blueprint = Pick<
    | 'blocks'
    | 'layers'
    | 'entities'
+   | 'workshop'
    | 'guideRevision'
    | 'map'
    | 'agentPlaces'
