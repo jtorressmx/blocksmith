@@ -16,6 +16,7 @@ import { UserError } from '../core/limits.ts';
 import { modelActivity } from '../core/workshop/activity.ts';
 import { animalEdit, configureAnimal } from '../core/workshop/animal-edit.ts';
 import { animationEdit } from '../core/workshop/animation-edit.ts';
+import { modelContext, spriteDesign } from '../core/workshop/appearance-review.ts';
 import {
    artFeedback,
    direction,
@@ -228,6 +229,28 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
             : readModel(source.id, source.revision);
       return { name: family.name, family, design: selectModel(family, source.selection).design };
    }
+   server.registerTool(
+      'review_model_context',
+      {
+         description:
+            'Compare an effective 16×16 item sprite against light and dark backgrounds, inventory sizes and the planned icon. Otherwise inspect front and right projections at rest, occupied dimensions and a player-size bar when scale permits. Orthographic estimates only. Accepts a private preview or published model with revision.',
+         annotations: query,
+         inputSchema: { sample },
+      },
+      ({ sample }) => {
+         try {
+            const { image, report } = modelContext(resolveSample(sample));
+            return {
+               content: [
+                  { type: 'text', text: JSON.stringify(report) },
+                  { type: 'image', mimeType: 'image/png', data: image.toString('base64') },
+               ],
+            };
+         } catch (error) {
+            return failure(error);
+         }
+      }
+   );
    server.registerTool(
       'get_vanilla_reference',
       {
@@ -474,7 +497,7 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
       'preview_model',
       {
          description:
-            'Start with plan_model, then pass planId and design. The plan binds name and optional replace. Existing planned models can reuse their saved plan. Revise the plan before adding IDs. Returns pending IDs. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use configure_entity for animal presets and actions under entity rules v2 or v3. For animated animals link events and clips, then bind native triggers with v3. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
+            'Start with plan_model, then pass planId and design, or useInventorySprite:true for a planned 16×16 Minecraft item. Inspect review_model_context before publishing. The plan binds name and optional replace. Existing planned models can reuse their saved plan. Revise the plan before adding IDs. Returns pending IDs. Its name and thumbnail appear temporarily in the local gallery after validation. Only publish_model saves a usable model. Edit a publication with replace or refine a previewId. For Minecraft use style minecraft, purpose.category and design.cuboids (16 px per block, independent pixel rows on faces, rigid parts). Common blocks use a 16³ canvas and action cues only. For free art use style free and design.steps (later paint wins). New cuboid designs default to minecraft, paint designs to free. minecraftResources is derived from linked sounds and textures. For playable content set mod from get_mod_rules. Use configure_entity for animal presets and actions under entity rules v2 or v3. For animated animals link events and clips, then bind native triggers with v3. Review modStatus.missing and geometry until ready. Leave purpose.target unset unless requested. Omitted edits retain values. Supplied lists and purpose replace whole fields. Use null to clear optional purpose, structure or free scale. Use [] to remove variants or states. Use editParts and edit_animation for incremental work. Limit 512 KiB per design, 2 MiB per family plus 1 MiB for animations, 256 KiB for sound definitions and 512 KiB for visuals. Up to 96 resources and 24 MiB PCM. Review PNG and appearance details with review_model. Last four previews retained per session.',
          annotations: addition,
          inputSchema: listedInput(
             z.strictObject({
@@ -488,6 +511,12 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
                name: name.optional(),
                style: modelStyle.optional(),
                design: modelDesign.optional(),
+               useInventorySprite: z
+                  .literal(true)
+                  .optional()
+                  .describe(
+                     'Use the pending plan inventory icon as the 16×16 item, extruded one pixel. Requires planId, purpose.category item and inventory.kind item. Omit design.'
+                  ),
                purpose: purpose.nullable().optional(),
                mod: modConfiguration
                   .nullable()
@@ -523,8 +552,24 @@ export function registerModels(server: McpServer, schemaReferences: boolean) {
             schemaReferences
          ),
       },
-      ({ replace, previewId, ...changes }) => {
+      ({ replace, previewId, useInventorySprite, ...changes }) => {
          try {
+            if (useInventorySprite) {
+               if (
+                  !changes.planId ||
+                  changes.design ||
+                  changes.purpose?.category !== 'item' ||
+                  changes.style === 'free'
+               )
+                  throw new UserError(
+                     'Usa planId y purpose.category item sin design para crear un objeto de Minecraft.'
+                  );
+               const { inventory } = readPlan(changes.planId).plan;
+               if (inventory.kind !== 'item')
+                  throw new UserError('El icono de inventario debe ser de tipo item.');
+               changes.style = 'minecraft';
+               changes.design = spriteDesign(inventory.icon);
+            }
             if (replace && previewId)
                throw new UserError('Elige una revisión publicada o una vista previa como origen.');
             return retain(
