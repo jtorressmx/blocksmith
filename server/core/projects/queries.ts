@@ -8,7 +8,7 @@ import type { Build, Project, ProjectMap } from '../../../shared/types.ts';
 import { minecraftVersion } from '../../../shared/versions.ts';
 import { installations } from '../../game/resources/installations.ts';
 import { discover } from '../../live/registry.ts';
-import { chunkList } from '../../world/storage.ts';
+import { chunkList, groundFor } from '../../world/storage.ts';
 import { currentSpace, database } from './database.ts';
 import type { Blueprint } from '../geometry.ts';
 import { Grid } from '../grid.ts';
@@ -183,22 +183,39 @@ function legacyAgentPlaces(project: Project, map: ProjectMap) {
 /**
  * Load a consistent snapshot and recover authorship for older map batches when possible.
  * @param id Project identifier.
- * @returns Current geometry and private inputs, upgrading unused blank projects to edition-specific layers.
+ * @returns Current geometry and private inputs, resolving legacy automatic orientations on read.
  */
 export function stored(id: string): Build & Blueprint {
    const record = database.prepare(`SELECT ${columns}, s.data ${latest} WHERE p.id=?`).get(id);
    const info = summary(record);
    const data = z.instanceof(Uint8Array).parse(record?.data);
-   const seed = decode(data, info.count);
+   const { oriented, ...seed } = decode(data, info.count);
    if (seed.map && !seed.agentPlaces && !seed.map.minAppVersion && info.canUndo)
       seed.agentPlaces = legacyAgentPlaces(info, seed.map);
    if (seed.guideRevision && seed.guideRevision > info.snapshot) delete seed.guideRevision;
    const blank = !seed.layers && !info.count && !info.canUndo;
-   if (!seed.inputs || blank) {
+   const refresh =
+      !oriented &&
+      seed.inputs?.some((key, i) =>
+         [...seed.palette[i].matchAll(/(?:\[|,)(facing|rotation|face)=/g)].some(
+            ([, field]) => !key.includes(field + '=')
+         )
+      );
+   if (!seed.inputs || blank || refresh) {
       const client = installations().find((entry) => entry.id === info.version);
       if (client && blank) seed.layers = worldLayers(client);
       if (client && !seed.inputs)
          return { ...info, ...seed, ...resolveBuild(info.version, seed, true) };
+      if (client && refresh) {
+         const authored = new Grid(seed).compact(true);
+         const resolved = resolveBuild(
+            info.version,
+            { ...seed, ...authored },
+            false,
+            groundFor({ ...info, ...seed })
+         );
+         return { ...info, ...seed, ...resolved };
+      }
    }
    return { ...info, ...seed };
 }

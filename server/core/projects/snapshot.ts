@@ -20,6 +20,7 @@ const palettes = z.union([
          excavated: z.array(z.int().min(0).lt(maxVolume)).max(maxVolume).optional(),
          palette: states,
          inputs: states,
+         oriented: z.boolean().optional(),
          layers: z
             .object({
                minY: z.int().min(MIN_COORD).max(SEA_LEVEL),
@@ -57,6 +58,7 @@ export function encode(build: Blueprint): Buffer {
               builtWithMcp: build.builtWithMcp,
               palette: states,
               inputs: inputs ?? states,
+              oriented: true,
               layers,
               entities,
               workshop: build.workshop,
@@ -95,7 +97,7 @@ export function snapshotHeader(data: Uint8Array, count: number) {
       throw new UserError('Los datos del proyecto están incompletos.');
    }
    const dataSet = palettes.parse(JSON.parse(bytes.toString('utf8', 4, offset)));
-   const tables: Omit<Blueprint, 'blocks'> = Array.isArray(dataSet)
+   const tables: Omit<Blueprint, 'blocks'> & { oriented?: boolean } = Array.isArray(dataSet)
       ? { palette: dataSet }
       : dataSet;
    tables.workshop = usedWorkshop(tables.palette, tables.entities, tables.workshop);
@@ -106,9 +108,9 @@ export function snapshotHeader(data: Uint8Array, count: number) {
  * Decode current and original snapshots and verify palette references, block counts and volume.
  * @param data Deflated project bytes.
  * @param count Expected number of occupied positions.
- * @returns The sparse build, with world layers absent for original local-coordinate snapshots.
+ * @returns The sparse build and whether its inputs were resolved with room orientation.
  */
-export function decode(data: Uint8Array, count: number): Blueprint {
+export function decode(data: Uint8Array, count: number): Blueprint & { oriented?: boolean } {
    const { bytes, tables, offset: start } = snapshotHeader(data, count);
    const blocks: Blueprint['blocks'] = [];
    for (let offset = start; offset < bytes.length; offset += recordSize) {
