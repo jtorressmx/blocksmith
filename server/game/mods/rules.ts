@@ -140,7 +140,13 @@ const animalV3 = {
          'One joint owner per painted cuboid. Axis-aligned rest frames, absolute pivots, front +Z. Unassigned cuboids stay fixed.',
    },
 };
+const fabricBlock = {
+   ...blockV1,
+   bindings: fabric.block,
+   units: { hardness: 'block hardness', light: 'light level' },
+};
 const elements = {
+   'fabric-1.21.11-v1': { block: fabricBlock },
    'fabric-1.21.1-v3': {
       entity: {
          ...animalV3,
@@ -169,11 +175,7 @@ const elements = {
       },
    },
    'fabric-1.21.1-v1': {
-      block: {
-         ...blockV1,
-         bindings: fabric.block,
-         units: { hardness: 'block hardness', light: 'light level' },
-      },
+      block: fabricBlock,
       entity: { ...creatureV1, bindings: fabric.entity },
    },
    'bedrock-v1': {
@@ -222,7 +224,7 @@ export function modReleases(kind?: ModKind) {
    const profiles = modTargets(kind);
    return [
       ...fabricCatalogs,
-      ...bedrockReleases.map((version) => ({
+      ...bedrockReleases.map(({ version }) => ({
          edition: 'bedrock' as const,
          id: 'bedrock:' + version,
          version,
@@ -248,7 +250,13 @@ export function contract(query: Query) {
       );
    const adapter = elements[target.adapter];
    const rules =
-      query.kind === 'entity' ? adapter.entity : 'block' in adapter ? adapter.block : undefined;
+      query.kind === 'entity'
+         ? 'entity' in adapter
+            ? adapter.entity
+            : undefined
+         : 'block' in adapter
+           ? adapter.block
+           : undefined;
    if (!rules) throw new UserError('El perfil no incluye este tipo de elemento.');
    return {
       target,

@@ -26,6 +26,7 @@ import { checkDesign, modelTarget, selectModel } from './model-schema.ts';
 import { readModelSnapshot } from './models.ts';
 
 const builders = {
+   'fabric-1.21.11-v1': { block: fabricMod },
    'fabric-1.21.1-v3': { entity: fabricEntity },
    'bedrock-v3': { entity: bedrockEntity },
    'fabric-1.21.1-v2': { entity: fabricEntity },
@@ -36,7 +37,7 @@ const builders = {
    ModTarget['adapter'],
    {
       block?: typeof fabricMod | typeof bedrockAddon;
-      entity: typeof fabricEntity | typeof bedrockEntity;
+      entity?: typeof fabricEntity | typeof bedrockEntity;
    }
 >;
 
@@ -163,6 +164,7 @@ export async function exportModelMod(request: z.infer<typeof modelModRequest>) {
       throw new UserError('Revisa los campos de la entidad y la versión elegida.');
    const spec = parsed.data;
    if ('width' in spec) {
+      if (!('entity' in builder)) throw new UserError('Selecciona un perfil de entidad.');
       const mesh = entityMesh(size, cuboids, palette);
       if (target.rulesVersion === 3) {
          const { bindings } = animatedSpec.parse(spec);

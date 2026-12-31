@@ -3,24 +3,28 @@ import { z } from 'zod';
 import { animalBehavior } from './animal-behavior.ts';
 import { blockSpec, defaultBlock, type BlockSpec } from './block-mod.ts';
 import { motionBindings } from './entity-motion.ts';
-import { bedrockReleases, fabric1_21_1 } from './mod-releases.ts';
+import {
+   bedrockReleases,
+   fabric1_21_1,
+   fabric1_21_11,
+   type FabricRelease,
+} from './mod-releases.ts';
 import type { ModelFamily, StaticDesign } from './model-family.ts';
 import type { Point } from './types.ts';
 
 export type ModTarget = {
-   id: string;
-   version: string;
    rulesVersion: number;
    kinds: ModKind[];
 } & (
+   | (FabricRelease & {
+        adapter: 'fabric-1.21.1-v1' | 'fabric-1.21.1-v2' | 'fabric-1.21.1-v3' | 'fabric-1.21.11-v1';
+     })
    | {
-        edition: 'java';
-        adapter: 'fabric-1.21.1-v1' | 'fabric-1.21.1-v2' | 'fabric-1.21.1-v3';
-        java: number;
-        loader: string;
-        fabricApi: string;
+        id: string;
+        version: string;
+        edition: 'bedrock';
+        adapter: 'bedrock-v1' | 'bedrock-v2' | 'bedrock-v3';
      }
-   | { edition: 'bedrock'; adapter: 'bedrock-v1' | 'bedrock-v2' | 'bedrock-v3' }
 );
 
 export const entitySpec = blockSpec.pick({ namespace: true, path: true, name: true }).extend({
@@ -80,30 +84,19 @@ export const modProfiles: ModTarget[] = [
    fabric1211,
    fabricAnimals,
    { ...fabricAnimals, adapter: 'fabric-1.21.1-v3', rulesVersion: 3 },
-   ...bedrockReleases.map((version): ModTarget => ({
-      id: 'bedrock:' + version,
-      edition: 'bedrock',
-      adapter: 'bedrock-v3',
-      version,
-      rulesVersion: 3,
-      kinds: ['entity'],
-   })),
-   ...bedrockReleases.map((version): ModTarget => ({
-      id: 'bedrock:' + version,
-      edition: 'bedrock',
-      adapter: 'bedrock-v2',
-      version,
-      rulesVersion: 2,
-      kinds: ['entity'],
-   })),
-   ...bedrockReleases.map((version): ModTarget => ({
-      id: 'bedrock:' + version,
-      edition: 'bedrock',
-      adapter: 'bedrock-v1',
-      version,
-      rulesVersion: 1,
-      kinds: ['block', 'entity'],
-   })),
+   { ...fabric1_21_11, adapter: 'fabric-1.21.11-v1', rulesVersion: 1, kinds: ['block'] },
+   ...bedrockReleases
+      .flatMap(({ version, rules }) =>
+         rules.map((rulesVersion): ModTarget => ({
+            id: 'bedrock:' + version,
+            edition: 'bedrock',
+            adapter: `bedrock-v${rulesVersion}`,
+            version,
+            rulesVersion,
+            kinds: rulesVersion === 1 ? ['block', 'entity'] : ['entity'],
+         }))
+      )
+      .sort((a, b) => b.rulesVersion - a.rulesVersion),
 ];
 
 /** Check for an exact engine release in the first Bedrock adapter.
@@ -111,7 +104,7 @@ export const modProfiles: ModTarget[] = [
  * @returns Whether the version is in the static support matrix.
  */
 export function supportsBedrock(version: string): boolean {
-   return bedrockReleases.includes(version);
+   return bedrockReleases.some((item) => item.version === version);
 }
 
 /** Select the correct function separator for a species test.

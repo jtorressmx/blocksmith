@@ -27,5 +27,11 @@ function fabric<V extends string>(
 export const fabric1_21_1 = fabric('1.21.1', 21, '0.19.3', '0.116.13', 3);
 export const fabric1_21_11 = fabric('1.21.11', 21, '0.19.3', '0.141.7', 6);
 export const fabricCatalogs = [fabric1_21_1, fabric1_21_11];
-export type FabricTarget = (typeof fabricCatalogs)[number]['id'];
-export const bedrockReleases = ['1.26.70', '1.26.30', '1.21.80'];
+export type FabricRelease = (typeof fabricCatalogs)[number];
+export type FabricTarget = FabricRelease['id'];
+
+export const bedrockReleases = [
+   { version: '1.26.70', rules: [3, 2, 1] },
+   { version: '1.26.30', rules: [3, 2, 1] },
+   { version: '1.21.80', rules: [3, 2, 1] },
+] satisfies { version: string; rules: (1 | 2 | 3)[] }[];

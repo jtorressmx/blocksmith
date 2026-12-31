@@ -2,7 +2,9 @@ import { zipSync } from 'fflate';
 
 import type { BlockSpec } from '../../../shared/block-mod.ts';
 import { type Side, sides } from '../../../shared/faces.ts';
-import { fabric1211, type EntitySpec } from '../../../shared/mod-rules.ts';
+import { fabric1_21_1, fabric1_21_11, type FabricRelease } from '../../../shared/mod-releases.ts';
+import type { EntitySpec } from '../../../shared/mod-rules.ts';
+import { UserError } from '../../core/limits.ts';
 import type { EntityMesh } from './entity-mesh.ts';
 import { animalLoot } from './fabric-animal.ts';
 import { entityEntrypoints, fabricEntityClasses } from './fabric-entity.ts';
@@ -13,14 +15,19 @@ import { animalTest, json, testFunction } from './pack.ts';
 /** Stamp Fabric metadata and localized names for a single game registry.
  * @param spec Registered element and display name.
  * @param revision Published workshop revision.
+ * @param release Exact engine and dependencies supported by this builder.
  * @returns Shared JAR manifest and language files with version-locked game requirements.
  */
-function metadata(spec: BlockSpec | EntitySpec, revision: number): Record<string, Uint8Array> {
+function metadata(
+   spec: BlockSpec | EntitySpec,
+   revision: number,
+   release: FabricRelease
+): Record<string, Uint8Array> {
    const { namespace, path, name } = spec;
    const block = 'sound' in spec;
    const assets = 'assets/' + namespace + '/lang/';
    const language = json({ [(block ? 'block.' : 'entity.') + namespace + '.' + path]: name });
-   const { loader, fabricApi, version, java, id } = fabric1211;
+   const { loader, fabricApi, version, java, id } = release;
    const rulesVersion = 'bindings' in spec ? 3 : 'panic' in spec ? 2 : 1;
    return {
       'fabric.mod.json': json({
@@ -50,12 +57,20 @@ function metadata(spec: BlockSpec | EntitySpec, revision: number): Record<string
  * @param spec Validated attributes and behavior settings.
  * @param mesh Selected rigid geometry and native texture.
  * @param revision Published workshop revision.
+ * @param version Exact game version of the requested creature profile.
  * @returns Installable JAR containing only generated resources and classes.
  */
-export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision: number) {
+export async function fabricEntity(
+   spec: EntitySpec,
+   mesh: EntityMesh,
+   revision: number,
+   version: string
+) {
+   if (version !== fabric1_21_1.version)
+      throw new UserError('Versión de Fabric sin exportador de criaturas.');
    return Buffer.from(
       zipSync({
-         ...metadata(spec, revision),
+         ...metadata(spec, revision, fabric1_21_1),
          ...(await fabricEntityClasses(spec, mesh)),
          ...(mesh.motion
             ? { ['assets/' + spec.namespace + '/motion.bin']: motionBytes(mesh.motion) }
@@ -75,13 +90,18 @@ export async function fabricEntity(spec: EntitySpec, mesh: EntityMesh, revision:
  * @param spec Validated registration, physics and display settings.
  * @param textures Unshaded 16-pixel PNG for each outward face.
  * @param revision Published workshop revision used for the mod version.
+ * @param version Exact Minecraft release selected by the export adapter.
  * @returns A ready-to-install mod archive with no third-party classes.
  */
 export async function fabricMod(
    spec: BlockSpec,
    textures: Record<Side, Uint8Array>,
-   revision: number
+   revision: number,
+   version: string
 ) {
+   const release = [fabric1_21_1, fabric1_21_11].find((item) => item.version === version);
+   if (!release) throw new UserError('Versión de Fabric sin exportador de bloques.');
+   const keyed = release.id === fabric1_21_11.id;
    const { namespace, path, sound } = spec;
    const id = namespace + ':' + path;
    const model = namespace + ':block/' + path;
@@ -89,8 +109,8 @@ export async function fabricMod(
    const data = 'data/' + namespace + '/';
    const faces = Object.fromEntries(sides.map((side) => [side, model + '_' + side]));
    const files: Record<string, Uint8Array> = {
-      ...metadata(spec, revision),
-      ...(await fabricClasses(spec)),
+      ...metadata(spec, revision, release),
+      ...(await fabricClasses(spec, keyed)),
       [assets + 'blockstates/' + path + '.json']: json({ variants: { '': { model } } }),
       [assets + 'models/block/' + path + '.json']: json({
          parent: 'minecraft:block/cube',
@@ -109,6 +129,10 @@ export async function fabricMod(
       }),
       [data + 'function/test.mcfunction']: testFunction(id),
    };
+   if (keyed)
+      files[assets + 'items/' + path + '.json'] = json({
+         model: { type: 'minecraft:model', model: namespace + ':item/' + path },
+      });
    for (const side of sides)
       files[assets + 'textures/block/' + path + '_' + side + '.png'] = textures[side];
    const tool = sound === 'wood' ? 'axe' : sound === 'stone' ? 'pickaxe' : 'shovel';

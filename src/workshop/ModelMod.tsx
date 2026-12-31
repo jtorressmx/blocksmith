@@ -224,12 +224,36 @@ export function ModelMod({
               item.id === saved.target &&
               item.rulesVersion === saved.rulesVersion
         )
-      : (profiles?.find((item) => profileKey(item) === requested) ??
-        profiles?.find(
-           (item) => item.edition === preferred?.edition && item.version === preferred?.version
-        ) ??
-        profiles?.find((item) => item.edition === preferred?.edition) ??
-        profiles?.[0]);
+      : profiles?.find((item) =>
+           requested
+              ? profileKey(item) === requested
+              : (!preferred?.edition || item.edition === preferred.edition) &&
+                (!preferred?.version || item.version === preferred.version)
+        );
+   const picker = (
+      <label>
+         Perfil de destino
+         <Select
+            label="Perfil de destino"
+            value={target ? profileKey(target) : ''}
+            change={(id) => {
+               audio.stop();
+               choose(id);
+            }}
+         >
+            {!target && (
+               <option value="" disabled>
+                  Elige un perfil
+               </option>
+            )}
+            {profiles?.map((item) => (
+               <option key={profileKey(item)} value={profileKey(item)}>
+                  {profileName(item)} · Reglas v{item.rulesVersion}
+               </option>
+            ))}
+         </Select>
+      </label>
+   );
    const java = target?.edition === 'java';
    const audition = block
       ? 'Escuchar paso de ' + materials[spec.sound].toLowerCase() + ' en Java'
@@ -290,6 +314,20 @@ export function ModelMod({
       }
    }
 
+   if (!target && !saved && profiles?.length)
+      return (
+         <section>
+            <h2>{title}</h2>
+            <p role="status">
+               {preferred?.version
+                  ? 'Este modelo no se puede exportar para ' +
+                    preferred.version +
+                    '. Elige otro perfil para esta descarga.'
+                  : 'El perfil solicitado no está disponible. Elige otro para esta descarga.'}
+            </p>
+            {picker}
+         </section>
+      );
    if (!target)
       return (
          <section>
@@ -338,23 +376,7 @@ export function ModelMod({
                      </div>
                   </dl>
                ) : (
-                  <label>
-                     Perfil de destino
-                     <Select
-                        label="Perfil de destino"
-                        value={profileKey(target)}
-                        change={(id) => {
-                           audio.stop();
-                           choose(id);
-                        }}
-                     >
-                        {profiles?.map((item) => (
-                           <option key={profileKey(item)} value={profileKey(item)}>
-                              {profileName(item)} · Reglas v{item.rulesVersion}
-                           </option>
-                        ))}
-                     </Select>
-                  </label>
+                  picker
                )}
                {partial && (
                   <p role="status">

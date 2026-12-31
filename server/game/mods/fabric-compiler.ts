@@ -19,7 +19,7 @@ const registries = {
       'class class_7923 { public static class_7922 field_41175, field_41177, field_41178; }',
 };
 
-/** Compile trusted templates against local Fabric and Minecraft 1.21.1 declarations.
+/** Compile trusted templates against the selected Fabric and Minecraft declarations.
  * @param sources Generated Java sources keyed by their simple class name.
  * @param minecraft Additional intermediary declarations keyed by binary name.
  * @param api Fabric API packages and their public type signatures.
