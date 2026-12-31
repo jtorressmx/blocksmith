@@ -24,14 +24,14 @@ import {
 } from '../core/workshop/model-libraries.ts';
 import { galleryModels } from '../core/workshop/activity.ts';
 import { exportModelProject, importModelProject } from '../core/workshop/model-project.ts';
-import { listModels, modelCover, workshopModel } from '../core/workshop/models.ts';
+import { listModels, modelCover, modelPreviews, workshopModel } from '../core/workshop/models.ts';
 import {
    createSpace,
    currentSpace,
    spaceDirectory,
    spaceInput,
 } from '../core/projects/database.ts';
-import { stored } from '../core/projects/queries.ts';
+import { buildPreviews, stored } from '../core/projects/queries.ts';
 import { assetWave } from '../core/workshop/sound-assets.ts';
 import { supportSteps } from '../core/inspection/support.ts';
 import { textureAsset } from '../core/workshop/visual-assets.ts';
@@ -65,6 +65,10 @@ export async function api(req: Request, url: URL): Promise<Response> {
    if (pathname === '/api/litematic' || pathname === '/api/mcstructure')
       return exchange(req, q, pathname === '/api/mcstructure');
    switch (req.method + ' ' + pathname) {
+      case 'GET /api/space-preview': {
+         const models = modelPreviews();
+         return json({ models, builds: buildPreviews(4 - models.length) });
+      }
       case 'GET /api/spaces':
          return json(spaceDirectory());
       case 'POST /api/spaces':

@@ -182,6 +182,7 @@ function compatible(before: Assets, after: Assets) {
 }
 
 type WorldOptions = {
+   workspace?: string;
    zone?: Zone;
    signal?: AbortSignal;
    worker?: LightingWorker;
@@ -196,6 +197,7 @@ type WorldOptions = {
  * @param build Complete project or scoped snapshot.
  * @param display Initial lighting preference shared by previews and the interactive scene.
  * @param options Optional viewer context.
+ * @param options.workspace Project ID for a directory thumbnail.
  * @param options.zone Selection defining the empty entrance, defaulting to the first planned zone.
  * @param options.signal Cancels superseded views before allocating geometry.
  * @param options.worker Background light solver owned by the interactive viewer.
@@ -208,11 +210,11 @@ type WorldOptions = {
 export async function loadWorld(
    build: Build,
    display: DisplayMode,
-   { zone, signal, worker, cut = Infinity, source }: WorldOptions = {}
+   { zone, signal, worker, cut = Infinity, source, workspace }: WorldOptions = {}
 ) {
    const terrain =
       build.world && !zone && assetSource(build) === build
-         ? await landscape(build.id, terrainChunks(build.world), signal)
+         ? await landscape(build.id, terrainChunks(build.world), signal, workspace)
          : undefined;
    const materials = terrain ? { ...build, palette: build.palette.concat(terrain.palette) } : build;
    const shared = await loadPalette(materials, signal, source?.assets);

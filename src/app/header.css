@@ -21,6 +21,7 @@
    color: var(--muted);
    font-size: 13px;
 }
+.top .current-space[aria-current],
 .top .current-space:hover {
    color: var(--green);
 }
@@ -33,7 +34,7 @@
    }
 }
 @media (max-width: 790px) {
-   :root:has(.top nav) {
+   :root:has(.top:not(.directory-header) nav) {
       --app-header-height: 104px;
    }
    .top > .wrap {
@@ -41,7 +42,7 @@
       align-content: center;
       row-gap: 0;
    }
-   .top > .wrap nav {
+   .top:not(.directory-header) > .wrap nav {
       order: 4;
       flex-basis: 100%;
       height: 40px;
@@ -53,7 +54,7 @@
    .top .current-space {
       max-width: calc(100% - 140px);
    }
-   .top .brand:only-of-type span {
+   .top:not(.directory-header) .brand:only-of-type span {
       display: inline;
    }
 }

@@ -11,15 +11,27 @@ import type { Workspace } from '@/app/workspace.ts';
 /** Display a revision-specific thumbnail or a placeholder when unavailable.
  * @param props Gallery data.
  * @param props.item Published model to illustrate.
+ * @param props.workspace Optional directory project for the cover.
  * @returns A decorative image for a named link or selection row.
  */
-export function ModelIcon({ item }: { item: ModelSummary }) {
+export function ModelIcon({
+   item,
+   workspace,
+}: {
+   item: Pick<ModelSummary, 'id' | 'revision'>;
+   workspace?: string;
+}) {
    const [failed, fail] = useState(false);
    const query = new URLSearchParams({ id: item.id, revision: String(item.revision) });
    return failed ? (
       <Box size={32} />
    ) : (
-      <img loading="lazy" alt="" src={apiUrl('voxel-cover?' + query)} onError={() => fail(true)} />
+      <img
+         loading="lazy"
+         alt=""
+         src={apiUrl('voxel-cover?' + query, workspace)}
+         onError={() => fail(true)}
+      />
    );
 }
 

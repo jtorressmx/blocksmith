@@ -9,6 +9,7 @@ import { command, message, modelGallery, projects, setup, spaces } from '@/api/c
 import { Dialog } from '@/components/Controls.tsx';
 import { Gallery } from '@/gallery/Gallery.tsx';
 import { ModelGallery } from '@/workshop/ModelGallery.tsx';
+import { ProjectGrid } from '@/gallery/ProjectGrid.tsx';
 import { ProjectHome } from '@/gallery/ProjectHome.tsx';
 import { ProjectDialog } from '@/gallery/ProjectDialog.tsx';
 import { defaultBrightness, type DisplayStyle, displayStyles } from '@/scene/display.ts';
@@ -98,8 +99,8 @@ export function App() {
    const current = useRef(0);
    const loading = !config && !error;
    useEffect(() => {
-      if (config) void pruneThumbnails(items);
-   }, [config, items]);
+      if (config && page) void pruneThumbnails(items, config.space?.id ?? 'legacy');
+   }, [config, items, page]);
    useLayoutEffect(
       /** Remove the static loading screen after the library or error renders. No inputs.
        * @returns Nothing.
@@ -134,8 +135,8 @@ export function App() {
          const info = initial?.config;
          const open = /^#proyecto\/([0-9a-f-]{36})(?:\/|$)/i.exec(location.hash)?.[1];
          const [next, published, index] = await Promise.all([
-            projects(open),
-            !location.hash || location.hash.startsWith('#modelos')
+            location.hash ? projects(open) : undefined,
+            location.hash === '#contenido' || location.hash.startsWith('#modelos')
                ? modelGallery().catch(message)
                : undefined,
             initial?.directory ?? (!location.hash ? spaces() : undefined),
@@ -177,17 +178,18 @@ export function App() {
                   : models
             );
          }
-         set((prev) =>
-            prev.length === next.length &&
-            next.every(
-               (p, i) =>
-                  p.id === prev[i].id &&
-                  p.revision === prev[i].revision &&
-                  p.mcpStatus === prev[i].mcpStatus
-            )
-               ? prev
-               : next
-         );
+         if (next)
+            set((prev) =>
+               prev.length === next.length &&
+               next.every(
+                  (p, i) =>
+                     p.id === prev[i].id &&
+                     p.revision === prev[i].revision &&
+                     p.mcpStatus === prev[i].mcpStatus
+               )
+                  ? prev
+                  : next
+            );
          fail(typeof published === 'string' ? published : '');
       },
       [saveLanguage]
@@ -240,6 +242,11 @@ export function App() {
       return error ? (
          <div className="center">
             <p role="alert">{error}</p>
+            {location.search && (
+               <a className="library-filter" href="/">
+                  Volver a proyectos
+               </a>
+            )}
             <button className="btn" onClick={() => location.reload()}>
                Reintentar
             </button>
@@ -347,7 +354,9 @@ export function App() {
                </div>
             )
          ) : !section && directory ? (
-            <ProjectHome app={app} directory={directory} builds={items} models={objects} />
+            <ProjectHome app={app} directory={directory} />
+         ) : section === 'contenido' ? (
+            <ProjectGrid app={app} builds={items} models={objects} />
          ) : (
             <Gallery favorites={page === 'favoritos'} items={items} app={app} />
          )}

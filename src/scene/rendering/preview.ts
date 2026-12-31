@@ -29,11 +29,19 @@ function encode(canvas: HTMLCanvasElement) {
  * @param build Complete project snapshot.
  * @param display Selected lighting mode, including for the software fallback.
  * @param signal Cancels pending work when the gallery releases the card.
+ * @param workspace Directory project used to read the terrain.
  * @returns Transparent PNG image sized for a gallery card.
  */
-export async function thumbnail(build: Build, display: DisplayMode, signal: AbortSignal) {
+export async function thumbnail(
+   build: Build,
+   display: DisplayMode,
+   signal: AbortSignal,
+   workspace?: string
+) {
    const worker = lightingWorker();
-   const world = await loadWorld(build, display, { signal, worker }).finally(worker.dispose);
+   const world = await loadWorld(build, display, { signal, worker, workspace }).finally(
+      worker.dispose
+   );
    try {
       signal.throwIfAborted();
       const camera = frameThumbnail(

@@ -64,6 +64,17 @@ function summary(row: unknown): ModelSummary {
    return { ...model, size: modelSize.parse(JSON.parse(model.size)) };
 }
 
+/** Read only the four latest cover references without parsing family documents. No inputs.
+ * @returns IDs and revisions for the selected project's miniature grid.
+ */
+export function modelPreviews(): Pick<ModelSummary, 'id' | 'revision'>[] {
+   const reference = metadata.pick({ id: true, revision: true });
+   return database
+      .prepare('SELECT id,revision FROM voxel_models ORDER BY updated DESC,rowid DESC LIMIT 4')
+      .all()
+      .map((row) => reference.parse(row));
+}
+
 /** List only families explicitly published by the agent. No inputs.
  * @returns Gallery summaries with media counts, including zero for legacy designs.
  */

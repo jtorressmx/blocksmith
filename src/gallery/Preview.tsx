@@ -12,9 +12,18 @@ import { constructionStatus } from '@/app/workspace.ts';
  * @param props Preview source.
  * @param props.project Current library entry and advertised MCP activity.
  * @param props.display Lighting mode used to render and cache the thumbnail.
+ * @param props.workspace Directory project for a cross-project thumbnail.
  * @returns A thumbnail, an empty project notice or the current session status.
  */
-export function Preview({ project, display }: { project: LibraryProject; display: DisplayMode }) {
+export function Preview({
+   project,
+   display,
+   workspace,
+}: {
+   project: LibraryProject;
+   display: DisplayMode;
+   workspace?: string;
+}) {
    const host = useRef<HTMLDivElement>(null);
    const chunks = terrainChunks(project.world);
    const [image, set] = useState<string>();
@@ -29,7 +38,15 @@ export function Preview({ project, display }: { project: LibraryProject; display
          (entries) => {
             if (!entries[0].isIntersecting) return;
             observer.disconnect();
-            void projectThumbnail(project.id, project.snapshot, chunks, display, signal, repair)
+            void projectThumbnail(
+               project.id,
+               project.snapshot,
+               chunks,
+               display,
+               signal,
+               repair,
+               workspace
+            )
                .then((png) => {
                   if (signal.aborted) return;
                   url = URL.createObjectURL(png);
@@ -47,7 +64,7 @@ export function Preview({ project, display }: { project: LibraryProject; display
          observer.disconnect();
          if (url) URL.revokeObjectURL(url);
       };
-   }, [project.id, project.snapshot, project.count, chunks, display, repair]);
+   }, [project.id, project.snapshot, project.count, chunks, display, repair, workspace]);
    const status = constructionStatus(project.mcpStatus);
    const StatusIcon = project.mcpStatus ? Boxes : Box;
    return (

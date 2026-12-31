@@ -39,36 +39,45 @@ export function Header({
    onHome,
 }: {
    space: ProjectSpace | null;
-   section: 'projects' | 'builds' | 'models';
+   section: 'projects' | 'content' | 'builds' | 'models';
    onHome?: () => void;
 }) {
    return (
-      <header className="top">
+      <header className={section === 'projects' ? 'top directory-header' : 'top'}>
          <div className="wrap row">
-            <a className="brand" href="#" aria-label="Blocksmith">
+            <a className="brand" href="/" aria-label="Blocksmith">
                <img src="/block.svg" width="36" height="40" alt="" />
                <span>Blocksmith</span>
             </a>
             <nav aria-label="Principal">
-               <a href="#" aria-current={section === 'projects' ? 'page' : undefined}>
+               <a href="/" aria-current={section === 'projects' ? 'page' : undefined}>
                   Proyectos
                </a>
-               <a
-                  href="#construcciones"
-                  aria-current={section === 'builds' ? 'page' : undefined}
-                  onClick={(event) => {
-                     if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
-                        onHome?.();
-                  }}
-               >
-                  Construcciones
-               </a>
-               <a href="#modelos" aria-current={section === 'models' ? 'page' : undefined}>
-                  Modelos 3D
-               </a>
+               {section !== 'projects' && (
+                  <>
+                     <a
+                        href="#construcciones"
+                        aria-current={section === 'builds' ? 'page' : undefined}
+                        onClick={(event) => {
+                           if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+                              onHome?.();
+                        }}
+                     >
+                        Construcciones
+                     </a>
+                     <a href="#modelos" aria-current={section === 'models' ? 'page' : undefined}>
+                        Modelos 3D
+                     </a>
+                  </>
+               )}
             </nav>
             {section !== 'projects' && (
-               <a className="current-space" href="#" title="Cambiar de proyecto">
+               <a
+                  className="current-space"
+                  href="#contenido"
+                  aria-current={section === 'content' ? 'page' : undefined}
+                  title="Ver contenido del proyecto"
+               >
                   <FolderOpen size={18} />
                   <span className="ellipsis">{space?.name ?? 'Biblioteca anterior'}</span>
                </a>

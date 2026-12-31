@@ -113,6 +113,20 @@ function sweepEmpty(): void {
 }
 setInterval(sweepEmpty, 60_000).unref();
 
+/** Find visible builds to fill remaining project cover slots.
+ * @param slots Number of unused cells in the four-item cover.
+ * @returns Recent nonempty builds, including preloaded terrain.
+ */
+export function buildPreviews(slots: number): Project[] {
+   if (slots <= 0) return [];
+   return database
+      .prepare(
+         `SELECT ${columns} ${latest} WHERE s.count>0 OR EXISTS (SELECT 1 FROM overworlds WHERE id=p.id) ORDER BY p.updated DESC,p.rowid DESC LIMIT ?`
+      )
+      .all(Math.min(slots, 4))
+      .map(summary);
+}
+
 /** List builds and preloaded worlds without reading their block payloads.
  * @param open Optional workspace currently open in a viewer, including an empty one.
  * @returns Visible summaries in stable recency order.

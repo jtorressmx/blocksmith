@@ -1,134 +1,189 @@
-import { ArrowRight, Copy, Folder, FolderOpen, Plus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Box, Copy, Plus, SearchX } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-import type { LibraryProject } from '@shared/api.ts';
 import type { SpaceDirectory } from '@shared/spaces.ts';
-import type { ModelSummary } from '@shared/voxels.ts';
-import { message, openSpace } from '@/api/client.ts';
+import { spaceLink, spacePreview } from '@/api/client.ts';
 import { CreateSpaceDialog, releaseLabel } from '@/app/CreateSpaceDialog.tsx';
 import { Header } from '@/app/Header.tsx';
-import type { Workspace } from '@/app/workspace.ts';
-import { ProjectGrid } from './ProjectGrid.tsx';
+import { fold, type Workspace } from '@/app/workspace.ts';
+import { SearchBox, Select } from '@/components/Controls.tsx';
+import { ModelIcon } from '@/workshop/ModelCard.tsx';
+import { Preview } from './Preview.tsx';
 import './banner.css';
 import './project-home.css';
 
-/** Present the active project and the other available workspaces.
- * @param props Home page state.
- * @param props.app Current project settings and actions.
- * @param props.directory Available projects and releases.
- * @param props.builds All constructions in the open project.
- * @param props.models Workshop families and pending model activity.
- * @returns Project creation, current contents and scoped navigation.
+type CardInfo = { id: string; name: string; release: string };
+
+/** Load model covers and supplemental build previews for a visible workspace.
+ * @param props Card context.
+ * @param props.project Workspace identity and version.
+ * @param props.app Thumbnail lighting and clipboard actions.
+ * @returns A square project link with four preview slots and an independent ID button.
  */
-export function ProjectHome({
-   app,
-   directory,
-   builds,
-   models,
-}: {
-   app: Workspace;
-   directory: SpaceDirectory;
-   builds: LibraryProject[];
-   models: ModelSummary[];
-}) {
-   const [creating, create] = useState(false);
-   const [busy, pending] = useState(false);
-   const otherProjects = useRef<HTMLElement>(null);
-   const active = app.config.space;
-   const id = active?.id ?? 'legacy';
-   const others = [
-      ...directory.spaces.map((s) => ({ ...s, label: releaseLabel(s.target) })),
-      { id: 'legacy', name: 'Biblioteca anterior', label: 'Varias versiones' },
-   ].filter((s) => s.id !== id);
-
-   /** Open a project in the local interface.
-    * @param next Registered project ID or legacy.
-    * @returns Completion after navigation or an error message.
-    */
-   async function open(next: string) {
-      if (busy) return;
-      pending(true);
-      try {
-         await openSpace({ id: next });
-      } catch (e) {
-         app.notify(message(e));
-         pending(false);
+function SpaceCard({ project, app }: { project: CardInfo; app: Workspace }) {
+   const { id, name, release } = project;
+   const card = useRef<HTMLElement>(null);
+   const [cover, set] = useState<Awaited<ReturnType<typeof spacePreview>>>();
+   const [failed, fail] = useState(false);
+   useEffect(() => {
+      const element = card.current;
+      if (!element) return;
+      let timer: number | undefined;
+      let request: AbortController | undefined;
+      let visible = false;
+      /** Refresh only while visible and cancel obsolete metadata requests. No inputs.
+       * @returns Completion after updating this preview or showing a retryable failure.
+       */
+      async function refresh() {
+         window.clearTimeout(timer);
+         request?.abort();
+         if (!visible || document.hidden) return;
+         request = new AbortController();
+         const { signal } = request;
+         try {
+            const data = await spacePreview(id, signal);
+            if (!signal.aborted) {
+               set(data);
+               fail(false);
+            }
+         } catch {
+            if (!signal.aborted) fail(true);
+         } finally {
+            if (!signal.aborted) timer = window.setTimeout(refresh, 10000);
+         }
       }
-   }
+      const observer = new IntersectionObserver(
+         ([entry]) => {
+            visible = entry.isIntersecting;
+            void refresh();
+         },
+         { rootMargin: '120px' }
+      );
+      observer.observe(element);
+      document.addEventListener('visibilitychange', refresh);
+      return () => {
+         observer.disconnect();
+         document.removeEventListener('visibilitychange', refresh);
+         request?.abort();
+         window.clearTimeout(timer);
+      };
+   }, [id]);
+   const cells = cover
+      ? [
+           ...cover.models.map((item) => (
+              <div className="preview workspace-model" key={item.id + item.revision}>
+                 <ModelIcon item={item} workspace={id} />
+              </div>
+           )),
+           ...cover.builds.map((item) => (
+              <Preview
+                 key={item.id + item.snapshot}
+                 project={item}
+                 workspace={id}
+                 display={app.renderMode}
+              />
+           )),
+        ]
+      : [];
+   return (
+      <article className="space-card" ref={card}>
+         <div className="space-mosaic" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+               <div className={'cover' + (cells[i] ? '' : ' vacancy')} key={i}>
+                  {cells[i] ?? <Box size={24} />}
+               </div>
+            ))}
+         </div>
+         <footer className="row">
+            <div className="grow">
+               <h2 className="ellipsis">
+                  <a href={spaceLink(id)} title={name}>
+                     {name}
+                  </a>
+               </h2>
+               <p className="muted ellipsis">{release}</p>
+            </div>
+            <button
+               className="icon"
+               title="Copiar ID del proyecto"
+               aria-label={'Copiar ID de ' + name}
+               onClick={() => void app.copyId(id)}
+            >
+               <Copy size={17} />
+            </button>
+         </footer>
+         {failed && !cover && (
+            <span className="preview-error" role="status">
+               Vista previa no disponible
+            </span>
+         )}
+      </article>
+   );
+}
 
+/** Browse versioned projects without opening one or changing an agent session.
+ * @param props Project directory state.
+ * @param props.app Page settings and clipboard actions.
+ * @param props.directory Registered projects and supported releases.
+ * @returns Creation, search, ordering and a grid of project cards.
+ */
+export function ProjectHome({ app, directory }: { app: Workspace; directory: SpaceDirectory }) {
+   const [creating, create] = useState(false);
+   const [query, search] = useState('');
+   const [order, sort] = useState('recent');
+   const term = fold(query);
+   const projects = directory.spaces.map((s) => ({
+      id: s.id,
+      name: s.name,
+      release: releaseLabel(s.target),
+   }));
+   if (order === 'name')
+      projects.sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+   if (order === 'release')
+      projects.sort(
+         (a, b) =>
+            a.release.localeCompare(b.release, 'es', { numeric: true }) ||
+            a.name.localeCompare(b.name, 'es')
+      );
+   if (order === 'old') projects.reverse();
+   projects.push({ id: 'legacy', name: 'Biblioteca anterior', release: 'Varias versiones' });
+   const matches = projects.filter(
+      (s) => fold(s.name + ' ' + s.release).includes(term) || s.id === term
+   );
    return (
       <>
-         <Header section="projects" space={active} />
+         <Header section="projects" space={null} />
          <main className="wrap gallery project-home">
             <section className="banner">
                <h1>Mis proyectos</h1>
-               <div className="row">
-                  <button className="btn primary" onClick={() => create(true)}>
-                     <Plus size={20} />
-                     Nuevo proyecto
-                  </button>
-                  {others.length > 0 && (
-                     <button
-                        className="btn import"
-                        onClick={() => {
-                           const target = otherProjects.current;
-                           target?.scrollIntoView({ block: 'start' });
-                           target?.querySelector('button')?.focus({ preventScroll: true });
-                        }}
-                     >
-                        <FolderOpen size={17} />
-                        Cambiar proyecto
-                     </button>
-                  )}
-               </div>
+               <button className="btn primary" onClick={() => create(true)}>
+                  <Plus size={20} />
+                  Nuevo proyecto
+               </button>
             </section>
-            <section className="workspace-card" aria-labelledby="workspace-title">
-               <div className="workspace-heading row">
-                  <div className="row grow">
-                     <span className="workspace-icon">
-                        <FolderOpen size={24} />
-                     </span>
-                     <div className="grow">
-                        <h2 id="workspace-title">{active?.name ?? 'Biblioteca anterior'}</h2>
-                        <p className="muted">
-                           {active ? releaseLabel(active.target) : 'Varias versiones'}
-                        </p>
-                     </div>
-                  </div>
-                  <div className="row workspace-tools">
-                     {active && (
-                        <button
-                           className="icon"
-                           aria-label="Copiar ID del proyecto"
-                           title="Copiar ID del proyecto"
-                           onClick={() => void app.copyId(id)}
-                        >
-                           <Copy size={17} />
-                        </button>
-                     )}
-                  </div>
-               </div>
-               <ProjectGrid app={app} builds={builds} models={models} />
-            </section>
-            {others.length > 0 && (
-               <section ref={otherProjects} aria-label="Otros proyectos" className="other-spaces">
-                  {others.map((other) => (
-                     <button
-                        className="workspace-row"
-                        key={other.id}
-                        disabled={busy}
-                        onClick={() => void open(other.id)}
-                     >
-                        <Folder size={21} />
-                        <span className="grow">
-                           <strong>{other.name}</strong>
-                           <small>{other.label}</small>
-                        </span>
-                        <span className="wide">Abrir</span>
-                        <ArrowRight size={17} />
-                     </button>
+            <div className="row library-bar">
+               <SearchBox value={query} change={search} label="Buscar por nombre, versión o ID" />
+               <Select label="Ordenar proyectos" value={order} change={sort}>
+                  <option value="recent">Más nuevos</option>
+                  <option value="old">Más antiguos</option>
+                  <option value="name">Nombre A–Z</option>
+                  <option value="release">Versión</option>
+               </Select>
+            </div>
+            {matches.length ? (
+               <section className="space-list" aria-label="Proyectos">
+                  {matches.map((project) => (
+                     <SpaceCard key={project.id} project={project} app={app} />
                   ))}
                </section>
+            ) : (
+               <div className="center">
+                  <SearchX size={32} />
+                  <h2>Sin resultados</h2>
+                  <button className="btn" onClick={() => search('')}>
+                     Mostrar proyectos
+                  </button>
+               </div>
             )}
             {creating && (
                <CreateSpaceDialog targets={directory.targets} close={() => create(false)} />

@@ -42,15 +42,17 @@ type Command =
  * @param options.signal Cancel a read superseded by navigation or a newer revision.
  * @param options.cache Bypass browser storage for transient observations.
  * @param options.keepalive Let a subscription close finish during page dismissal.
+ * @param workspace Project override for directory previews.
  * @returns A successful response with its body unconsumed.
  */
 async function request(
    route: string,
-   options?: Pick<RequestInit, 'method' | 'headers' | 'body' | 'signal' | 'cache' | 'keepalive'>
+   options?: Pick<RequestInit, 'method' | 'headers' | 'body' | 'signal' | 'cache' | 'keepalive'>,
+   workspace?: string
 ) {
    let response: Response;
    try {
-      response = await fetch(apiUrl(route), options);
+      response = await fetch(apiUrl(route, workspace), options);
    } catch {
       throw new Error('Sin conexión con Blocksmith. Comprueba que el servidor esté en marcha.');
    }
@@ -75,31 +77,41 @@ export async function spaces(): Promise<SpaceDirectory> {
    return (await request('spaces')).json();
 }
 
-/** Open an existing project or create a project.
- * @param selection Existing project or creation data.
- * @param selection.id Registered project to open.
- * @param selection.name New project label.
- * @param selection.target Catalog release.
- * @returns Completion after starting navigation.
+/** Resolve a navigable project URL that also survives reloads.
+ * @param id Registered project ID or legacy.
+ * @returns Relative link to the full project grid.
  */
-export async function openSpace(selection: { id: string } | { name: string; target: SpaceTarget }) {
-   const options = {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(selection),
-   };
-   let id: string;
-   if ('id' in selection) {
-      id = selection.id;
-   } else {
-      const created: ProjectSpace = await (await request('spaces', options)).json();
-      id = created.id;
-   }
-   sessionStorage.setItem('blocksmith.space', id);
-   document.getElementById('root')?.scrollTo(0, 0);
-   window.scrollTo(0, 0);
-   location.hash = '';
-   location.reload();
+export function spaceLink(id: string) {
+   return '?workspace=' + encodeURIComponent(id) + '#contenido';
+}
+
+/** Create a catalog-backed project and open its content.
+ * @param selection Project creation fields.
+ * @param selection.name Project name.
+ * @param selection.target Supported release.
+ * @returns Completion after requesting navigation.
+ */
+export async function openSpace(selection: { name: string; target: SpaceTarget }) {
+   const created: ProjectSpace = await (
+      await request('spaces', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(selection),
+      })
+   ).json();
+   location.assign(spaceLink(created.id));
+}
+
+/** Load at most four lightweight summaries for a project card.
+ * @param id Project identifier.
+ * @param signal Cancellation when the card leaves the screen.
+ * @returns Recent model covers and supplementary construction previews.
+ */
+export async function spacePreview(
+   id: string,
+   signal: AbortSignal
+): Promise<{ models: Pick<ModelSummary, 'id' | 'revision'>[]; builds: LibraryProject[] }> {
+   return (await request('space-preview', { signal }, id)).json();
 }
 
 /** Read the latest server configuration. No inputs.
@@ -107,12 +119,14 @@ export async function openSpace(selection: { id: string } | { name: string; targ
  */
 export async function setup(): Promise<{ config: Setup; directory: SpaceDirectory }> {
    const directory = await spaces();
-   const saved = sessionStorage.getItem('blocksmith.space');
-   bindSpace(
-      saved && (saved === 'legacy' || directory.spaces.some((item) => item.id === saved))
-         ? saved
-         : 'legacy'
-   );
+   const requested = new URLSearchParams(location.search).get('workspace');
+   if (
+      requested !== null &&
+      requested !== 'legacy' &&
+      !directory.spaces.some((item) => item.id === requested)
+   )
+      throw new Error('Este proyecto no está disponible.');
+   bindSpace(requested ?? 'legacy');
    return { config: await (await request('setup')).json(), directory };
 }
 
@@ -306,12 +320,18 @@ export async function modTargets(signal: AbortSignal): Promise<ModTarget[]> {
  * @param id Project identifier.
  * @param support Include placement checks for the export dialog.
  * @param signal Abort a superseded revision read.
+ * @param workspace Explicit project for a directory thumbnail.
  * @returns Geometry with palette, project metadata and optional warnings.
  */
-export async function read(id: string, support = false, signal?: AbortSignal): Promise<Build> {
+export async function read(
+   id: string,
+   support = false,
+   signal?: AbortSignal,
+   workspace?: string
+): Promise<Build> {
    const query = new URLSearchParams({ id });
    if (support) query.set('support', '1');
-   return (await request('build?' + query, { signal })).json();
+   return (await request('build?' + query, { signal }, workspace)).json();
 }
 
 /** Wait for one public draft change, or release the viewer when no signal is supplied.
