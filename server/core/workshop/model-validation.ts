@@ -416,39 +416,22 @@ function validateClip(
  * @returns Nothing. Invalid combinations must be corrected before reviewing or saving.
  */
 function checkMinecraft(family: ModelFamily): void {
-   const { purpose, design, variants, animations = [], sounds, soundLinks, visuals } = family;
+   const { purpose, design, variants, animations = [] } = family;
    if (!purpose?.category)
       throw new UserError('Indica la categoría de Minecraft en purpose.category.');
    if (family.pixelsPerBlock !== 16)
       throw new UserError('Usa 16 píxeles por bloque para el estilo Minecraft.');
-   const block = purpose.category === 'block';
    for (const source of [design, ...variants.flatMap((v) => ('design' in v ? [v.design] : []))]) {
       if (!('cuboids' in source))
          throw new UserError(
             'Usa design.cuboids con texturas por cara para Minecraft o el estilo libre para pintar vóxeles.'
          );
-      if (block && source.size.some((value) => value !== 16))
-         throw new UserError('Usa un lienzo de 16 × 16 × 16 para un bloque de Minecraft.');
    }
    for (const clip of animations) {
       const tracks = [...clip.tracks, ...(clip.overrides ?? []).flatMap((o) => o.tracks)];
       if (tracks.some((t) => t.kind === 'scale'))
          throw new UserError('Mueve piezas rígidas sin animar la escala en «' + clip.name + '».');
    }
-   if (!block) return;
-   if (animations.some((a) => !a.eventIds?.length || a.mode === 'loop' || a.mode === 'pingPong'))
-      throw new UserError(
-         'Un bloque común permanece quieto. Vincula cada movimiento puntual a una acción.'
-      );
-   if (sounds?.some((s) => s.loop) || soundLinks?.some((l) => 'stateId' in l.trigger))
-      throw new UserError(
-         'Vincula los sonidos del bloque a acciones puntuales, como pisar o romper.'
-      );
-   if (
-      visuals?.effects?.some((e) => e.mode === 'loop') ||
-      visuals?.links?.some((l) => 'stateId' in l.trigger)
-   )
-      throw new UserError('Vincula los efectos del bloque a acciones puntuales.');
 }
 
 /** Validate the entire merged document against the same schema used on reopening.

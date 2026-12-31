@@ -91,7 +91,7 @@ export const modelDesign = z.union([
          .min(1)
          .max(128)
          .describe(
-            'Minecraft geometry. Use non-overlapping boxes. A common block is one [16,16,16] box, with up, sides and down artwork.'
+            'Non-overlapping cuboids at 16 px per block. Choose the canvas from the intended dimensions. Check the selected export profile separately.'
          ),
    }),
    z.strictObject({
