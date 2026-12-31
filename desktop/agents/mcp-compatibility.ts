@@ -9,7 +9,7 @@ export type McpIdentity = {
    development: boolean;
 };
 
-const supportedContracts = new Set([1, 2]);
+const supportedContracts = new Set([1, 2, 3]);
 const base = [
    'create_project',
    'duplicate_project',
@@ -84,6 +84,9 @@ const current = [
    'close_world',
    'load_saved_chunks',
    'set_session_task',
+   'list_workspaces',
+   'select_workspace',
+   'create_workspace',
    ...workshop.flatMap(([, names]) => [...names]),
 ];
 

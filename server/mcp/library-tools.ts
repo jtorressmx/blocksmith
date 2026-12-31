@@ -201,7 +201,7 @@ export function registerLibrary(server: McpServer): void {
       'create_project',
       {
          description:
-            'Start a Java or Bedrock project using a version ID from list_versions. Keep its ID. Empty workspaces without terrain appear in the library after their first block save and expire after an hour of inactivity. To abandon one use finish_activity with discardEmpty:true. Optionally include terrain or a complete user-provided .bsmap. For terrain see guide topic worlds. For existing projects use inspect_project.',
+            'Start a construction inside the assigned workspace as a Java or Bedrock project using a version ID from list_versions. Keep its ID. Empty workspaces without terrain appear in the library after their first block save and expire after an hour of inactivity. To abandon one use finish_activity with discardEmpty:true. Optionally include terrain or a complete user-provided .bsmap. For terrain see guide topic worlds. For existing projects use inspect_project.',
          annotations: addition,
          inputSchema: {
             name,

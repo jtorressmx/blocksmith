@@ -11,7 +11,7 @@ import { emptyMap, mapHeader, mapRequirement, serializeMap } from '../../shared/
 import { worldTypes } from '../../shared/overworld.ts';
 import { exportWorld } from '../world/export.ts';
 import { landscape } from '../world/landscape.ts';
-import { dataDir } from '../core/projects/database.ts';
+import { currentSpace, dataDir } from '../core/projects/database.ts';
 import { litematic, mcstructure, UserError } from '../core/index.ts';
 import { appVersion, placeId } from '../core/editing/map-schema.ts';
 import { modKind } from '../../shared/mod-rules.ts';
@@ -97,7 +97,7 @@ export function registerExport(server: McpServer): void {
       'list_mod_targets',
       {
          description:
-            'List static Minecraft export profiles by default. Use view releases to group catalog availability and export contracts by exact Java Fabric or Bedrock release. kind filters export capabilities only. Use catalog-enabled IDs for API searches and a listed export revision for get_mod_rules.',
+            'Within the assigned workspace release, list static Minecraft export profiles by default. Use view releases to group catalog availability and export contracts by exact Java Fabric or Bedrock release. kind filters export capabilities only. Use catalog-enabled IDs for API searches and a listed export revision for get_mod_rules.',
          annotations: query,
          inputSchema: z.strictObject({
             kind: modKind.optional(),
@@ -109,7 +109,12 @@ export function registerExport(server: McpServer): void {
                ),
          }),
       },
-      ({ kind, view }) => reply(() => (view === 'releases' ? modReleases(kind) : modTargets(kind)))
+      ({ kind, view }) =>
+         reply(() =>
+            (view === 'releases' ? modReleases(kind) : modTargets(kind)).filter(
+               (item) => !currentSpace() || item.id === currentSpace()?.target
+            )
+         )
    );
    server.registerTool(
       'get_mod_rules',

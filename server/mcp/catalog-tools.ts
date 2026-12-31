@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { worldLayers } from '../../shared/layers.ts';
 import { worldFormat } from '../../shared/overworld.ts';
 import { type BlockInfo, species } from '../../shared/types.ts';
+import { currentSpace } from '../core/projects/database.ts';
 import { formats, minecraftVersion } from '../../shared/versions.ts';
 import { templates } from '../design/index.ts';
 import { blockNames, index } from '../game/resources/catalog.ts';
@@ -94,13 +95,14 @@ export function registerCatalog(server: McpServer): void {
       'list_versions',
       {
          description:
-            'List installed Java clients and built-in Bedrock targets with layers, compatible flat templates and terrain capabilities. Reuse id as version. Only entries with terrain support create_project.world.',
+            'Within the assigned workspace release, list installed Java clients and built-in Bedrock targets with layers, compatible flat templates and terrain capabilities. Reuse id as version. Only entries with terrain support create_project.world.',
          annotations: query,
          inputSchema: { edition },
       },
       ({ edition }) =>
          reply(() =>
             installations()
+               .filter((client) => !currentSpace() || client.id === currentSpace()?.version)
                .filter((client) => !edition || client.edition === edition)
                .map((client) => ({
                   ...client,

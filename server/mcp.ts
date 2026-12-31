@@ -7,6 +7,15 @@ import {
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 
+import { UserError } from './core/limits.ts';
+import {
+   createSpace,
+   defaultSpace,
+   findSpace,
+   inSpace,
+   spaceDirectory,
+   spaceInput,
+} from './core/projects/database.ts';
 import { record } from './game/resources/json.ts';
 import { closeLiveSession } from './live/session.ts';
 import { mcpBuild } from './mcp-build.ts';
@@ -20,7 +29,7 @@ import { registerMaps } from './mcp/map-tools.ts';
 import { registerModCatalog } from './mcp/mod-tools.ts';
 import { registerModels } from './mcp/model-tools.ts';
 import { instructions, registerPrompt } from './mcp/prompt.ts';
-import { addition, agentAudience, reply } from './mcp/protocol.ts';
+import { addition, agentAudience, query, reply } from './mcp/protocol.ts';
 import { registerReferences } from './mcp/reference-tools.ts';
 
 /** Register the same Blocksmith tools, including mod discovery, for both stdio protocol eras.
@@ -29,6 +38,54 @@ import { registerReferences } from './mcp/reference-tools.ts';
  */
 function createHost({ era }: McpRequestContext): McpServer {
    const host = new McpServer({ name: 'blocksmith', version: mcpBuild }, { instructions });
+   let assigned: ReturnType<typeof findSpace> | undefined;
+   const pinnedError =
+      'Esta conexión ya tiene proyecto. Abre otra conexión para conservar tus borradores.';
+   host.registerTool(
+      'list_workspaces',
+      {
+         description:
+            'List versioned projects, catalog targets, default assignment for new agents and current connection workspace. Each contains builds, maps, model libraries and media. Legacy is the previous shared library.',
+         annotations: query,
+         inputSchema: {},
+      },
+      () =>
+         reply(() => ({
+            ...spaceDirectory(),
+            current: assigned === undefined ? null : (assigned?.id ?? 'legacy'),
+         }))
+   );
+   host.registerTool(
+      'select_workspace',
+      {
+         description:
+            'Bind this connection to an existing project UUID or legacy before working. Omit id to use the desktop assignment. The selection stays fixed for this connection.',
+         annotations: addition,
+         inputSchema: { id: z.union([z.uuid(), z.literal('legacy')]).optional() },
+      },
+      ({ id }) =>
+         reply(() => {
+            if (assigned !== undefined && id && id !== (assigned?.id ?? 'legacy'))
+               throw new UserError(pinnedError);
+            if (assigned === undefined) assigned = findSpace(id ?? defaultSpace());
+            return assigned ?? { id: 'legacy' };
+         })
+   );
+   host.registerTool(
+      'create_workspace',
+      {
+         description:
+            'Create a named project using an exact target from list_workspaces, bind this unused connection and make it the default for new agents. Use only when asked for a new project.',
+         annotations: addition,
+         inputSchema: spaceInput,
+      },
+      (input) =>
+         reply(() => {
+            if (assigned !== undefined) throw new UserError(pinnedError);
+            assigned = createSpace(input);
+            return assigned;
+         })
+   );
    registerCatalog(host);
    registerModCatalog(host);
    registerReferences(host);
@@ -46,7 +103,7 @@ function createHost({ era }: McpRequestContext): McpServer {
       {
          title: 'Blocksmith activity',
          description:
-            'Show one short public summary per project or model, such as “Ampliando el pingüino”. Update when switching work. Use title:null when done. Keep private details and tool names out of the title. The connection and private drafts remain available.',
+            'Return the assigned workspace and show one short public summary per project or model, such as “Ampliando el pingüino”. Update when switching work. Use title:null when done. Keep private details and tool names out of the title. The connection and private drafts remain available.',
          annotations: addition,
          inputSchema: {
             title: z
@@ -60,6 +117,7 @@ function createHost({ era }: McpRequestContext): McpServer {
       },
       ({ title }) =>
          reply(() => ({
+            workspace: assigned ?? { id: 'legacy' },
             task: title,
             visible: (title === null ? session?.finish() : session?.describe(title)) ?? false,
          }))
@@ -67,7 +125,7 @@ function createHost({ era }: McpRequestContext): McpServer {
    host.server.onclose = () => {
       session?.close();
       closeLiveSession();
-      closeModels();
+      inSpace(assigned ?? null, closeModels);
    };
    host.server.use('tools/call', async (request, context, next) => {
       const tool = request.params?.name;
@@ -81,10 +139,18 @@ function createHost({ era }: McpRequestContext): McpServer {
             () => connection.close()
          );
       }
-      const result =
+      if (
+         assigned === undefined &&
+         !['list_workspaces', 'select_workspace', 'create_workspace', 'get_design_guide'].includes(
+            typeof tool === 'string' ? tool : ''
+         )
+      )
+         assigned = findSpace(defaultSpace());
+      const result = await inSpace(assigned ?? null, async () =>
          session && tool !== 'get_design_guide' && tool !== 'set_session_task'
             ? await session.run(() => next(request, context))
-            : await next(request, context);
+            : await next(request, context)
+      );
       if (!isCallToolResult(result) || result.isError) return result;
       if (tool === 'publish_model' || tool === 'commit_preview' || tool === 'finish_activity')
          session?.finish();
