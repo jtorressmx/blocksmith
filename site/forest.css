@@ -1,0 +1,224 @@
+.forest-cover {
+   position: relative;
+   isolation: isolate;
+   border-bottom: 1px solid var(--line);
+   background: var(--bg);
+}
+.forest-cover img {
+   position: absolute;
+   right: 0;
+   z-index: -1;
+   width: 69%;
+   height: 100%;
+   object-fit: cover;
+   mask-image: linear-gradient(90deg, transparent, #0005 15%, black 52%);
+}
+.forest-cover .wrap {
+   padding-block: 32px clamp(52px, 6vw, 90px);
+}
+.forest-cover .text-link {
+   color: var(--muted);
+   margin-bottom: clamp(40px, 5vw, 76px);
+}
+.forest-cover h1 {
+   font-size: clamp(40px, 4.65vw, 66px);
+}
+.forest-cover p {
+   max-width: min(42%, 41ch);
+   font-size: clamp(17px, 1.4vw, 20px);
+   color: var(--ink);
+}
+.narrative {
+   max-width: 1040px;
+}
+.story-links,
+.story-return,
+.request > div,
+.forest-map figcaption,
+.resources h3 {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 12px;
+}
+.story-links {
+   justify-content: center;
+   gap: clamp(18px, 5vw, 72px);
+   padding-block: 20px;
+   font: 600 16px var(--display);
+   color: var(--muted);
+}
+.narrative section {
+   padding-block: clamp(40px, 5vw, 68px);
+   border-top: 1px solid var(--line);
+}
+.narrative h2:not(.label) {
+   font-size: clamp(32px, 3.4vw, 43px);
+}
+.narrative p {
+   font-size: 18px;
+   line-height: 1.72;
+   max-width: 70ch;
+}
+.narrative b {
+   color: var(--ink);
+}
+.narrative p a {
+   color: var(--green);
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.request {
+   background: var(--panel);
+   padding: clamp(20px, 3vw, 38px);
+   border: 1px solid var(--border);
+   border-radius: var(--radius);
+   margin-bottom: 24px;
+}
+.request h2 {
+   margin: 0;
+}
+.request blockquote {
+   font: 500 clamp(20px, 1.8vw, 25px)/1.55 var(--display);
+   letter-spacing: -0.02em;
+   margin-top: 18px;
+}
+.resources {
+   margin-bottom: 0;
+}
+.resources a {
+   display: block;
+}
+.resources img {
+   width: 100%;
+   aspect-ratio: 1.44;
+   background-color: var(--panel);
+   background-image: var(--grid);
+   background-size: 64px 32px;
+   border-radius: var(--radius);
+   padding: 5%;
+   object-fit: contain;
+}
+.resources a:hover img {
+   background-color: var(--surface);
+}
+.resources h3 {
+   margin-top: 18px;
+}
+.resources p,
+.films p,
+.forest-map figcaption {
+   font-size: 16px;
+   color: var(--muted);
+}
+.forest-map,
+.films {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: clamp(24px, 4vw, 64px);
+   align-items: center;
+}
+.forest-map p + p {
+   margin-top: 16px;
+}
+.forest-map img,
+.films video {
+   display: block;
+   width: 100%;
+   height: auto;
+   border-radius: var(--radius);
+   background: var(--panel);
+}
+.forest-map figcaption {
+   margin-top: 12px;
+   flex-wrap: wrap;
+}
+.forest-map button {
+   min-height: 40px;
+}
+.films {
+   gap: 28px;
+   margin-top: 34px;
+   align-items: start;
+}
+.films figure,
+.films figcaption {
+   display: flex;
+   flex-direction: column;
+   align-self: stretch;
+   align-items: start;
+   gap: 0;
+}
+.films figcaption {
+   margin-top: 16px;
+}
+.films figcaption,
+.films p {
+   flex: 1;
+}
+.films a {
+   margin-top: 12px;
+}
+#mundo .button {
+   margin-top: 24px;
+}
+#mundo .button svg {
+   color: inherit;
+}
+.story-return {
+   border-top: 1px solid var(--line);
+   padding-block: 32px;
+}
+@media (max-width: 800px) {
+   .forest-cover img {
+      width: 100%;
+      height: clamp(248px, 60vw, 400px);
+      mask-image: linear-gradient(black 44%, transparent);
+   }
+   .forest-cover .wrap {
+      padding-block: 18px 30px;
+   }
+   .forest-cover .text-link {
+      background: var(--bg);
+      padding: 8px 12px;
+      border-radius: var(--small);
+      margin-bottom: clamp(130px, 32vw, 244px);
+   }
+   .forest-cover h1 {
+      font-size: clamp(36px, 8.5vw, 54px);
+      margin-block: 14px;
+   }
+   .forest-cover p {
+      max-width: 46ch;
+   }
+   .story-links {
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 14px;
+   }
+   .narrative p {
+      font-size: 16px;
+   }
+   .narrative .text-link {
+      font-size: 14px;
+      gap: 6px;
+   }
+   .request h2 {
+      font-size: 12px;
+      letter-spacing: 1px;
+   }
+   .forest-map,
+   .resources,
+   .films {
+      grid-template-columns: 1fr;
+      gap: 32px;
+   }
+   .resources img {
+      max-height: 245px;
+   }
+   .forest-map figure {
+      width: min(100%, 500px);
+      margin-inline: auto;
+   }
+}
