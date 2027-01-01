@@ -1,0 +1,478 @@
+.cover {
+   background:
+      linear-gradient(90deg, var(--bg) 4%, #101214ee 25%, #101214b5 44%, #1012140a 78%),
+      url('../src/viewer/startup-valley.webp') center 52% / cover;
+   border-bottom: 1px solid var(--line);
+   padding-block: clamp(48px, 5vw, 80px);
+}
+.cover h1 {
+   font-size: clamp(39px, 4.35vw, 61px);
+}
+.cover p {
+   max-width: min(49%, 51ch);
+   font-size: clamp(17px, 1.45vw, 20px);
+   color: var(--ink);
+}
+.cover .text-link {
+   margin-top: 16px;
+   text-decoration: underline;
+   text-underline-offset: 4px;
+}
+.reading {
+   display: grid;
+   grid-template-columns: 260px minmax(0, 780px);
+   gap: clamp(32px, 6vw, 90px);
+   padding-block: clamp(36px, 4vw, 60px) var(--space);
+   align-items: start;
+}
+.contents {
+   position: sticky;
+   top: calc(var(--header) + 28px);
+   max-height: calc(100svh - var(--header) - 56px);
+   overflow: auto;
+   scrollbar-width: thin;
+   scrollbar-color: var(--border) transparent;
+   scroll-margin-top: 24px;
+   counter-reset: topic;
+}
+.contents .label {
+   margin: 0 0 12px;
+}
+.contents div + div {
+   margin-top: 24px;
+}
+.contents a {
+   font: 500 15px/1.4 var(--display);
+   color: var(--muted);
+   padding: 6px 4px 6px 0;
+   display: flex;
+   gap: 12px;
+}
+.contents .news-link {
+   margin-bottom: 18px;
+   font-weight: 650;
+   color: var(--ink);
+   grid-column: 1/-1;
+}
+.contents li a::before {
+   counter-increment: topic;
+   content: counter(topic, decimal-leading-zero);
+   color: var(--subtle);
+   font-variant-numeric: tabular-nums;
+}
+.contents a:focus-visible {
+   outline-offset: -2px;
+}
+.contents a:hover,
+.contents [aria-current],
+.contents [aria-current]::before {
+   color: var(--green);
+}
+.contents [aria-current] {
+   font-weight: 700;
+}
+.story section {
+   padding-block: 44px;
+   border-bottom: 1px solid var(--line);
+}
+.index-toggle,
+.topic-links a,
+.screenshot dialog p {
+   display: none;
+}
+.story h2 {
+   font-size: clamp(30px, 3vw, 42px);
+   margin: 12px 0 18px;
+}
+.story p {
+   font-size: clamp(16px, 1.28vw, 18px);
+   line-height: 1.75;
+}
+.story p + p {
+   margin-top: 16px;
+}
+#bloques {
+   padding-top: 0;
+   scroll-margin-top: 32px;
+}
+#bloques .screenshot {
+   max-width: 730px;
+   margin-inline: auto;
+}
+#bloques a {
+   display: inline-block;
+   max-width: 100%;
+}
+.story code {
+   font-size: 0.95em;
+   color: var(--ink);
+   overflow-wrap: anywhere;
+}
+.edition-picker {
+   display: flex;
+   border: 0;
+   min-width: 0;
+   margin-block: 24px 16px;
+   border-bottom: 1px solid var(--border);
+}
+.edition-picker legend {
+   font: 600 18px var(--display);
+}
+.edition-picker label {
+   position: relative;
+   padding: 14px 16px;
+   font: 600 16px var(--display);
+   text-align: center;
+   color: var(--muted);
+   border-bottom: 2px solid transparent;
+   cursor: pointer;
+}
+.edition-picker input {
+   position: absolute;
+   width: 1px;
+   height: 1px;
+   opacity: 0;
+}
+.edition-picker label:has(:focus-visible) {
+   outline: 2px solid var(--green);
+}
+.edition-picker label:has(:checked) {
+   color: var(--green);
+   border-color: currentColor;
+}
+.setup-steps {
+   list-style: decimal;
+   padding-left: 24px;
+   color: var(--muted);
+}
+.setup-steps li {
+   padding-left: 6px;
+   margin-top: 12px;
+}
+.setup-steps li::marker {
+   font-weight: 600;
+   color: var(--green);
+}
+.screenshot + p,
+.block-process + p {
+   margin-top: 24px;
+}
+.fence-example {
+   text-align: center;
+   border: 1px solid var(--line);
+   background: var(--panel);
+   margin: 24px 0;
+   padding: 24px 0;
+   border-radius: var(--radius);
+}
+.fence-example svg {
+   width: min(100%, 432px);
+}
+.fence-example figcaption {
+   width: min(67%, 288px);
+   margin: 0 auto 20px;
+   gap: 0;
+   font-size: 14px;
+}
+.fence-example code {
+   flex: 1;
+}
+.block-process {
+   margin-top: 18px;
+}
+.block-process details {
+   border-bottom: 1px solid var(--line);
+}
+.block-process summary {
+   padding: 18px 0;
+   cursor: pointer;
+   font: 600 18px/1.4 var(--display);
+}
+.block-process summary::marker,
+.block-process summary:hover {
+   color: var(--green);
+}
+.block-process p {
+   margin-bottom: 20px;
+}
+#novedades dt {
+   font: 650 19px var(--display);
+   margin: 22px 0 4px;
+}
+#novedades dd {
+   color: var(--muted);
+   line-height: 1.7;
+}
+#novedades .upgrade {
+   margin-top: 24px;
+   padding-top: 20px;
+   border-top: 1px solid var(--line);
+   font-size: 15px;
+}
+#novedades details {
+   margin-top: 26px;
+   background: var(--panel);
+   border: 1px solid var(--line);
+   border-radius: var(--small);
+   padding-inline: 18px;
+}
+#novedades summary {
+   display: flex;
+   cursor: pointer;
+   font: 600 16px var(--display);
+   padding-block: 16px;
+   justify-content: space-between;
+   align-items: center;
+   gap: 14px;
+}
+#novedades summary::-webkit-details-marker {
+   display: none;
+}
+#novedades [open] svg {
+   transform: rotate(180deg);
+}
+#novedades li a {
+   display: grid;
+   grid-template-columns: 66px 1fr;
+   border-top: 1px solid var(--line);
+   padding-block: 14px;
+   font-size: 14px;
+   color: var(--muted);
+}
+#novedades summary:hover,
+#novedades li a:hover {
+   color: var(--green);
+}
+.swatches {
+   display: grid;
+   grid-template-columns: repeat(4, 1fr);
+   margin-block: 18px 24px;
+   text-align: center;
+   gap: 12px;
+   font: 600 15px var(--display);
+}
+.swatches img {
+   image-rendering: pixelated;
+   margin-inline: auto;
+}
+.swatches figcaption {
+   grid-column: 1 / -1;
+   font: 400 14px/1.6 var(--body);
+   color: var(--subtle);
+   text-align: left;
+}
+.story b {
+   color: var(--ink);
+   font-weight: 600;
+}
+.story p a,
+.setup-steps a,
+.story dd a {
+   color: var(--green);
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.story .demo {
+   margin: 30px auto;
+}
+.story .actions {
+   flex-wrap: wrap;
+   gap: 24px;
+   justify-content: space-between;
+}
+.screenshot {
+   margin-top: 26px;
+}
+.screenshot > button {
+   position: relative;
+   display: block;
+   cursor: zoom-in;
+   border: 1px solid var(--border);
+   border-radius: var(--radius);
+   overflow: hidden;
+   background: var(--panel);
+}
+.screenshot > button svg {
+   position: absolute;
+   bottom: 12px;
+   left: calc(50% - 19px);
+   width: 38px;
+   height: 38px;
+   padding: 8px;
+   border-radius: 50%;
+   background: var(--panel);
+   border: 1px solid var(--border);
+   color: var(--ink);
+   opacity: 0;
+   transition: opacity var(--motion);
+}
+.screenshot > button:is(:hover, :focus-visible) svg {
+   opacity: 1;
+}
+.screenshot figcaption {
+   margin-top: 12px;
+   font-size: 14px;
+   color: var(--subtle);
+}
+html:has(.screenshot dialog[open]) {
+   overflow: hidden;
+}
+.screenshot dialog {
+   margin: auto;
+   max-width: 96vw;
+   max-height: 96dvh;
+   border: 1px solid var(--border);
+   border-radius: var(--radius);
+   background: var(--panel);
+   color: var(--ink);
+}
+.screenshot dialog::backdrop {
+   background: #000b;
+   backdrop-filter: blur(6px);
+}
+.photo-bar {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   padding: 6px 8px 6px 18px;
+}
+.photo-bar button {
+   display: grid;
+   place-items: center;
+   width: 44px;
+   height: 44px;
+}
+.photo-scroll {
+   max-height: calc(96dvh - 60px);
+   overflow: auto;
+}
+.photo-scroll img {
+   max-width: none;
+   width: min(1160px, max(860px, 95vw));
+}
+@media (prefers-reduced-motion: no-preference) {
+   .screenshot dialog[open] {
+      animation: appear 220ms ease;
+   }
+   @keyframes appear {
+      from {
+         opacity: 0;
+      }
+   }
+}
+@media (max-width: 960px) {
+   .reading {
+      grid-template-columns: 224px minmax(0, 1fr);
+   }
+   .contents a {
+      font-size: 14px;
+      gap: 8px;
+   }
+}
+@media (max-width: 910px) {
+   .photo-scroll {
+      max-height: calc(96dvh - 100px);
+   }
+   .screenshot dialog p {
+      display: block;
+      font-size: 13px;
+      text-align: center;
+      padding: 6px;
+   }
+   .screenshot > button svg {
+      opacity: 1;
+      width: 30px;
+      height: 30px;
+      padding: 5px;
+      left: auto;
+      bottom: 8px;
+      right: 8px;
+   }
+}
+@media (max-width: 800px) {
+   .index-toggle {
+      display: flex;
+      width: 100%;
+      padding-block: 12px;
+      align-items: center;
+      justify-content: space-between;
+      font: 600 16px var(--display);
+      border-block: 1px solid var(--line);
+   }
+   .index-toggle[aria-expanded='true'] svg {
+      transform: rotate(180deg);
+   }
+   .index-toggle[aria-expanded='false'] + #article-links {
+      display: none;
+   }
+   .topic-links,
+   .topic-links a {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: space-between;
+   }
+   .topic-links a {
+      color: var(--muted);
+      font: 500 14px var(--display);
+      padding-block: 8px;
+   }
+   .reading {
+      display: block;
+   }
+   .contents {
+      position: static;
+      max-height: none;
+      margin-bottom: 28px;
+   }
+   #article-links {
+      padding-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+   }
+   .contents div + div {
+      margin-top: 0;
+   }
+   .contents .news-link {
+      margin-bottom: 0;
+   }
+   .cover {
+      padding-block: 140px 32px;
+      background:
+         linear-gradient(0deg, var(--bg) 1%, #101214ec 35%, #10121499 60%, transparent 95%),
+         url('../src/viewer/startup-valley.webp') 78% center / cover;
+   }
+   .cover p {
+      max-width: 52ch;
+   }
+   .cover h1 {
+      font-size: clamp(34px, 9vw, 54px);
+   }
+   .story section {
+      padding-block: 36px;
+   }
+}
+@media (max-width: 500px) {
+   .swatches {
+      grid-template-columns: repeat(2, 1fr);
+   }
+   #article-links {
+      display: block;
+   }
+   .edition-picker label {
+      flex: 1;
+      padding: 12px 4px;
+      font-size: 14px;
+   }
+   .contents div + div {
+      margin-top: 18px;
+   }
+   .contents .news-link {
+      margin: 0 0 18px;
+   }
+   .contents a {
+      font-size: 16px;
+      gap: 14px;
+   }
+}

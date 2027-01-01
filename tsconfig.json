@@ -21,6 +21,7 @@
    "include": [
       "shared",
       "src",
+      "site",
       "server",
       "desktop",
       "examples/cempasuchil",
