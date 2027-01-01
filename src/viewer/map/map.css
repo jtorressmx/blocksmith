@@ -1,0 +1,365 @@
+.map-location,
+.map-directory .row,
+.map-coordinates .row {
+   gap: 8px;
+}
+.map-location {
+   min-width: 0;
+   max-width: 360px;
+   font-size: 13px;
+   color: var(--muted);
+}
+.map-location[data-active='true'] {
+   color: var(--green);
+}
+.map-location svg {
+   flex: none;
+}
+.map-location .search-select > label {
+   position: absolute;
+   width: 1px;
+   height: 1px;
+   overflow: hidden;
+   clip-path: inset(50%);
+}
+.map-location .search-select > button {
+   height: 34px;
+   min-height: 34px;
+   padding: 0 10px;
+   gap: 8px;
+   background: var(--surface);
+   border-color: var(--line);
+   font-weight: 600;
+}
+.map-location .search-select > button:hover,
+.map-location .search-select:has(:popover-open) > button {
+   background: var(--hover);
+   border-color: var(--control-border);
+}
+.map-location .search-select > button svg:first-child {
+   color: inherit;
+}
+.map-location .option-picker {
+   width: min(340px, 92vw);
+}
+.map-location [role='option'] bdi {
+   overflow-wrap: anywhere;
+}
+.waypoint-marker {
+   position: absolute;
+   width: 18px;
+   height: 18px;
+   translate: -50% -50%;
+   border-radius: 50%;
+   border: 3px solid var(--green);
+   box-shadow:
+      0 0 0 2px #101414ce,
+      inset 0 0 0 2px #101414ce;
+   pointer-events: none;
+}
+.focus-exit .map-location {
+   max-width: min(360px, 50vw);
+}
+@media (max-width: 780px) {
+   .viewer-toolbar:has(.map-location) .mode button[aria-pressed] span {
+      display: none;
+   }
+}
+@media (max-width: 520px) {
+   .viewer-toolbar:has(.map-location) {
+      flex-wrap: wrap;
+      row-gap: 0;
+   }
+   .viewer-toolbar .map-location {
+      order: 1;
+      flex-basis: 100%;
+      max-width: none;
+      height: 36px;
+      border-top: 1px solid var(--line);
+   }
+   .viewer-toolbar .map-location .icon {
+      margin-left: auto;
+   }
+}
+.viewer .map-trigger[data-active='true'],
+.viewer .map-trigger[aria-expanded='true'],
+.map-pick > svg {
+   color: var(--green);
+}
+.map-pick {
+   font-size: 13px;
+}
+.mode .map-pick {
+   padding-left: 10px;
+   max-width: calc(100vw - 28px);
+}
+.map-directory .search {
+   width: 100%;
+   background: var(--bg);
+}
+.map-kinds.row {
+   padding: 3px;
+   gap: 3px;
+   background: var(--bg);
+   border: 1px solid var(--line);
+   border-radius: var(--small);
+}
+.map-kinds button {
+   flex: 1;
+   height: 36px;
+   gap: 6px;
+   border-radius: 5px;
+   color: var(--muted);
+}
+.map-kinds button:hover {
+   background: var(--surface);
+   color: var(--ink);
+}
+.map-kinds button[aria-pressed='true'] {
+   background: var(--accent-surface);
+   color: var(--green);
+}
+.map-kinds button span {
+   font-variant-numeric: tabular-nums;
+   font-size: 12px;
+}
+.map-actions {
+   border-top: 1px solid var(--line);
+   padding-top: 10px;
+}
+.map-places {
+   min-height: 64px;
+   overflow-y: auto;
+   overscroll-behavior: contain;
+   padding: 4px;
+   margin: -4px;
+}
+.map-places .row {
+   gap: 0;
+   border-radius: var(--small);
+   padding-block: 2px;
+}
+.map-places .row:has([aria-current]) {
+   background: var(--accent-surface);
+}
+.map-place {
+   text-align: left;
+   min-height: 38px;
+   justify-content: flex-start;
+   padding: 7px 8px;
+   border-radius: var(--small);
+}
+.map-place span {
+   white-space: normal;
+   overflow-wrap: anywhere;
+   line-height: 1.35;
+}
+.map-place:hover {
+   background: var(--surface);
+}
+.map-place[aria-current] {
+   color: var(--green);
+}
+.map-places .icon {
+   width: 32px;
+   height: 36px;
+}
+.map-places .map-remove:hover,
+.map-places .map-remove:focus-visible {
+   color: var(--error);
+}
+.dialog-body:has(> .map-directory) {
+   height: 100%;
+   grid-template-rows: auto minmax(0, 1fr);
+}
+.map-directory {
+   display: flex;
+   flex-direction: column;
+   align-self: stretch;
+   min-height: 0;
+}
+.map-directory .map-places {
+   flex: 1;
+}
+.map-form,
+.map-entry,
+.map-form label {
+   grid-template-columns: minmax(0, 1fr);
+}
+.map-entry + .map-entry {
+   border-top: 1px solid var(--line);
+   padding-top: 8px;
+}
+.map-form input {
+   min-height: 36px;
+   padding: 7px 10px;
+}
+.map-coordinates {
+   padding: 0;
+   border: none;
+   min-width: 0;
+   margin: 0;
+}
+.map-coordinates legend {
+   width: 100%;
+   padding: 0 0 5px;
+   font-weight: 600;
+}
+.map-coordinates legend button {
+   color: var(--green);
+   font-size: 12px;
+   gap: 5px;
+   padding: 4px 6px;
+   border-radius: 6px;
+}
+.map-coordinates legend button:hover {
+   background: var(--accent-surface);
+}
+.map-coordinates label {
+   gap: 3px;
+   text-align: center;
+   color: var(--muted);
+   font-size: 11px;
+}
+.map-coordinates input {
+   appearance: textfield;
+   text-align: center;
+   font-size: 13px;
+   padding-inline: 2px;
+   font-variant-numeric: tabular-nums;
+   color: var(--ink);
+}
+.map-coordinates input::-webkit-inner-spin-button {
+   appearance: none;
+}
+.map-save {
+   border-top: 1px solid var(--line);
+   padding-top: 12px;
+   gap: 8px;
+}
+.map-save .icon:hover {
+   color: var(--error);
+}
+@media (max-width: 680px) {
+   .map-pick {
+      max-width: 52vw;
+      line-height: 1.25;
+   }
+   .map-pick > svg {
+      display: none;
+   }
+}
+@media (max-width: 620px) {
+   .viewer .map-pick {
+      flex: 1;
+      max-width: none;
+   }
+   .viewer-toolbar:has(.map-pick) .viewer-nav {
+      display: none;
+   }
+}
+
+.map-dock {
+   display: contents;
+}
+.map-dock[data-open='true'] {
+   position: absolute;
+   top: calc(20px + var(--back-space, 0px));
+   left: 20px;
+   bottom: var(--inspection-space);
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+   pointer-events: none;
+}
+.map-dock[data-open='true'] .block-panel {
+   position: static;
+   width: 100%;
+   max-width: none;
+   max-height: none;
+}
+.map-dock dialog {
+   pointer-events: auto;
+}
+.map-dock dialog[data-side] {
+   position: static;
+   min-height: 0;
+   width: 100%;
+   height: auto;
+   flex: 1;
+   overflow: auto;
+   background: var(--overlay);
+   border: 1px solid var(--overlay-border);
+   border-radius: 10px;
+   box-shadow: 0 4px 16px #0002;
+}
+.map-dock dialog[data-leaving] {
+   pointer-events: none;
+}
+.map-dock dialog[data-side] .dialog-body {
+   padding: 10px 12px 12px;
+   grid-template-columns: minmax(0, 1fr);
+   font-size: 13px;
+   gap: 12px;
+}
+.map-dock dialog[data-side] .dialog-body h2 {
+   font-size: 16px;
+}
+.map-dock dialog[data-side] .dialog-body > .row:first-child {
+   padding-bottom: 8px;
+}
+.map-dock .map-directory,
+.map-dock .dialog-body .map-form {
+   gap: 12px;
+}
+.map-dock dialog[data-side] .actions .btn {
+   padding-inline: 8px;
+}
+.viewport:has(.view-panel:popover-open) .map-dock[data-open='true'] {
+   visibility: hidden;
+}
+@media (max-width: 960px) {
+   .map-dock[data-open='true'] {
+      top: var(--inventory-top);
+      left: 12px;
+      bottom: var(--inspection-space);
+   }
+}
+@media (max-width: 650px) {
+   .map-dock[data-open='true'] {
+      bottom: 110px;
+   }
+}
+
+@media (max-height: 680px) {
+   .map-dock dialog:has(.map-form) .dialog-body {
+      padding-block: 6px 10px;
+      gap: 6px;
+   }
+   .map-dock dialog:has(.map-form) .dialog-body > .row:first-child {
+      padding-bottom: 2px;
+   }
+   .map-dock .dialog-body .map-form {
+      gap: 6px;
+   }
+   .map-form label {
+      gap: 2px;
+   }
+   .map-form input {
+      min-height: 30px;
+      padding-block: 4px;
+   }
+   .map-coordinates legend {
+      padding-bottom: 0;
+   }
+   .map-save {
+      padding-top: 6px;
+   }
+   .map-coordinates legend button {
+      padding-block: 2px;
+   }
+   .map-dock .dialog-body:has(.map-form) .icon,
+   .map-save button {
+      height: 32px;
+   }
+}

@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 510">
+  <defs>
+    <g id="cube">
+      <path fill="currentColor" d="m0 0 32 16v32L0 64l-32-16V16Z"/>
+      <path fill="#273640" opacity=".22" d="M0 32v32l-32-16V16Z"/>
+      <path fill="#142438" opacity=".5" d="M0 32v32l32-16V16Z"/>
+    </g>
+    <g id="stone">
+      <use href="#cube" color="#9aa2a1"/>
+      <path fill="#39434d" opacity=".5" d="M-25 27l7 3.5v8l-7-3.5zm7 15 13 6.5v7l-13-6.5zM6 35l14-7v8L6 43z"/>
+      <path fill="#eceace" opacity=".16" d="m-32 34 7 3.5v7l-7-3.5zm48 10 9-4.5v7L16 51Z"/>
+    </g>
+    <g id="earth">
+      <use href="#cube" color="#af6b41"/>
+      <path fill="#482539" opacity=".42" d="m-25 26 8 4v7l-8-4zm7 15 12 6v9l-12-6zM5 33l14-7v10L5 43zm19-1 8-4v7l-8 4z"/>
+      <path fill="#feb169" opacity=".45" d="m-32 38 6 3v7l-6-3zM12 46l11-5.5v8L12 54Z"/>
+    </g>
+    <g id="grass">
+      <use href="#earth"/>
+      <path fill="#69ae39" d="m-32 16 32 16v13l-8-4v6l-8-4v-7l-9-4.5v5l-7-3.5Z"/>
+      <path fill="#398347" d="m32 16-32 16v19l7-3.5v-7l10-5v5l7-3.5v-7l8-4Z"/>
+      <path fill="#96d953" d="m0 0 32 16L0 32l-32-16Z"/>
+      <path fill="#bdf579" d="m-21 15 11-5.5 8 4L-13 19zM4 8l6-3 7 3.5-6 3Z"/>
+      <path fill="#81c54b" d="m-5 22 13-6.5 10 5L5 27z"/>
+    </g>
+    <g id="leaves">
+      <use href="#cube"/>
+      <path fill="#dfff6d" opacity=".32" d="m0 0 16 8-8 4-8-4-8 4-8-4zm-24 20 9 4.5v8L-24 28zm24-4 8-4 9 4.5-8 4z"/>
+      <path fill="#164a36" opacity=".36" d="m-32 33 9 4.5v9l-9-4.5zm17-1 8 4v10l-8-4zm8 14 7 3.5V58l-7-3.5zm7 3 9-4.5v-8l7-3.5v16L0 57zm23-25 9-4.5v9L23 33Z"/>
+    </g>
+    <g id="oak">
+      <use href="#leaves" x="-32" y="-96" color="#5ca638"/>
+      <use href="#leaves" x="32" y="-96" color="#519836"/>
+      <path fill="#ab6739" d="m-15-87 15 8v87l-15-8Z"/>
+      <path fill="#613727" d="m15-87-15 8v87L15 0Z"/>
+      <path fill="#743922" d="m-10-38 5 2v31l-5-2zM-15-50l4 2v20l-4-2Z"/>
+      <path fill="#d28948" d="M-15-22l4 2V0l-4-2Z"/>
+      <use href="#leaves" x="-64" y="-104" color="#80c639"/>
+      <use href="#leaves" x="64" y="-104" color="#65ab35"/>
+      <use href="#leaves" x="-32" y="-88" color="#62b440"/>
+      <use href="#leaves" x="32" y="-88" color="#54993b"/>
+      <use href="#leaves" x="-32" y="-136" color="#98d63b"/>
+      <use href="#leaves" x="32" y="-136" color="#78c132"/>
+      <use href="#leaves" y="-120" color="#8dce3c"/>
+      <use href="#leaves" y="-168" color="#ade454"/>
+    </g>
+    <g id="tuft">
+      <path fill="#408b33" d="M-10-12h5v6h3v-14h5v15h3v-9h5v11H6v5H-5v-5h-5Z"/>
+      <path fill="#c4ee57" d="M-10-12h5v3h-5zm8-8h5v4h-5Z"/>
+    </g>
+    <g id="flower">
+      <path fill="#387536" d="M-2 2v-17h4v8h5v4H2v5Z"/>
+      <path fill="currentColor" d="M-7-21h4v-4h7v4h4v7H4v4h-7v-4h-4Z"/>
+      <path fill="#ffdb55" d="M-3-21h7v7h-7Z"/>
+    </g>
+    <g id="pool">
+      <path fill="#36c6d6" d="m0 0 33 16L0 33l-33-17Z"/>
+      <path fill="#4de4de" d="m-28 16 19-9.5 13 6.5-19 9.5Z"/>
+      <path fill="#bcf9ef" d="m2 21 11-5.5 5 2.5-11 5.5Z"/>
+    </g>
+    <linearGradient id="stream" x2="0" y2="1">
+      <stop stop-color="#63e8eb"/>
+      <stop offset=".6" stop-color="#299ad4"/>
+      <stop offset="1" stop-color="#2569b9"/>
+    </linearGradient>
+    <g id="plan" stroke="#adf875" stroke-width="2" stroke-linejoin="round">
+      <path fill="#88eb59" fill-opacity=".13" d="m0 0 32 16v32L0 64l-32-16V16Z"/>
+      <path fill="#b4ff74" fill-opacity=".12" d="M-32 16 0 32l32-16M0 32v32"/>
+      <path fill="none" stroke-dasharray="4 4" opacity=".6" d="M0 0v32l32 16m-64 0L0 32"/>
+    </g>
+    <path id="glint" fill="#c4fa83" d="M-2-9h4v7h7v4H2v7h-4V2h-7v-4h7Z"/>
+  </defs>
+  <g>
+    <use href="#stone" x="152" y="342"/>
+    <use href="#stone" x="184" y="358"/>
+    <use href="#stone" x="344" y="374"/>
+    <use href="#stone" x="248" y="422"/>
+    <use href="#stone" x="216" y="390"/>
+    <use href="#stone" x="280" y="390"/>
+    <use href="#stone" x="248" y="390"/>
+    <use href="#stone" x="120" y="294"/>
+    <use href="#earth" x="152" y="310"/>
+    <use href="#stone" x="184" y="326"/>
+    <use href="#stone" x="216" y="342"/>
+    <use href="#stone" x="248" y="358"/>
+    <use href="#earth" x="408" y="310"/>
+    <use href="#stone" x="376" y="326"/>
+    <use href="#stone" x="344" y="342"/>
+    <use href="#earth" x="312" y="358"/>
+    <use href="#stone" x="280" y="374"/>
+    <path fill="#89c545" d="m280 150 192 96v32L280 374 88 278v-32Z"/>
+    <use href="#grass" x="120" y="230"/>
+    <use href="#grass" x="152" y="246"/>
+    <use href="#grass" x="184" y="262"/>
+    <use href="#grass" x="216" y="278"/>
+    <use href="#grass" x="248" y="294"/>
+    <use href="#grass" x="280" y="310"/>
+    <use href="#grass" x="440" y="230"/>
+    <use href="#grass" x="408" y="246"/>
+    <use href="#grass" x="376" y="262"/>
+    <use href="#grass" x="344" y="278"/>
+    <use href="#grass" x="376" y="294"/>
+    <use href="#grass" x="440" y="262"/>
+    <use href="#grass" x="408" y="278"/>
+    <use href="#grass" x="120" y="262"/>
+    <use href="#grass" x="152" y="278"/>
+    <use href="#grass" x="184" y="294"/>
+    <use href="#grass" x="216" y="310"/>
+    <use href="#grass" x="248" y="326"/>
+    <use href="#grass" x="344" y="310"/>
+    <use href="#grass" x="312" y="326"/>
+    <use href="#grass" x="280" y="342"/>
+    <use href="#grass" x="280" y="118"/>
+    <use href="#grass" x="248" y="134"/>
+    <use href="#grass" x="312" y="134"/>
+    <use href="#grass" x="280" y="150"/>
+    <use href="#grass" x="344" y="150"/>
+    <use href="#grass" x="376" y="166"/>
+    <use href="#grass" x="216" y="150"/>
+    <use href="#grass" x="248" y="166"/>
+    <use href="#grass" x="312" y="166"/>
+    <use href="#grass" x="344" y="182"/>
+    <use href="#grass" x="376" y="198"/>
+    <use href="#grass" x="184" y="166"/>
+    <use href="#grass" x="216" y="182"/>
+    <use href="#grass" x="280" y="182"/>
+    <use href="#grass" x="312" y="198"/>
+    <use href="#grass" x="152" y="182"/>
+    <use href="#grass" x="184" y="198"/>
+    <use href="#grass" x="248" y="198"/>
+    <use href="#grass" x="216" y="214"/>
+    <use href="#grass" x="280" y="230"/>
+    <use href="#pool" x="312" y="246"/>
+    <use href="#pool" x="344" y="262"/>
+    <use href="#pool" x="376" y="278"/>
+    <use href="#pool" x="408" y="294"/>
+    <use href="#pool" x="280" y="262"/>
+    <use href="#pool" x="312" y="278"/>
+    <use href="#pool" x="344" y="294"/>
+    <use href="#pool" x="376" y="310"/>
+    <g transform="matrix(1 -.5 0 1 344 342)">
+      <path fill="url(#stream)" d="M0 0h64v111h-8v14H44v-19H33v32H19v-12H9v-22H0Z"/>
+      <path fill="#227bc3" opacity=".5" d="M0 0h9v97H0zm19 48h9v76h-9zm14-48h8v86h-8zm23 33h8v65h-8Z"/>
+      <path fill="#acfff2" d="M9 0h10v12H9zm10 20h9v17h-9zm25-20h12v9H44zm0 61h7v16h-7zm-35 75h8v9H9zm38-1h8v16h-8Z"/>
+    </g>
+    <path fill="#295c33" opacity=".35" d="m152 198 64-32 64 32-64 32Z"/>
+    <use href="#oak" x="216" y="198"/>
+    <use href="#tuft" x="145" y="197"/>
+    <use href="#flower" x="164" y="203" color="#fff9ec"/>
+    <use href="#flower" x="178" y="211" color="#ff8846"/>
+    <use href="#tuft" x="207" y="224"/>
+    <use href="#tuft" x="261" y="215"/>
+    <use href="#tuft" x="313" y="183"/>
+    <use href="#flower" x="330" y="198" color="#ff6844"/>
+    <use href="#flower" x="349" y="204" color="#ff8754"/>
+    <use href="#tuft" x="367" y="220"/>
+    <use href="#grass" x="408" y="182"/>
+    <use href="#grass" x="440" y="198"/>
+    <use href="#grass" x="408" y="214"/>
+    <use href="#tuft" x="434" y="213"/>
+    <use href="#flower" x="413" y="232" color="#fff9ee"/>
+    <use href="#tuft" x="454" y="275"/>
+    <use href="#tuft" x="118" y="278"/>
+    <use href="#flower" x="142" y="286" color="#fff9ee"/>
+    <use href="#flower" x="153" y="298" color="#ff6748"/>
+    <use href="#tuft" x="180" y="302"/>
+    <use href="#tuft" x="225" y="328"/>
+    <use href="#flower" x="273" y="353" color="#ffffee"/>
+    <use href="#tuft" x="295" y="356"/>
+    <use href="#tuft" x="323" y="340"/>
+  </g>
+  <use href="#plan" x="376" y="166"/>
+  <use href="#plan" x="408" y="150"/>
+  <use href="#plan" x="376" y="134"/>
+  <use href="#grass" x="376" y="52"/>
+  <use href="#grass" transform="translate(39 301) scale(.52)"/>
+  <use href="#stone" transform="translate(126 405) scale(.36)"/>
+  <use href="#stone" transform="translate(480 344) scale(.6)"/>
+  <use href="#plan" transform="translate(500 166) scale(.6)"/>
+  <use href="#glint" x="86" y="161"/>
+  <use href="#glint" x="308" y="78"/>
+  <use href="#glint" x="454" y="75"/>
+  <use href="#glint" x="510" y="283"/>
+  <use href="#glint" x="73" y="401"/>
+</svg>

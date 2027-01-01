@@ -1,0 +1,78 @@
+.climate {
+   display: grid;
+   gap: 6px;
+   padding-top: 12px;
+   margin-top: 14px;
+   border-top: 1px solid var(--line);
+   font-variant-numeric: tabular-nums;
+}
+.climate .row {
+   gap: 8px;
+}
+.climate time {
+   font-size: 16px;
+   font-weight: 550;
+   color: var(--green);
+}
+.climate .select select {
+   min-height: 36px;
+   height: 36px;
+   padding-left: 10px;
+   font-size: 13px;
+}
+.climate-presets {
+   display: grid;
+   grid-template-columns: repeat(4, minmax(0, 1fr));
+   gap: 4px;
+}
+.climate .climate-presets button {
+   height: 56px;
+   flex-direction: column;
+   gap: 4px;
+   font-size: 12px;
+   background: var(--surface);
+}
+.animate-weather {
+   font-size: 13px;
+   cursor: pointer;
+}
+.animate-weather input {
+   margin: 0;
+   min-height: 0;
+   width: 16px;
+   height: 16px;
+   accent-color: var(--green);
+   cursor: pointer;
+}
+.climate-reset {
+   width: 100%;
+   margin-top: 12px;
+   font-size: 13px;
+}
+@media (forced-colors: none) {
+   .climate .time-slider {
+      appearance: none;
+      background: transparent center / 100% 8px no-repeat;
+      border: 0;
+   }
+   .time-slider::-webkit-slider-thumb {
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid var(--bg);
+   }
+   .time-slider::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid var(--bg);
+   }
+}
+@media (max-width: 355px) {
+   .climate-presets {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}

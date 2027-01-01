@@ -5,58 +5,31 @@
 <h1 align="center">Blocksmith</h1>
 
 <p align="center">
-  <strong>Diseña construcciones para Minecraft Java con tu agente de IA.</strong><br>
-  Recorre el modelo en 3D y sigue el plano por capas o expórtalo a Litematica.
+  <strong>Diseña construcciones para Minecraft con ayuda de IA.</strong><br>
+  Explora tus ideas en 3D y llévalas al juego.
 </p>
 
 <p align="center">
-  <a href="https://github.com/jtorressmx/blocksmith/releases"><img src="https://img.shields.io/github/downloads/jtorressmx/blocksmith/total?label=Descargas&amp;color=398338" alt="Descargas de Blocksmith"></a>
-  <a href="https://github.com/jtorressmx"><img src="https://img.shields.io/badge/GitHub-jtorressmx-24292f?logo=github&amp;logoColor=white" alt="jtorressmx en GitHub"></a>
+  <a href="https://github.com/jtorressmx/blocksmith/releases/latest"><strong>Descargar para Windows x64</strong></a><br>
+  Última versión publicada: v2.2.0 para Minecraft Java.
 </p>
 
-<p align="center">
-  <strong>Blocksmith v2.2.0 para Windows x64</strong><br>
-  <a href="https://github.com/jtorressmx/blocksmith/releases/download/v2.2.0/Blocksmith-Setup-2.2.0-x64.exe">Descargar instalador</a> · <a href="https://github.com/jtorressmx/blocksmith/releases/latest">Ver la última versión en GitHub</a>
-</p>
+Blocksmith es una herramienta no oficial para Minecraft. Mojang y Microsoft no la aprueban ni están asociados con ella.
 
-## Interfaz
+## Qué puedes hacer
 
-| Sección                   | Qué puedes hacer                                                                         |
-| ------------------------- | ---------------------------------------------------------------------------------------- |
-| **Proyectos y Favoritos** | Crea una construcción, importa un archivo `.litematic` o guarda tus proyectos favoritos. |
-| **Materiales**            | Busca los bloques del proyecto por nombre o ID y consulta cuántos necesitas.             |
-| **Ajustes**               | Personaliza los controles, el idioma de los bloques y los conectores MCP de tus agentes. |
-| **Vista 3D**              | Gira el modelo, camina por su interior o atraviesa paredes en vuelo libre.               |
-| **Guía por capas**        | Sigue el plano nivel a nivel y marca cada capa al completarla.                           |
+- **Diseña con IA.** Describe lo que quieres construir y revisa el resultado.
+- **Explora en 3D.** Recorre la construcción a pie o en vuelo. Usa zonas y puntos de referencia para moverte por el plano.
+- **Construye a tu ritmo.** Consulta los materiales y sigue la guía capa por capa. Exporta el plano cuando esté listo para llevarlo a Minecraft.
 
-Para cargar los bloques y las texturas originales, inicia al menos una vez la versión de Minecraft Java que quieras usar desde el Launcher.
+La rama `development` añade compatibilidad con **Minecraft Bedrock** y permite ver cómo avanza una construcción en directo.
 
-## Construir por alturas
+## Para empezar
 
-Abre **Ajustes → Crear con IA**, conecta tu aplicación y reiníciala. La conexión incluye la guía de arquitectura. Puedes pedirle algo como «Crea una casa junto al mar con una bodega seis bloques más abajo y una escalera desde la cocina».
+Crea un proyecto y abre **Ajustes → Crear con IA** para conectar tu asistente. Prueba con algo sencillo, como «Diseña una cabaña junto a un lago».
 
-En los proyectos nuevos, Blocksmith propone **Y 64** para los bloques del terreno. Si la planta baja tiene el suelo en Y 64, los pies quedan en Y 65 y el suelo de esa bodega en Y 58. Puedes construir directamente por debajo del terreno. El suelo virtual evita caídas fuera de la construcción y queda fuera de la lista de materiales y de la exportación. Construye pisos y escaleras reales para recorrer el plano en Minecraft.
+## Licencia y contribuciones
 
-En la vista 3D, abre **Capa superior** y escribe la altura que quieres dejar visible. Para ver la bodega desde arriba, corta justo debajo del techo. Al abrir la guía desde el corte, empezarás en la última capa ocupada visible. La guía omite las capas vacías.
+El código propio de esta rama se distribuye bajo la [licencia de uso no comercial de Blocksmith](LICENSE). Las copias distribuidas previamente bajo GNU GPL v3 conservan sus permisos. Los recursos y las dependencias de terceros mantienen sus propias licencias.
 
-Los proyectos anteriores con bloques y los planos importados sin la referencia de Blocksmith conservan sus coordenadas. Al exportar un proyecto nuevo a Litematica, el punto de colocación corresponde a Y 64 del plano. Los sótanos quedan debajo de ese punto.
-
-## Organizar una construcción por zonas
-
-Puedes pedirle a la IA «Divide el castillo en murallas, patio y torre. Marca la entrada y el acceso a la torre. Construye solo el patio y deja espacio para conectar las otras zonas». Después puedes referirte a cada lugar por su nombre.
-
-En **Zonas y puntos**, selecciona una zona para aislarla o un punto para visitar esa posición. La guía registra por separado las capas completadas de cada zona. La plantilla **Cabaña del bosque** incluye tres etapas y puntos junto al porche, los cofres y la chimenea.
-
-Para compartir la distribución, exporta el mapa `.bsmap`. Incluye los nombres, las coordenadas y las notas de todos los lugares. Revisa las anotaciones si quieres mantener alguna ubicación en secreto. Para compartir los bloques de una zona o de todo el proyecto, exporta un `.litematic`.
-
-Los mapas nuevos requieren **Blocksmith 2.1.0** como mínimo para importarlos. Puedes crear un proyecto vacío a partir de un mapa compatible o reemplazar los lugares de un proyecto existente. Los bloques y las entidades se conservan. El archivo de mapa no incluye el progreso de la guía.
-
-## Licencia
-
-El código propio de Blocksmith se distribuye bajo la Licencia Pública General de GNU, versión 3 (GPLv3). Consulta [LICENSE](LICENSE) para ver los términos completos. Las dependencias y los recursos de terceros conservan sus propias licencias y avisos.
-
-Las versiones oficiales se publican en el repositorio de Blocksmith. Las compilaciones de terceros no deben presentarse como versiones oficiales.
-
-## Contribuciones
-
-Por el momento, Blocksmith no acepta contribuciones externas.
+Las versiones oficiales se publican en este repositorio. Por el momento, Blocksmith no acepta contribuciones externas.

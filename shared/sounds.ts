@@ -15,4 +15,7 @@ export const effects = {
 
 export type SoundEvent = (typeof effects)[keyof typeof effects] | `block.${string}.step`;
 
-export type InteractionEvent = `block.${string}.${string}` | `entity.${string}.ambient`;
+export type InteractionEvent =
+   | `block.${string}.${string}`
+   | `entity.${string}.ambient`
+   | `entity.${'item_frame' | 'glow_item_frame'}.${'rotate_item' | 'add_item' | 'remove_item'}`;

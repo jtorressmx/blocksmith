@@ -1,0 +1,52 @@
+.display-options label {
+   cursor: pointer;
+   padding-block: 12px;
+}
+.display-options svg {
+   display: none;
+}
+.display-options label:first-child {
+   padding-top: 0;
+}
+.display-options label:not(:last-child) {
+   border-bottom: 1px solid var(--line);
+}
+.display-options label:last-child {
+   padding-bottom: 0;
+}
+.display-options input {
+   cursor: pointer;
+   flex: none;
+   width: 18px;
+   height: 18px;
+   min-height: 0;
+   margin: 0;
+   accent-color: var(--green);
+}
+.dynamic-light {
+   cursor: pointer;
+   margin-top: 12px;
+   padding-top: 12px;
+   border-top: 1px solid var(--line);
+}
+.display-settings small {
+   display: block;
+   font-size: 13px;
+   font-weight: 400;
+   margin-top: 2px;
+}
+.display-settings label {
+   font-weight: 550;
+}
+.display-settings input {
+   order: 1;
+   margin-left: auto;
+}
+.display-settings svg {
+   display: block;
+   color: var(--muted);
+   transition: color var(--motion);
+}
+.display-settings label:is(:hover, :has(:checked)) svg {
+   color: var(--green);
+}

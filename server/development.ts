@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 
-import { database } from './core/database.ts';
+import { database } from './core/projects/database.ts';
 
 /** Share the HTTP listener with Vite and signal local or external SQLite commits.
  * @param server Loopback HTTP server that owns the update socket.

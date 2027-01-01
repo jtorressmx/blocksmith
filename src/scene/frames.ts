@@ -2,10 +2,12 @@
  * Coalesce redraws and cursor checks and start a fresh clock after a pause.
  * @param paint Receives bounded simulation seconds, active elapsed seconds, a redraw flag
  * and a cursor check flag. Returns true while navigation or climate needs another frame.
+ * @param onFailure Called without arguments when drawing fails and scheduling stops.
  * @returns A pausable scheduler that sleeps when the scene is idle.
  */
 export function frameScheduler(
-   paint: (seconds: number, elapsed: number, dirty: boolean, inspect: boolean) => boolean
+   paint: (seconds: number, elapsed: number, dirty: boolean, inspect: boolean) => boolean,
+   onFailure: () => void
 ) {
    let requested = 0;
    let previous = 0;
@@ -14,7 +16,7 @@ export function frameScheduler(
    let pointer = false;
 
    /**
-    * Consume pending changes and optionally schedule further motion.
+    * Consume pending changes and stop a broken renderer before requesting recovery.
     * @param now Animation timestamp in milliseconds.
     * @returns Nothing.
     */
@@ -26,7 +28,13 @@ export function frameScheduler(
       const changed = dirty;
       const check = pointer;
       dirty = pointer = false;
-      if (paint(seconds, elapsed, changed, check)) request();
+      try {
+         if (paint(seconds, elapsed, changed, check)) request();
+      } catch {
+         dispose();
+         onFailure();
+         return;
+      }
       if (!requested) previous = 0;
    }
 

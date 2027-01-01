@@ -1,4 +1,7 @@
 import type { Layers } from './layers.ts';
+import type { Overworld } from './overworld.ts';
+import type { Edition } from './versions.ts';
+import type { ModelReference, WorkshopPalette } from './workshop-placement.ts';
 
 export type Point = [number, number, number];
 export type Corners = { from: Point; to: Point };
@@ -49,19 +52,25 @@ export type Model = {
    lightMask?: number;
 };
 
-export type Installation = { id: string; dataVersion: number; source: string; count: number };
+export type Installation = { id: string; release: string; source: string; count: number } & (
+   { edition: 'java'; dataVersion: number } | { edition: 'bedrock'; blockVersion: number }
+);
 
 export type BlockInfo = {
    id: string;
    name: string;
    properties: Record<string, string[]>;
    defaults: Record<string, string>;
+   bedrock?: Pick<BlockInfo, 'id' | 'properties' | 'defaults'>;
 };
 
 export type Project = {
+   world?: Overworld;
    id: string;
    name: string;
    version: string;
+   edition: Edition;
+   release: string;
    updated: number;
    created: number;
    count: number;
@@ -71,14 +80,45 @@ export type Project = {
    canUndo: boolean;
 };
 
-export const species = ['cow', 'pig', 'sheep', 'chicken', 'cat', 'villager'] as const;
-export type Entity = { id: (typeof species)[number]; position: Point; yaw: number };
+export const species = [
+   'cow',
+   'pig',
+   'sheep',
+   'chicken',
+   'cat',
+   'villager',
+   'armor_stand',
+   'minecart',
+   'bee',
+   'wolf',
+   'iron_golem',
+   'snow_golem',
+   'horse',
+   'goat',
+   'rabbit',
+   'fox',
+] as const;
+export type Mob = { id: (typeof species)[number]; position: Point; yaw: number };
+export const frames = ['item_frame', 'glow_item_frame'] as const;
+export const facings = ['down', 'up', 'north', 'south', 'west', 'east'] as const;
+export type Frame = {
+   id: (typeof frames)[number];
+   position: Point;
+   facing: (typeof facings)[number];
+   item?: string;
+   rotation?: number;
+};
+export type Entity = Mob | Frame;
+export type Figure = Entity | { model: ModelReference; position: Point; yaw: number };
 
 export type Build = Project & {
+   excavated?: number[];
+   builtWithMcp?: string;
    layers?: Layers;
    map?: ProjectMap;
    agentPlaces?: string[];
-   entities?: Entity[];
+   entities?: Figure[];
+   workshop?: WorkshopPalette;
    guideRevision?: number;
    support?: SupportReview;
    stackSizes?: Record<string, number>;

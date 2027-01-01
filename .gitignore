@@ -3,8 +3,8 @@ dist/
 .data/
 .desktop/
 release/
-/AGENTS.md
 .env
 .env.*
+/.mcp.json
 *.tsbuildinfo
 *.log

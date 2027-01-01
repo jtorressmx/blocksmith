@@ -1,0 +1,129 @@
+.sound-info dt {
+   white-space: nowrap;
+}
+.sound-info dd {
+   overflow-wrap: anywhere;
+}
+.sound-shape {
+   margin: 14px 0 0;
+   position: relative;
+   color: var(--muted);
+}
+.sound-shape svg {
+   display: block;
+   width: 100%;
+   height: 48px;
+}
+.sound-shape i {
+   position: absolute;
+   top: 0;
+   height: 48px;
+   width: 2px;
+   background: var(--green);
+}
+.sound-shape figcaption {
+   font-size: 12px;
+   text-align: end;
+   font-variant-numeric: tabular-nums;
+}
+.sound-library > .select,
+.sound-library select {
+   width: 100%;
+   font-weight: 600;
+   font-size: 16px;
+}
+.model-inspector .sound-library > p,
+.sound-takes {
+   margin-top: 14px;
+}
+.sound-source,
+.sound-layers {
+   display: flex;
+   align-items: center;
+   gap: 4px;
+}
+.sound-layers {
+   flex-wrap: wrap;
+   column-gap: 12px;
+   font-size: 13px;
+   color: var(--muted);
+}
+.sound-takes .cue-row {
+   padding-block: 6px;
+}
+.sound-takes .cue-row + .cue-row {
+   border-top: 1px solid var(--line);
+   padding-top: 12px;
+}
+.workshop-volume {
+   inset: calc(var(--caption-height) + 56px) var(--workshop-gutter) auto auto;
+   margin: 0;
+   padding: 12px;
+   width: min(310px, 92vw);
+   border: 1px solid var(--line);
+   background: var(--panel);
+   border-radius: var(--radius);
+   box-shadow: var(--shadow);
+}
+@media (max-width: 380px) {
+   .workshop-volume {
+      top: calc(var(--caption-height) + 82px);
+   }
+}
+.sound-warning {
+   position: absolute;
+   top: calc(var(--caption-height) + 60px);
+   right: var(--workshop-gutter);
+   max-width: min(320px, 90vw);
+   z-index: 2;
+   padding: 10px;
+   background: var(--panel);
+   color: var(--warning);
+   pointer-events: none;
+}
+.workshop-mix {
+   gap: 10px;
+   font-size: 13px;
+   color: var(--muted);
+   font-variant-numeric: tabular-nums;
+}
+
+.workshop-mix input {
+   width: 0;
+   flex: 1;
+   min-height: 32px;
+}
+.motion-player > .select:not(:first-child) {
+   margin-top: 8px;
+}
+.motion-player > .select:not(:first-child) select {
+   font-size: 14px;
+   font-weight: 500;
+   min-height: 36px;
+}
+.workshop-mix button,
+.cue-listen {
+   min-width: 36px;
+   min-height: 36px;
+   border-radius: var(--small);
+   color: var(--muted);
+}
+.workshop-mix button:hover,
+.cue-listen:hover {
+   background: var(--hover);
+}
+.workshop-mix button[aria-pressed='true'],
+.cue-listen {
+   color: var(--green);
+   background: var(--accent-surface);
+}
+.cue-row .motion-marker {
+   min-width: 0;
+   flex: 1;
+}
+.cue-row + .cue-row {
+   margin-top: 6px;
+}
+.cue-row .motion-marker small.cue-name {
+   color: var(--green);
+}

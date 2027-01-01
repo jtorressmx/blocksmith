@@ -1,4 +1,15 @@
-import { Layers, Minus, Navigation2, Plus, Scan } from 'lucide-react';
+import {
+   Box,
+   ChevronLeft,
+   ChevronRight,
+   Grid3x3,
+   Layers2,
+   Minus,
+   Navigation2,
+   Plus,
+   Scan,
+   X,
+} from 'lucide-react';
 import {
    useContext,
    useEffect,
@@ -9,16 +20,18 @@ import {
    useState,
 } from 'react';
 
-import type { Build, Point } from '../../shared/types.ts';
-import { blockLabel, BlockNames } from '../blockNames.ts';
-import { message } from '../client.ts';
-import { Swatch } from '../Swatch.tsx';
-import { address } from './levels.ts';
+import type { Build, Point } from '@shared/types.ts';
+import { blockLabel, BlockNames } from '@/blocks/blockNames.ts';
+import { message } from '@/api/client.ts';
+import { Swatch } from '@/blocks/Swatch.tsx';
+import { number } from '@/app/workspace.ts';
+import { address, position } from './levels.ts';
 import { paint } from './paint.ts';
 import {
    type Camera,
    type Cell,
    fit,
+   fitLayer,
    focus,
    type Grid,
    hit,
@@ -36,6 +49,7 @@ type Drag = { id: number; x: number; y: number; start: Camera; moved: boolean };
  * @param props.grid Precomputed project index.
  * @param props.height Selected Y coordinate.
  * @param props.highlight Optional block ID to isolate.
+ * @param props.clearHighlight Removes the current material filter. Takes no inputs.
  * @param props.target Optional area to center without selecting a block.
  * @param props.pick Receives the clicked or keyboard-confirmed map coordinates.
  * @returns A navigable layer map with orientation, height and the selected block.
@@ -46,6 +60,7 @@ export function Plan({
    grid,
    height,
    highlight,
+   clearHighlight,
    target,
    pick,
 }: {
@@ -54,12 +69,15 @@ export function Plan({
    grid: Grid;
    height: number;
    highlight: string;
+   clearHighlight: () => void;
    target?: Point;
    pick?: (at: Point) => void;
 }) {
    const canvas = useRef<HTMLCanvasElement>(null);
    const drag = useRef<Drag | null>(null);
    const pending = useRef<number | null>(null);
+   const [lines, setLines] = useState(true);
+   const [reference, showReference] = useState(false);
    const [images, load] = useState<Awaited<ReturnType<typeof sprites>>>();
    const [error, fail] = useState('');
    const [frame, resize] = useState({ width: 0, height: 0 });
@@ -74,7 +92,29 @@ export function Plan({
    });
    const view = useMemo(() => project(grid, frame, camera), [grid, frame, camera]);
    const cells = grid.levels.get(height)?.cells;
+   const lower = grid.levels.get(height - 1)?.cells;
+   const matches = useMemo(() => {
+      const keys: number[] = [];
+      if (highlight && cells) {
+         for (const [key, at] of cells) if (grid.names[at] === highlight) keys.push(key);
+         keys.sort((a, b) => a - b);
+      }
+      return keys;
+   }, [cells, grid, highlight]);
+   const selected = cursor ? matches.indexOf(address(cursor.x, cursor.z)) : -1;
+   const [previousHighlight, remember] = useState(highlight);
+   if (previousHighlight !== highlight) {
+      remember(highlight);
+      if (matches.length && selected < 0) {
+         const point = position(matches[0]);
+         select(point);
+         if (view.zoom > 1) pan(focus(grid, point.x + 0.5, point.z + 0.5, view.zoom));
+      }
+   }
    const index = cursor && cells?.get(address(cursor.x, cursor.z));
+   const worldX = cursor && cursor.x + grid.offset[0];
+   const worldY = height + grid.offset[1];
+   const worldZ = cursor && cursor.z + grid.offset[2];
    const titles = useContext(BlockNames);
    const name = blockLabel(titles, index === undefined ? 'minecraft:air' : grid.names[index]);
    const properties =
@@ -117,11 +157,16 @@ export function Plan({
       const source = grid.context ?? grid;
       const visible = source.levels.get(height)?.cells;
       if (visible)
-         paint(node, view, visible, source.names, images, highlight, cursor, grid.context && cells);
+         paint(node, view, visible, source.names, images, highlight, cursor, {
+            lines,
+            active: grid.context && cells,
+            below: reference && lower ? source.levels.get(height - 1)?.cells : undefined,
+            zoneBelow: grid.context && lower,
+         });
    });
    useLayoutEffect(() => {
       pending.current ??= requestAnimationFrame(draw);
-   }, [cells, frame, view, grid, height, images, highlight, cursor]);
+   }, [cells, frame, view, grid, height, images, highlight, cursor, lines, reference]);
    useEffect(() => {
       const node = canvas.current;
       if (!node) return;
@@ -168,6 +213,27 @@ export function Plan({
          });
       }
    }
+   /** Reveal a matching block, keeping fitted plans still and magnifying tiny cells.
+    * @param step Direction through the highlighted positions in reading order.
+    * @returns Nothing. Traversal wraps at either end of the list.
+    */
+   function locate(step: -1 | 1) {
+      if (!matches.length) return;
+      const start = selected < 0 && step < 0 ? 0 : selected;
+      const point = position(matches[(start + step + matches.length) % matches.length]);
+      select(point);
+      const zoom = view.unit < 20 ? (view.zoom * 20) / view.unit : view.zoom;
+      if (zoom > 1) pan(focus(grid, point.x + 0.5, point.z + 0.5, zoom));
+   }
+   /** Frame this layer and restore a visible selection if the previous cell is empty. No inputs.
+    * @returns Nothing. Coordinate picking remains under manual control.
+    */
+   function frameLayer() {
+      pan(fitLayer(grid, view, height));
+      if (pick || index !== undefined) return;
+      const first = matches[0] ?? cells?.keys().next().value;
+      if (first !== undefined) select(position(first));
+   }
    /** Scale the plan in small steps around the current view center.
     * @param factor Multiplicative change to zoom.
     * @returns Nothing.
@@ -182,21 +248,30 @@ export function Plan({
                <Navigation2 size={17} />
                Norte
             </span>
-            <span className="map-height row">
-               <Layers size={17} />Y {height}
-            </span>
-            <div className="map-block grow row" aria-live="polite">
-               {!error && index !== undefined && (
-                  <Swatch build={build} state={build.palette[index]} />
-               )}
-               {cursor && (
-                  <span>
-                     X {cursor.x} · Z {cursor.z}
-                  </span>
-               )}
-               <bdi className={'ellipsis ' + (error ? 'error' : 'muted')} title={error || block}>
-                  {error || block}
-               </bdi>
+            <div className="map-layers row" role="group" aria-label="Vista del plano">
+               <button
+                  className="icon"
+                  title="Cuadrícula"
+                  aria-label="Cuadrícula"
+                  aria-pressed={lines}
+                  onClick={() => setLines(!lines)}
+               >
+                  <Grid3x3 size={17} />
+               </button>
+               <button
+                  aria-label="Mostrar capa inferior"
+                  title={
+                     lower
+                        ? 'Mostrar los bloques en Y ' + (worldY - 1)
+                        : 'No hay bloques en Y ' + (worldY - 1)
+                  }
+                  aria-pressed={!!lower && reference}
+                  disabled={!lower}
+                  onClick={() => showReference(!reference)}
+               >
+                  <Layers2 size={17} />
+                  <span>Capa inferior</span>
+               </button>
             </div>
             <div className="map-zoom row" role="group" aria-label="Escala del plano">
                <button
@@ -208,7 +283,14 @@ export function Plan({
                >
                   <Minus size={17} />
                </button>
-               <span>{Math.round(view.zoom * 100)}%</span>
+               <button
+                  title="Ajustar al plano completo (0)"
+                  aria-label="Ajustar al plano completo"
+                  aria-keyshortcuts="0"
+                  onClick={() => pan(fit(grid))}
+               >
+                  {number(Math.round(view.zoom * 100))}%
+               </button>
                <button
                   className="icon"
                   title="Acercar plano"
@@ -220,9 +302,9 @@ export function Plan({
                </button>
                <button
                   className="icon"
-                  title="Ajustar al plano completo"
-                  aria-label="Ajustar al plano completo"
-                  onClick={() => pan(fit(grid))}
+                  title="Enfocar capa actual"
+                  aria-label="Enfocar capa actual"
+                  onClick={frameLayer}
                >
                   <Scan size={17} />
                </button>
@@ -232,8 +314,8 @@ export function Plan({
             <canvas
                ref={canvas}
                tabIndex={0}
-               aria-label={`Plano de la capa Y ${height}. X crece hacia la derecha y Z hacia abajo. Selecciona con clic o flechas, arrastra para desplazar y usa la rueda para cambiar la escala.`}
-               aria-description={cursor && `X ${cursor.x}, Y ${height}, Z ${cursor.z}. ${block}`}
+               aria-label={`Plano de la capa Y ${worldY}. X crece hacia la derecha y Z hacia abajo. Selecciona con clic o flechas, arrastra para desplazar y usa la rueda para cambiar la escala.`}
+               aria-description={cursor && `X ${worldX}, Y ${worldY}, Z ${worldZ}. ${block}`}
                onPointerDown={(e) => {
                   if (!e.isPrimary || e.button !== 0 || drag.current) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -308,6 +390,58 @@ export function Plan({
                   );
                }}
             />
+         </div>
+         <div className="plan-footer row">
+            <div className="map-block grow" aria-live="polite">
+               {index !== undefined ? (
+                  <Swatch build={build} state={build.palette[index]} />
+               ) : (
+                  <Box size={26} className="muted" aria-hidden="true" />
+               )}
+               <bdi className={'ellipsis ' + (error ? 'error' : '')} title={error || block}>
+                  {error || (cursor ? name : 'Selecciona un bloque')}
+               </bdi>
+               <div className="row muted">
+                  <span>X {worldX ?? '—'}</span>
+                  <span>Y {worldY}</span>
+                  <span>Z {worldZ ?? '—'}</span>
+               </div>
+            </div>
+            {highlight && (
+               <div
+                  className="map-matches row"
+                  role="group"
+                  aria-label={'Localizar ' + blockLabel(titles, highlight)}
+               >
+                  <button
+                     className="icon"
+                     title="Bloque anterior"
+                     aria-label="Bloque anterior"
+                     onClick={() => locate(-1)}
+                  >
+                     <ChevronLeft size={18} />
+                  </button>
+                  <span aria-live="polite">
+                     {selected < 0 ? '—' : number(selected + 1)} / {number(matches.length)}
+                  </span>
+                  <button
+                     className="icon"
+                     title="Bloque siguiente"
+                     aria-label="Bloque siguiente"
+                     onClick={() => locate(1)}
+                  >
+                     <ChevronRight size={18} />
+                  </button>
+                  <button
+                     className="icon"
+                     title="Quitar resaltado (Esc)"
+                     aria-label="Quitar resaltado"
+                     onClick={clearHighlight}
+                  >
+                     <X size={17} />
+                  </button>
+               </div>
+            )}
          </div>
       </div>
    );

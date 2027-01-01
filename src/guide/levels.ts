@@ -1,5 +1,5 @@
-import { quantity } from '../../shared/materials.ts';
-import type { Build, Zone } from '../../shared/types.ts';
+import { quantity } from '@shared/materials.ts';
+import type { Build, Zone } from '@shared/types.ts';
 
 export type Level = { cells: Map<number, number>; counts: Map<string, number> };
 
@@ -10,6 +10,15 @@ export type Level = { cells: Map<number, number>; counts: Map<string, number> };
  */
 export function address(x: number, z: number) {
    return z * 65536 + x;
+}
+
+/** Recover signed world coordinates from a packed layer cell.
+ * @param key Address returned by the layer index.
+ * @returns The horizontal position of that cell.
+ */
+export function position(key: number) {
+   const x = (key << 16) >> 16;
+   return { x, z: (key - x) / 65536 };
 }
 
 /** Group occupied levels and required items, keeping generated parts available as filters.

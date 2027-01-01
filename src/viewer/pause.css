@@ -1,0 +1,263 @@
+.dialog-menu {
+   --menu-width: 420px;
+   width: min(96vw, var(--menu-width));
+   max-width: none;
+   max-height: calc(var(--workspace-height) - 12px);
+   background: transparent;
+   border: 0;
+   border-radius: 0;
+   box-shadow: none;
+   overscroll-behavior: contain;
+}
+.dialog-menu::backdrop {
+   background: var(--pause-backdrop);
+   backdrop-filter: blur(3px);
+}
+.dialog-menu .dialog-body {
+   padding: 10px;
+   gap: 8px;
+}
+.dialog-menu .dialog-body > .row:first-child {
+   margin: 0 0 6px;
+   text-align: center;
+}
+.dialog-menu h2 {
+   font: 700 36px/1.1 var(--brand);
+}
+.pause-settings {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+   gap: inherit;
+}
+.pause-settings > :first-child:nth-last-child(3),
+.pause-settings > [value='layers']:nth-child(odd) {
+   grid-column: 1 / -1;
+}
+.pause-live {
+   min-width: 0;
+   margin: 10px 0 0;
+   padding: 10px 0 0;
+   border: 0;
+   border-top: 1px solid color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.pause-live legend {
+   margin-inline: auto;
+   padding-inline: 12px;
+   font: 700 15px/1.2 var(--display);
+}
+dialog.dialog-menu :is(button, .btn),
+.dialog-menu .placement-directions label,
+.viewport[data-immersive='true'] > :is(.player-position, .block-hit, .live-status),
+.viewport .immersive-tools button {
+   --face: var(--surface);
+   border-radius: calc(var(--small) / 2);
+   border: 2px solid var(--bg);
+   border-top-color: color-mix(in srgb, var(--face) 75%, var(--ink));
+   border-bottom: 5px solid color-mix(in srgb, var(--face) 45%, var(--bg));
+   background: var(--face);
+   font-family: var(--display);
+   font-weight: 700;
+}
+.viewport .immersive-tools {
+   background: none;
+   border: 0;
+   box-shadow: none;
+   padding: 0;
+   gap: 8px;
+}
+.viewport .immersive-tools button {
+   width: 44px;
+   height: 48px;
+}
+.viewport .live-status p {
+   font-weight: 500;
+}
+.dialog-menu .btn {
+   height: 48px;
+   font-size: 17px;
+   line-height: normal;
+}
+.dialog-menu .btn.primary {
+   --face: var(--green);
+}
+.dialog-menu button[aria-pressed='true'],
+.dialog-menu .placement-directions label:has(:checked) {
+   --face: var(--accent-surface);
+   border-color: var(--green);
+   color: var(--green);
+}
+.dialog-menu :is(button:enabled, a, .placement-directions label):hover,
+.immersive-tools button:hover {
+   outline: 1px solid var(--muted);
+   outline-offset: 0;
+}
+.dialog-menu :is(button, a, input, select):focus-visible,
+.dialog-menu .placement-directions label:has(:focus-visible),
+.immersive-tools button:focus-visible {
+   outline: 2px solid var(--ink);
+   outline-offset: 1px;
+}
+.dialog-menu :is(button:enabled, a.btn):active,
+.immersive-tools button:active {
+   border-bottom-width: 2px;
+   padding-top: 3px;
+}
+.dialog-menu[data-submenu] {
+   --menu-width: 536px;
+}
+.dialog-menu:has(.key-bindings) {
+   --menu-width: 744px;
+}
+.dialog-menu[data-submenu] .dialog-body {
+   max-height: inherit;
+   grid-template-rows: auto minmax(0, 1fr) auto;
+   grid-template-columns: minmax(0, 1fr);
+}
+.pause-content {
+   background: var(--panel);
+   border: 2px solid var(--bg);
+   border-top-color: var(--line);
+   border-radius: calc(var(--small) / 2);
+   padding: 16px;
+   overflow: auto;
+   overscroll-behavior: contain;
+   scroll-padding: 12px;
+   font: 500 15px/1.35 var(--display);
+}
+.dialog-menu .pause-content .btn {
+   height: 40px;
+   padding: 0 10px;
+   font-size: 15px;
+}
+.pause-content :is(input[type='number'], .select select, .placement-preview) {
+   border-radius: calc(var(--small) / 2);
+}
+.pause-content .climate:first-child {
+   margin: 0;
+   border: none;
+   padding: 0;
+}
+.pause-content .climate {
+   gap: 8px;
+   margin-top: 12px;
+}
+.pause-content .climate-presets {
+   gap: 7px;
+}
+.pause-content .climate-presets button {
+   position: relative;
+   font-size: 14px;
+   height: 60px;
+}
+.pause-content .climate-presets button[aria-pressed='true']::after {
+   content: '';
+   position: absolute;
+   top: 6px;
+   right: 8px;
+   width: 5px;
+   height: 9px;
+   border: solid currentColor;
+   border-width: 0 2px 2px 0;
+   transform: rotate(45deg);
+}
+.pause-content .animate-weather {
+   min-height: 32px;
+}
+.pause-content .climate-reset {
+   height: 40px;
+   font-size: 15px;
+}
+.pause-content .climate .row > button,
+.pause-content .sound-level .icon {
+   width: 40px;
+   height: 40px;
+   color: var(--ink);
+}
+.pause-content .climate .select select {
+   height: 40px;
+   font-size: 14px;
+}
+.pause-content .climate time {
+   flex: 1 0 5ch;
+}
+.pause-content .percentage {
+   grid-template-columns: 90px minmax(0, 1fr) 52px;
+   font-size: 15px;
+}
+.pause-content input[type='range'] {
+   height: 32px;
+   border-radius: calc(var(--small) / 2);
+}
+.pause-content .binding-hint button,
+.pause-content .map-coordinates legend button {
+   min-height: 36px;
+   padding-inline: 10px;
+   font-size: 14px;
+}
+.pause-content .binding-groups .row {
+   font-weight: 500;
+   min-height: 40px;
+}
+.pause-content .binding-groups .btn[data-conflict='blocked'] {
+   border-color: var(--error);
+}
+.pause-content .binding-groups .btn[data-conflict='shared'] {
+   border-color: var(--warning);
+}
+.dialog-menu .pause-content .placement {
+   gap: 12px;
+}
+.pause-content .actions .btn {
+   flex-grow: 1;
+}
+@media (max-width: 440px), (max-height: 610px) {
+   .dialog-menu .btn {
+      padding-inline: 6px;
+      font-size: 15px;
+      height: clamp(38px, 10vh, 46px);
+   }
+   .dialog-menu h2 {
+      font-size: 30px;
+   }
+   .dialog-menu .dialog-body > .row:first-child {
+      margin-bottom: 0;
+   }
+   .pause-content {
+      padding: 10px;
+   }
+   .pause-content .climate {
+      gap: 5px;
+   }
+   .pause-content .climate-presets button {
+      height: 54px;
+   }
+   .dialog-menu .pause-content .placement {
+      gap: 8px;
+   }
+}
+@media (max-width: 440px) {
+   .pause-content .climate-presets {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+   .pause-content .climate-presets button {
+      flex-direction: row;
+      height: 44px;
+   }
+   .pause-content .climate .row {
+      flex-wrap: wrap;
+   }
+   .pause-content .climate .select select {
+      padding-inline: 6px 24px;
+      font-size: 13px;
+   }
+   .pause-content .climate .select svg {
+      right: 5px;
+   }
+   .pause-content .percentage {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 8px;
+   }
+   .pause-content .percentage input {
+      grid-area: 2 / 1 / 3 / -1;
+   }
+}

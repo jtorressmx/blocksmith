@@ -5,8 +5,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { z } from 'zod';
 
 import { development } from './development.ts';
-import { handle, isolation } from './handler.ts';
-import { local } from './http.ts';
+import { handle, isolation } from './web/handler.ts';
+import { local } from './web/http.ts';
 
 const dev = process.argv.includes('--dev');
 const desktop = dev && process.argv.includes('--desktop');
@@ -22,9 +22,10 @@ if (!dev && !existsSync(new URL('../dist/index.html', import.meta.url))) {
 
 /** Convert a loopback HTTP request without buffering its upload or allowing host substitution.
  * @param req Untrusted HTTP request whose Host must match the configured port.
+ * @param signal Cancellation when the client closes a pending response.
  * @returns The absolute request, or undefined for an unsupported host, target or method.
  */
-function adapt(req: IncomingMessage): Request | undefined {
+function adapt(req: IncomingMessage, signal: AbortSignal): Request | undefined {
    const { host } = req.headers;
    if (host !== '127.0.0.1:' + port && host !== 'localhost:' + port) return;
    if (!req.url?.startsWith('/') || (req.method !== 'GET' && req.method !== 'POST')) return;
@@ -33,7 +34,12 @@ function adapt(req: IncomingMessage): Request | undefined {
       const value = req.headers[key];
       if (typeof value === 'string') headers.set(key, value);
    }
-   const init: RequestInit & { duplex: 'half' } = { method: req.method, headers, duplex: 'half' };
+   const init: RequestInit & { duplex: 'half' } = {
+      method: req.method,
+      headers,
+      duplex: 'half',
+      signal,
+   };
    if (req.method === 'POST') {
       const chunks = req.iterator({ destroyOnReturn: false });
       init.body = new ReadableStream<Uint8Array>(
@@ -68,7 +74,11 @@ const vite = dev ? await development(server, port) : null;
 server.on('request', async (req, res) => {
    for (const [key, value] of Object.entries(isolation)) res.setHeader(key, value);
    try {
-      const request = adapt(req);
+      const controller = new AbortController();
+      res.once('close', () => {
+         if (!res.writableEnded) controller.abort();
+      });
+      const request = adapt(req, controller.signal);
       if (!request) return res.writeHead(403).end();
       if (vite) {
          const url = new URL(request.url);
@@ -76,6 +86,7 @@ server.on('request', async (req, res) => {
          if (!url.pathname.startsWith('/api/')) return vite.middlewares(req, res);
       }
       const response = await handle(request);
+      if (controller.signal.aborted) return;
       const data = await response.bytes();
       res.writeHead(response.status, Object.fromEntries(response.headers)).end(data);
    } catch {

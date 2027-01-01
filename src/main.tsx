@@ -1,7 +1,11 @@
 import { createRoot } from 'react-dom/client';
 
+import '@/styles/theme.css';
+import '@/components/controls.css';
 import { App } from './App.tsx';
+import { applyTheme, readTheme } from '@/styles/theme.ts';
 
+applyTheme(readTheme());
 const name = document.title;
 const caption = location.protocol === 'app:' ? document.getElementById('window-title') : null;
 
@@ -15,7 +19,8 @@ function setTitle(title: string) {
 }
 
 if (import.meta.hot) {
-   const title = name + ' · Desarrollo';
+   const branch = import.meta.env.VITE_GIT_BRANCH;
+   const title = name + ' · Desarrollo' + (branch ? ' · ' + branch : '');
    setTitle(title);
    import.meta.hot.on('vite:afterUpdate', () => {
       setTitle(title + ' · Actualizado a las ' + new Date().toLocaleTimeString('es-MX'));

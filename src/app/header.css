@@ -1,0 +1,216 @@
+:root {
+   --app-header-height: 74px;
+}
+:root:has(#root > .top),
+#root:has(> .top) {
+   scroll-padding-top: calc(var(--app-header-height) + 6px);
+}
+.top {
+   position: sticky;
+   top: 0;
+   z-index: 4;
+   background: var(--header);
+   border-bottom: 1px solid var(--line);
+}
+.top > .wrap {
+   height: var(--app-header-height);
+   gap: clamp(12px, 3vw, 36px);
+}
+.top .current-space {
+   max-width: min(26vw, 260px);
+   color: var(--muted);
+   font-size: 13px;
+}
+.top .current-space[aria-current],
+.top .current-space:hover {
+   color: var(--green);
+}
+@media (max-width: 1020px) {
+   .top .brand span {
+      display: none;
+   }
+   .top > .wrap {
+      gap: 12px;
+   }
+}
+@media (max-width: 790px) {
+   :root:has(.top nav) {
+      --app-header-height: 104px;
+   }
+   .top > .wrap {
+      flex-wrap: wrap;
+      align-content: center;
+      row-gap: 0;
+   }
+   .top > .wrap nav {
+      order: 4;
+      flex-basis: 100%;
+      height: 40px;
+      justify-content: center;
+   }
+   .top .header-tools {
+      margin-left: auto;
+   }
+   .top .current-space {
+      max-width: calc(100% - 140px);
+   }
+   .top .brand:only-of-type span {
+      display: inline;
+   }
+}
+.top nav {
+   display: flex;
+   align-items: center;
+   flex: 1;
+   height: 100%;
+   gap: clamp(12px, 1.6vw, 24px);
+}
+.top a {
+   display: inline-flex;
+   align-items: center;
+   text-decoration: none;
+   gap: 9px;
+   color: inherit;
+   transition:
+      color var(--motion),
+      box-shadow var(--motion);
+}
+.brand {
+   font: 700 25px var(--brand);
+   letter-spacing: -0.04em;
+}
+.top nav a {
+   height: 100%;
+   padding-inline: 8px;
+   font-weight: 550;
+   color: var(--muted);
+   white-space: nowrap;
+}
+.top nav a:hover,
+.top nav a[aria-current] {
+   color: var(--green);
+}
+.top nav a[aria-current] {
+   box-shadow: inset 0 -3px var(--green);
+}
+.top .settings-trigger {
+   justify-content: center;
+   color: var(--muted);
+}
+.top .settings-trigger:hover {
+   color: var(--ink);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+   .settings-trigger svg {
+      transition: rotate var(--panel-motion);
+   }
+   .settings-trigger:hover svg {
+      rotate: 30deg;
+   }
+}
+@media (max-width: 680px) {
+   .brand {
+      font-size: 22px;
+   }
+   .brand img {
+      width: 30px;
+   }
+}
+@media (max-width: 500px) {
+   .brand span {
+      display: none;
+   }
+   .top nav a {
+      font-size: 13px;
+      padding-inline: 2px;
+   }
+}
+.header-tools {
+   display: flex;
+   flex: none;
+   align-items: center;
+   gap: 4px;
+}
+.header-tools .settings-trigger {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+}
+.header-tools .session-trigger {
+   anchor-name: --session-trigger;
+   position: relative;
+   color: var(--green);
+}
+.session-trigger span {
+   position: absolute;
+   top: 0;
+   right: 0;
+   min-width: 16px;
+   padding: 0 4px;
+   border-radius: 10px;
+   background: var(--green);
+   color: var(--header);
+   font-size: 11px;
+   font-weight: 700;
+   line-height: 16px;
+}
+.session-trigger:has(+ :popover-open) {
+   background: var(--accent-surface);
+}
+.session-popup:not(:popover-open) {
+   display: none;
+}
+.session-popup {
+   position: fixed;
+   position-anchor: --session-trigger;
+   inset: anchor(bottom) max(10px, min(anchor(right), 100vw - 435px)) auto auto;
+   margin: 6px 0;
+   position-try-fallbacks: flip-block;
+   width: min(425px, 100vw - 20px);
+   max-height: min(70dvh, 490px);
+   overflow: auto;
+   padding: 10px 16px;
+   border: 1px solid var(--line);
+   border-radius: var(--radius);
+   background: var(--panel);
+   color: var(--ink);
+   box-shadow: var(--shadow);
+}
+.session-popup > .row {
+   border-bottom: 1px solid var(--line);
+   padding-bottom: 6px;
+}
+.session-popup .icon {
+   width: 32px;
+   height: 32px;
+}
+@media (max-width: 640px) {
+   .top:has(.session-trigger) .brand span {
+      display: none;
+   }
+   .top:has(.session-trigger) > .wrap,
+   .top:has(.session-trigger) nav {
+      gap: 8px;
+   }
+   .header-tools:has(.session-trigger) .icon {
+      width: 32px;
+      height: 34px;
+   }
+}
+@media (max-width: 400px) {
+   .session-popup.agent-list li > .grow {
+      min-width: 100%;
+   }
+   .session-popup.agent-list li {
+      gap: 6px;
+   }
+}
+@media (max-width: 360px) {
+   .top:has(.session-trigger) .brand img {
+      width: 22px;
+   }
+   .top:has(.session-trigger) nav a {
+      font-size: 12px;
+      padding-inline: 0;
+   }
+}

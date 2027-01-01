@@ -1,8 +1,8 @@
 import { Color, LinearSRGBColorSpace, Vector3 } from 'three';
 
-import type { Build, Point } from '../../shared/types.ts';
-import { rasterizer } from '../scene/raster.ts';
-import { loadPalette } from '../scene/world.ts';
+import type { Build, Point } from '@shared/types.ts';
+import { rasterizer } from '@/scene/rendering/raster.ts';
+import { loadPalette } from '@/scene/world.ts';
 
 /** Project block footprints, submerged surfaces and front symbols for vertical plants.
  * @param build Project with a nonempty palette.

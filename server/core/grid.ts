@@ -1,27 +1,36 @@
 import type { Layers } from '../../shared/layers.ts';
 import { box, inside } from '../../shared/map.ts';
 import type { Zone } from '../../shared/types.ts';
-import { resources } from '../game/resources.ts';
-import { formatState, parse } from '../game/state.ts';
+import type { WorkshopPalette } from '../../shared/workshop-placement.ts';
+import { resources } from '../game/resources/resources.ts';
+import { formatState, parse } from '../game/states/state.ts';
+import type { groundFor } from '../world/storage.ts';
 import type { Blueprint } from './geometry.ts';
-import { MAX_BLOCKS, position, UserError } from './limits.ts';
+import { checkMapCell, MAX_BLOCKS, position, UserError } from './limits.ts';
 
 /**
  * Normalize block defaults and map explicit air to empty cells.
  * @param version Installed Java version.
  * @param state Block state string or air.
+ * @param workshop Frozen cube appearances available for this placement.
  * @returns Full and author-specified states, both empty for removal.
  */
-export function placement(version: string, state: string): [string, string] {
+export function placement(
+   version: string,
+   state: string,
+   workshop?: WorkshopPalette
+): [string, string] {
    if (/^(?:minecraft:)?(?:air|void_air|cave_air)$/.test(state.trim())) return ['', ''];
-   const block = parse(resources(version), state);
+   const block = parse(resources(version), state, workshop);
    return [block.canonical, formatState(block.entry.info.id, block.explicit)];
 }
 
 /** An editable sparse grid with one block per position. */
 export class Grid {
+   readonly workshop: WorkshopPalette;
    private readonly cells = new Map<number, [number, number, number, string, string]>();
    private readonly layers?: Layers;
+   private readonly ground?: ReturnType<typeof groundFor>;
    private readonly area?: ReturnType<typeof box>;
 
    /**
@@ -29,9 +38,17 @@ export class Grid {
     * @param source Build to load, with later placements winning overlaps and legacy coordinates preserved.
     * @param version Installation to validate against, omitted only for stored snapshots.
     * @param zone Optional restriction on subsequent writes including paired blocks.
+    * @param ground Base terrain and draft excavation mask.
     * @returns A mutable copy.
     */
-   constructor(source: Blueprint, version?: string, zone?: Zone) {
+   constructor(
+      source: Blueprint,
+      version?: string,
+      zone?: Zone,
+      ground?: ReturnType<typeof groundFor>
+   ) {
+      this.ground = ground;
+      this.workshop = { ...source.workshop };
       this.layers = source.layers;
       const cache = new Map<number, [string, string]>();
       for (const [x, y, z, index] of source.blocks) {
@@ -67,7 +84,39 @@ export class Grid {
     * @returns The current cell including its placement input, absent for air.
     */
    at(x: number, y: number, z: number) {
-      return this.cells.get(position(x, y, z));
+      const block = this.cells.get(position(x, y, z));
+      if (block || !this.ground) return block;
+      const state = this.ground.at(x, y, z);
+      if (!state) return;
+      const base: [number, number, number, string, string] = [x, y, z, state, state];
+      return base;
+   }
+
+   /** Validate a direct or implicit write against this project's layers, perimeter and zone.
+    * @param x East coordinate.
+    * @param y Elevation.
+    * @param z South coordinate.
+    * @returns Nothing. Rejects writes outside an active restriction.
+    */
+   private checkCell(x: number, y: number, z: number) {
+      this.checkLayer(y);
+      checkMapCell(this.ground?.world, x, y, z);
+      if (this.area && !inside(this.area, x, y, z))
+         throw new UserError('La edición sale de la zona en [' + [x, y, z].join(', ') + '].');
+   }
+
+   /** Clear or restore the immutable terrain beneath a construction without touching the model.
+    * @param x East coordinate.
+    * @param y Elevation.
+    * @param z South coordinate.
+    * @param action Requested terrain visibility change.
+    * @param only Optional exact block IDs to affect.
+    * @returns Whether the excavation mask changed.
+    */
+   terrain(x: number, y: number, z: number, action: 'clear' | 'restore', only?: Set<string>) {
+      if (!this.ground) throw new UserError('El proyecto no tiene un fragmento de terreno.');
+      this.checkCell(x, y, z);
+      return this.ground.change(x, y, z, action, only);
    }
 
    /**
@@ -80,12 +129,13 @@ export class Grid {
     * @returns Whether this instruction changed the cell.
     */
    place(x: number, y: number, z: number, state: string, input: string): boolean {
-      this.checkLayer(y);
-      if (this.area && !inside(this.area, x, y, z))
-         throw new UserError('La edición sale de la zona en [' + [x, y, z].join(', ') + '].');
+      this.checkCell(x, y, z);
       const key = position(x, y, z);
       const current = this.cells.get(key);
-      if (!state) return this.cells.delete(key);
+      if (!state) {
+         const removed = this.ground?.remove(x, y, z);
+         return this.cells.delete(key) || !!removed;
+      }
       if (current?.[4] === input) return false;
       this.cells.set(key, [x, y, z, state, input]);
       if (this.cells.size > MAX_BLOCKS)

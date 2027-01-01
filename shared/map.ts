@@ -4,6 +4,7 @@ import type { Build, Corners, Point, ProjectMap, Zone } from './types.ts';
 
 export const MIN_COORD = -32_768;
 export const MAX_COORD = 32_767;
+export const MAX_WAYPOINTS = 256;
 export const emptyMap: ProjectMap = { format: 'blocksmith.map', version: 1, zones: [], points: [] };
 const minimumRelease = '2.1.0';
 

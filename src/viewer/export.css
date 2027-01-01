@@ -1,0 +1,82 @@
+.export-trigger {
+   anchor-name: --export-trigger;
+}
+.export-panel {
+   position: fixed;
+   position-anchor: --export-trigger;
+   inset: calc(var(--caption-height) + 70px) 12px auto auto;
+   top: calc(anchor(bottom) + 12px);
+   right: max(8px, anchor(right));
+   margin: 0;
+   width: min(354px, 100vw - 24px);
+   max-height: calc(var(--workspace-height) - 128px);
+   overflow: auto;
+   overflow-wrap: anywhere;
+   padding: 18px 20px 20px;
+   background: var(--panel);
+   border: 1px solid var(--line);
+   border-radius: var(--radius);
+   color: var(--ink);
+   box-shadow: var(--shadow);
+}
+.export-panel > .row:first-child {
+   justify-content: space-between;
+   margin: -6px -8px 0 0;
+}
+.export-panel h2 {
+   font-size: 20px;
+}
+.world-instructions {
+   display: grid;
+   gap: 8px;
+   font-size: 13px;
+}
+.export-checks {
+   margin-top: 16px;
+   font-size: 13px;
+}
+.export-checks summary {
+   color: var(--warning);
+   font-weight: 600;
+   cursor: pointer;
+}
+.export-checks ul {
+   list-style: none;
+   padding: 0;
+   max-height: min(230px, 28dvh);
+   overflow: auto;
+}
+.export-checks > p,
+.export-checks li + li {
+   margin-top: 8px;
+}
+.export-panel form {
+   margin-top: 18px;
+}
+.export-panel form small {
+   margin-top: -10px;
+   font-size: 12px;
+}
+.export-panel .primary {
+   min-height: 42px;
+   border-radius: var(--small);
+}
+
+.export-formats {
+   margin: 10px 0 14px;
+   padding: 4px;
+   gap: 4px;
+   background: var(--bg);
+   border-radius: var(--small);
+}
+.export-formats button {
+   flex: 1 1 auto;
+   height: 34px;
+   font-size: 13px;
+   border-radius: 6px;
+   color: var(--muted);
+}
+.export-formats button[aria-pressed='true'] {
+   background: var(--surface);
+   color: var(--green);
+}

@@ -1,0 +1,116 @@
+.agent-groups {
+   display: grid;
+   gap: 12px;
+}
+.agent-groups > section + section {
+   border-top: 1px solid var(--line);
+   padding-top: 10px;
+}
+.agent-list {
+   display: grid;
+   gap: 10px;
+}
+.agent-list h3 {
+   font-size: 17px;
+}
+.agent-heading {
+   flex-wrap: wrap;
+}
+.agent-disclosure h3 button {
+   min-height: 40px;
+   color: var(--ink);
+}
+.agent-disclosure h3 svg {
+   color: var(--muted);
+   transition: transform var(--motion);
+}
+.agent-disclosure [aria-expanded='true'] svg.lucide-chevron-down {
+   transform: rotate(180deg);
+}
+.agent-search-toggle[aria-expanded='true'] {
+   color: var(--green);
+}
+.agent-list .search {
+   width: 100%;
+   margin-bottom: 10px;
+}
+.agent-list ul {
+   list-style: none;
+   padding: 0;
+   margin: 0;
+}
+.agent-list li {
+   flex-wrap: wrap;
+   min-height: 56px;
+   padding-block: 8px;
+   font-weight: 550;
+}
+.agent-list li > .grow {
+   min-width: min(100%, 165px);
+}
+.agent-list strong {
+   overflow-wrap: anywhere;
+}
+.session-confirm {
+   width: 100%;
+   flex-wrap: wrap;
+   justify-content: flex-end;
+}
+.session-confirm small {
+   flex: 1 1 230px;
+}
+.agent-list li + li {
+   border-top: 1px solid var(--line);
+}
+.agent-logo {
+   flex: none;
+   object-fit: contain;
+}
+.agent-logo:is(
+   [data-agent='cursor'],
+   [data-agent='opencode'],
+   [data-agent='copilot-cli'],
+   [data-agent='windsurf'],
+   [data-agent='cline'],
+   [data-agent='roo-code'],
+   [data-agent='kilo-code'],
+   [data-agent='amazon-q'],
+   [data-agent='lm-studio']
+) {
+   filter: invert(var(--logo-invert));
+}
+:root:not([data-theme='light']) .agent-logo[data-agent='qoder'] {
+   background: var(--ink);
+   border-radius: 5px;
+   padding: 2px;
+}
+:root[data-theme='light'] .agent-logo[data-agent='junie'] {
+   filter: brightness(0.72);
+}
+.agent-list .btn {
+   min-width: 84px;
+   height: 32px;
+   padding-inline: 12px;
+   font-size: 13px;
+}
+.agent-list small {
+   display: block;
+   overflow-wrap: anywhere;
+   font-size: 13px;
+   font-weight: 400;
+}
+.agent-warning {
+   color: var(--warning);
+   font-size: 13px;
+}
+.agent-ready {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   font-size: 13px;
+   color: var(--green);
+}
+.agent-disclosure + div:not([hidden]),
+.agent-disclosure + div > div:not([hidden]) {
+   animation: appear var(--motion);
+}

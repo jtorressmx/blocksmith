@@ -1,0 +1,126 @@
+.key-bindings.stack {
+   container-type: inline-size;
+   gap: 12px;
+}
+.binding-hint {
+   flex-wrap: wrap;
+}
+.binding-hint p {
+   flex-basis: 22ch;
+}
+.binding-hint button {
+   min-height: 32px;
+   font-size: 13px;
+   color: var(--green);
+}
+.binding-groups {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 12px;
+}
+.binding-groups fieldset {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   align-content: start;
+   margin: 0;
+   padding: 0;
+   border: 0;
+   min-width: 0;
+   gap: 8px;
+}
+.binding-groups legend {
+   width: 100%;
+   padding: 0 0 6px;
+   margin-bottom: 6px;
+   border-bottom: 1px solid var(--line);
+   font-weight: 600;
+}
+.binding-groups .row {
+   min-height: 34px;
+   font-weight: 400;
+}
+.binding-groups .btn {
+   width: 88px;
+   height: 34px;
+   padding: 0 6px;
+   color: var(--ink);
+}
+.binding-groups .btn[aria-pressed='true'] {
+   background: var(--green);
+   color: var(--on-green);
+}
+.binding-warning {
+   color: var(--warning);
+}
+.auto-jump {
+   cursor: pointer;
+}
+.binding-groups .btn[data-conflict='shared'] {
+   border-color: var(--warning);
+}
+.binding-groups .btn[data-conflict='blocked'] {
+   border-color: var(--error);
+}
+.settings-panel .binding-groups {
+   gap: 18px 36px;
+}
+.settings-panel .binding-groups legend {
+   color: var(--muted);
+   font-size: 13px;
+   padding-bottom: 8px;
+   margin-bottom: 0;
+}
+.settings-panel .binding-groups .row {
+   min-height: 52px;
+   font-size: 14px;
+   font-weight: 500;
+}
+.settings-panel .binding-groups .row + .row {
+   border-top: 1px solid var(--line);
+}
+.settings-panel .binding-groups small {
+   display: block;
+   margin-block: 4px;
+   font-size: 13px;
+}
+.settings-panel .binding-groups fieldset {
+   grid-template-columns: minmax(0, 1fr);
+   gap: 0;
+}
+.settings-panel .binding-groups .btn {
+   width: 80px;
+   font-size: 13px;
+   border-bottom-width: 3px;
+}
+.settings-panel .auto-jump {
+   font-size: 14px;
+}
+@container (min-width: 560px) {
+   .settings-panel .binding-groups:not(.single-binding) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+@container (min-width: 640px) {
+   .binding-groups:not(.single-binding) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: calc(2 * var(--gap));
+   }
+   .binding-groups legend {
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+   }
+}
+@container (380px <= width < 640px) {
+   .key-bindings:has(.binding-hint) .binding-groups fieldset:first-child {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--gap);
+   }
+}
+@container (width < 380px) {
+   .binding-hint button span {
+      display: none;
+   }
+   .binding-hint button {
+      width: 32px;
+   }
+}
